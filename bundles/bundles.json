@@ -1,12 +1,12 @@
 {
-  "_comment": "hashstack bundle manifest. Third-party content is INSTALLED FROM UPSTREAM, never copied into this repo; the skills CLI lockfile tracks what was installed. `ref` pins an exact version where supported (null = latest; pinning every entry is on the roadmap). Kinds: skills-cli (npx skills add), claude-plugin (claude plugin install), manual (printed instructions).",
+  "_comment": "hashstack bundle manifest. Third-party content is INSTALLED FROM UPSTREAM, never copied into this repo; the skills CLI lockfile tracks what was installed. `ref` pins skills-cli installs to an exact commit (installed via a GitHub tree URL; the skills lockfile records it); `hashstack update` reinstalls at the pinned refs, so versions move only when this manifest moves. `skills` lists the curated picks — an unfiltered install pulls the whole upstream repo. Kinds: skills-cli (npx skills add), claude-plugin (claude plugin install), manual (printed instructions).",
 
   "coding": {
     "title": "Coding workflow",
     "description": "Spec-driven development: write specs, implement in passes, review, refactor clean, write docs and tests.",
     "question": "Do you build software features beyond quick scripts?",
     "installs": [
-      { "kind": "skills-cli", "source": "dzhng/skills", "ref": null,
+      { "kind": "skills-cli", "source": "dzhng/skills", "ref": "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a",
         "skills": ["write-spec", "implement-spec", "close-spec", "review", "code-review", "refactor-change", "write-docs", "write-tests", "explore-unknowns", "screenshot-critique", "compare-screenshots"],
         "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills" }
     ]

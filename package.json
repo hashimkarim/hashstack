@@ -6,7 +6,7 @@
   "author": "Hashim Karim",
   "type": "module",
   "bin": { "hashstack": "./src/cli.ts" },
-  "engines": { "node": ">=23" },
-  "scripts": { "test": "node --test tests/" },
+  "engines": { "node": ">=23.6" },
+  "scripts": { "test": "node --test tests/", "check-pins": "node scripts/check-pins.ts", "sync-core": "node scripts/sync-core.ts" },
   "files": ["src", "core", "bundles", "README.md", "LICENSE"]
 }

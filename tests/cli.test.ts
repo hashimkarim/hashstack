@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { test } from "node:test";
@@ -66,7 +66,7 @@ test("init wiring is idempotent across agents (temp HOME)", () => {
   mkdirSync(join(home, ".config", "hashstack", "overlay"), { recursive: true });
   writeFileSync(join(home, ".config", "hashstack", "overlay", "AGENTS.md"), "## my overlay rule\n");
 
-  const first = run(["update", "--yes"], home); // update wires rules without the interview
+  const first = run(["rewire", "--yes"], home); // rewire refreshes rules without pulling or installing
   assert.equal(first.status, 0, first.stderr);
 
   const snapshot = ["claude/CLAUDE.md", "codex/AGENTS.md", "gemini/GEMINI.md"].map((p) =>
@@ -81,7 +81,7 @@ test("init wiring is idempotent across agents (temp HOME)", () => {
     assert.match(s, /my overlay rule/);
   }
 
-  const second = run(["update", "--yes"], home);
+  const second = run(["rewire", "--yes"], home);
   assert.equal(second.status, 0, second.stderr);
   const snapshot2 = ["claude/CLAUDE.md", "codex/AGENTS.md", "gemini/GEMINI.md"].map((p) =>
     readFileSync(join(home, "." + p), "utf8"),
@@ -107,4 +107,66 @@ test("status never leaks manifest metadata", () => {
   assert.equal(r.status, 0);
   assert.ok(!r.stdout.includes("_comment"));
   assert.ok(!r.stdout.includes("undefined"));
+});
+
+test("every skills-cli install is pinned to a commit and curated", () => {
+  for (const file of ["bundles.json", "connectors.json"]) {
+    const m = JSON.parse(readFileSync(join(ROOT, "bundles", file), "utf8"));
+    for (const [name, b] of Object.entries<any>(m)) {
+      if (name === "_comment") continue;
+      for (const e of b.installs ?? []) {
+        if (e.kind !== "skills-cli") continue;
+        assert.match(e.ref ?? "", /^[0-9a-f]{40}$/, `${file}:${name} needs a full commit ref`);
+        assert.ok(Array.isArray(e.skills) && e.skills.length > 0, `${file}:${name} needs a curated skills list`);
+      }
+    }
+  }
+});
+
+test("connectors are listed, never offered one by one in init", () => {
+  const r = run(["connectors"], mkdtempSync(join(tmpdir(), "hs-")));
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /android-agent-lab/);
+  assert.match(r.stdout, /off/);
+  const u = run(["connect", "nope"], mkdtempSync(join(tmpdir(), "hs-")));
+  assert.equal(u.status, 1);
+  assert.match(u.stderr, /unknown connector/);
+});
+
+test("deploy profiles store references, never values", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  const dir = join(home, ".config", "hashstack", "deploy");
+
+  const raw = run(["deploy", "add", "web", "--secret", "TOKEN=hunter2-actual-value"], home);
+  assert.equal(raw.status, 1);
+  assert.match(raw.stderr, /not a secret reference/);
+  assert.ok(!raw.stderr.includes("hunter2-actual-value"), "rejected values are not echoed back");
+
+  const leak = run(["deploy", "add", "web", "--notes", "token ghp_0123456789abcdefghijABCDEFGHIJ0123"], home);
+  assert.equal(leak.status, 1);
+  assert.match(leak.stderr, /looks like it contains a credential/);
+
+  const ok = run(["deploy", "add", "web", "--kind", "vps", "--host", "deploy.example.com", "--user", "app",
+    "--port", "2222", "--url", "https://app.example.com",
+    "--secret", "SSH_KEY=file:~/.ssh/id_ed25519", "--secret", "API=env:APP_API_TOKEN", "--secret", "CI=gh:DEPLOY_KEY", "--yes"], home);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(statSync(join(dir, "profiles.json")).mode & 0o777, 0o600);
+  const doc = readFileSync(join(dir, "DEPLOY.md"), "utf8");
+  assert.match(doc, /app@deploy\.example\.com \(port 2222\)/);
+  assert.match(doc, /secret SSH_KEY: file:~\/\.ssh\/id_ed25519/);
+
+  // --yes accepted the overlay pointer; rewiring embedded it for agents without imports
+  const overlay = readFileSync(join(home, ".config", "hashstack", "overlay", "AGENTS.md"), "utf8");
+  assert.match(overlay, /deploy\/DEPLOY\.md/);
+  const again = run(["deploy", "add", "web", "--url", "https://new.example.com", "--yes"], home);
+  assert.equal(again.status, 0);
+  const overlay2 = readFileSync(join(home, ".config", "hashstack", "overlay", "AGENTS.md"), "utf8");
+  assert.equal(overlay2, overlay, "pointer is added once");
+
+  const shown = run(["deploy", "show", "web"], home);
+  assert.match(shown.stdout, /new\.example\.com/);
+  assert.match(shown.stdout, /secret API: env:APP_API_TOKEN/);
+
+  assert.equal(run(["deploy", "remove", "web"], home).status, 0);
+  assert.match(run(["deploy", "list"], home).stdout, /no deploy profiles/);
 });

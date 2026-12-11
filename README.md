@@ -7,7 +7,7 @@
 
 <p>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/license-dark.svg"><img alt="license: MIT" src="assets/badges/license-light.svg"></picture></a>
-  <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/node-dark.svg"><img alt="node: >=23" src="assets/badges/node-light.svg"></picture></a>
+  <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/node-dark.svg"><img alt="node: >=23.6" src="assets/badges/node-light.svg"></picture></a>
   <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/deps-dark.svg"><img alt="dependencies: 0" src="assets/badges/deps-light.svg"></picture></a>
   <a href="bundles/bundles.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/bundles-dark.svg"><img alt="bundles: 6" src="assets/badges/bundles-light.svg"></picture></a>
 </p>
@@ -34,15 +34,16 @@ bet:
    frontend design, web scraping. Enable only what you use;
    `hashstack status` shows the token cost of what's enabled.
 3. **Install, never fork.** Third-party suites are installed from their
-   upstream repos, with credit; the skills lockfile tracks what you got,
-   and exact version pins are on the roadmap (`ref` field, reserved).
-   Their updates keep flowing; nothing is vendored here.
+   upstream repos, with credit — pinned to a reviewed commit and limited to
+   the curated skills, not the whole repo. Updates arrive when the curated
+   manifest moves its pins; nothing is vendored here, and CI checks weekly
+   that every pinned skill still exists upstream.
 4. **Your overlay survives updates.** Personal rules and overrides live in
    `~/.config/hashstack/overlay/`, never inside this repo.
 
 ## Install
 
-Requires Node.js 23+ (the CLI is TypeScript, run natively — no build) and
+Requires Node.js 23.6+ (the CLI is TypeScript, run natively — no build) and
 at least one agent (e.g. [Claude Code](https://claude.com/claude-code)).
 
 ```sh
@@ -61,11 +62,43 @@ a yes.
 | Command | Does |
 |---|---|
 | `init` | Detect agents, wire core rules, interview, enable bundles |
-| `status` | Agents, enabled bundles, and your context bill |
+| `status` / `doctor` | Agents, what's enabled, your context bill, health (read-only) |
 | `enable` / `disable <bundle>` | Noise control; disable tells you how to remove the skills too |
-| `doctor` | Read-only health check |
-| `update` | Pull curated updates, refresh rule blocks; overlay untouched |
+| `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents |
+| `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
+| `update` | Pull hashstack, refresh rule files, reinstall at the pinned versions |
+| `rewire` | Refresh rule files after editing your overlay |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
+
+## Deploy targets
+
+`hashstack deploy add` records where things deploy — host, user, port, URL,
+notes — so agents stop asking and stop guessing:
+
+```sh
+hashstack deploy add web --kind vps --host deploy.example.com --user app \
+  --url https://app.example.com \
+  --secret SSH_KEY=file:~/.ssh/id_ed25519 --secret API=env:APP_API_TOKEN
+```
+
+Secrets are stored only as **references** — `env:`, `gh:` (GitHub Actions
+secret), `keychain:`, or `file:` (a key path) — and anything that isn't one
+is rejected, so a pasted value can't end up on disk. Profiles live in
+`~/.config/hashstack/deploy/` (mode 600). Agents read the generated
+`DEPLOY.md` there only when deploying; one pointer line in your overlay tells
+them where it is, so it costs nothing in other sessions.
+
+## Connectors
+
+Connectors are optional apps by the same author that plug into your agents.
+They're never enabled by `init` — only listed — and use the same pinned,
+curated install path as bundles ([bundles/connectors.json](bundles/connectors.json)):
+
+| Connector | What it adds |
+|---|---|
+| [Android Agent Lab](https://github.com/hashimkarim/android-agent-lab) | Share Android devices and emulators between agent threads |
+| [themespace](https://themespace.app) | Your palette and design system as a DESIGN.md + tokens package agents follow |
+| [AgenticDriver](https://github.com/agenticdriver/agenticdriver) | For app builders: run work on your users' own agent CLIs or model APIs |
 
 ## Bundles & credits
 

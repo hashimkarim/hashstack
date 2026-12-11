@@ -2,8 +2,9 @@
 /**
  * hashstack — a curated agent stack you can keep or customize.
  *
- * Zero dependencies; runs directly on Node >= 23 (native type stripping).
- * Commands: init, status, enable, disable, doctor, update, secrets.
+ * Zero dependencies; runs directly on Node >= 23.6 (native type stripping).
+ * Commands: init, status, enable, disable, connectors, connect, disconnect,
+ * deploy, doctor, update, rewire, secrets.
  * Nothing is changed without confirmation; status and doctor are read-only.
  */
 import { spawnSync } from "node:child_process";
@@ -12,6 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { cmdDeploy } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = homedir();
@@ -20,11 +22,16 @@ const CONFIG = join(CONFIG_DIR, "config.json");
 const OVERLAY = join(CONFIG_DIR, "overlay");
 const OVERLAY_RULES = join(OVERLAY, "AGENTS.md");
 const CORE = join(ROOT, "core", "AGENTS.md");
+const DEPLOY_DIR = join(CONFIG_DIR, "deploy");
+const DEPLOY_PROFILES = join(DEPLOY_DIR, "profiles.json");
+const DEPLOY_DOC = join(DEPLOY_DIR, "DEPLOY.md");
+const SKILLS_DIR = join(HOME, ".agents", "skills");
 const MARK_BEGIN = "<!-- hashstack:begin -->";
 const MARK_END = "<!-- hashstack:end -->";
 
 type Install = { kind: "skills-cli" | "claude-plugin" | "manual"; source: string; credit: string; note?: string; ref?: string | null; skills?: string[] };
 type Bundle = { title: string; description: string; question: string; coming_soon?: boolean; installs?: Install[] };
+type Config = { enabled: string[]; connected: string[] };
 
 const AGENTS: Record<string, { home: string; bin: string; rules: string | null }> = {
   claude: { home: join(HOME, ".claude"), bin: "claude", rules: join(HOME, ".claude", "CLAUDE.md") },
@@ -35,12 +42,17 @@ const AGENTS: Record<string, { home: string; bin: string; rules: string | null }
 
 // ---------------------------------------------------------------- helpers
 const read = (p: string) => readFileSync(p, "utf8");
-const bundles = (): Record<string, Bundle> => {
-  const { _comment, ...rest } = JSON.parse(read(join(ROOT, "bundles", "bundles.json")));
+const manifest = (file: string): Record<string, Bundle> => {
+  const { _comment, ...rest } = JSON.parse(read(join(ROOT, "bundles", file)));
   return rest;
 };
-const loadConfig = (): { enabled: string[] } => (existsSync(CONFIG) ? JSON.parse(read(CONFIG)) : { enabled: [] });
-function saveConfig(cfg: { enabled: string[] }) {
+const bundles = () => manifest("bundles.json");
+const connectors = () => manifest("connectors.json");
+const loadConfig = (): Config => {
+  const raw = existsSync(CONFIG) ? JSON.parse(read(CONFIG)) : {};
+  return { enabled: raw.enabled ?? [], connected: raw.connected ?? [] };
+};
+function saveConfig(cfg: Config) {
   mkdirSync(CONFIG_DIR, { recursive: true });
   writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + "\n");
 }
@@ -132,14 +144,21 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
       console.log("   needs Node.js (npx) on PATH.");
       return false;
     }
-    const target = e.ref ? `${e.source}@${e.ref}` : e.source;
+    // `owner/repo@x` selects a skill in the skills CLI, not a version; a pinned
+    // commit is expressed as a GitHub tree URL, which the lockfile then records.
+    const target = e.ref ? `https://github.com/${e.source}/tree/${e.ref}` : e.source;
     // -g: hashstack wires user-level rule files, so skills install at the same
     // scope; without it the skills CLI auto-detects "project" and dumps into cwd.
     // -s per curated skill: an unfiltered add pulls the whole upstream repo.
     const picks = (e.skills ?? []).flatMap((s) => ["-s", s]);
     const label = e.skills ? ` (${e.skills.length} curated skills)` : "";
-    if (!(await confirm(`   Run \`npx skills add -g ${target}\`${label}?`, assumeYes))) return false;
-    return spawnSync("npx", ["-y", "skills", "add", "-g", target, ...picks], { stdio: "inherit" }).status === 0;
+    const pin = e.ref ? ` @ ${e.ref.slice(0, 12)}` : "";
+    if (!(await confirm(`   Run \`npx skills add -g ${e.source}${pin}\`${label}?`, assumeYes))) return false;
+    if (spawnSync("npx", ["-y", "skills", "add", "-g", target, ...picks, "-y"], { stdio: "inherit" }).status !== 0) return false;
+    // The skills CLI exits 0 when some -s names don't exist upstream; check ourselves.
+    const missing = (e.skills ?? []).filter((s) => !existsSync(join(SKILLS_DIR, s, "SKILL.md")));
+    if (missing.length) console.log(`   missing after install (renamed upstream?): ${missing.join(", ")}`);
+    return missing.length === 0;
   }
   if (e.kind === "claude-plugin") {
     if (!which("claude")) {
@@ -176,6 +195,7 @@ function cmdStatus() {
   const detected = detectAgents();
   console.log("agents :", Object.keys(detected).filter((k) => detected[k]).join(", ") || "none detected");
   console.log("enabled:", cfg.enabled.join(", ") || "none");
+  console.log("connected:", cfg.connected.join(", ") || "none");
   console.log("\nbundles:");
   for (const [name, b] of Object.entries(bundles())) {
     const state = cfg.enabled.includes(name) ? "ENABLED" : b.coming_soon ? "coming soon" : "off";
@@ -188,11 +208,15 @@ function cmdStatus() {
   if (rows.length > 5) console.log(`  ...and ${rows.length - 5} more (hashstack doctor shows all)`);
 }
 
-async function cmdEnable(name: string, assumeYes: boolean) {
-  const all = bundles();
+type Kind = { label: string; key: "enabled" | "connected"; all: () => Record<string, Bundle> };
+const BUNDLES: Kind = { label: "bundle", key: "enabled", all: bundles };
+const CONNECTORS: Kind = { label: "connector", key: "connected", all: connectors };
+
+async function cmdEnable(name: string, assumeYes: boolean, kind: Kind = BUNDLES) {
+  const all = kind.all();
   const b = all[name];
   if (!b) {
-    console.error(`unknown bundle: ${name}. Available: ${Object.keys(all).join(", ")}`);
+    console.error(`unknown ${kind.label}: ${name}. Available: ${Object.keys(all).join(", ")}`);
     process.exitCode = 1;
     return;
   }
@@ -209,24 +233,34 @@ async function cmdEnable(name: string, assumeYes: boolean) {
     return;
   }
   const cfg = loadConfig();
-  if (!cfg.enabled.includes(name)) {
-    cfg.enabled.push(name);
+  if (!cfg[kind.key].includes(name)) {
+    cfg[kind.key].push(name);
     saveConfig(cfg);
   }
-  console.log(`\nenabled: ${name}`);
+  console.log(`\n${kind.key === "connected" ? "connected" : "enabled"}: ${name}`);
 }
 
-function cmdDisable(name: string) {
+function cmdDisable(name: string, kind: Kind = BUNDLES) {
   const cfg = loadConfig();
-  cfg.enabled = cfg.enabled.filter((n) => n !== name);
+  cfg[kind.key] = cfg[kind.key].filter((n) => n !== name);
   saveConfig(cfg);
-  const sources = (bundles()[name]?.installs ?? []).map((e) => e.source);
+  const skills = (kind.all()[name]?.installs ?? []).flatMap((e) => e.skills ?? []);
   console.log(`disabled: ${name}`);
-  if (sources.length) {
+  if (skills.length) {
     console.log("to remove its skills (and their context cost), run:");
-    console.log("  npx skills remove   # interactive; these came from:");
-    for (const s of sources) console.log(`    ${s}`);
+    console.log(`  npx skills remove -g ${skills.join(" ")}`);
   }
+}
+
+function cmdConnectors() {
+  const cfg = loadConfig();
+  console.log("Connectors: optional apps that plug into your agents. Off unless you connect them.\n");
+  for (const [name, c] of Object.entries(connectors())) {
+    const state = cfg.connected.includes(name) ? "CONNECTED" : "off";
+    console.log(`  ${name.padEnd(18)} ${state.padEnd(10)} ${c.title}`);
+    console.log(`  ${"".padEnd(18)} ${"".padEnd(10)} ${c.description}`);
+  }
+  console.log("\nhashstack connect <name>   ·   hashstack disconnect <name>");
 }
 
 async function cmdInit(assumeYes: boolean) {
@@ -251,8 +285,11 @@ async function cmdInit(assumeYes: boolean) {
     }
   }
 
+  const names = Object.keys(connectors());
+  if (names.length) console.log(`\nOptional connectors (not installed): ${names.join(", ")} — see \`hashstack connectors\`.`);
+
   console.log(`\nDone. Personal rules go in ${OVERLAY_RULES} — updates never touch it;`);
-  console.log("rerun `hashstack update` after editing it so embedded copies refresh.");
+  console.log("run `hashstack rewire` after editing it so embedded copies refresh.");
   console.log("`hashstack status` shows your context bill; keep it lean.");
 }
 
@@ -278,8 +315,15 @@ async function cmdUpdate(assumeYes: boolean) {
     spawnSync("git", ["-C", ROOT, "pull", "--ff-only"], { stdio: "inherit" });
   }
   await wireRules(assumeYes); // refresh embedded core+overlay blocks
-  if (which("npx") && (await confirm("Run `npx skills update`?", assumeYes))) {
-    spawnSync("npx", ["-y", "skills", "update", "-y"], { stdio: "inherit" });
+  // Re-run installs at the manifest's pinned refs: versions move only when the
+  // curated manifest moves, never by an unpinned `skills update`.
+  const cfg = loadConfig();
+  for (const [kind, names] of [[BUNDLES, cfg.enabled], [CONNECTORS, cfg.connected]] as const) {
+    for (const name of names) {
+      const b = kind.all()[name];
+      if (!b) { console.log(`skip    ${name}: no longer in the manifest`); continue; }
+      for (const e of b.installs ?? []) if (e.kind === "skills-cli") await runInstall(e, assumeYes);
+    }
   }
   console.log("overlay untouched:", OVERLAY);
 }
@@ -290,6 +334,7 @@ function cmdSecrets() {
   CI secrets        gh secret set NAME            (GitHub Actions)
   local secrets     your OS keychain, or sops/age encrypted files
   SSH               ssh-keygen + ssh-copy-id; keys never leave ~/.ssh
+  deploy targets    hashstack deploy add — stores references, never values
 
 Type values into hidden prompts of those tools — never paste a secret into
 an AI chat; chats are transcripts.
@@ -299,26 +344,56 @@ is planned; it ships only after an independent security review.`);
 }
 
 // ---------------------------------------------------------------- main
+const DEPLOY_POINTER =
+  "- Deploy targets and secret references: read ~/.config/hashstack/deploy/DEPLOY.md when deploying; it never holds secret values.";
+
+async function deploy(args: string[], assumeYes: boolean) {
+  process.exitCode = cmdDeploy(args, DEPLOY_DIR, DEPLOY_PROFILES, DEPLOY_DOC);
+  if (process.exitCode !== 0 || args[0] !== "add") return;
+  const overlay = existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES) : "";
+  if (overlay.includes("deploy/DEPLOY.md")) return;
+  if (await confirm(`Add one line to your overlay so agents know where deploy targets live?`, assumeYes)) {
+    mkdirSync(OVERLAY, { recursive: true });
+    writeFileSync(OVERLAY_RULES, `${overlay}${overlay && !overlay.endsWith("\n") ? "\n" : ""}${DEPLOY_POINTER}\n`);
+    await wireRules(assumeYes);
+  }
+}
+
+const USAGE = `usage: hashstack <command> [--yes]
+
+  init                     detect agents, wire core rules, pick bundles
+  status | doctor          what's enabled, context bill, health (read-only)
+  enable | disable <b>     opt-in skill bundles
+  connectors               optional apps that plug into your agents
+  connect | disconnect <c>
+  deploy <list|show|add|remove>   deploy targets + secret references
+  update                   pull hashstack, rewire rules, reinstall at pinned refs
+  rewire                   refresh rule files after editing your overlay
+  secrets                  where secrets go`;
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const yes = rest.includes("--yes") || rest.includes("-y");
   const arg = rest.find((a) => !a.startsWith("-"));
+  const need = (what: string) => {
+    console.error(`usage: hashstack ${cmd} <${what}>`);
+    process.exitCode = 1;
+  };
   switch (cmd) {
     case "init": await cmdInit(yes); break;
     case "status": cmdStatus(); break;
     case "doctor": cmdDoctor(); break;
     case "update": await cmdUpdate(yes); break;
+    case "rewire": await wireRules(yes); break;
     case "secrets": cmdSecrets(); break;
-    case "enable":
-      if (!arg) { console.error("usage: hashstack enable <bundle>"); process.exitCode = 1; break; }
-      await cmdEnable(arg, yes);
-      break;
-    case "disable":
-      if (!arg) { console.error("usage: hashstack disable <bundle>"); process.exitCode = 1; break; }
-      cmdDisable(arg);
-      break;
+    case "connectors": cmdConnectors(); break;
+    case "deploy": await deploy(rest, yes); break;
+    case "enable": arg ? await cmdEnable(arg, yes) : need("bundle"); break;
+    case "disable": arg ? cmdDisable(arg) : need("bundle"); break;
+    case "connect": arg ? await cmdEnable(arg, yes, CONNECTORS) : need("connector"); break;
+    case "disconnect": arg ? cmdDisable(arg, CONNECTORS) : need("connector"); break;
     default:
-      console.log("usage: hashstack <init|status|enable|disable|doctor|update|secrets> [--yes]");
+      console.log(USAGE);
       if (cmd) process.exitCode = 1;
   }
   rl?.close();
