@@ -23,7 +23,7 @@ const CORE = join(ROOT, "core", "AGENTS.md");
 const MARK_BEGIN = "<!-- hashstack:begin -->";
 const MARK_END = "<!-- hashstack:end -->";
 
-type Install = { kind: "skills-cli" | "claude-plugin" | "manual"; source: string; credit: string; note?: string; ref?: string | null };
+type Install = { kind: "skills-cli" | "claude-plugin" | "manual"; source: string; credit: string; note?: string; ref?: string | null; skills?: string[] };
 type Bundle = { title: string; description: string; question: string; coming_soon?: boolean; installs?: Install[] };
 
 const AGENTS: Record<string, { home: string; bin: string; rules: string | null }> = {
@@ -135,8 +135,11 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
     const target = e.ref ? `${e.source}@${e.ref}` : e.source;
     // -g: hashstack wires user-level rule files, so skills install at the same
     // scope; without it the skills CLI auto-detects "project" and dumps into cwd.
-    if (!(await confirm(`   Run \`npx skills add -g ${target}\`?`, assumeYes))) return false;
-    return spawnSync("npx", ["-y", "skills", "add", "-g", target], { stdio: "inherit" }).status === 0;
+    // -s per curated skill: an unfiltered add pulls the whole upstream repo.
+    const picks = (e.skills ?? []).flatMap((s) => ["-s", s]);
+    const label = e.skills ? ` (${e.skills.length} curated skills)` : "";
+    if (!(await confirm(`   Run \`npx skills add -g ${target}\`${label}?`, assumeYes))) return false;
+    return spawnSync("npx", ["-y", "skills", "add", "-g", target, ...picks], { stdio: "inherit" }).status === 0;
   }
   if (e.kind === "claude-plugin") {
     if (!which("claude")) {

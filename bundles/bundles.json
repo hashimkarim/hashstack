@@ -7,6 +7,7 @@
     "question": "Do you build software features beyond quick scripts?",
     "installs": [
       { "kind": "skills-cli", "source": "dzhng/skills", "ref": null,
+        "skills": ["write-spec", "implement-spec", "close-spec", "review", "code-review", "refactor-change", "write-docs", "write-tests", "explore-unknowns", "screenshot-critique", "compare-screenshots"],
         "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills" }
     ]
   },

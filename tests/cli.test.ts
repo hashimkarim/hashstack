@@ -101,3 +101,10 @@ test("committed core matches CORE_LOCK snapshot", async () => {
     "core/AGENTS.md was edited without resyncing from hstack-core (run node scripts/sync-core.ts)",
   );
 });
+
+test("status never leaks manifest metadata", () => {
+  const r = run(["status"]);
+  assert.equal(r.status, 0);
+  assert.ok(!r.stdout.includes("_comment"));
+  assert.ok(!r.stdout.includes("undefined"));
+});
