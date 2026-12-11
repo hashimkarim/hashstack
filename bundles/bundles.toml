@@ -1,0 +1,76 @@
+# hashstack bundle manifest.
+# Third-party content is INSTALLED FROM UPSTREAM at a pinned ref, never
+# copied into this repo. Each entry credits its source.
+#
+# install kinds:
+#   skills-cli     npx skills add <source>        (agentskills.io format)
+#   claude-plugin  claude plugin install          (Claude Code marketplace)
+#   manual         printed instructions (MCP servers, pip packages, ...)
+
+[bundles.coding]
+title = "Coding workflow"
+description = "Spec-driven development: write specs, implement in passes, review, refactor clean, write docs and tests."
+question = "Do you build software features beyond quick scripts?"
+[[bundles.coding.installs]]
+kind = "skills-cli"
+source = "dzhng/skills"
+credit = "dzhng/skills (MIT) — https://github.com/dzhng/skills"
+
+[bundles.hardware]
+title = "Hardware / PCB"
+description = "KiCad schematic & PCB analysis, DRC/ERC, EMC pre-compliance, SPICE, BOM and component sourcing."
+question = "Do you do electronics, PCB design, or embedded work?"
+[[bundles.hardware.installs]]
+kind = "skills-cli"
+source = "aklofas/kicad-happy"
+credit = "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy"
+[[bundles.hardware.installs]]
+kind = "manual"
+source = "wokwi/skills"
+note = "Firmware simulation: in Claude Code run `/plugin marketplace add wokwi/skills` (needs a free WOKWI_CLI_TOKEN)."
+credit = "wokwi/skills — https://github.com/wokwi/skills"
+[[bundles.hardware.installs]]
+kind = "manual"
+source = "Adancurusul/embedded-debugger-mcp"
+note = "Flash/debug real boards over probe-rs: follow the README to add the MCP server."
+credit = "embedded-debugger-mcp (MIT) — https://github.com/Adancurusul/embedded-debugger-mcp"
+
+[bundles.academic]
+title = "Academic / thesis"
+description = "Thesis writing, literature review, research design, citations, LaTeX, presentations, PDF conversion."
+question = "Are you writing a thesis, paper, or doing academic research?"
+[[bundles.academic.installs]]
+kind = "manual"
+source = "hashimkarim/thesis-skills"
+note = "Clone https://github.com/hashimkarim/thesis-skills and run `python3 install.py --agent both`."
+credit = "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills"
+
+[bundles.design]
+title = "Frontend design"
+description = "Design judgment for new UI, plus a remediation pass that de-AI-ifies existing screens."
+question = "Do you build user interfaces?"
+[[bundles.design.installs]]
+kind = "claude-plugin"
+source = "frontend-design@claude-plugins-official"
+credit = "Anthropic frontend-design — https://github.com/anthropics/claude-plugins-official"
+[[bundles.design.installs]]
+kind = "manual"
+source = "heydamir/unslop"
+note = "In Claude Code run `claude plugin install unslop --marketplace heydamir/unslop`."
+credit = "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop"
+
+[bundles.web-data]
+title = "Web scraping & data"
+description = "A scraping escalation ladder: plain fetch, then Scrapling (TLS impersonation, stealth browser, MCP + agent skill)."
+question = "Do you scrape websites or collect web data?"
+[[bundles.web-data.installs]]
+kind = "manual"
+source = "D4Vinci/Scrapling"
+note = "pip install 'scrapling[ai]' (pin the minor version — 0.x breaks); its agent skill ships in the repo under agent-skill/."
+credit = "D4Vinci/Scrapling (BSD-3) — https://github.com/D4Vinci/Scrapling"
+
+[bundles.deploy]
+title = "Release & deploy"
+description = "Per-platform release toolkits (Linux channels, macOS notarization, Windows package managers, Android, web). Being generalized from private toolkits; tracked for a future release."
+question = "Do you publish apps or packages to app stores and package managers?"
+coming_soon = true
