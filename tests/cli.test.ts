@@ -123,7 +123,7 @@ test("every skills-cli install is pinned to a commit and curated", () => {
   }
 });
 
-test("connectors are listed, never offered one by one in init", () => {
+test("connectors are listed and off by default", () => {
   const r = run(["connectors"], mkdtempSync(join(tmpdir(), "hs-")));
   assert.equal(r.status, 0);
   assert.match(r.stdout, /android-agent-lab/);
@@ -140,7 +140,12 @@ test("deploy profiles store references, never values", () => {
   const raw = run(["deploy", "add", "web", "--secret", "TOKEN=hunter2-actual-value"], home);
   assert.equal(raw.status, 1);
   assert.match(raw.stderr, /not a secret reference/);
-  assert.ok(!raw.stderr.includes("hunter2-actual-value"), "rejected values are not echoed back");
+  assert.ok(!raw.stderr.includes("hunter"), "no part of a rejected value is echoed back");
+
+  const dsn = run(["deploy", "add", "web", "--url", "postgres://app:s3cretpass@db.example.com/app"], home);
+  assert.equal(dsn.status, 1);
+  assert.match(dsn.stderr, /embeds a password/);
+  assert.ok(!dsn.stderr.includes("s3cretpass"));
 
   const leak = run(["deploy", "add", "web", "--notes", "token ghp_0123456789abcdefghijABCDEFGHIJ0123"], home);
   assert.equal(leak.status, 1);

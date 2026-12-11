@@ -36,8 +36,8 @@ bet:
 3. **Install, never fork.** Third-party suites are installed from their
    upstream repos, with credit — pinned to a reviewed commit and limited to
    the curated skills, not the whole repo. Updates arrive when the curated
-   manifest moves its pins; nothing is vendored here, and CI checks weekly
-   that every pinned skill still exists upstream.
+   manifest moves its pins; a weekly CI check reports how far each pin has
+   drifted and flags curated skills renamed upstream. Nothing is vendored.
 4. **Your overlay survives updates.** Personal rules and overrides live in
    `~/.config/hashstack/overlay/`, never inside this repo.
 
@@ -51,7 +51,8 @@ git clone https://github.com/hashimkarim/hashstack
 cd hashstack && node src/cli.ts init
 ```
 
-(Once published to npm: `npx hashstack init`.)
+(Not on npm yet: Node won't run TypeScript from inside `node_modules`, so an
+npm release needs a build step first. Clone-and-run needs none.)
 
 `init` detects your agents, wires the core rules in (with your confirmation),
 asks what you work on, and enables matching bundles. Nothing installs without
@@ -81,9 +82,11 @@ hashstack deploy add web --kind vps --host deploy.example.com --user app \
   --secret SSH_KEY=file:~/.ssh/id_ed25519 --secret API=env:APP_API_TOKEN
 ```
 
-Secrets are stored only as **references** — `env:`, `gh:` (GitHub Actions
-secret), `keychain:`, or `file:` (a key path) — and anything that isn't one
-is rejected, so a pasted value can't end up on disk. Profiles live in
+`--secret` accepts only **references** — `env:`, `gh:` (GitHub Actions
+secret), `keychain:`, or `file:` (a key path) — and rejects anything else,
+so a value pasted there can't end up on disk. URLs with an embedded password
+and obvious tokens in other fields are refused too, but free-text notes are
+yours to keep clean. Profiles live in
 `~/.config/hashstack/deploy/` (mode 600). Agents read the generated
 `DEPLOY.md` there only when deploying; one pointer line in your overlay tells
 them where it is, so it costs nothing in other sessions.

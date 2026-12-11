@@ -244,11 +244,17 @@ function cmdDisable(name: string, kind: Kind = BUNDLES) {
   const cfg = loadConfig();
   cfg[kind.key] = cfg[kind.key].filter((n) => n !== name);
   saveConfig(cfg);
-  const skills = (kind.all()[name]?.installs ?? []).flatMap((e) => e.skills ?? []);
+  const installs = kind.all()[name]?.installs ?? [];
+  const skills = installs.flatMap((e) => e.skills ?? []);
+  const manual = installs.filter((e) => e.kind !== "skills-cli");
   console.log(`disabled: ${name}`);
   if (skills.length) {
     console.log("to remove its skills (and their context cost), run:");
     console.log(`  npx skills remove -g ${skills.join(" ")}`);
+  }
+  if (manual.length) {
+    console.log("installed by hand or by plugin — uninstall the same way:");
+    for (const e of manual) console.log(`  ${e.source}  (${e.credit.split(" — ").at(-1)})`);
   }
 }
 

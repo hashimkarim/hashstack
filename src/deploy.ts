@@ -32,7 +32,7 @@ const LOOKS_SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY|\b(ghp|gho|ghs|github_pat)_[
 export function validateRef(ref: string): string | null {
   return REF_KINDS.some(([re]) => re.test(ref))
     ? null
-    : `not a secret reference: "${ref.length > 12 ? ref.slice(0, 6) + "…" : ref}". Use one of:\n  ` +
+    : `not a secret reference (value not shown). Use one of:\n  ` +
         REF_KINDS.map(([, d]) => d).join("\n  ");
 }
 
@@ -147,6 +147,14 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
         return 1;
       }
       p.port = port;
+    }
+    if (p.url) {
+      let parsed: URL | null = null;
+      try { parsed = new URL(p.url); } catch {}
+      if (parsed?.password) {
+        console.error("refusing: --url embeds a password. Store the URL without it and add the credential with --secret.");
+        return 1;
+      }
     }
     for (const field of ["host", "user", "url", "notes", "kind"] as const) {
       if (p[field] && LOOKS_SECRET.test(p[field]!)) {
