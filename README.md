@@ -46,7 +46,7 @@ a yes.
 |---|---|
 | `init` | Detect agents, wire core rules, interview, enable bundles |
 | `status` | Agents, enabled bundles, and your context bill |
-| `enable` / `disable <bundle>` | Noise control |
+| `enable` / `disable <bundle>` | Noise control; disable tells you how to remove the skills too |
 | `doctor` | Read-only health check |
 | `update` | Pull curated updates, refresh rule blocks; overlay untouched |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
