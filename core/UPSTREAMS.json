@@ -1,0 +1,13 @@
+{
+  "_comment": "Repos whose ideas core/AGENTS.md distills. `last_reviewed` is the upstream commit the core was last checked against. Run `node scripts/upstream-check.ts` to see what's new; after reviewing (and re-distilling if warranted), update the SHA and date here.",
+  "upstreams": [
+    { "repo": "backnotprop/pstack", "last_reviewed": "67d4f267d4a4", "reviewed_on": "2026-12-11",
+      "lends": "lazy loading, principle vocabulary, verification discipline" },
+    { "repo": "garrytan/gstack", "last_reviewed": "72dfe61ada2d", "reviewed_on": "2026-12-11",
+      "lends": "context bill, cut-list discipline, evidence-carrying done" },
+    { "repo": "mattpocock/skills", "last_reviewed": "26fa27ad6814", "reviewed_on": "2026-12-11",
+      "lends": "writing-for-agents doctrine, invocation taxonomy" },
+    { "repo": "multica-ai/andrej-karpathy-skills", "last_reviewed": "2c606141936f", "reviewed_on": "2026-12-11",
+      "lends": "think before coding, simplicity first, surgical changes, goal-driven execution" }
+  ]
+}

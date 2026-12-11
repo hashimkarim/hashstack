@@ -85,7 +85,11 @@ The core rules distill ideas from
 [mattpocock/skills](https://github.com/mattpocock/skills) and
 [Karpathy's guidelines](https://github.com/multica-ai/andrej-karpathy-skills).
 The same credits are embedded in [core/AGENTS.md](core/AGENTS.md) itself, so
-they travel with the file wherever it's copied or installed.
+they travel with the file wherever it's copied or installed. The core is
+kept current against those sources deliberately:
+[core/UPSTREAMS.json](core/UPSTREAMS.json) records the upstream commit each
+was last reviewed at, and `node scripts/upstream-check.ts` reports what has
+moved since — new upstream ideas are re-distilled, never pasted.
 
 ## License
 
