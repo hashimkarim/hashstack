@@ -35,7 +35,10 @@ const AGENTS: Record<string, { home: string; bin: string; rules: string | null }
 
 // ---------------------------------------------------------------- helpers
 const read = (p: string) => readFileSync(p, "utf8");
-const bundles = (): Record<string, Bundle> => JSON.parse(read(join(ROOT, "bundles", "bundles.json")));
+const bundles = (): Record<string, Bundle> => {
+  const { _comment, ...rest } = JSON.parse(read(join(ROOT, "bundles", "bundles.json")));
+  return rest;
+};
 const loadConfig = (): { enabled: string[] } => (existsSync(CONFIG) ? JSON.parse(read(CONFIG)) : { enabled: [] });
 function saveConfig(cfg: { enabled: string[] }) {
   mkdirSync(CONFIG_DIR, { recursive: true });
@@ -57,8 +60,13 @@ async function confirm(prompt: string, assumeYes: boolean): Promise<boolean> {
   }
   if (!process.stdin.isTTY) return false;
   rl ??= createInterface({ input: process.stdin, output: process.stdout });
-  const a = (await rl.question(`${prompt} [y/N] `)).trim().toLowerCase();
-  return a === "y" || a === "yes";
+  try {
+    const a = (await rl.question(`${prompt} [y/N] `)).trim().toLowerCase();
+    return a === "y" || a === "yes";
+  } catch {
+    console.log("(input ended — assuming no)");
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- rule shims
@@ -125,8 +133,10 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
       return false;
     }
     const target = e.ref ? `${e.source}@${e.ref}` : e.source;
-    if (!(await confirm(`   Run \`npx skills add ${target}\`?`, assumeYes))) return false;
-    return spawnSync("npx", ["-y", "skills", "add", target], { stdio: "inherit" }).status === 0;
+    // -g: hashstack wires user-level rule files, so skills install at the same
+    // scope; without it the skills CLI auto-detects "project" and dumps into cwd.
+    if (!(await confirm(`   Run \`npx skills add -g ${target}\`?`, assumeYes))) return false;
+    return spawnSync("npx", ["-y", "skills", "add", "-g", target], { stdio: "inherit" }).status === 0;
   }
   if (e.kind === "claude-plugin") {
     if (!which("claude")) {
