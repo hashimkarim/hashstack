@@ -1,0 +1,12 @@
+{
+  "name": "hashstack",
+  "version": "0.1.0",
+  "description": "A curated agent stack: tiny always-on core, opt-in skill bundles installed from upstream, and a configurator.",
+  "license": "MIT",
+  "author": "Hashim Karim",
+  "type": "module",
+  "bin": { "hashstack": "./src/cli.ts" },
+  "engines": { "node": ">=23" },
+  "scripts": { "test": "node --test tests/" },
+  "files": ["src", "core", "bundles", "README.md", "LICENSE"]
+}

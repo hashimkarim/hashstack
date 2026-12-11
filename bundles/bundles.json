@@ -1,0 +1,72 @@
+{
+  "_comment": "hashstack bundle manifest. Third-party content is INSTALLED FROM UPSTREAM, never copied into this repo; the skills CLI lockfile tracks what was installed. `ref` pins an exact version where supported (null = latest; pinning every entry is on the roadmap). Kinds: skills-cli (npx skills add), claude-plugin (claude plugin install), manual (printed instructions).",
+
+  "coding": {
+    "title": "Coding workflow",
+    "description": "Spec-driven development: write specs, implement in passes, review, refactor clean, write docs and tests.",
+    "question": "Do you build software features beyond quick scripts?",
+    "installs": [
+      { "kind": "skills-cli", "source": "dzhng/skills", "ref": null,
+        "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills" }
+    ]
+  },
+
+  "hardware": {
+    "title": "Hardware / PCB",
+    "description": "KiCad schematic & PCB analysis, DRC/ERC, EMC pre-compliance, SPICE, BOM and component sourcing.",
+    "question": "Do you do electronics, PCB design, or embedded work?",
+    "installs": [
+      { "kind": "manual", "source": "aklofas/kicad-happy",
+        "note": "Claude Code: `/plugin marketplace add aklofas/kicad-happy` then install its plugin; other agents: `npx skills add aklofas/kicad-happy`.",
+        "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy" },
+      { "kind": "manual", "source": "wokwi/skills",
+        "note": "Firmware simulation: in Claude Code run `/plugin marketplace add wokwi/skills` (needs a free WOKWI_CLI_TOKEN).",
+        "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills" },
+      { "kind": "manual", "source": "Adancurusul/embedded-debugger-mcp",
+        "note": "Flash/debug real boards over probe-rs: follow the README to add the MCP server.",
+        "credit": "embedded-debugger-mcp (MIT) — https://github.com/Adancurusul/embedded-debugger-mcp" }
+    ]
+  },
+
+  "academic": {
+    "title": "Academic / thesis",
+    "description": "Thesis writing, literature review, research design, citations, LaTeX, presentations, PDF conversion.",
+    "question": "Are you writing a thesis, paper, or doing academic research?",
+    "installs": [
+      { "kind": "manual", "source": "hashimkarim/thesis-skills",
+        "note": "Clone https://github.com/hashimkarim/thesis-skills and run `python3 install.py --agent both`.",
+        "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills" }
+    ]
+  },
+
+  "design": {
+    "title": "Frontend design",
+    "description": "Design judgment for new UI, plus a remediation pass that de-AI-ifies existing screens.",
+    "question": "Do you build user interfaces?",
+    "installs": [
+      { "kind": "claude-plugin", "source": "frontend-design@claude-plugins-official", "ref": null,
+        "credit": "Anthropic frontend-design (MIT) — https://github.com/anthropics/claude-plugins-official" },
+      { "kind": "manual", "source": "heydamir/unslop",
+        "note": "In Claude Code run `claude plugin install unslop --marketplace heydamir/unslop`.",
+        "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop" }
+    ]
+  },
+
+  "web-data": {
+    "title": "Web scraping & data",
+    "description": "A scraping escalation ladder: plain fetch, then Scrapling (TLS impersonation, stealth browser, MCP + agent skill).",
+    "question": "Do you scrape websites or collect web data?",
+    "installs": [
+      { "kind": "manual", "source": "D4Vinci/Scrapling",
+        "note": "pip install 'scrapling[ai]' (pin the minor version — 0.x breaks); its agent skill ships in the repo under agent-skill/.",
+        "credit": "D4Vinci/Scrapling (BSD-3) — https://github.com/D4Vinci/Scrapling" }
+    ]
+  },
+
+  "deploy": {
+    "title": "Release & deploy",
+    "description": "Per-platform release toolkits (Linux channels, macOS notarization, Windows package managers, Android, web). Being generalized from private toolkits; tracked for a future release.",
+    "question": "Do you publish apps or packages to app stores and package managers?",
+    "coming_soon": true
+  }
+}

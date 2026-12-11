@@ -18,21 +18,23 @@ bet:
    frontend design, web scraping. Enable only what you use;
    `hashstack status` shows the token cost of what's enabled.
 3. **Install, never fork.** Third-party suites are installed from their
-   upstream repos at pinned versions, with credit. Their updates keep
-   flowing; nothing is vendored here.
+   upstream repos, with credit; the skills lockfile tracks what you got,
+   and exact version pins are on the roadmap (`ref` field, reserved).
+   Their updates keep flowing; nothing is vendored here.
 4. **Your overlay survives updates.** Personal rules and overrides live in
    `~/.config/hashstack/overlay/`, never inside this repo.
 
 ## Install
 
-Requires Python 3.11+ and at least one agent (e.g.
-[Claude Code](https://claude.com/claude-code)). Node.js is needed for
-bundles installed via the [skills CLI](https://skills.sh).
+Requires Node.js 23+ (the CLI is TypeScript, run natively — no build) and
+at least one agent (e.g. [Claude Code](https://claude.com/claude-code)).
 
 ```sh
 git clone https://github.com/hashimkarim/hashstack
-cd hashstack && python3 -m hashstack init
+cd hashstack && node src/cli.ts init
 ```
+
+(Once published to npm: `npx hashstack init`.)
 
 `init` detects your agents, wires the core rules in (with your confirmation),
 asks what you work on, and enables matching bundles. Nothing installs without
@@ -51,8 +53,8 @@ a yes.
 
 ## Bundles & credits
 
-All third-party content is installed from its upstream at a pinned ref —
-see [bundles/bundles.toml](bundles/bundles.toml):
+All third-party content is installed from its upstream — see
+[bundles/bundles.json](bundles/bundles.json):
 
 | Bundle | Source | License |
 |---|---|---|
