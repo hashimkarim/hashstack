@@ -62,3 +62,10 @@ These are session defaults. An explicitly invoked skill's discipline
 overrides them within its scope: a refactoring skill may restructure
 adjacent code because invoking it is the request; "don't improve adjacent
 code" binds when no such mandate was given.
+
+<!-- Provenance: these rules distill ideas from pstack
+  (github.com/backnotprop/pstack), gstack (github.com/garrytan/gstack),
+  mattpocock/skills (github.com/mattpocock/skills), Karpathy's guidelines
+  (github.com/multica-ai/andrej-karpathy-skills), and conventions from the
+  author's own projects. None of these principles are original to this
+  file; the selection and wording are. -->

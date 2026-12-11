@@ -83,8 +83,9 @@ The core rules distill ideas from
 [pstack](https://github.com/backnotprop/pstack),
 [gstack](https://github.com/garrytan/gstack),
 [mattpocock/skills](https://github.com/mattpocock/skills) and
-[Karpathy's guidelines](https://github.com/multica-ai/andrej-karpathy-skills) —
-credited here because none of those lines are original to this repo.
+[Karpathy's guidelines](https://github.com/multica-ai/andrej-karpathy-skills).
+The same credits are embedded in [core/AGENTS.md](core/AGENTS.md) itself, so
+they travel with the file wherever it's copied or installed.
 
 ## License
 
