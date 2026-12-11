@@ -88,3 +88,16 @@ test("init wiring is idempotent across agents (temp HOME)", () => {
   );
   assert.deepEqual(snapshot2, snapshot, "second run must not change files");
 });
+
+test("committed core matches CORE_LOCK snapshot", async () => {
+  const { createHash } = await import("node:crypto");
+  const lock = JSON.parse(readFileSync(join(ROOT, "core", "CORE_LOCK.json"), "utf8"));
+  const core = readFileSync(join(ROOT, "core", "AGENTS.md"), "utf8");
+  assert.equal(lock.repo, "hashimkarim/hstack-core");
+  assert.match(lock.sha, /^[0-9a-f]{40}$/);
+  assert.equal(
+    createHash("sha256").update(core).digest("hex"),
+    lock.sha256,
+    "core/AGENTS.md was edited without resyncing from hstack-core (run node scripts/sync-core.ts)",
+  );
+});
