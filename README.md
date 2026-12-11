@@ -27,7 +27,9 @@ bet:
 
 1. **Tiny always-on core.** [core/AGENTS.md](core/AGENTS.md) (~80 lines):
    proof-of-done discipline, surgical changes, when to ask vs proceed.
-   That's the only thing every session pays for.
+   That's the only thing every session pays for. The core is owned by
+   [hstack-core](https://github.com/hashimkarim/hstack-core) and pinned
+   here as a snapshot.
 2. **Opt-in bundles.** Coding workflow, hardware/PCB, academic writing,
    frontend design, web scraping. Enable only what you use;
    `hashstack status` shows the token cost of what's enabled.
@@ -79,17 +81,15 @@ All third-party content is installed from its upstream — see
 | web-data | [Scrapling](https://github.com/D4Vinci/Scrapling) | BSD-3 |
 | deploy | coming soon | |
 
-The core rules distill ideas from
-[pstack](https://github.com/backnotprop/pstack),
-[gstack](https://github.com/garrytan/gstack),
-[mattpocock/skills](https://github.com/mattpocock/skills) and
-[Karpathy's guidelines](https://github.com/multica-ai/andrej-karpathy-skills).
-The same credits are embedded in [core/AGENTS.md](core/AGENTS.md) itself, so
-they travel with the file wherever it's copied or installed. The core is
-kept current against those sources deliberately:
-[core/UPSTREAMS.json](core/UPSTREAMS.json) records the upstream commit each
-was last reviewed at, and `node scripts/upstream-check.ts` reports what has
-moved since — new upstream ideas are re-distilled, never pasted.
+The always-on core rules live in their own repo,
+[hstack-core](https://github.com/hashimkarim/hstack-core), which carries
+the full credits (pstack, gstack, mattpocock/skills, Karpathy's
+guidelines) and tracks those upstreams so new ideas get re-distilled,
+never pasted. hashstack ships a pinned snapshot of it:
+[core/CORE_LOCK.json](core/CORE_LOCK.json) records the exact commit, and
+`node scripts/sync-core.ts` pulls a newer one when hstack-core moves.
+The credits are also embedded in [core/AGENTS.md](core/AGENTS.md) itself,
+so they travel with the file wherever it's copied or installed.
 
 ## License
 
