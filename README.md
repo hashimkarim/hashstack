@@ -1,4 +1,18 @@
-# hashstack
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/header-dark.svg">
+    <img src="assets/header-light.svg" width="100%" alt="hashstack — curated agent stack: tiny core, opt-in bundles, install never fork">
+  </picture>
+</p>
+
+<p>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/license-dark.svg"><img alt="license: MIT" src="assets/badges/license-light.svg"></picture></a>
+  <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/node-dark.svg"><img alt="node: >=23" src="assets/badges/node-light.svg"></picture></a>
+  <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/deps-dark.svg"><img alt="dependencies: 0" src="assets/badges/deps-light.svg"></picture></a>
+  <a href="bundles/bundles.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/bundles-dark.svg"><img alt="bundles: 6" src="assets/badges/bundles-light.svg"></picture></a>
+</p>
+
+<sub>Banner and badges are generated — edit `BADGES` in [scripts/badges.ts](scripts/badges.ts) and rerun when a fact changes.</sub>
 
 A curated starting point for working with AI coding agents (Claude Code,
 Codex, Gemini CLI) — one short rulebook that loads everywhere, plus opt-in
