@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { test } from "node:test";
@@ -174,4 +174,18 @@ test("deploy profiles store references, never values", () => {
 
   assert.equal(run(["deploy", "remove", "web"], home).status, 0);
   assert.match(run(["deploy", "list"], home).stdout, /no deploy profiles/);
+});
+
+test("the package build runs as plain JavaScript", () => {
+  const b = spawnSync(process.execPath, ["--no-warnings", join(ROOT, "scripts", "build.ts")], { encoding: "utf8" });
+  assert.equal(b.status, 0, b.stderr);
+  const dist = join(ROOT, "dist");
+  for (const f of ["cli.js", "deploy.js", "ui.js", "ui/index.html", "ui/app.js", "ui/app.css"]) assert.ok(existsSync(join(dist, f)), f);
+  assert.doesNotMatch(readFileSync(join(dist, "cli.js"), "utf8"), /from ["']\.\/[\w-]+\.ts["']|import\(["']\.\/[\w-]+\.ts["']\)/);
+  const r = spawnSync(process.execPath, [join(dist, "cli.js"), "status", "--json"], {
+    encoding: "utf8",
+    env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), "hs-")) },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(JSON.parse(r.stdout).bundles.length > 0);
 });

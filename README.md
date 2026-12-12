@@ -51,8 +51,12 @@ git clone https://github.com/hashimkarim/hashstack
 cd hashstack && node src/cli.ts init
 ```
 
-(Not on npm yet: Node won't run TypeScript from inside `node_modules`, so an
-npm release needs a build step first. Clone-and-run needs none.)
+Not on npm yet. The package is ready for it: `npm pack` runs a
+dependency-free build (Node's own type stripping) into `dist/`, because Node
+won't run TypeScript from inside `node_modules`. A clone runs the source
+directly and imports the core from the checkout, so `git pull` updates it.
+An installed package can move (the npx cache does), so it copies the core to
+`~/.config/hashstack/core/` and agents import that copy instead.
 
 `init` detects your agents, wires the core rules in (with your confirmation),
 asks what you work on, and enables matching bundles. Nothing installs without

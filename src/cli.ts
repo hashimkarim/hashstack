@@ -21,7 +21,11 @@ const CONFIG_DIR = join(HOME, ".config", "hashstack");
 const CONFIG = join(CONFIG_DIR, "config.json");
 const OVERLAY = join(CONFIG_DIR, "overlay");
 const OVERLAY_RULES = join(OVERLAY, "AGENTS.md");
-const CORE = join(ROOT, "core", "AGENTS.md");
+const SHIPPED_CORE = join(ROOT, "core", "AGENTS.md");
+// A clone is a stable path, so agents import the core in place and a pull
+// updates it. An installed package can move (the npx cache does), so its core
+// is copied to the config dir and agents import the copy.
+const CORE = existsSync(join(ROOT, ".git")) ? SHIPPED_CORE : join(CONFIG_DIR, "core", "AGENTS.md");
 const DEPLOY_DIR = join(CONFIG_DIR, "deploy");
 const DEPLOY_PROFILES = join(DEPLOY_DIR, "profiles.json");
 const DEPLOY_DOC = join(DEPLOY_DIR, "DEPLOY.md");
@@ -84,7 +88,7 @@ async function confirm(prompt: string, assumeYes: boolean): Promise<boolean> {
 // ---------------------------------------------------------------- rule shims
 /** Core text plus the user's overlay rules, embedded for agents without imports. */
 function embeddedBlock(): string {
-  let text = read(CORE);
+  let text = read(SHIPPED_CORE);
   if (existsSync(OVERLAY_RULES)) text += `\n${read(OVERLAY_RULES)}`;
   return `${MARK_BEGIN}\n${text}\n${MARK_END}\n`;
 }
@@ -99,6 +103,11 @@ function replaceBlock(existing: string, block: string): string {
 
 async function wireRules(assumeYes: boolean) {
   const detected = detectAgents();
+  if (CORE !== SHIPPED_CORE && (!existsSync(CORE) || read(CORE) !== read(SHIPPED_CORE))) {
+    mkdirSync(dirname(CORE), { recursive: true });
+    writeFileSync(CORE, read(SHIPPED_CORE));
+    console.log(`copied  core to ${CORE}`);
+  }
 
   if (detected.claude) {
     const f = AGENTS.claude.rules!;
@@ -221,7 +230,7 @@ function state() {
     }));
   return {
     agents: Object.keys(AGENTS).map((name) => ({ name, found: detected[name], rules: detected[name] ? rulesState(name) : null })),
-    core: { bytes: read(CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
+    core: { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
     skills: contextBill().map(([bytes, name]) => ({ name, bytes })),
     bundles: entries(bundles(), cfg.enabled),
     connectors: entries(connectors(), cfg.connected),

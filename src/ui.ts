@@ -14,11 +14,13 @@ import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const CLI = join(HERE, "cli.ts");
+const SELF = fileURLToPath(import.meta.url);
+const HERE = dirname(SELF);
+// cli.ts from source, cli.js from the built package.
+const CLI = join(HERE, `cli${extname(SELF)}`);
 const PAGE: Record<string, [string, string]> = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.css": ["app.css", "text/css; charset=utf-8"],
