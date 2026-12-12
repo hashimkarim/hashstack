@@ -85,6 +85,7 @@ test("actions accept only known actions and manifest names", async () => {
     { action: "enable", name: "../../etc" },
     { action: "enable", name: "academic; rm -rf ~" },
     { action: "connect", name: "coding" }, // a bundle is not a connector
+    { action: "constructor", name: "coding" }, // inherited keys are not actions
   ];
   for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
 });

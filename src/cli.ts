@@ -443,8 +443,14 @@ async function main() {
     case "secrets": cmdSecrets(); break;
     case "ui": {
       const p = rest.indexOf("--port");
+      const port = p >= 0 ? Number(rest[p + 1]) : 0;
+      if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        console.error("usage: hashstack ui [--port 1-65535] [--no-open]");
+        process.exitCode = 1;
+        break;
+      }
       const { startUi } = await import("./ui.ts");
-      await startUi({ port: p >= 0 ? Number(rest[p + 1]) : 0, open: !rest.includes("--no-open") });
+      await startUi({ port, open: !rest.includes("--no-open") });
       break;
     }
     case "connectors": cmdConnectors(); break;

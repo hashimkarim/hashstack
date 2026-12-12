@@ -110,7 +110,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
       if (req.method === "POST" && path === "/api/action") {
         if (!String(req.headers["content-type"]).startsWith("application/json")) return send(res, 415, "expected JSON\n");
         const { action, name } = JSON.parse(await readBody(req));
-        const list = NEEDS_NAME[action];
+        const list = typeof action === "string" && Object.hasOwn(NEEDS_NAME, action) ? NEEDS_NAME[action] : undefined;
         if (!list && action !== "rewire") return send(res, 400, "unknown action\n");
         if (list) {
           const names = (await readState())[list].map((e) => e.name);
