@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkProfile, type Profile } from "./deploy.ts";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
@@ -59,13 +60,13 @@ function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Runnin
   });
 }
 
-async function readState(): Promise<{ bundles: { name: string }[]; connectors: { name: string }[] }> {
+async function readState(): Promise<{ bundles: { name: string }[]; connectors: { name: string }[]; deploy: { name: string }[] }> {
   const { out, code } = await runCli(["status", "--json"]);
   if (code !== 0) throw new Error(out);
   return JSON.parse(out);
 }
 
-function readBody(req: IncomingMessage, limit = 2048): Promise<string> {
+function readBody(req: IncomingMessage, limit = 16384): Promise<string> {
   return new Promise((resolve, reject) => {
     let body = "";
     req.on("data", (c: Buffer) => {
@@ -75,6 +76,51 @@ function readBody(req: IncomingMessage, limit = 2048): Promise<string> {
     req.on("end", () => resolve(body));
     req.on("error", reject);
   });
+}
+
+type Plan = { args: string[]; shown: string } | { error: string };
+const str = (v: unknown, max: number): string | undefined | null =>
+  v == null || v === "" ? undefined : typeof v === "string" && v.length <= max ? v : null;
+
+/** Turns a request into CLI arguments, or refuses it. Nothing runs until this passes. */
+async function planAction(body: Record<string, unknown>): Promise<Plan> {
+  const { action, name } = body;
+  if (action === "rewire") return { args: ["rewire", "--yes"], shown: "rewire --yes" };
+  const list = typeof action === "string" && Object.hasOwn(NEEDS_NAME, action) ? NEEDS_NAME[action] : undefined;
+  if (list) {
+    const names = (await readState())[list].map((e) => e.name);
+    if (typeof name !== "string" || !names.includes(name)) return { error: "unknown name" };
+    return { args: [action as string, name, "--yes"], shown: `${action} ${name} --yes` };
+  }
+  if (action === "deploy-remove") {
+    const names = (await readState()).deploy.map((e) => e.name);
+    if (typeof name !== "string" || !names.includes(name)) return { error: "unknown deploy target" };
+    return { args: ["deploy", "remove", name], shown: `deploy remove ${name}` };
+  }
+  if (action === "deploy-save") {
+    const t = (body.target ?? {}) as Record<string, unknown>;
+    const fields = { kind: str(t.kind, 64), host: str(t.host, 255), user: str(t.user, 64), url: str(t.url, 2048), notes: str(t.notes, 4000) };
+    if (typeof t.name !== "string" || Object.values(fields).includes(null)) return { error: "malformed target" };
+    const port = t.port == null || t.port === "" ? undefined : Number(t.port);
+    const secrets: Record<string, string> = {};
+    if (!Array.isArray(t.secrets) || t.secrets.length > 32) return { error: "malformed target" };
+    for (const x of t.secrets as Array<Record<string, unknown>>) {
+      if (typeof x?.key !== "string" || typeof x?.ref !== "string" || x.ref.length > 512) return { error: "malformed target" };
+      secrets[x.key] = x.ref;
+    }
+    const profile: Profile = { secrets };
+    for (const [k, v] of Object.entries(fields)) if (v) profile[k as "kind"] = v;
+    if (port !== undefined) profile.port = port;
+    // Same rules as the CLI, checked before anything reaches a command line.
+    const err = checkProfile(t.name, profile);
+    if (err) return { error: err };
+    const args = ["deploy", "add", t.name, "--replace", "--yes"];
+    for (const [k, v] of Object.entries(fields)) if (v) args.push(`--${k}`, v);
+    if (port !== undefined) args.push("--port", String(port));
+    for (const [k, ref] of Object.entries(secrets)) args.push("--secret", `${k}=${ref}`);
+    return { args, shown: `deploy add ${t.name}` };
+  }
+  return { error: "unknown action" };
 }
 
 export type UiOptions = { port?: number; open?: boolean; quiet?: boolean };
@@ -111,27 +157,27 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
       }
       if (req.method === "POST" && path === "/api/action") {
         if (!String(req.headers["content-type"]).startsWith("application/json")) return send(res, 415, "expected JSON\n");
-        const { action, name } = JSON.parse(await readBody(req));
-        const list = typeof action === "string" && Object.hasOwn(NEEDS_NAME, action) ? NEEDS_NAME[action] : undefined;
-        if (!list && action !== "rewire") return send(res, 400, "unknown action\n");
-        if (list) {
-          const names = (await readState())[list].map((e) => e.name);
-          if (typeof name !== "string" || !names.includes(name)) return send(res, 400, "unknown name\n");
+        let body: Record<string, unknown>;
+        try {
+          body = JSON.parse(await readBody(req));
+        } catch {
+          return send(res, 400, "bad request\n"); // a parse error would quote the body, which may hold a pasted value
         }
+        const plan = await planAction(body);
+        if ("error" in plan) return send(res, 400, `${plan.error}\n`);
         // One at a time: the skills lockfile and rule files are not safe to write concurrently.
         if (busy) return send(res, 409, "another action is running\n");
         busy = true;
         res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "application/x-ndjson" });
-        const args = list ? [action, name, "--yes"] : ["rewire", "--yes"];
-        res.write(JSON.stringify({ command: `hashstack ${args.join(" ")}` }) + "\n");
-        const { code } = await runCli(args, (out) => res.write(JSON.stringify({ out }) + "\n"));
+        res.write(JSON.stringify({ command: `hashstack ${plan.shown}` }) + "\n");
+        const { code } = await runCli(plan.args, (out) => res.write(JSON.stringify({ out }) + "\n"));
         busy = false;
         return res.end(JSON.stringify({ exit: code }) + "\n");
       }
       return send(res, 404, "not found\n");
     } catch (err) {
       busy = false;
-      if (!res.headersSent) return send(res, 400, `${(err as Error).message}\n`);
+      if (!res.headersSent) return send(res, 400, "bad request\n");
       res.end();
     }
   });

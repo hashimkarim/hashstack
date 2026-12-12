@@ -41,7 +41,10 @@
 
       <section aria-labelledby="deploy-title">
         <h2 id="deploy-title">Deploy targets</h2>
-        <p class="hint">Read-only here. Add or change targets with <code>hashstack deploy add</code> in a terminal, so secret references never pass through a browser form.</p>
+        <div class="section-head">
+          <p class="hint">Where your projects deploy, and where each secret lives. This stores references, such as an environment variable's name or a key file's path, never the secrets themselves.</p>
+          <button type="button" id="deploy-add">Add target</button>
+        </div>
         <div id="deploy"></div>
       </section>
     </div>
@@ -63,6 +66,33 @@
       <div class="dialog-actions">
         <button value="cancel" class="quiet">Cancel</button>
         <button value="ok" id="confirm-ok" class="primary"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="target-dialog" aria-labelledby="target-title">
+    <form id="target-form" novalidate>
+      <h2 id="target-title">Add deploy target</h2>
+      <div class="fields">
+        <label>Name <input name="name" required autocomplete="off" spellcheck="false" placeholder="my-site"></label>
+        <label>Kind <input name="kind" autocomplete="off" placeholder="vps, static, container"></label>
+        <label>Host <input name="host" autocomplete="off" spellcheck="false" placeholder="example.com"></label>
+        <label>User <input name="user" autocomplete="off" spellcheck="false" placeholder="deploy"></label>
+        <label>Port <input name="port" inputmode="numeric" autocomplete="off" placeholder="22"></label>
+        <label class="wide">URL <input name="url" autocomplete="off" spellcheck="false" placeholder="https://example.com"></label>
+        <label class="wide">Notes <textarea name="notes" rows="2" placeholder="How deploys work here, for your agents"></textarea></label>
+      </div>
+      <fieldset>
+        <legend>Secrets</legend>
+        <p class="fine">Say where each secret lives. Type a name or path, never the secret itself.</p>
+        <ul class="secret-rows" id="secret-rows"></ul>
+        <button type="button" id="secret-add" class="small">Add a secret</button>
+      </fieldset>
+      <p class="form-error" id="target-error" role="alert" hidden></p>
+      <p class="fine">The first time you save a target, hashstack also adds one line to your overlay so agents know where targets live, and refreshes your rule files.</p>
+      <div class="dialog-actions">
+        <button type="button" id="target-cancel">Cancel</button>
+        <button type="submit" class="primary">Save target</button>
       </div>
     </form>
   </dialog>

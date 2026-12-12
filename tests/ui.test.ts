@@ -54,7 +54,8 @@ test("the page loads nothing from the network", async () => {
   const r = await call("/", { token: null });
   assert.equal(r.status, 200);
   assert.match(String(r.headers["content-security-policy"]), /default-src 'none'.*connect-src 'self'/);
-  assert.doesNotMatch(r.body, /https?:\/\//);
+  // No external loads: example URLs in placeholder text are fine, a src or href to the network is not.
+  assert.doesNotMatch(r.body, /(src|href)=["']?(https?:)?\/\//);
 });
 
 test("a request with another Host is refused (DNS rebinding)", async () => {
@@ -102,4 +103,54 @@ test("turning a bundle on and off runs the CLI and streams its result", async ()
   const off = await call("/api/action", { method: "POST", body: { action: "disable", name: "academic" } });
   assert.equal(JSON.parse(off.body.trim().split("\n").at(-1)!).exit, 0);
   assert.ok(!config().enabled.includes("academic"));
+});
+
+const SECRET = "ghp_" + "A".repeat(36); // shaped like a GitHub token
+const target = (over: Record<string, unknown> = {}) => ({
+  name: "web", kind: "vps", host: "example.com", user: "deploy", port: "22", url: "https://example.com",
+  notes: "rsync over ssh", secrets: [{ key: "SSH_KEY", ref: "file:~/.ssh/id_ed25519" }], ...over,
+});
+const deployFile = () => {
+  try {
+    return readFileSync(join(HOME, ".config", "hashstack", "deploy", "profiles.json"), "utf8");
+  } catch {
+    return "";
+  }
+};
+
+test("deploy targets: a secret-shaped value in any field is refused, never echoed or saved", async () => {
+  const cases = [
+    ...["kind", "host", "user", "url", "notes"].map((k) => target({ [k]: SECRET })),
+    target({ url: `https://admin:${SECRET}@example.com` }),
+    target({ secrets: [{ key: "TOKEN", ref: SECRET }] }),
+    target({ secrets: [{ key: "TOKEN", ref: `env:${SECRET}x-` }] }),
+    target({ name: SECRET }),
+  ];
+  for (const t of cases) {
+    const r = await call("/api/action", { method: "POST", body: { action: "deploy-save", target: t } });
+    assert.equal(r.status, 400, JSON.stringify(t).slice(0, 80));
+    assert.ok(!r.body.includes(SECRET), "value echoed back");
+    assert.ok(!deployFile().includes(SECRET), "value reached disk");
+  }
+  const garbled = await call("/api/action", { method: "POST", body: undefined, token: ui.token });
+  assert.notEqual(garbled.status, 200);
+});
+
+test("deploy targets: save, edit (replacing, not merging) and remove through the page", async () => {
+  const save = await call("/api/action", { method: "POST", body: { action: "deploy-save", target: target() } });
+  const lines = save.body.trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines[0].command, "hashstack deploy add web", "the shown command carries no field values");
+  assert.equal(lines.at(-1).exit, 0, save.body);
+  assert.match(deployFile(), /file:~\/\.ssh\/id_ed25519/);
+
+  const edit = await call("/api/action", { method: "POST", body: { action: "deploy-save", target: target({ notes: "", secrets: [{ key: "API", ref: "env:API_TOKEN" }] }) } });
+  assert.equal(JSON.parse(edit.body.trim().split("\n").at(-1)!).exit, 0);
+  const saved = JSON.parse(deployFile()).web;
+  assert.deepEqual(saved.secrets, { API: "env:API_TOKEN" });
+  assert.equal(saved.notes, undefined);
+
+  assert.equal((await call("/api/action", { method: "POST", body: { action: "deploy-remove", name: "nope" } })).status, 400);
+  const rm = await call("/api/action", { method: "POST", body: { action: "deploy-remove", name: "web" } });
+  assert.equal(JSON.parse(rm.body.trim().split("\n").at(-1)!).exit, 0);
+  assert.equal(JSON.parse(deployFile()).web, undefined);
 });

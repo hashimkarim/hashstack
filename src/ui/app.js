@@ -162,19 +162,127 @@ function renderRows(s) {
 }
 
 // ------------------------------------------------------------ deploy targets
+let deployRules = null;
+const SOURCES = [
+  { id: "env", label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" },
+  { id: "gh", label: "GitHub secret", long: "GitHub Actions secret", placeholder: "DEPLOY_KEY" },
+  { id: "keychain", label: "Keychain", long: "OS keychain", placeholder: "service/account" },
+  { id: "file", label: "Key file", long: "key file", placeholder: "~/.ssh/id_ed25519" },
+];
+const sourceLabel = (ref) => SOURCES.find((x) => ref.startsWith(`${x.id}:`))?.long ?? "reference";
+
 function renderDeploy(s) {
+  deployRules = s.deployRules;
   if (!s.deploy.length) {
-    $("deploy").replaceChildren(h("p", { class: "empty" }, "No deploy targets yet. Add one in a terminal: ", h("code", {}, "hashstack deploy add <name> --host … --secret KEY=env:VAR")));
+    $("deploy").replaceChildren(h("p", { class: "empty" }, "No deploy targets yet. Add one so your agents stop asking where things deploy."));
     return;
   }
   $("deploy").replaceChildren(h("table", {},
-    h("thead", {}, h("tr", {}, h("th", {}, "Target"), h("th", {}, "Where"), h("th", {}, "Secrets come from"))),
+    h("thead", {}, h("tr", {}, h("th", {}, "Target"), h("th", {}, "Where"), h("th", {}, "Secrets come from"), h("th", {}, h("span", { class: "visually-hidden" }, "Actions")))),
     h("tbody", {}, ...s.deploy.map((d) => h("tr", {},
       h("td", {}, h("code", {}, d.name), d.kind ? h("span", { class: "fine" }, ` ${d.kind}`) : null),
-      h("td", {}, [d.user && d.host ? `${d.user}@${d.host}` : d.host, d.url].filter(Boolean).join(", ") || "not set"),
-      h("td", {}, d.secrets.length ? d.secrets.map((x) => `${x.key} (${x.via})`).join(", ") : "none"),
+      h("td", {}, [d.host ? `${d.user ? `${d.user}@` : ""}${d.host}${d.port ? `:${d.port}` : ""}` : null, d.url].filter(Boolean).join(", ") || "not set"),
+      h("td", {}, d.secrets.length ? d.secrets.map((x) => `${x.key} (${sourceLabel(x.ref)})`).join(", ") : "none"),
+      h("td", { class: "row-actions" },
+        h("button", { type: "button", class: "small", onclick: () => openTarget(d) }, "Edit"),
+        h("button", { type: "button", class: "small", onclick: () => askRemoveTarget(d) }, "Remove"),
+      ),
     ))),
   ));
+}
+
+function secretRow(key = "", ref = "") {
+  const [src, ...rest] = ref.split(":");
+  const source = SOURCES.some((x) => x.id === src) ? src : "env";
+  const value = SOURCES.some((x) => x.id === src) ? rest.join(":") : "";
+  const valueInput = h("input", { name: "secret-value", autocomplete: "off", spellcheck: "false", "aria-label": "Name or path", placeholder: SOURCES.find((x) => x.id === source).placeholder });
+  valueInput.value = value;
+  const select = h("select", { name: "secret-source", "aria-label": "Where it lives", onchange: () => (valueInput.placeholder = SOURCES.find((x) => x.id === select.value).placeholder) },
+    ...SOURCES.map((x) => h("option", { value: x.id }, x.label)));
+  select.value = source;
+  const keyInput = h("input", { name: "secret-key", autocomplete: "off", spellcheck: "false", "aria-label": "Secret name", placeholder: "SSH_KEY" });
+  keyInput.value = key;
+  const li = h("li", {}, keyInput, select, valueInput,
+    h("button", { type: "button", class: "small", "aria-label": "Remove this secret", onclick: () => li.remove() }, "Remove"));
+  return li;
+}
+
+let editing = null;
+function openTarget(d = null) {
+  editing = d;
+  const form = $("target-form");
+  form.reset();
+  $("target-title").textContent = d ? `Edit ${d.name}` : "Add deploy target";
+  for (const k of ["name", "kind", "host", "user", "port", "url", "notes"]) form.elements[k].value = d?.[k] ?? "";
+  form.elements.name.readOnly = Boolean(d);
+  $("secret-rows").replaceChildren(...(d?.secrets ?? []).map((x) => secretRow(x.key, x.ref)));
+  $("target-error").hidden = true;
+  form.querySelectorAll("[aria-invalid]").forEach((el) => el.removeAttribute("aria-invalid"));
+  $("target-dialog").showModal();
+  (d ? form.elements.kind : form.elements.name).focus();
+}
+
+/** The CLI's own rules, sent by the server, so a pasted secret is refused before it leaves the page. */
+function checkTarget(form) {
+  const r = deployRules;
+  const looksSecret = new RegExp(r.looksSecret);
+  const fail = (el, msg) => ({ el, msg });
+  const v = (k) => form.elements[k].value.trim();
+  if (!new RegExp(r.name).test(v("name"))) return fail(form.elements.name, "Use lowercase letters, digits, dots, dashes or underscores for the name.");
+  for (const k of ["kind", "host", "user", "url", "notes"]) {
+    if (looksSecret.test(v(k))) return fail(form.elements[k], `That ${k} looks like it contains a secret. Store a reference under Secrets instead.`);
+  }
+  if (v("port") && !(/^\d+$/.test(v("port")) && +v("port") >= 1 && +v("port") <= 65535)) return fail(form.elements.port, "Port is a number from 1 to 65535.");
+  if (v("url")) {
+    try {
+      if (new URL(v("url")).password) return fail(form.elements.url, "Take the password out of the URL and add it as a secret reference.");
+    } catch {}
+  }
+  const secrets = [];
+  for (const li of $("secret-rows").children) {
+    const [keyEl, srcEl, valEl] = li.querySelectorAll("input, select");
+    const key = keyEl.value.trim();
+    const ref = `${srcEl.value}:${valEl.value.trim()}`;
+    if (!key && !valEl.value.trim()) continue;
+    if (!new RegExp(r.secretKey).test(key)) return fail(keyEl, "Secret names are letters, digits and underscores, like SSH_KEY.");
+    if (looksSecret.test(valEl.value) || !r.refs.some((x) => new RegExp(x.pattern).test(ref))) {
+      return fail(valEl, "That doesn't look like a name or path. Type where the secret lives, not the secret itself.");
+    }
+    secrets.push({ key, ref });
+  }
+  return { target: { name: v("name"), kind: v("kind"), host: v("host"), user: v("user"), port: v("port"), url: v("url"), notes: v("notes"), secrets } };
+}
+
+$("target-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const form = ev.currentTarget;
+  form.querySelectorAll("[aria-invalid]").forEach((el) => el.removeAttribute("aria-invalid"));
+  const res = checkTarget(form);
+  if (res.msg) {
+    res.el.setAttribute("aria-invalid", "true");
+    res.el.focus();
+    $("target-error").textContent = res.msg;
+    $("target-error").hidden = false;
+    return;
+  }
+  $("target-dialog").close();
+  run("deploy-save", null, { target: res.target });
+});
+$("target-form").addEventListener("input", (ev) => {
+  ev.target.removeAttribute("aria-invalid");
+  $("target-error").hidden = true;
+});
+$("target-cancel").addEventListener("click", () => $("target-dialog").close());
+$("secret-add").addEventListener("click", () => {
+  const li = secretRow();
+  $("secret-rows").append(li);
+  li.querySelector("input").focus();
+});
+$("deploy-add").addEventListener("click", () => openTarget());
+
+async function askRemoveTarget(d) {
+  const body = [h("p", {}, `Removes ${d.name} from your deploy targets. The secrets themselves are untouched; only the references go.`)];
+  if (await confirmDialog(`Remove ${d.name}?`, body, "Remove")) run("deploy-remove", d.name);
 }
 
 // ------------------------------------------------------------ actions
@@ -213,7 +321,7 @@ async function askOff(b, kind) {
 }
 
 let running = false;
-async function run(action, name) {
+async function run(action, name, extra = {}) {
   if (running) return;
   running = true;
   document.body.classList.add("busy");
@@ -227,7 +335,7 @@ async function run(action, name) {
   log.textContent = "";
   let exit = 1;
   try {
-    const res = await api("/api/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, name }) });
+    const res = await api("/api/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, name, ...extra }) });
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = "";
     for (;;) {

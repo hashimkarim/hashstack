@@ -19,15 +19,16 @@ export type Profile = {
 export type Profiles = Record<string, Profile>;
 
 /** The only accepted secret references. Anything else is rejected, so a pasted value can't be stored. */
-const REF_KINDS: Array<[RegExp, string]> = [
+export const REF_KINDS: Array<[RegExp, string]> = [
   [/^env:[A-Za-z_][A-Za-z0-9_]*$/, "env:VAR            environment variable"],
   [/^gh:[A-Za-z_][A-Za-z0-9_]*$/, "gh:NAME            GitHub Actions secret (gh secret set NAME)"],
   [/^keychain:[\w.@-]+(\/[\w.@-]+)?$/, "keychain:svc[/acct] OS keychain entry"],
   [/^file:(~\/|\/)[\w./@-]+$/, "file:~/path        key file path (e.g. ~/.ssh/id_ed25519)"],
 ];
-const NAME = /^[a-z0-9][a-z0-9._-]*$/;
+export const NAME = /^[a-z0-9][a-z0-9._-]*$/;
+export const SECRET_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // Structural tripwires for values that are obviously credentials, in free-text fields.
-const LOOKS_SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY|\b(ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abp]-[A-Za-z0-9-]{10,}/;
+export const LOOKS_SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY|\b(ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abp]-[A-Za-z0-9-]{10,}/;
 
 export function validateRef(ref: string): string | null {
   return REF_KINDS.some(([re]) => re.test(ref))
@@ -68,12 +69,37 @@ export function render(profiles: Profiles): string {
   return lines.join("\n");
 }
 
+/**
+ * Every rule a saved profile must meet. The CLI and the control panel's server
+ * both call this, so a value refused in one is refused in the other. Messages
+ * never repeat a field's value.
+ */
+export function checkProfile(name: string, p: Profile): string | null {
+  if (!NAME.test(name)) return "profile names are lowercase letters, digits, dot, dash and underscore";
+  if (p.port !== undefined && (!Number.isInteger(p.port) || p.port < 1 || p.port > 65535)) return "port must be a whole number from 1 to 65535";
+  if (p.url) {
+    let parsed: URL | null = null;
+    try { parsed = new URL(p.url); } catch {}
+    if (parsed?.password) return "refusing: --url embeds a password. Store the URL without it and add the credential with --secret.";
+  }
+  for (const field of ["host", "user", "url", "notes", "kind"] as const) {
+    if (p[field] && LOOKS_SECRET.test(p[field]!)) return `refusing: --${field} looks like it contains a credential. Store a reference with --secret instead.`;
+  }
+  for (const [key, ref] of Object.entries(p.secrets)) {
+    if (!SECRET_KEY.test(key)) return "secret names are letters, digits and underscore, starting with a letter or underscore";
+    const err = validateRef(ref);
+    if (err) return err;
+  }
+  return null;
+}
+
 type Parsed = { positional: string[]; flags: Record<string, string[]> };
 function parse(args: string[]): Parsed {
   const out: Parsed = { positional: [], flags: {} };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a.startsWith("--") && a !== "--yes") {
+    if (a === "--replace") (out.flags.replace ??= []).push("1");
+    else if (a.startsWith("--") && a !== "--yes") {
       const [k, inline] = a.slice(2).split(/=(.*)/s, 2);
       const v = inline ?? args[++i];
       if (v === undefined) throw new Error(`--${k} needs a value`);
@@ -88,6 +114,7 @@ const USAGE = `usage:
   hashstack deploy show <name>
   hashstack deploy add <name> [--kind K] [--host H] [--user U] [--port N]
                               [--url URL] [--notes TEXT] [--secret NAME=REF]...
+                              [--replace]   (replace the profile instead of merging)
   hashstack deploy remove <name>
 
 Profiles live in ~/.config/hashstack/deploy/ (mode 600). Secrets are stored
@@ -133,53 +160,30 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
     return 0;
   }
   if (sub === "add") {
-    if (!name || !NAME.test(name)) {
-      console.error(name ? `profile names are lowercase [a-z0-9._-]: ${name}` : USAGE);
+    if (!name) {
+      console.error(USAGE);
       return 1;
     }
     const f = parsed.flags;
-    const p: Profile = profiles[name] ?? { secrets: {} };
+    const unknown = Object.keys(f).filter((k) => !["kind", "host", "user", "url", "notes", "port", "secret", "replace"].includes(k));
+    if (unknown.length) {
+      console.error(`unknown flag(s): ${unknown.map((k) => "--" + k).join(" ")}\n${USAGE}`);
+      return 1;
+    }
+    const p: Profile = (!f.replace && profiles[name]) || { secrets: {} };
     for (const key of ["kind", "host", "user", "url", "notes"] as const) if (f[key]) p[key] = f[key].at(-1);
-    if (f.port) {
-      const port = Number(f.port.at(-1));
-      if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        console.error(`invalid port: ${f.port.at(-1)}`);
-        return 1;
-      }
-      p.port = port;
-    }
-    if (p.url) {
-      let parsed: URL | null = null;
-      try { parsed = new URL(p.url); } catch {}
-      if (parsed?.password) {
-        console.error("refusing: --url embeds a password. Store the URL without it and add the credential with --secret.");
-        return 1;
-      }
-    }
-    for (const field of ["host", "user", "url", "notes", "kind"] as const) {
-      if (p[field] && LOOKS_SECRET.test(p[field]!)) {
-        console.error(`refusing: --${field} looks like it contains a credential. Store a reference with --secret instead.`);
-        return 1;
-      }
-    }
+    if (f.port) p.port = Number(f.port.at(-1));
     for (const pair of f.secret ?? []) {
       const eq = pair.indexOf("=");
-      const key = eq > 0 ? pair.slice(0, eq) : "";
-      const ref = eq > 0 ? pair.slice(eq + 1) : "";
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+      if (eq <= 0) {
         console.error(`--secret takes NAME=REF (e.g. SSH_KEY=file:~/.ssh/id_ed25519); got a malformed pair`);
         return 1;
       }
-      const err = validateRef(ref);
-      if (err) {
-        console.error(err);
-        return 1;
-      }
-      p.secrets[key] = ref;
+      p.secrets[pair.slice(0, eq)] = pair.slice(eq + 1);
     }
-    const unknown = Object.keys(f).filter((k) => !["kind", "host", "user", "url", "notes", "port", "secret"].includes(k));
-    if (unknown.length) {
-      console.error(`unknown flag(s): ${unknown.map((k) => "--" + k).join(" ")}\n${USAGE}`);
+    const err = checkProfile(name, p);
+    if (err) {
+      console.error(err);
       return 1;
     }
     profiles[name] = p;

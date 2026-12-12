@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { cmdDeploy, load as loadProfiles } from "./deploy.ts";
+import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = homedir();
@@ -234,15 +234,24 @@ function state() {
     skills: contextBill().map(([bytes, name]) => ({ name, bytes })),
     bundles: entries(bundles(), cfg.enabled),
     connectors: entries(connectors(), cfg.connected),
-    // Names and reference kinds only: the page never needs a host's secrets layout in detail.
+    // References, never values: profiles can only hold references (deploy.ts).
     deploy: Object.entries(loadProfiles(DEPLOY_PROFILES)).map(([name, p]) => ({
       name,
+      kind: p.kind ?? null,
       host: p.host ?? null,
       user: p.user ?? null,
+      port: p.port ?? null,
       url: p.url ?? null,
-      kind: p.kind ?? null,
-      secrets: Object.entries(p.secrets ?? {}).map(([key, ref]) => ({ key, via: ref.split(":")[0] })),
+      notes: p.notes ?? null,
+      secrets: Object.entries(p.secrets ?? {}).map(([key, ref]) => ({ key, ref })),
     })),
+    // The page checks input with these before sending; the server re-checks with checkProfile.
+    deployRules: {
+      name: DEPLOY_NAME.source,
+      secretKey: SECRET_KEY.source,
+      looksSecret: LOOKS_SECRET.source,
+      refs: REF_KINDS.map(([re, hint]) => ({ pattern: re.source, hint })),
+    },
   };
 }
 

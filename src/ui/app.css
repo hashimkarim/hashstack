@@ -233,3 +233,41 @@ dialog h2 { margin-bottom: 0.75rem; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ------------------------------------------------ deploy editing */
+.section-head { display: flex; gap: 1.25rem; align-items: flex-start; justify-content: space-between; }
+button.small { padding: 0.2rem 0.6rem; font-size: 0.82rem; }
+.row-actions { white-space: nowrap; text-align: right; }
+.row-actions button + button { margin-left: 0.4rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#target-dialog { max-width: 40rem; width: calc(100% - 2rem); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem 1rem; }
+.fields .wide { grid-column: 1 / -1; }
+label { display: grid; gap: 0.25rem; font-size: 0.88rem; font-weight: 500; }
+input, select, textarea {
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 400;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  min-width: 0;
+}
+input[readonly] { color: var(--muted); }
+[aria-invalid="true"] { border-color: var(--attention); outline: 1px solid var(--attention); }
+fieldset { border: 0; padding: 0; margin: 1.25rem 0 0; display: grid; gap: 0.5rem; }
+legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
+.secret-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.secret-rows li { display: grid; grid-template-columns: 1fr 1.2fr 1.4fr auto; gap: 0.5rem; align-items: center; }
+#secret-add { justify-self: start; }
+.form-error { color: var(--attention); margin-top: 1rem; }
+#target-form > .fine { margin-top: 1rem; }
+@media (max-width: 860px) {
+  .section-head { flex-direction: column; gap: 0.6rem; }
+  .fields { grid-template-columns: 1fr; }
+  .secret-rows li { grid-template-columns: 1fr 1fr; }
+  .secret-rows li button { justify-self: start; }
+  .row-actions { text-align: left; padding-top: 0.4rem; }
+}

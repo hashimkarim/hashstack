@@ -82,9 +82,12 @@ a yes.
 each launch, and opens it. It runs the same CLI commands you would type, one at a time, and shows
 their output. It never loads anything from the internet. Its token count
 covers the core, your overlay and installed skill descriptions; plugin
-skills and MCP servers aren't counted. Deploy targets are
-read-only there: add them with `hashstack deploy add` in a terminal, so
-secret references never pass through a browser form. Manual and plugin
+skills and MCP servers aren't counted. You can add, edit
+and remove deploy targets there too. The form takes secret *references* only
+(an environment variable, GitHub secret, keychain entry or key file path, in
+separate fields), checks them in the page with the same rules as the CLI, and
+the server checks again before anything is saved, so a pasted value is
+refused without being stored or echoed. Manual and plugin
 installs are shown as steps to copy, because the page can't do them for you.
 
 ## Deploy targets
