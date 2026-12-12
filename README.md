@@ -90,6 +90,23 @@ the server checks again before anything is saved, so a pasted value is
 refused without being stored or echoed. Manual and plugin
 installs are shown as steps to copy, because the page can't do them for you.
 
+### Desktop apps
+
+Two optional desktop apps live in [`desktop/`](desktop/), each its own
+package so the CLI keeps zero dependencies. Neither has an installer yet;
+run them from a checkout.
+
+- **Electron** ([`desktop/electron`](desktop/electron)): a window around
+  `hashstack ui`, using the same page and server. It's sandboxed, with no
+  Node access in the page, and it can show only the local panel. Run it with
+  `npm install && npm start`.
+- **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
+  that reads `hashstack status --json` and runs the same CLI commands. It
+  covers the session stack, bundles and connectors. Deploy targets stay in
+  the web panel. Run it with `cargo run --release`. On Fedora, install
+  `libxkbcommon-x11-devel` first; other distributions name the package
+  similarly.
+
 ## Deploy targets
 
 `hashstack deploy add` records where things deploy — host, user, port, URL,

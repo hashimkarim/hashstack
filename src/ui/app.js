@@ -246,7 +246,7 @@ function checkTarget(form) {
     if (!key && !valEl.value.trim()) continue;
     if (!new RegExp(r.secretKey).test(key)) return fail(keyEl, "Secret names are letters, digits and underscores, like SSH_KEY.");
     if (looksSecret.test(valEl.value) || !r.refs.some((x) => new RegExp(x.pattern).test(ref))) {
-      return fail(valEl, "That doesn't look like a name or path. Type where the secret lives, not the secret itself.");
+      return fail(valEl, `${key}: that doesn't look like a name or path. Type where the secret lives, not the secret itself.`);
     }
     secrets.push({ key, ref });
   }

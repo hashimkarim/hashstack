@@ -1,0 +1,29 @@
+[package]
+name = "hashstack-desktop"
+description = "Native hashstack window: reads `hashstack status --json` and runs the CLI."
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+# The same pin as the author's other gpui apps: gpui-kit moves gpui in lockstep.
+gpui-kit = { version = "=0.10.0", features = ["component"] }
+serde_json = "1"
+
+[dev-dependencies]
+gpui-kit = { version = "=0.10.0", features = ["component", "test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# Offscreen screenshots of the real window, drawn by GPUI's headless WGPU
+# renderer (no compositor, no window on screen):
+#   VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
+#     cargo test --test screenshots -- OUT_DIR
+[[test]]
+name = "screenshots"
+path = "tests/screenshots.rs"
+harness = false
+test = false
+
+[profile.dev]
+debug = 0

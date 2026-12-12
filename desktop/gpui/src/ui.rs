@@ -1,0 +1,445 @@
+//! The window. Same layout and words as the web panel: the session stack on
+//! the left, bundles and connectors on the right, and a bar at the bottom
+//! that asks before anything runs and then shows the command's output.
+
+use gpui_kit::{
+    component::{ActiveTheme, Disableable, button::*},
+    *,
+};
+
+use crate::cli::Cli;
+use crate::model::{self, Entry, Kind, Layer, LayerKind, State};
+
+const STACK_HEIGHT: f32 = 380.;
+const MIN_LAYER: f32 = 26.;
+// gpui takes one family name, with no generic "monospace". GNOME's default
+// mono font; where it's missing, gpui falls back to its own default.
+const MONO: &str = "Adwaita Mono";
+
+/// Waiting for a yes before running.
+#[derive(Clone)]
+pub struct Pending {
+    pub title: String,
+    pub detail: String,
+    pub verb: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Clone)]
+pub struct Output {
+    pub command: String,
+    pub code: Option<i32>,
+    pub text: String,
+}
+
+pub struct Panel {
+    cli: Cli,
+    state: Option<Result<State, String>>,
+    pending: Option<Pending>,
+    output: Option<Output>,
+    busy: bool,
+}
+
+/// Colours from the README badges, so the window reads as the same product as
+/// the web panel: green is the core, purple bundles, blue connectors, grey yours.
+fn layer_color(kind: LayerKind, dark: bool) -> Hsla {
+    let hex = match (kind, dark) {
+        (LayerKind::Core, false) => 0x1a7f37,
+        (LayerKind::Core, true) => 0x3fb950,
+        (LayerKind::Overlay, false) => 0x4ac26b,
+        (LayerKind::Overlay, true) => 0x7ee787,
+        (LayerKind::Bundle, false) => 0x8250df,
+        (LayerKind::Bundle, true) => 0xa371f7,
+        (LayerKind::Connector, false) => 0x0969da,
+        (LayerKind::Connector, true) => 0x58a6ff,
+        (LayerKind::Own, false) => 0x8c959f,
+        (LayerKind::Own, true) => 0x6e7681,
+    };
+    rgb(hex).into()
+}
+
+fn attention(dark: bool) -> Hsla {
+    rgb(if dark { 0xe8926f } else { 0xb35134 }).into()
+}
+
+impl Panel {
+    pub fn new(cli: Cli, cx: &mut Context<Self>) -> Self {
+        let mut panel = Self::with_state(cli, None);
+        panel.reload(cx);
+        panel
+    }
+
+    /// A panel with known state and no CLI call: used by the screenshots.
+    pub fn with_state(cli: Cli, state: Option<Result<State, String>>) -> Self {
+        Self { cli, state, pending: None, output: None, busy: false }
+    }
+
+    pub fn set_pending(&mut self, pending: Option<Pending>) {
+        self.pending = pending;
+    }
+
+    pub fn set_output(&mut self, output: Option<Output>) {
+        self.output = output;
+    }
+
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        let cli = self.cli.clone();
+        cx.spawn(async move |this, cx| {
+            let state = cx.background_spawn(async move { cli.state() }).await;
+            let _ = this.update(cx, |p, cx| {
+                p.state = Some(state);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn ask(&mut self, e: &Entry, cx: &mut Context<Self>) {
+        let verb = model::verb(e);
+        self.pending = Some(Pending {
+            title: format!("{verb} {}?", e.title),
+            detail: model::confirm_text(e),
+            verb: verb.into(),
+            args: model::command(e),
+        });
+        cx.notify();
+    }
+
+    fn ask_rewire(&mut self, cx: &mut Context<Self>) {
+        self.pending = Some(Pending {
+            title: "Rewire agent rules?".into(),
+            detail: "Refreshes the hashstack lines in ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md and ~/.gemini/GEMINI.md. Only the hashstack lines change; a file that isn't wired yet gets them at the top.".into(),
+            verb: "Rewire".into(),
+            args: vec!["rewire".into(), "--yes".into()],
+        });
+        cx.notify();
+    }
+
+    fn confirm(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = self.pending.take() else { return };
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        self.output = Some(Output { command: format!("hashstack {}", p.args.join(" ")), code: None, text: String::new() });
+        cx.notify();
+        let cli = self.cli.clone();
+        cx.spawn(async move |this, cx| {
+            let (ran, state) = cx
+                .background_spawn(async move {
+                    let ran = cli.run(&p.args);
+                    (ran, cli.state())
+                })
+                .await;
+            let _ = this.update(cx, |panel, cx| {
+                if let Some(out) = panel.output.as_mut() {
+                    out.code = Some(ran.code);
+                    out.text = ran.output;
+                }
+                panel.state = Some(state);
+                panel.busy = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    // ---------------------------------------------------------------- pieces
+
+    fn header(&self, state: Option<&State>, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let dark = theme.is_dark();
+        let mut agents = div().flex().flex_wrap().gap_2().ml_auto();
+        for a in state.map(|s| s.agents.as_slice()).unwrap_or_default().iter().filter(|a| a.found) {
+            let rules = a.rules.as_deref().unwrap_or("");
+            let ok = model::rules_ok(rules);
+            agents = agents.child(
+                div()
+                    .flex()
+                    .gap_1()
+                    .px_3()
+                    .py_0p5()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if ok { theme.border } else { attention(dark) })
+                    .text_sm()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(model::agent_label(&a.name).to_owned()))
+                    .child(div().text_color(if ok { theme.muted_foreground } else { attention(dark) }).child(model::rules_label(rules).to_owned())),
+            );
+        }
+        div()
+            .flex()
+            .items_center()
+            .gap_6()
+            .px_8()
+            .py_4()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(div().text_2xl().font_family(MONO).font_weight(FontWeight::BOLD).child("hashstack"))
+            .child(agents)
+            .child(
+                Button::new("rewire")
+                    .label("Rewire rules")
+                    .disabled(self.busy)
+                    .on_click(cx.listener(|p, _, _, cx| p.ask_rewire(cx))),
+            )
+    }
+
+    fn stack(&self, state: &State, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let dark = theme.is_dark();
+        let layers = model::layers(state);
+        let total: u64 = layers.iter().map(|l| l.bytes).sum();
+        // Each layer is as tall as its share, with room for its label.
+        let spare = (STACK_HEIGHT - MIN_LAYER * layers.len() as f32 - 3. * layers.len() as f32).max(0.);
+        let row = |l: &Layer| {
+            let h = MIN_LAYER + spare * l.bytes as f32 / total.max(1) as f32;
+            let detail = l.skills.map(|n| format!(" {n} skill{}", if n == 1 { "" } else { "s" }));
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .h(px(h))
+                .child(div().w(px(72.)).h_full().rounded(px(8.)).bg(layer_color(l.kind, dark)))
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .gap_1()
+                        .text_sm()
+                        .child(l.label.clone())
+                        .children(detail.map(|d| div().text_color(theme.muted_foreground).child(d))),
+                )
+                .child(div().text_sm().text_color(theme.muted_foreground).child(model::thousands(model::tokens(l.bytes))))
+        };
+        // Drawn top-down, so the core (first) ends up at the base.
+        let mut column = div().flex().flex_col().gap(px(3.)).mt_2();
+        for l in layers.iter().rev() {
+            column = column.child(row(l));
+        }
+        div()
+            .w(px(320.))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(div().text_xl().font_weight(FontWeight::BOLD).child("Loaded into every session"))
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .gap_2()
+                    .child(div().text_3xl().font_weight(FontWeight::BOLD).child(format!("≈ {}", model::thousands(model::tokens(total)))))
+                    .child(div().text_color(theme.muted_foreground).pb_1().child("tokens")),
+            )
+            .child(div().text_sm().text_color(theme.muted_foreground).child(
+                "Agents read this before your first message, so smaller is faster and cheaper. It counts the core rules, your overlay, and the descriptions of installed skills; plugin skills and MCP servers aren't counted.",
+            ))
+            .child(column)
+    }
+
+    fn row(&self, e: &Entry, ix: usize, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let dark = theme.is_dark();
+        let accent = layer_color(if e.kind == Kind::Bundle { LayerKind::Bundle } else { LayerKind::Connector }, dark);
+        let installed = e.skills.iter().filter(|(_, p)| *p).count();
+        let id = (if e.kind == Kind::Bundle { "bundle" } else { "connector" }, ix);
+        let entry = e.clone();
+        let action = (!e.coming_soon).then(|| {
+            Button::new(id)
+                .label(model::verb(e))
+                .disabled(self.busy)
+                .on_click(cx.listener(move |p, _, _, cx| p.ask(&entry, cx)))
+        });
+        div()
+            .flex()
+            .gap_4()
+            .py_4()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(div().w(px(3.)).flex_shrink_0().self_stretch().rounded_sm().bg(if e.on { accent } else { gpui_kit::transparent_black() }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(e.title.clone()))
+                            .child(div().text_xs().text_color(if e.on { accent } else { theme.muted_foreground }).child(model::state_label(e))),
+                    )
+                    .child(div().text_sm().text_color(theme.muted_foreground).child(e.description.clone()))
+                    .children((!e.skills.is_empty()).then(|| {
+                        div().text_xs().text_color(theme.muted_foreground).child(format!("{installed} of {} skills installed", e.skills.len()))
+                    })),
+            )
+            .children(action.map(|b| div().flex_shrink_0().child(b)))
+    }
+
+    fn section(&self, title: &str, hint: &str, entries: &[Entry], cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let mut rows = div().flex().flex_col().mt_3().border_t_1().border_color(theme.border);
+        for (ix, e) in entries.iter().enumerate() {
+            rows = rows.child(self.row(e, ix, cx));
+        }
+        div()
+            .flex()
+            .flex_col()
+            .child(div().text_xl().font_weight(FontWeight::BOLD).child(title.to_owned()))
+            .child(div().text_sm().text_color(cx.theme().muted_foreground).child(hint.to_owned()))
+            .child(rows)
+    }
+
+    fn bottom(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let theme = cx.theme();
+        let dark = theme.is_dark();
+        if let Some(p) = &self.pending {
+            return Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .px_8()
+                    .py_4()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .bg(theme.secondary)
+                    .child(
+                        div()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(div().font_weight(FontWeight::BOLD).child(p.title.clone()))
+                            .child(div().text_sm().text_color(theme.muted_foreground).child(p.detail.clone())),
+                    )
+                    .child(Button::new("cancel").label("Cancel").on_click(cx.listener(|p, _, _, cx| {
+                        p.pending = None;
+                        cx.notify();
+                    })))
+                    .child(Button::new("confirm").primary().label(p.verb.clone()).on_click(cx.listener(|p, _, _, cx| p.confirm(cx)))),
+            );
+        }
+        let out = self.output.as_ref()?;
+        let (status, color) = match out.code {
+            None => ("Running".to_owned(), theme.muted_foreground),
+            Some(0) => ("Finished".to_owned(), layer_color(LayerKind::Core, dark)),
+            Some(c) => (format!("Stopped with exit code {c}"), attention(dark)),
+        };
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .border_t_2()
+                .border_color(color)
+                .bg(theme.background)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_4()
+                        .px_8()
+                        .py_3()
+                        .border_b_1()
+                        .border_color(theme.border)
+                        .child(div().font_weight(FontWeight::BOLD).child(status))
+                        .child(div().flex_1().text_sm().font_family(MONO).text_color(theme.muted_foreground).child(out.command.clone()))
+                        .child(Button::new("close-output").label("Close").disabled(self.busy).on_click(cx.listener(|p, _, _, cx| {
+                            p.output = None;
+                            cx.notify();
+                        }))),
+                )
+                .child(
+                    div()
+                        .id("output")
+                        .max_h(px(220.))
+                        .overflow_y_scroll()
+                        .px_8()
+                        .py_3()
+                        .text_sm()
+                        .font_family(MONO)
+                        .child(strip_ansi(&out.text)),
+                ),
+        )
+    }
+}
+
+/// The skills CLI colours its output; a window shows it as plain text.
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for c in chars.by_ref() {
+                if c.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+impl Render for Panel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = match &self.state {
+            Some(Ok(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let header = self.header(state.as_ref(), cx);
+        let body = match &self.state {
+            None => div().p_8().child("Reading your stack…"),
+            Some(Err(e)) => div()
+                .p_8()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(div().font_weight(FontWeight::BOLD).child("Couldn't read your stack"))
+                .child(div().text_sm().font_family(MONO).child(e.clone())),
+            Some(Ok(s)) => {
+                let stack = self.stack(s, cx);
+                let bundles = self.section("Bundles", "Skill packs for kinds of work. Turn on only what you do.", &s.bundles, cx);
+                let connectors = self.section("Connectors", "Other apps that plug into your agents. Off unless you connect them.", &s.connectors, cx);
+                div().flex().gap_12().p_8().child(stack).child(
+                    div()
+                        .flex_1()
+                        .max_w(px(760.))
+                        .flex()
+                        .flex_col()
+                        .gap_10()
+                        .child(bundles)
+                        .child(connectors)
+                        .child(div().text_sm().text_color(cx.theme().muted_foreground).child(
+                            "Deploy targets are edited in the web panel: run hashstack ui.",
+                        )),
+                )
+            }
+        };
+        let bottom = self.bottom(cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(header)
+            .child(div().id("scroll").flex_1().min_h_0().overflow_y_scroll().child(body))
+            .children(bottom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn ansi_colours_are_stripped() {
+        assert_eq!(super::strip_ansi("\u{1b}[32m✓\u{1b}[0m done"), "✓ done");
+    }
+}

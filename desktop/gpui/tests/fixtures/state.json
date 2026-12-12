@@ -1,0 +1,394 @@
+{
+  "agents": [
+    {
+      "name": "claude",
+      "found": true,
+      "rules": "wired"
+    },
+    {
+      "name": "codex",
+      "found": true,
+      "rules": "wired"
+    },
+    {
+      "name": "gemini",
+      "found": true,
+      "rules": "wired"
+    },
+    {
+      "name": "cursor",
+      "found": true,
+      "rules": "project-level"
+    }
+  ],
+  "core": {
+    "bytes": 3133,
+    "overlayBytes": 44,
+    "overlay": "/home/user/.config/hashstack/overlay/AGENTS.md"
+  },
+  "skills": [
+    {
+      "name": "write-spec",
+      "bytes": 909
+    },
+    {
+      "name": "my-skill-1",
+      "bytes": 882
+    },
+    {
+      "name": "explore-unknowns",
+      "bytes": 757
+    },
+    {
+      "name": "close-spec",
+      "bytes": 586
+    },
+    {
+      "name": "my-skill-2",
+      "bytes": 553
+    },
+    {
+      "name": "my-skill-3",
+      "bytes": 524
+    },
+    {
+      "name": "review",
+      "bytes": 438
+    },
+    {
+      "name": "refactor-change",
+      "bytes": 432
+    },
+    {
+      "name": "write-docs",
+      "bytes": 427
+    },
+    {
+      "name": "my-skill-4",
+      "bytes": 405
+    },
+    {
+      "name": "my-skill-5",
+      "bytes": 388
+    },
+    {
+      "name": "my-skill-6",
+      "bytes": 375
+    },
+    {
+      "name": "my-skill-7",
+      "bytes": 374
+    },
+    {
+      "name": "my-skill-8",
+      "bytes": 342
+    },
+    {
+      "name": "write-tests",
+      "bytes": 340
+    },
+    {
+      "name": "my-skill-9",
+      "bytes": 323
+    },
+    {
+      "name": "compare-screenshots",
+      "bytes": 316
+    },
+    {
+      "name": "adb-coordination",
+      "bytes": 312
+    },
+    {
+      "name": "my-skill-10",
+      "bytes": 293
+    },
+    {
+      "name": "code-review",
+      "bytes": 268
+    },
+    {
+      "name": "screenshot-critique",
+      "bytes": 263
+    },
+    {
+      "name": "my-skill-11",
+      "bytes": 253
+    },
+    {
+      "name": "implement-spec",
+      "bytes": 244
+    },
+    {
+      "name": "android-agent-lab-projects",
+      "bytes": 242
+    },
+    {
+      "name": "my-skill-12",
+      "bytes": 242
+    },
+    {
+      "name": "my-skill-13",
+      "bytes": 192
+    }
+  ],
+  "bundles": [
+    {
+      "name": "coding",
+      "title": "Coding workflow",
+      "description": "Spec-driven development: write specs, implement in passes, review, refactor clean, write docs and tests.",
+      "question": "Do you build software features beyond quick scripts?",
+      "comingSoon": false,
+      "on": true,
+      "installs": [
+        {
+          "kind": "skills-cli",
+          "source": "dzhng/skills",
+          "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
+          "note": null,
+          "ref": "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a",
+          "skills": [
+            {
+              "name": "write-spec",
+              "present": true
+            },
+            {
+              "name": "implement-spec",
+              "present": true
+            },
+            {
+              "name": "close-spec",
+              "present": true
+            },
+            {
+              "name": "review",
+              "present": true
+            },
+            {
+              "name": "code-review",
+              "present": true
+            },
+            {
+              "name": "refactor-change",
+              "present": true
+            },
+            {
+              "name": "write-docs",
+              "present": true
+            },
+            {
+              "name": "write-tests",
+              "present": true
+            },
+            {
+              "name": "explore-unknowns",
+              "present": true
+            },
+            {
+              "name": "screenshot-critique",
+              "present": true
+            },
+            {
+              "name": "compare-screenshots",
+              "present": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hardware",
+      "title": "Hardware / PCB",
+      "description": "KiCad schematic & PCB analysis, DRC/ERC, EMC pre-compliance, SPICE, BOM and component sourcing.",
+      "question": "Do you do electronics, PCB design, or embedded work?",
+      "comingSoon": false,
+      "on": true,
+      "installs": [
+        {
+          "kind": "manual",
+          "source": "aklofas/kicad-happy",
+          "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
+          "note": "Claude Code: `/plugin marketplace add aklofas/kicad-happy` then install its plugin; other agents: `npx skills add aklofas/kicad-happy`.",
+          "ref": null,
+          "skills": []
+        },
+        {
+          "kind": "manual",
+          "source": "wokwi/skills",
+          "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
+          "note": "Firmware simulation: in Claude Code run `/plugin marketplace add wokwi/skills` (needs a free WOKWI_CLI_TOKEN).",
+          "ref": null,
+          "skills": []
+        },
+        {
+          "kind": "manual",
+          "source": "Adancurusul/embedded-debugger-mcp",
+          "credit": "embedded-debugger-mcp (MIT) — https://github.com/Adancurusul/embedded-debugger-mcp",
+          "note": "Flash/debug real boards over probe-rs: follow the README to add the MCP server.",
+          "ref": null,
+          "skills": []
+        }
+      ]
+    },
+    {
+      "name": "academic",
+      "title": "Academic / thesis",
+      "description": "Thesis writing, literature review, research design, citations, LaTeX, presentations, PDF conversion.",
+      "question": "Are you writing a thesis, paper, or doing academic research?",
+      "comingSoon": false,
+      "on": false,
+      "installs": [
+        {
+          "kind": "manual",
+          "source": "hashimkarim/thesis-skills",
+          "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
+          "note": "Clone https://github.com/hashimkarim/thesis-skills and run `python3 install.py --agent both`.",
+          "ref": null,
+          "skills": []
+        }
+      ]
+    },
+    {
+      "name": "design",
+      "title": "Frontend design",
+      "description": "Design judgment for new UI, plus a remediation pass that de-AI-ifies existing screens.",
+      "question": "Do you build user interfaces?",
+      "comingSoon": false,
+      "on": false,
+      "installs": [
+        {
+          "kind": "claude-plugin",
+          "source": "frontend-design@claude-plugins-official",
+          "credit": "Anthropic frontend-design (MIT) — https://github.com/anthropics/claude-plugins-official",
+          "note": null,
+          "ref": null,
+          "skills": []
+        },
+        {
+          "kind": "manual",
+          "source": "heydamir/unslop",
+          "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop",
+          "note": "In Claude Code run `claude plugin install unslop --marketplace heydamir/unslop`.",
+          "ref": null,
+          "skills": []
+        }
+      ]
+    },
+    {
+      "name": "web-data",
+      "title": "Web scraping & data",
+      "description": "A scraping escalation ladder: plain fetch, then Scrapling (TLS impersonation, stealth browser, MCP + agent skill).",
+      "question": "Do you scrape websites or collect web data?",
+      "comingSoon": false,
+      "on": false,
+      "installs": [
+        {
+          "kind": "manual",
+          "source": "D4Vinci/Scrapling",
+          "credit": "D4Vinci/Scrapling (BSD-3) — https://github.com/D4Vinci/Scrapling",
+          "note": "pip install 'scrapling[ai]' (pin the minor version — 0.x breaks); its agent skill ships in the repo under agent-skill/.",
+          "ref": null,
+          "skills": []
+        }
+      ]
+    },
+    {
+      "name": "deploy",
+      "title": "Release & deploy",
+      "description": "Per-platform release toolkits (Linux channels, macOS notarization, Windows package managers, Android, web). Being generalized from private toolkits; tracked for a future release.",
+      "question": "Do you publish apps or packages to app stores and package managers?",
+      "comingSoon": true,
+      "on": false,
+      "installs": []
+    }
+  ],
+  "connectors": [
+    {
+      "name": "android-agent-lab",
+      "title": "Android Agent Lab",
+      "description": "Share Android phones and emulators between agent threads: ADB claims, serialized commands, browser emulator previews.",
+      "question": "Do your agents test on Android devices or emulators?",
+      "comingSoon": false,
+      "on": true,
+      "installs": [
+        {
+          "kind": "skills-cli",
+          "source": "hashimkarim/android-agent-lab",
+          "credit": "Android Agent Lab — https://github.com/hashimkarim/android-agent-lab",
+          "note": null,
+          "ref": "79b6d844096e2666d8f4c255df14543081259c5c",
+          "skills": [
+            {
+              "name": "adb-coordination",
+              "present": true
+            },
+            {
+              "name": "android-agent-lab-projects",
+              "present": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "themespace",
+      "title": "themespace",
+      "description": "Design a palette and design system once, export it everywhere — including a DESIGN.md + tokens package your agents can follow.",
+      "question": "Do you want agents to build UI in your own design system?",
+      "comingSoon": false,
+      "on": false,
+      "installs": [
+        {
+          "kind": "manual",
+          "source": "hashimkarim/themespace",
+          "credit": "themespace — https://github.com/hashimkarim/themespace",
+          "note": "Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file.",
+          "ref": null,
+          "skills": []
+        }
+      ]
+    },
+    {
+      "name": "agenticdriver",
+      "title": "AgenticDriver",
+      "description": "One SDK for apps to run work on model APIs or on the agent CLIs you already have installed (Codex, Claude Code, Gemini CLI).",
+      "question": "Are you building an app that should run on your users' own agents?",
+      "comingSoon": false,
+      "on": false,
+      "installs": [
+        {
+          "kind": "manual",
+          "source": "agenticdriver/agenticdriver",
+          "credit": "AgenticDriver — https://github.com/agenticdriver/agenticdriver",
+          "note": "For app builders: npm install @agenticdriver/sdk — docs at https://github.com/agenticdriver/agenticdriver.",
+          "ref": null,
+          "skills": []
+        }
+      ]
+    }
+  ],
+  "deploy": [],
+  "deployRules": {
+    "name": "^[a-z0-9][a-z0-9._-]*$",
+    "secretKey": "^[A-Za-z_][A-Za-z0-9_]*$",
+    "looksSecret": "-----BEGIN [A-Z ]*PRIVATE KEY|\\b(ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|\\bsk-[A-Za-z0-9_-]{20,}|\\bAKIA[0-9A-Z]{16}\\b|\\bxox[abp]-[A-Za-z0-9-]{10,}",
+    "refs": [
+      {
+        "pattern": "^env:[A-Za-z_][A-Za-z0-9_]*$",
+        "hint": "env:VAR            environment variable"
+      },
+      {
+        "pattern": "^gh:[A-Za-z_][A-Za-z0-9_]*$",
+        "hint": "gh:NAME            GitHub Actions secret (gh secret set NAME)"
+      },
+      {
+        "pattern": "^keychain:[\\w.@-]+(\\/[\\w.@-]+)?$",
+        "hint": "keychain:svc[/acct] OS keychain entry"
+      },
+      {
+        "pattern": "^file:(~\\/|\\/)[\\w./@-]+$",
+        "hint": "file:~/path        key file path (e.g. ~/.ssh/id_ed25519)"
+      }
+    ]
+  }
+}
