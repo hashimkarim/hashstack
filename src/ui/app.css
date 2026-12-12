@@ -271,3 +271,6 @@ legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
   .secret-rows li button { justify-self: start; }
   .row-actions { text-align: left; padding-top: 0.4rem; }
 }
+@media (max-width: 1320px) and (min-width: 861px) {
+  .tagline { display: none; }
+}
