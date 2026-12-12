@@ -21,11 +21,28 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 type Server = Arc<Mutex<Option<Child>>>;
 
-/// HASHSTACK_CLI points at an installed package's dist/cli.js; otherwise use this checkout.
-fn cli_path() -> PathBuf {
-    std::env::var_os("HASHSTACK_CLI")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/cli.ts"))
+mod node;
+
+/// The CLI to serve: HASHSTACK_CLI if set, else the copy bundled with the app.
+/// Debug builds fall back to this checkout; a release build never does, so a
+/// broken bundle fails loudly instead of quietly using a source tree.
+fn cli_path(app: &tauri::App) -> Result<PathBuf, String> {
+    if let Some(p) = std::env::var_os("HASHSTACK_CLI") {
+        return Ok(PathBuf::from(p));
+    }
+    let bundled = app.path().resource_dir().map(|d| d.join("hashstack").join("dist").join("cli.js"));
+    if let Ok(p) = &bundled
+        && p.exists()
+    {
+        return Ok(p.clone());
+    }
+    #[cfg(debug_assertions)]
+    return Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/cli.ts"));
+    #[cfg(not(debug_assertions))]
+    Err(match bundled {
+        Ok(p) => format!("This install is missing its copy of the hashstack CLI ({}). Reinstall the app.", p.display()),
+        Err(e) => format!("Could not find the app's resources: {e}. Reinstall the app."),
+    })
 }
 
 /// The URL `hashstack ui` prints once it is listening, if this line is it.
@@ -36,13 +53,16 @@ fn panel_url(line: &str) -> Option<Url> {
         .then_some(url)
 }
 
-fn start_server(server: &Server) -> Result<Url, String> {
-    let cli = cli_path();
-    let node = std::env::var("HASHSTACK_NODE").unwrap_or_else(|_| "node".into());
+fn start_server(server: &Server, cli: PathBuf) -> Result<Url, String> {
     if !cli.exists() {
         return Err(format!("hashstack CLI not found at {}. Set HASHSTACK_CLI.", cli.display()));
     }
-    let mut child = Command::new(&node)
+    let node = node::find()?;
+    let mut cmd = Command::new(&node.bin);
+    if let Some(path) = &node.path {
+        cmd.env("PATH", path);
+    }
+    let mut child = cmd
         .arg("--no-warnings")
         .arg(&cli)
         .args(["ui", "--no-open", "--exit-with-stdin"])
@@ -52,7 +72,7 @@ fn start_server(server: &Server) -> Result<Url, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("could not run {node}: {e}. Install Node 23.6+ or set HASHSTACK_NODE."))?;
+        .map_err(|e| format!("could not run {}: {e}", node.bin.display()))?;
 
     let (tx, rx) = mpsc::channel::<String>();
     let stdout = child.stdout.take().expect("piped");
@@ -106,7 +126,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
-            match start_server(&setup_server) {
+            match cli_path(app).and_then(|cli| start_server(&setup_server, cli)) {
                 Ok(url) => {
                     let origin = url.origin();
                     WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))

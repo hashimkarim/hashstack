@@ -9,7 +9,7 @@
     "hashstack": "./dist/cli.js"
   },
   "engines": {
-    "node": ">=23.6"
+    "node": ">=22.18"
   },
   "scripts": {
     "test": "node --test \"tests/*.test.ts\"",

@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ["23.6", "24", "26"]
+        node: ["22.18", "24", "26"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,3 +34,29 @@ jobs:
       - run: node scripts/check-pins.ts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libxkbcommon-x11-dev webkit2gtk-driver xvfb
+      - name: Build the CLI the Tauri app bundles
+        run: node --no-warnings scripts/build.ts
+      - name: Tauri app tests
+        working-directory: desktop/tauri
+        run: cargo test --locked
+      - name: Tauri app, driven end to end
+        working-directory: desktop/tauri
+        run: |
+          cargo build --locked
+          cargo install tauri-driver --version 2.2.0 --locked
+          xvfb-run -a node test/e2e.ts
+      - name: gpui app tests (the screenshot harness needs a GPU and is left out)
+        working-directory: desktop/gpui
+        run: cargo test --locked --lib --test model --test cli --test ui

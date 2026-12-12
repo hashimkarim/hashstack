@@ -36,7 +36,7 @@ impl Cli {
                 code: out.status.code().unwrap_or(1),
                 output: format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)),
             },
-            Err(e) => Ran { code: 127, output: format!("could not run {}: {e}. Install Node 23.6+ or set HASHSTACK_NODE.", self.node) },
+            Err(e) => Ran { code: 127, output: format!("could not run {}: {e}. Install Node 22.18+ or set HASHSTACK_NODE.", self.node) },
         }
     }
 

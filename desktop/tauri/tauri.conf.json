@@ -1,14 +1,31 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "hashstack",
+  "mainBinaryName": "hashstack-app",
   "version": "0.1.0",
-  "identifier": "dev.hashstack.desktop",
+  "identifier": "io.github.hashimkarim.hashstack",
+  "build": {
+    "beforeBuildCommand": "node --no-warnings ../scripts/build.ts"
+  },
   "app": {
     "windows": [],
     "withGlobalTauri": false
   },
   "bundle": {
-    "active": false,
-    "icon": ["icons/icon.png"]
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "Control panel for your hashstack agent setup",
+    "longDescription": "A window around hashstack ui: see what loads into every agent session, turn skill bundles and connectors on or off, and record deploy targets. Needs Node.js 22.18 or newer.",
+    "license": "MIT",
+    "homepage": "https://github.com/hashimkarim/hashstack",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": {
+      "../../dist/": "hashstack/dist/",
+      "../../core/": "hashstack/core/",
+      "../../bundles/": "hashstack/bundles/",
+      "../../package.json": "hashstack/package.json",
+      "../../LICENSE": "hashstack/LICENSE"
+    }
   }
 }

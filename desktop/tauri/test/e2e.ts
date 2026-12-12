@@ -4,18 +4,23 @@
  * to leave the local panel, the page can't reach Tauri, and quitting stops
  * the server. Writes a screenshot to $SHOTS when set.
  *
+ * HASHSTACK_APP picks the binary (default: the debug build), for testing an
+ * installed or unpacked app. EXPECT_CLI, when set, must appear in the
+ * server's command line: proof the app ran the CLI it bundles, not a
+ * checkout.
+ *
  * Needs `cargo build` first, `cargo install tauri-driver --locked`, and on
  * Linux the WebKitWebDriver binary (Fedora ships it with webkit2gtk4.1).
  */
 import { strict as assert } from "node:assert";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const BIN = join(APP, "target", "debug", process.platform === "win32" ? "hashstack.exe" : "hashstack");
+const BIN = process.env.HASHSTACK_APP ?? join(APP, "target", "debug", process.platform === "win32" ? "hashstack-app.exe" : "hashstack-app");
 const HOME = mkdtempSync(join(tmpdir(), "hs-tauri-"));
 mkdirSync(join(HOME, ".claude"));
 const DRIVER = "http://127.0.0.1:4444";
@@ -48,6 +53,11 @@ try {
     await sleep(200);
   }
   const origin = new URL(await wd("GET", `${s}/url`)).origin;
+  if (process.env.EXPECT_CLI) {
+    const servers = execFileSync("ps", ["-eo", "args"], { encoding: "utf8" }).split("\n").filter((l) => l.includes("ui --no-open --exit-with-stdin"));
+    assert.ok(servers.length > 0 && servers.every((l) => l.includes(process.env.EXPECT_CLI!)), `server ran: ${servers.join(" | ")}`);
+    console.log(`  server: ${servers[0]}`);
+  }
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.equal(await wd("GET", `${s}/title`), "hashstack");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));

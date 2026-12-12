@@ -7,7 +7,7 @@
 
 <p>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/license-dark.svg"><img alt="license: MIT" src="assets/badges/license-light.svg"></picture></a>
-  <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/node-dark.svg"><img alt="node: >=23.6" src="assets/badges/node-light.svg"></picture></a>
+  <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/node-dark.svg"><img alt="node: >=22.18" src="assets/badges/node-light.svg"></picture></a>
   <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/deps-dark.svg"><img alt="dependencies: 0" src="assets/badges/deps-light.svg"></picture></a>
   <a href="bundles/bundles.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/bundles-dark.svg"><img alt="bundles: 6" src="assets/badges/bundles-light.svg"></picture></a>
 </p>
@@ -43,7 +43,7 @@ bet:
 
 ## Install
 
-Requires Node.js 23.6+ (the CLI is TypeScript, run natively — no build) and
+Requires Node.js 22.18+ (the CLI is TypeScript, run natively — no build) and
 at least one agent (e.g. [Claude Code](https://claude.com/claude-code)).
 
 ```sh
@@ -95,22 +95,40 @@ installs are shown as steps to copy, because the page can't do them for you.
 ### Desktop apps
 
 Two optional desktop apps live in [`desktop/`](desktop/), each its own
-package so the CLI keeps zero dependencies. Neither has an installer yet;
-run them from a checkout.
+package so the CLI keeps zero dependencies.
 
 - **Tauri** ([`desktop/tauri`](desktop/tauri)): a window around
   `hashstack ui`, using the same page and server on the system web view, so
-  a release build is about 13 MB rather than a bundled browser. The page gets no access to Tauri or Node, can
-  show only the local panel, and the server exits with the window even if
-  the app is killed. Run it with `cargo run`. On Fedora, install
-  `webkit2gtk4.1-devel`; other systems are listed in
-  [Tauri's prerequisites](https://tauri.app/start/prerequisites/).
+  a release build is about 13 MB rather than a bundled browser. The page
+  gets no access to Tauri or Node, can show only the local panel, and the
+  server exits with the window even if the app is killed.
 - **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
   that reads `hashstack status --json` and runs the same CLI commands. It
   covers the session stack, bundles and connectors. Deploy targets stay in
-  the web panel. Run it with `cargo run`. On Fedora, install
-  `libxkbcommon-x11-devel` first; other distributions name the package
-  similarly.
+  the web panel. It has no installer; run it from a checkout with
+  `cargo run`. On Fedora, install `libxkbcommon-x11-devel` first.
+
+**Installers.** The Tauri app is built for Linux (`.deb`, `.rpm`,
+AppImage), Windows (`.msi`, setup `.exe`) and macOS (`.dmg`) by the release
+workflow, from a version tag. The installers are **unsigned**: macOS asks
+you to approve the app under System Settings → Privacy & Security, and
+Windows SmartScreen asks you to choose "Run anyway". Each app carries its
+own copy of the CLI, as the app `hashstack-app`; the `hashstack` command
+itself still comes from npm or a checkout.
+
+The app needs Node.js 22.18 or newer, because the CLI and the skill installs
+run on it. It uses the first new-enough `node` on your `PATH`, then on your
+login shell's `PATH` (so nvm, fnm and Homebrew installs are found from a
+desktop launcher, even past an older distro Node), and `HASHSTACK_NODE`
+overrides both. If none is found, or it's
+too old, the app says so instead of opening.
+
+To build the installers yourself, run `cargo tauri build` in
+`desktop/tauri` (needs `cargo install tauri-cli`). For a quick `cargo run`
+there, run `npm run build` at the root once first: the app bundles that
+build. On Fedora, install
+`webkit2gtk4.1-devel` first; other systems are listed in
+[Tauri's prerequisites](https://tauri.app/start/prerequisites/).
 
 ## Deploy targets
 

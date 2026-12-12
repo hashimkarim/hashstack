@@ -1,0 +1,88 @@
+name: release
+
+# Builds the Tauri app's installers. From a version tag (vX.Y.Z, matching
+# desktop/tauri/tauri.conf.json) it also drafts a GitHub release with them;
+# run by hand, it only uploads them as workflow artifacts. Unsigned.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node --test "tests/*.test.ts"
+
+  bundle:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported Ubuntu, so the AppImage and .deb run on older glibc too.
+          - os: ubuntu-22.04
+            args: ""
+            out: target/release/bundle
+          - os: windows-latest
+            args: ""
+            out: target/release/bundle
+          - os: macos-latest
+            args: --target universal-apple-darwin
+            out: target/universal-apple-darwin/release/bundle
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf file
+      - name: Both macOS architectures
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo install tauri-cli --version "^2" --locked
+      - name: Build installers
+        working-directory: desktop/tauri
+        run: cargo tauri build ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            desktop/tauri/${{ matrix.out }}/deb/*.deb
+            desktop/tauri/${{ matrix.out }}/rpm/*.rpm
+            desktop/tauri/${{ matrix.out }}/appimage/*.AppImage
+            desktop/tauri/${{ matrix.out }}/msi/*.msi
+            desktop/tauri/${{ matrix.out }}/nsis/*.exe
+            desktop/tauri/${{ matrix.out }}/dmg/*.dmg
+          if-no-files-found: error
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Draft the release (publish it by hand after checking)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --draft --title "hashstack $GITHUB_REF_NAME" --notes "Unsigned installers for the hashstack desktop app. Needs Node.js 22.18+. See the README's Desktop apps section."

@@ -2,7 +2,7 @@
 /**
  * hashstack — a curated agent stack you can keep or customize.
  *
- * Zero dependencies; runs directly on Node >= 23.6 (native type stripping).
+ * Zero dependencies; runs directly on Node >= 22.18 (native type stripping).
  * Commands: init, status, enable, disable, connectors, connect, disconnect,
  * deploy, doctor, update, rewire, secrets.
  * Nothing is changed without confirmation; status and doctor are read-only.
