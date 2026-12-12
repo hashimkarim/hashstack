@@ -69,7 +69,19 @@ a yes.
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
 | `update` | Pull hashstack, refresh rule files, reinstall at the pinned versions |
 | `rewire` | Refresh rule files after editing your overlay |
+| `ui` | Open a local control panel in your browser: what loads into every session, bundles, connectors, deploy targets |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
+
+### The control panel
+
+`hashstack ui` serves a page on `127.0.0.1` with a token made fresh for
+each launch, and opens it. It runs the same CLI commands you would type, one at a time, and shows
+their output. It never loads anything from the internet. Its token count
+covers the core, your overlay and installed skill descriptions; plugin
+skills and MCP servers aren't counted. Deploy targets are
+read-only there: add them with `hashstack deploy add` in a terminal, so
+secret references never pass through a browser form. Manual and plugin
+installs are shown as steps to copy, because the page can't do them for you.
 
 ## Deploy targets
 

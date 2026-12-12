@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { cmdDeploy } from "./deploy.ts";
+import { cmdDeploy, load as loadProfiles } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = homedir();
@@ -187,6 +187,54 @@ function contextBill(): Array<[number, string]> {
     }
   }
   return rows.sort((a, b) => b[0] - a[0]);
+}
+
+// ---------------------------------------------------------------- state (machine-readable)
+const rulesState = (name: string): string => {
+  const f = AGENTS[name].rules;
+  if (!f) return "project-level";
+  if (!existsSync(f)) return "missing";
+  const t = read(f);
+  return t.includes(`@${CORE}`) || t.includes(MARK_BEGIN) ? "wired" : "not wired";
+};
+
+/** Everything `status` knows, as data. The control panel reads only this. */
+function state() {
+  const cfg = loadConfig();
+  const detected = detectAgents();
+  const entries = (all: Record<string, Bundle>, on: string[]) =>
+    Object.entries(all).map(([name, b]) => ({
+      name,
+      title: b.title,
+      description: b.description,
+      question: b.question,
+      comingSoon: Boolean(b.coming_soon),
+      on: on.includes(name),
+      installs: (b.installs ?? []).map((e) => ({
+        kind: e.kind,
+        source: e.source,
+        credit: e.credit,
+        note: e.note ?? null,
+        ref: e.ref ?? null,
+        skills: (e.skills ?? []).map((s) => ({ name: s, present: existsSync(join(SKILLS_DIR, s, "SKILL.md")) })),
+      })),
+    }));
+  return {
+    agents: Object.keys(AGENTS).map((name) => ({ name, found: detected[name], rules: detected[name] ? rulesState(name) : null })),
+    core: { bytes: read(CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
+    skills: contextBill().map(([bytes, name]) => ({ name, bytes })),
+    bundles: entries(bundles(), cfg.enabled),
+    connectors: entries(connectors(), cfg.connected),
+    // Names and reference kinds only: the page never needs a host's secrets layout in detail.
+    deploy: Object.entries(loadProfiles(DEPLOY_PROFILES)).map(([name, p]) => ({
+      name,
+      host: p.host ?? null,
+      user: p.user ?? null,
+      url: p.url ?? null,
+      kind: p.kind ?? null,
+      secrets: Object.entries(p.secrets ?? {}).map(([key, ref]) => ({ key, via: ref.split(":")[0] })),
+    })),
+  };
 }
 
 // ---------------------------------------------------------------- commands
@@ -368,13 +416,14 @@ async function deploy(args: string[], assumeYes: boolean) {
 const USAGE = `usage: hashstack <command> [--yes]
 
   init                     detect agents, wire core rules, pick bundles
-  status | doctor          what's enabled, context bill, health (read-only)
+  status [--json] | doctor what's enabled, context bill, health (read-only)
   enable | disable <b>     opt-in skill bundles
   connectors               optional apps that plug into your agents
   connect | disconnect <c>
   deploy <list|show|add|remove>   deploy targets + secret references
   update                   pull hashstack, rewire rules, reinstall at pinned refs
   rewire                   refresh rule files after editing your overlay
+  ui [--port N] [--no-open] local control panel in your browser
   secrets                  where secrets go`;
 
 async function main() {
@@ -387,11 +436,17 @@ async function main() {
   };
   switch (cmd) {
     case "init": await cmdInit(yes); break;
-    case "status": cmdStatus(); break;
+    case "status": rest.includes("--json") ? console.log(JSON.stringify(state(), null, 2)) : cmdStatus(); break;
     case "doctor": cmdDoctor(); break;
     case "update": await cmdUpdate(yes); break;
     case "rewire": await wireRules(yes); break;
     case "secrets": cmdSecrets(); break;
+    case "ui": {
+      const p = rest.indexOf("--port");
+      const { startUi } = await import("./ui.ts");
+      await startUi({ port: p >= 0 ? Number(rest[p + 1]) : 0, open: !rest.includes("--no-open") });
+      break;
+    }
     case "connectors": cmdConnectors(); break;
     case "deploy": await deploy(rest, yes); break;
     case "enable": arg ? await cmdEnable(arg, yes) : need("bundle"); break;

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hashstack</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="wordmark">hashstack</span>
+      <span class="tagline">Your agent stack on this machine</span>
+    </div>
+    <ul class="agents" id="agents" aria-label="Coding agents"></ul>
+    <button class="quiet" id="rewire" type="button">Rewire rules</button>
+  </header>
+
+  <main class="layout">
+    <aside class="stack" aria-labelledby="stack-title">
+      <h2 id="stack-title">Loaded into every session</h2>
+      <p class="total" id="total"></p>
+      <p class="hint">Agents read this before your first message, so smaller is faster and cheaper. It counts the core rules, your overlay, and the descriptions of skills in <code>~/.agents/skills</code> and <code>~/.claude/skills</code>. Plugin skills, MCP servers and the rest of your rule files aren't counted, so the real total is higher.</p>
+      <ol class="column" id="column"></ol>
+    </aside>
+
+    <div class="content">
+      <section aria-labelledby="bundles-title">
+        <h2 id="bundles-title">Bundles</h2>
+        <p class="hint">Skill packs for kinds of work. Turn on only what you do.</p>
+        <ul class="rows" id="bundles"></ul>
+      </section>
+
+      <section aria-labelledby="connectors-title">
+        <h2 id="connectors-title">Connectors</h2>
+        <p class="hint">Other apps that plug into your agents. Off unless you connect them.</p>
+        <ul class="rows" id="connectors"></ul>
+      </section>
+
+      <section aria-labelledby="deploy-title">
+        <h2 id="deploy-title">Deploy targets</h2>
+        <p class="hint">Read-only here. Add or change targets with <code>hashstack deploy add</code> in a terminal, so secret references never pass through a browser form.</p>
+        <div id="deploy"></div>
+      </section>
+    </div>
+  </main>
+
+  <section class="activity" id="activity" hidden aria-live="polite" aria-labelledby="activity-title">
+    <div class="activity-head">
+      <h2 id="activity-title">Running</h2>
+      <code id="activity-command"></code>
+      <button class="quiet" id="activity-close" type="button">Close</button>
+    </div>
+    <pre id="activity-log"></pre>
+  </section>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <div id="confirm-body"></div>
+      <div class="dialog-actions">
+        <button value="cancel" class="quiet">Cancel</button>
+        <button value="ok" id="confirm-ok" class="primary"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <p class="fatal" id="fatal" hidden></p>
+</body>
+</html>
