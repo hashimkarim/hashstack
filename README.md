@@ -86,8 +86,10 @@ skills and MCP servers aren't counted. You can add, edit
 and remove deploy targets there too. The form takes secret *references* only
 (an environment variable, GitHub secret, keychain entry or key file path, in
 separate fields), checks them in the page with the same rules as the CLI, and
-the server checks again before anything is saved, so a pasted value is
-refused without being stored or echoed. Manual and plugin
+the server checks again before anything is saved. A value in a recognisable
+token format (GitHub, OpenAI-style, AWS, Slack, private keys) is refused
+without being stored or echoed; a plain password typed where a name belongs
+can't be told apart from a name, so the form says plainly not to. Manual and plugin
 installs are shown as steps to copy, because the page can't do them for you.
 
 ### Desktop apps
@@ -103,7 +105,7 @@ run them from a checkout.
 - **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
   that reads `hashstack status --json` and runs the same CLI commands. It
   covers the session stack, bundles and connectors. Deploy targets stay in
-  the web panel. Run it with `cargo run --release`. On Fedora, install
+  the web panel. Run it with `cargo run`. On Fedora, install
   `libxkbcommon-x11-devel` first; other distributions name the package
   similarly.
 

@@ -171,8 +171,10 @@ const SOURCES = [
 ];
 const sourceLabel = (ref) => SOURCES.find((x) => ref.startsWith(`${x.id}:`))?.long ?? "reference";
 
+let knownTargets = [];
 function renderDeploy(s) {
   deployRules = s.deployRules;
+  knownTargets = s.deploy.map((d) => d.name);
   if (!s.deploy.length) {
     $("deploy").replaceChildren(h("p", { class: "empty" }, "No deploy targets yet. Add one so your agents stop asking where things deploy."));
     return;
@@ -228,6 +230,7 @@ function checkTarget(form) {
   const looksSecret = new RegExp(r.looksSecret);
   const fail = (el, msg) => ({ el, msg });
   const v = (k) => form.elements[k].value.trim();
+  if (looksSecret.test(v("name"))) return fail(form.elements.name, "That name looks like a secret. Use a short label such as my-site.");
   if (!new RegExp(r.name).test(v("name"))) return fail(form.elements.name, "Use lowercase letters, digits, dots, dashes or underscores for the name.");
   for (const k of ["kind", "host", "user", "url", "notes"]) {
     if (looksSecret.test(v(k))) return fail(form.elements[k], `That ${k} looks like it contains a secret. Store a reference under Secrets instead.`);
@@ -244,6 +247,7 @@ function checkTarget(form) {
     const key = keyEl.value.trim();
     const ref = `${srcEl.value}:${valEl.value.trim()}`;
     if (!key && !valEl.value.trim()) continue;
+    if (looksSecret.test(key)) return fail(keyEl, "That secret name looks like a secret itself. Use a label such as SSH_KEY.");
     if (!new RegExp(r.secretKey).test(key)) return fail(keyEl, "Secret names are letters, digits and underscores, like SSH_KEY.");
     if (looksSecret.test(valEl.value) || !r.refs.some((x) => new RegExp(x.pattern).test(ref))) {
       return fail(valEl, `${key}: that doesn't look like a name or path. Type where the secret lives, not the secret itself.`);
@@ -258,6 +262,10 @@ $("target-form").addEventListener("submit", (ev) => {
   const form = ev.currentTarget;
   form.querySelectorAll("[aria-invalid]").forEach((el) => el.removeAttribute("aria-invalid"));
   const res = checkTarget(form);
+  if (!res.msg && !editing && knownTargets.includes(res.target.name)) {
+    res.el = form.elements.name;
+    res.msg = `${res.target.name} already exists. Use Edit on its row to change it.`;
+  }
   if (res.msg) {
     res.el.setAttribute("aria-invalid", "true");
     res.el.focus();

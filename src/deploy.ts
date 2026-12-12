@@ -75,6 +75,7 @@ export function render(profiles: Profiles): string {
  * never repeat a field's value.
  */
 export function checkProfile(name: string, p: Profile): string | null {
+  if (LOOKS_SECRET.test(name)) return "refusing: that profile name looks like a credential";
   if (!NAME.test(name)) return "profile names are lowercase letters, digits, dot, dash and underscore";
   if (p.port !== undefined && (!Number.isInteger(p.port) || p.port < 1 || p.port > 65535)) return "port must be a whole number from 1 to 65535";
   if (p.url) {
@@ -87,6 +88,8 @@ export function checkProfile(name: string, p: Profile): string | null {
   }
   for (const [key, ref] of Object.entries(p.secrets)) {
     if (!SECRET_KEY.test(key)) return "secret names are letters, digits and underscore, starting with a letter or underscore";
+    // A token is also a valid variable name (env:ghp_…), so the shape check alone can't catch it.
+    if (LOOKS_SECRET.test(key) || LOOKS_SECRET.test(ref)) return "refusing: that looks like a credential, not a reference. Store where the secret lives, never the secret itself.";
     const err = validateRef(ref);
     if (err) return err;
   }

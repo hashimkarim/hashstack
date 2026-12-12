@@ -176,6 +176,18 @@ test("deploy profiles store references, never values", () => {
   assert.match(run(["deploy", "list"], home).stdout, /no deploy profiles/);
 });
 
+test("ordinary names near token prefixes still save", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  for (const [name, ...flags] of [
+    ["flask-app", "--host", "task-queue.example.com"],
+    ["desk-01", "--secret", "SSH_KEY=file:~/.ssh/disk-key"],
+    ["runner", "--secret", "RUNNER=keychain:task-runner", "--secret", "SK_LIVE=env:SK_LIVE_KEY"],
+  ]) {
+    const r = run(["deploy", "add", name, ...flags, "--yes"], home);
+    assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+  }
+});
+
 test("the package build runs as plain JavaScript", () => {
   const b = spawnSync(process.execPath, ["--no-warnings", join(ROOT, "scripts", "build.ts")], { encoding: "utf8" });
   assert.equal(b.status, 0, b.stderr);

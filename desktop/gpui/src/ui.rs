@@ -74,6 +74,18 @@ impl Panel {
         Self { cli, state, pending: None, output: None, busy: false }
     }
 
+    pub fn state(&self) -> Option<&Result<State, String>> {
+        self.state.as_ref()
+    }
+
+    pub fn pending(&self) -> Option<&Pending> {
+        self.pending.as_ref()
+    }
+
+    pub fn output(&self) -> Option<&Output> {
+        self.output.as_ref()
+    }
+
     pub fn set_pending(&mut self, pending: Option<Pending>) {
         self.pending = pending;
     }
@@ -238,12 +250,12 @@ impl Panel {
             .child(column)
     }
 
-    fn row(&self, e: &Entry, ix: usize, cx: &mut Context<Self>) -> Div {
+    fn row(&self, e: &Entry, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
         let dark = theme.is_dark();
         let accent = layer_color(if e.kind == Kind::Bundle { LayerKind::Bundle } else { LayerKind::Connector }, dark);
         let installed = e.skills.iter().filter(|(_, p)| *p).count();
-        let id = (if e.kind == Kind::Bundle { "bundle" } else { "connector" }, ix);
+        let id = SharedString::from(format!("{}-{}", if e.kind == Kind::Bundle { "bundle" } else { "connector" }, e.name));
         let entry = e.clone();
         let action = (!e.coming_soon).then(|| {
             Button::new(id)
@@ -284,8 +296,8 @@ impl Panel {
     fn section(&self, title: &str, hint: &str, entries: &[Entry], cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
         let mut rows = div().flex().flex_col().mt_3().border_t_1().border_color(theme.border);
-        for (ix, e) in entries.iter().enumerate() {
-            rows = rows.child(self.row(e, ix, cx));
+        for e in entries {
+            rows = rows.child(self.row(e, cx));
         }
         div()
             .flex()

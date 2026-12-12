@@ -124,6 +124,9 @@ test("deploy targets: a secret-shaped value in any field is refused, never echoe
     target({ url: `https://admin:${SECRET}@example.com` }),
     target({ secrets: [{ key: "TOKEN", ref: SECRET }] }),
     target({ secrets: [{ key: "TOKEN", ref: `env:${SECRET}x-` }] }),
+    target({ secrets: [{ key: "TOKEN", ref: `env:${SECRET}` }] }), // a token is also a valid variable name
+    target({ secrets: [{ key: "TOKEN", ref: `gh:${SECRET}` }] }),
+    target({ secrets: [{ key: SECRET, ref: "env:API_TOKEN" }] }),
     target({ name: SECRET }),
   ];
   for (const t of cases) {
