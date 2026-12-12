@@ -101,8 +101,26 @@ function replaceBlock(existing: string, block: string): string {
   return existing.slice(0, start) + block + existing.slice(end + MARK_END.length).replace(/^\n/, "");
 }
 
+/** The hashstack checkout whose core these rules import, when this copy isn't it. */
+function checkoutWiredIn(rules: string): string | null {
+  for (const m of rules.matchAll(/^@(.+)\/core\/AGENTS\.md$/gm)) {
+    const root = m[1];
+    if (root !== ROOT && existsSync(join(root, ".git")) && existsSync(join(root, "src", "cli.ts"))) return root;
+  }
+  return null;
+}
+
 async function wireRules(assumeYes: boolean) {
   const detected = detectAgents();
+  // One owner per set of rule files. An installed copy (npm, the desktop app)
+  // defers to a checkout that is already wired in, rather than adding its own
+  // core beside it or refreshing blocks with an older core.
+  const claudeRules = AGENTS.claude.rules!;
+  const owner = CORE !== SHIPPED_CORE && existsSync(claudeRules) ? checkoutWiredIn(read(claudeRules)) : null;
+  if (owner) {
+    console.log(`ok      your rule files are wired to the hashstack checkout at ${owner}; run rewire from there`);
+    return;
+  }
   if (CORE !== SHIPPED_CORE && (!existsSync(CORE) || read(CORE) !== read(SHIPPED_CORE))) {
     mkdirSync(dirname(CORE), { recursive: true });
     writeFileSync(CORE, read(SHIPPED_CORE));
@@ -112,12 +130,15 @@ async function wireRules(assumeYes: boolean) {
   if (detected.claude) {
     const f = AGENTS.claude.rules!;
     const existing = existsSync(f) ? read(f) : "";
+    // A checkout takes over from an installed copy's core instead of importing both.
+    const installedCore = `@${join(CONFIG_DIR, "core", "AGENTS.md")}`;
+    const kept = CORE === SHIPPED_CORE ? existing.split("\n").filter((l) => l !== installedCore).join("\n").replace(/^\n+/, "") : existing;
     const imports = [`@${CORE}`, ...(existsSync(OVERLAY_RULES) ? [`@${OVERLAY_RULES}`] : [])];
-    const missing = imports.filter((l) => !existing.includes(l));
-    if (missing.length === 0) console.log(`ok      ${f} already imports the core`);
-    else if (await confirm(`Prepend core import(s) to ${f}?`, assumeYes)) {
+    const missing = imports.filter((l) => !kept.includes(l));
+    if (missing.length === 0 && kept === existing) console.log(`ok      ${f} already imports the core`);
+    else if (await confirm(`Point ${f} at the hashstack core?`, assumeYes)) {
       mkdirSync(dirname(f), { recursive: true });
-      writeFileSync(f, `${missing.join("\n")}\n\n${existing}`);
+      writeFileSync(f, missing.length ? `${missing.join("\n")}\n\n${kept}` : kept);
       console.log(`wired   ${f}`);
     }
   }
@@ -471,7 +492,7 @@ async function main() {
       const { startUi } = await import("./ui.ts");
       await startUi({ port, open: !rest.includes("--no-open") });
       // The pipe closes however the owner dies (quit, kill, crash), so the server can't outlive it.
-      if (rest.includes("--exit-with-stdin")) process.stdin.on("end", () => process.exit(0)).resume();
+      if (rest.includes("--exit-with-stdin")) process.stdin.on("end", () => process.exit(0)).on("close", () => process.exit(0)).resume();
       break;
     }
     case "connectors": cmdConnectors(); break;

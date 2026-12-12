@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { test } from "node:test";
@@ -200,4 +200,36 @@ test("the package build runs as plain JavaScript", () => {
   });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(JSON.parse(r.stdout).bundles.length > 0);
+});
+
+test("rule files keep one hashstack owner: a checkout wins over an installed copy", () => {
+  // An installed copy is the package layout without .git, as npm and the desktop app ship it.
+  const b = spawnSync(process.execPath, ["--no-warnings", join(ROOT, "scripts", "build.ts")], { encoding: "utf8" });
+  assert.equal(b.status, 0, b.stderr);
+  const pkg = mkdtempSync(join(tmpdir(), "hs-pkg-"));
+  for (const d of ["dist", "core", "bundles"]) cpSync(join(ROOT, d), join(pkg, d), { recursive: true });
+  cpSync(join(ROOT, "package.json"), join(pkg, "package.json"));
+  const installed = (args: string[], home: string) =>
+    spawnSync(process.execPath, [join(pkg, "dist", "cli.js"), ...args], { encoding: "utf8", env: { ...process.env, HOME: home } });
+  const coreImports = (home: string) =>
+    readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.startsWith("@") && l.endsWith("/core/AGENTS.md"));
+  const checkoutCore = `@${join(ROOT, "core", "AGENTS.md")}`;
+
+  // Checkout first: the installed copy leaves the wiring alone and says whose it is.
+  const a = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(a, ".claude"));
+  assert.equal(run(["rewire", "--yes"], a).status, 0);
+  assert.deepEqual(coreImports(a), [checkoutCore]);
+  const r = installed(["rewire", "--yes"], a);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(coreImports(a), [checkoutCore], "the installed copy added a second core import");
+  assert.match(r.stdout, new RegExp(`checkout at ${ROOT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+
+  // Installed copy first: the checkout takes over instead of stacking a second import.
+  const c = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(c, ".claude"));
+  assert.equal(installed(["rewire", "--yes"], c).status, 0);
+  assert.deepEqual(coreImports(c), [`@${join(c, ".config", "hashstack", "core", "AGENTS.md")}`]);
+  assert.equal(run(["rewire", "--yes"], c).status, 0);
+  assert.deepEqual(coreImports(c), [checkoutCore]);
 });

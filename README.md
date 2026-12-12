@@ -108,27 +108,34 @@ package so the CLI keeps zero dependencies.
   the web panel. It has no installer; run it from a checkout with
   `cargo run`. On Fedora, install `libxkbcommon-x11-devel` first.
 
-**Installers.** The Tauri app is built for Linux (`.deb`, `.rpm`,
-AppImage), Windows (`.msi`, setup `.exe`) and macOS (`.dmg`) by the release
-workflow, from a version tag. The installers are **unsigned**: macOS asks
-you to approve the app under System Settings → Privacy & Security, and
-Windows SmartScreen asks you to choose "Run anyway". Each app carries its
+**Installers.** The release workflow builds the Tauri app for Linux
+(`.deb`, `.rpm`, AppImage), Windows (`.msi`, setup `.exe`) and macOS
+(`.dmg`) from a version tag. It hasn't run yet, so there is no release to
+download: the Linux packages have been built and installed on clean Fedora
+44 and Ubuntu 24.04, while the Windows and macOS builds have never run.
+Installing skills from the Windows app is known not to work yet, because
+the CLI starts `npx` without a shell. The installers are **unsigned**
+(macOS builds get an ad-hoc signature so Apple Silicon doesn't call them
+damaged): macOS asks you to approve the app under System Settings → Privacy
+& Security, and Windows SmartScreen asks you to choose "Run anyway". Each app carries its
 own copy of the CLI, as the app `hashstack-app`; the `hashstack` command
-itself still comes from npm or a checkout.
+itself still comes from npm or a checkout. Your rule files have one owner:
+if they already import a hashstack checkout's core, an installed copy (the
+app or npm) leaves the wiring to that checkout and says so, and a checkout
+replaces an installed copy's import rather than adding a second one.
 
 The app needs Node.js 22.18 or newer, because the CLI and the skill installs
 run on it. It uses the first new-enough `node` on your `PATH`, then on your
 login shell's `PATH` (so nvm, fnm and Homebrew installs are found from a
 desktop launcher, even past an older distro Node), and `HASHSTACK_NODE`
-overrides both. If none is found, or it's
-too old, the app says so instead of opening.
+overrides both. If none is found, or it's too old, the app says so instead
+of opening.
 
 To build the installers yourself, run `cargo tauri build` in
 `desktop/tauri` (needs `cargo install tauri-cli`). For a quick `cargo run`
 there, run `npm run build` at the root once first: the app bundles that
-build. On Fedora, install
-`webkit2gtk4.1-devel` first; other systems are listed in
-[Tauri's prerequisites](https://tauri.app/start/prerequisites/).
+build. On Fedora, install `webkit2gtk4.1-devel` first; other systems are
+listed in [Tauri's prerequisites](https://tauri.app/start/prerequisites/).
 
 ## Deploy targets
 

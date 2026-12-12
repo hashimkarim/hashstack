@@ -24,6 +24,14 @@ jobs:
         with:
           node-version: "24"
       - run: node --test "tests/*.test.ts"
+      - name: The tag matches the versions it ships
+        if: startsWith(github.ref, 'refs/tags/v') && runner.os == 'Linux'
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          for f in package.json desktop/tauri/tauri.conf.json; do
+            got=$(node -p "require('./$f').version")
+            [ "$got" = "$want" ] || { echo "::error::$f is $got, tag is $GITHUB_REF_NAME"; exit 1; }
+          done
 
   bundle:
     needs: test
