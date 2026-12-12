@@ -1,0 +1,109 @@
+/**
+ * Drives the real Tauri app under a throwaway HOME, through tauri-driver
+ * (WebDriver; Linux and Windows only): the panel loads, the window refuses
+ * to leave the local panel, the page can't reach Tauri, and quitting stops
+ * the server. Writes a screenshot to $SHOTS when set.
+ *
+ * Needs `cargo build` first, `cargo install tauri-driver --locked`, and on
+ * Linux the WebKitWebDriver binary (Fedora ships it with webkit2gtk4.1).
+ */
+import { strict as assert } from "node:assert";
+import { spawn } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const BIN = join(APP, "target", "debug", process.platform === "win32" ? "hashstack.exe" : "hashstack");
+const HOME = mkdtempSync(join(tmpdir(), "hs-tauri-"));
+mkdirSync(join(HOME, ".claude"));
+const DRIVER = "http://127.0.0.1:4444";
+
+let session = "";
+const driver = spawn("tauri-driver", [], { env: { ...process.env, HOME }, stdio: "ignore" });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function wd(method: string, path: string, body?: unknown) {
+  const res = await fetch(DRIVER + path, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });
+  const json = await res.json();
+  if (!res.ok) throw new Error(`${method} ${path}: ${JSON.stringify(json.value)}`);
+  return json.value;
+}
+
+try {
+  for (let i = 0; ; i++) {
+    if (await fetch(DRIVER + "/status").then(() => true, () => false)) break;
+    if (i > 50) throw new Error("tauri-driver did not start");
+    await sleep(100);
+  }
+  const { sessionId } = await wd("POST", "/session", {
+    capabilities: { alwaysMatch: { browserName: "wry", "tauri:options": { application: BIN } } },
+  });
+  const s = (session = `/session/${sessionId}`);
+  const run = (script: string) => wd("POST", `${s}/execute/sync`, { script, args: [] });
+  const runAsync = (script: string) => wd("POST", `${s}/execute/async`, { script, args: [] });
+
+  for (let i = 0; (await wd("POST", `${s}/elements`, { using: "css selector", value: "#bundles li" })).length === 0; i++) {
+    if (i > 100) throw new Error("the panel never listed bundles");
+    await sleep(200);
+  }
+  const origin = new URL(await wd("GET", `${s}/url`)).origin;
+  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.equal(await wd("GET", `${s}/title`), "hashstack");
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+
+  // A real action through WebKit: the confirm dialog, the streamed output, the refreshed row.
+  const find = async (xpath: string) => Object.values(await wd("POST", `${s}/element`, { using: "xpath", value: xpath }))[0] as string;
+  const click = async (xpath: string) => wd("POST", `${s}/element/${await find(xpath)}/click`, {});
+  // textContent, not WebDriver's rendered text, which WebKitWebDriver returned empty here.
+  const text = (xpath: string): Promise<string> =>
+    run(`return document.evaluate(${JSON.stringify(xpath)}, document, null, 9, null).singleNodeValue?.textContent ?? ""`);
+  await click(`//ul[@id="bundles"]/li[contains(., "Academic")]//button`);
+  await click(`//button[@id="confirm-ok"]`);
+  for (let i = 0; (await text(`//*[@id="activity-title"]`)) !== "Finished"; i++) {
+    if (i > 100) throw new Error(`the action never finished: ${await text(`//*[@id="activity-title"]`)}`);
+    await sleep(200);
+  }
+  assert.equal(await text(`//*[@id="activity-command"]`), "hashstack enable academic --yes");
+  const academicButton = `//ul[@id="bundles"]/li[contains(., "Academic")]//button`;
+  for (let i = 0; (await text(academicButton)) !== "Turn off"; i++) {
+    if (i > 50) throw new Error(`the row never showed the new state: ${await text(academicButton)}`);
+    await sleep(200);
+  }
+  await click(`//button[@id="activity-close"]`);
+
+  // The deploy form, then the narrow layout, both drawn by the system web view.
+  await click(`//button[@id="deploy-add"]`);
+  await sleep(300);
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-dialog.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+  await click(`//button[@id="target-cancel"]`);
+  await wd("POST", `${s}/window/rect`, { width: 400, height: 860 });
+  await sleep(500);
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-narrow.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+
+  // No new windows, and no navigation away from the panel. Plain http, so the
+  // handler refuses without handing the test URL to the system browser.
+  assert.equal(await run(`return window.open("http://example.com/") === null`), true, "window.open was allowed");
+  await run(`location.href = "http://example.com/"`);
+  await sleep(800);
+  assert.equal(new URL(await wd("GET", `${s}/url`)).origin, origin, "navigated away from the panel");
+
+  // The page has no route into Tauri or Node.
+  assert.equal(await run(`return typeof window.__TAURI__ + "/" + typeof globalThis.require`), "undefined/undefined");
+  const invoke = await runAsync(`const done = arguments[arguments.length - 1];
+    const i = window.__TAURI_INTERNALS__;
+    if (!i) return done("no internals");
+    i.invoke("plugin:dialog|message", { message: "x" }).then(() => done("ALLOWED"), (e) => done("refused: " + e));`);
+  assert.ok(invoke !== "ALLOWED", "the page reached a Tauri command");
+  console.log(`  ipc: ${invoke}`);
+
+  // Ending the session kills the app outright, the harshest way it can go;
+  // the server must still go with it.
+  await wd("DELETE", s);
+  await sleep(1500);
+  assert.equal(await fetch(origin).then(() => true, () => false), false, "the ui server outlived the app");
+  console.log("tauri e2e: ok");
+} finally {
+  if (session) await wd("DELETE", session).catch(() => {}); // a failed run must not leave the app open
+  driver.kill();
+}

@@ -157,3 +157,28 @@ test("deploy targets: save, edit (replacing, not merging) and remove through the
   assert.equal(JSON.parse(rm.body.trim().split("\n").at(-1)!).exit, 0);
   assert.equal(JSON.parse(deployFile()).web, undefined);
 });
+
+test("a window that owns the server takes it down when it dies (--exit-with-stdin)", async () => {
+  const { spawn } = await import("node:child_process");
+  const cli = join(import.meta.dirname, "..", "src", "cli.ts");
+  const child = spawn(process.execPath, ["--no-warnings", cli, "ui", "--no-open", "--exit-with-stdin"], { stdio: ["pipe", "pipe", "inherit"] });
+  const url = await new Promise<string>((resolve, reject) => {
+    let out = "";
+    child.stdout.on("data", (b) => {
+      out += b;
+      const m = out.match(/hashstack ui: (\S+)/);
+      if (m) resolve(m[1]);
+    });
+    child.on("exit", (code) => reject(new Error(`exited early (${code}): ${out}`)));
+  });
+  try {
+    const origin = new URL(url).origin;
+    assert.equal((await fetch(origin)).status, 200);
+    const exited = new Promise((resolve) => child.on("exit", resolve));
+    child.stdin.end(); // what the OS does to the pipe when the owning window dies, however it dies
+    assert.equal(await Promise.race([exited.then(() => "exited"), new Promise((r) => setTimeout(() => r("still running"), 3000))]), "exited");
+    assert.equal(await fetch(origin).then(() => true, () => false), false);
+  } finally {
+    child.kill();
+  }
+});

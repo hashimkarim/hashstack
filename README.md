@@ -98,10 +98,13 @@ Two optional desktop apps live in [`desktop/`](desktop/), each its own
 package so the CLI keeps zero dependencies. Neither has an installer yet;
 run them from a checkout.
 
-- **Electron** ([`desktop/electron`](desktop/electron)): a window around
-  `hashstack ui`, using the same page and server. It's sandboxed, with no
-  Node access in the page, and it can show only the local panel. Run it with
-  `npm install && npm start`.
+- **Tauri** ([`desktop/tauri`](desktop/tauri)): a window around
+  `hashstack ui`, using the same page and server on the system web view, so
+  a release build is about 13 MB rather than a bundled browser. The page gets no access to Tauri or Node, can
+  show only the local panel, and the server exits with the window even if
+  the app is killed. Run it with `cargo run`. On Fedora, install
+  `webkit2gtk4.1-devel`; other systems are listed in
+  [Tauri's prerequisites](https://tauri.app/start/prerequisites/).
 - **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
   that reads `hashstack status --json` and runs the same CLI commands. It
   covers the session stack, bundles and connectors. Deploy targets stay in

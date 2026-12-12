@@ -442,6 +442,7 @@ const USAGE = `usage: hashstack <command> [--yes]
   update                   pull hashstack, rewire rules, reinstall at pinned refs
   rewire                   refresh rule files after editing your overlay
   ui [--port N] [--no-open] local control panel in your browser
+    [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
   secrets                  where secrets go`;
 
 async function main() {
@@ -463,12 +464,14 @@ async function main() {
       const p = rest.indexOf("--port");
       const port = p >= 0 ? Number(rest[p + 1]) : 0;
       if (!Number.isInteger(port) || port < 0 || port > 65535) {
-        console.error("usage: hashstack ui [--port 1-65535] [--no-open]");
+        console.error("usage: hashstack ui [--port 1-65535] [--no-open] [--exit-with-stdin]");
         process.exitCode = 1;
         break;
       }
       const { startUi } = await import("./ui.ts");
       await startUi({ port, open: !rest.includes("--no-open") });
+      // The pipe closes however the owner dies (quit, kill, crash), so the server can't outlive it.
+      if (rest.includes("--exit-with-stdin")) process.stdin.on("end", () => process.exit(0)).resume();
       break;
     }
     case "connectors": cmdConnectors(); break;
