@@ -1,19 +1,23 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, dirname } from "node:path";
+import { basename, delimiter, join, resolve, dirname } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "src", "cli.ts");
 
+// Node's homedir() reads HOME on Unix but USERPROFILE on Windows: set both,
+// or a Windows run touches the real profile.
+const homeEnv = (home: string) => ({ HOME: home, USERPROFILE: home });
+
 function run(args: string[], home?: string) {
   return spawnSync(process.execPath, [CLI, ...args], {
     cwd: ROOT,
     encoding: "utf8",
-    env: { ...process.env, ...(home ? { HOME: home } : {}) },
+    env: { ...process.env, ...(home ? homeEnv(home) : {}) },
   });
 }
 
@@ -66,6 +70,69 @@ test("init without a terminal shows every question it declined, and changes noth
   assert.match(r.stdout, /no terminal/);
   assert.doesNotMatch(r.stdout, /\(--yes\)/);
   assert.ok(!existsSync(join(home, ".claude", "CLAUDE.md")));
+});
+
+test("enable runs the pinned skills install through the npx beside its own Node (a .cmd shim on Windows)", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  // A Node install that is NOT on PATH: a copy of this node with a stand-in npx beside it.
+  // The CLI must use that npx, not the system's, which may sit on an older Node.
+  const bin = mkdtempSync(join(tmpdir(), "hs-node-"));
+  const node = join(bin, basename(process.execPath));
+  copyFileSync(process.execPath, node);
+  const log = join(home, "npx.json");
+  const fake = join(home, "fake-npx.mjs");
+  writeFileSync(fake, `
+    import { mkdirSync, writeFileSync } from "node:fs";
+    import { homedir } from "node:os";
+    import { join } from "node:path";
+    const args = process.argv.slice(2);
+    const path = Object.entries(process.env).find(([k]) => k.toUpperCase() === "PATH")[1];
+    writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args, path }));
+    args.forEach((a, i) => { if (a === "-s") { const d = join(homedir(), ".agents", "skills", args[i + 1]); mkdirSync(d, { recursive: true }); writeFileSync(join(d, "SKILL.md"), ""); } });
+  `);
+  if (process.platform === "win32") writeFileSync(join(bin, "npx.cmd"), `@"%~dp0${basename(node)}" "${fake}" %*\r\n`);
+  else writeFileSync(join(bin, "npx"), `#!/bin/sh\nexec "$(dirname "$0")/${basename(node)}" "${fake}" "$@"\n`, { mode: 0o755 });
+
+  const r = spawnSync(node, [CLI, "enable", "coding", "--yes"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...homeEnv(home) } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const e = JSON.parse(readFileSync(join(ROOT, "bundles", "bundles.json"), "utf8")).coding.installs[0];
+  const seen: { args: string[]; path: string } = JSON.parse(readFileSync(log, "utf8"));
+  assert.deepEqual(seen.args.slice(0, 5), ["-y", "skills@1.11.0", "add", "-g", `https://github.com/${e.source}/tree/${e.ref}`]);
+  assert.deepEqual(seen.args.filter((_, i) => seen.args[i - 1] === "-s"), e.skills);
+  assert.equal(seen.path.split(delimiter)[0], bin, "npx and the node it starts come from the CLI's own install");
+  assert.match(r.stdout, /enabled: coding/);
+});
+
+test("import lines use forward slashes and escape spaces, as Claude Code reads them", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs space-"));
+  mkdirSync(join(home, ".claude"));
+  mkdirSync(join(home, ".config", "hashstack", "overlay"), { recursive: true });
+  writeFileSync(join(home, ".config", "hashstack", "overlay", "AGENTS.md"), "## mine\n");
+  const r = run(["rewire", "--yes"], home);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const imports = readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.startsWith("@"));
+  assert.equal(imports.length, 2, imports.join("\n"));
+  assert.match(imports[0], /\/core\/AGENTS\.md$/);
+  assert.match(imports[1], /\/hs\\ space-[^/]*\/\.config\/hashstack\/overlay\/AGENTS\.md$/);
+  for (const l of imports) assert.ok(!/\\(?! )/.test(l), `only escaped spaces may use a backslash: ${l}`);
+  // Rewiring again recognises its own line instead of adding a second one.
+  run(["rewire", "--yes"], home);
+  const lines = readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.endsWith("/core/AGENTS.md"));
+  assert.equal(lines.length, 1);
+});
+
+test("the context bill counts skills written with Windows line endings", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  for (const [name, eol] of [["unix", "\n"], ["windows", "\r\n"]]) {
+    mkdirSync(join(home, ".agents", "skills", name), { recursive: true });
+    writeFileSync(join(home, ".agents", "skills", name, "SKILL.md"), ["---", "name: x", "description: does a thing", "---", "body"].join(eol));
+  }
+  const r = run(["status", "--json"], home);
+  assert.equal(r.status, 0, r.stderr);
+  const skills: Array<{ name: string; bytes: number }> = JSON.parse(r.stdout).skills;
+  const bytes = (n: string) => skills.find((s) => s.name === n)?.bytes;
+  assert.ok(bytes("unix")! > 0);
+  assert.ok(bytes("windows")! > 0, `a CRLF skill counts too: ${JSON.stringify(skills)}`);
 });
 
 test("init wiring is idempotent across agents (temp HOME)", () => {
@@ -167,7 +234,8 @@ test("deploy profiles store references, never values", () => {
     "--port", "2222", "--url", "https://app.example.com",
     "--secret", "SSH_KEY=file:~/.ssh/id_ed25519", "--secret", "API=env:APP_API_TOKEN", "--secret", "CI=gh:DEPLOY_KEY", "--yes"], home);
   assert.equal(ok.status, 0, ok.stderr);
-  assert.equal(statSync(join(dir, "profiles.json")).mode & 0o777, 0o600);
+  // Windows has no Unix modes (files there are 0o666 to Node); there the user profile's ACL protects it.
+  if (process.platform !== "win32") assert.equal(statSync(join(dir, "profiles.json")).mode & 0o777, 0o600);
   const doc = readFileSync(join(dir, "DEPLOY.md"), "utf8");
   assert.match(doc, /app@deploy\.example\.com \(port 2222\)/);
   assert.match(doc, /secret SSH_KEY: file:~\/\.ssh\/id_ed25519/);
@@ -208,7 +276,7 @@ test("the package build runs as plain JavaScript", () => {
   assert.doesNotMatch(readFileSync(join(dist, "cli.js"), "utf8"), /from ["']\.\/[\w-]+\.ts["']|import\(["']\.\/[\w-]+\.ts["']\)/);
   const r = spawnSync(process.execPath, [join(dist, "cli.js"), "status", "--json"], {
     encoding: "utf8",
-    env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), "hs-")) },
+    env: { ...process.env, ...homeEnv(mkdtempSync(join(tmpdir(), "hs-"))) },
   });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(JSON.parse(r.stdout).bundles.length > 0);
@@ -222,10 +290,10 @@ test("rule files keep one hashstack owner: a checkout wins over an installed cop
   for (const d of ["dist", "core", "bundles"]) cpSync(join(ROOT, d), join(pkg, d), { recursive: true });
   cpSync(join(ROOT, "package.json"), join(pkg, "package.json"));
   const installed = (args: string[], home: string) =>
-    spawnSync(process.execPath, [join(pkg, "dist", "cli.js"), ...args], { encoding: "utf8", env: { ...process.env, HOME: home } });
+    spawnSync(process.execPath, [join(pkg, "dist", "cli.js"), ...args], { encoding: "utf8", env: { ...process.env, ...homeEnv(home) } });
   const coreImports = (home: string) =>
     readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.startsWith("@") && l.endsWith("/core/AGENTS.md"));
-  const checkoutCore = `@${join(ROOT, "core", "AGENTS.md")}`;
+  const checkoutCore = `@${join(ROOT, "core", "AGENTS.md").replaceAll("\\", "/")}`;
 
   // Checkout first: the installed copy leaves the wiring alone and says whose it is.
   const a = mkdtempSync(join(tmpdir(), "hs-"));
@@ -241,7 +309,7 @@ test("rule files keep one hashstack owner: a checkout wins over an installed cop
   const c = mkdtempSync(join(tmpdir(), "hs-"));
   mkdirSync(join(c, ".claude"));
   assert.equal(installed(["rewire", "--yes"], c).status, 0);
-  assert.deepEqual(coreImports(c), [`@${join(c, ".config", "hashstack", "core", "AGENTS.md")}`]);
+  assert.deepEqual(coreImports(c), [`@${join(c, ".config", "hashstack", "core", "AGENTS.md").replaceAll("\\", "/")}`]);
   assert.equal(run(["rewire", "--yes"], c).status, 0);
   assert.deepEqual(coreImports(c), [checkoutCore]);
 });

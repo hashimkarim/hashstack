@@ -1,8 +1,10 @@
 name: release
 
-# Builds the Tauri app's installers. From a version tag (vX.Y.Z, matching
-# desktop/tauri/tauri.conf.json) it also drafts a GitHub release with them;
-# run by hand, it only uploads them as workflow artifacts. Unsigned.
+# Builds the installers for both desktop apps: the Tauri app (hashstack-app)
+# and the native gpui app (hashstack-native). From a version tag (vX.Y.Z,
+# matching package.json, tauri.conf.json and the gpui Cargo.toml) it also
+# drafts a GitHub release with them; run by hand, it only uploads them as
+# workflow artifacts. Unsigned.
 on:
   push:
     tags: ["v*"]
@@ -32,6 +34,8 @@ jobs:
             got=$(node -p "require('./$f').version")
             [ "$got" = "$want" ] || { echo "::error::$f is $got, tag is $GITHUB_REF_NAME"; exit 1; }
           done
+          got=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/gpui/Cargo.toml | head -1)
+          [ "$got" = "$want" ] || { echo "::error::desktop/gpui/Cargo.toml is $got, tag is $GITHUB_REF_NAME"; exit 1; }
 
   bundle:
     needs: test
@@ -79,9 +83,48 @@ jobs:
             desktop/tauri/${{ matrix.out }}/dmg/*.dmg
           if-no-files-found: error
 
+  bundle-native:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            formats: deb,appimage
+          - os: windows-latest
+            formats: nsis,wix
+          # Apple Silicon only: cargo-packager has no universal build.
+          - os: macos-latest
+            formats: dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-dev libxcb1-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev file
+      - run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Build installers
+        working-directory: desktop/gpui
+        run: cargo packager --release --formats ${{ matrix.formats }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-installers-${{ matrix.os }}
+          path: |
+            desktop/gpui/target/packages/*.deb
+            desktop/gpui/target/packages/*.AppImage
+            desktop/gpui/target/packages/*.exe
+            desktop/gpui/target/packages/*.msi
+            desktop/gpui/target/packages/*.dmg
+          if-no-files-found: error
+
   draft-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: bundle
+    needs: [bundle, bundle-native]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -93,4 +136,5 @@ jobs:
       - name: Draft the release (publish it by hand after checking)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --draft --title "hashstack $GITHUB_REF_NAME" --notes "Unsigned installers for the hashstack desktop app. Needs Node.js 22.18+. See the README's Desktop apps section."
+        run: |
+          gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --draft --title "hashstack $GITHUB_REF_NAME" --notes "Unsigned installers for the hashstack desktop apps: hashstack (Tauri, the web panel in a window) and hashstack native (gpui). Needs Node.js 22.20+. See the README's Desktop apps section."

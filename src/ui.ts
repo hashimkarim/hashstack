@@ -188,8 +188,9 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
   const url = `http://127.0.0.1:${port}/#t=${token}`;
   if (!opts.quiet) console.log(`hashstack ui: ${url}\nCtrl+C to stop.`);
   if (opts.open) {
-    const opener = process.platform === "darwin" ? "open" : process.platform === "linux" ? "xdg-open" : null;
-    if (opener) spawn(opener, [url], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+    // Windows has no opener binary; rundll32 hands the URL to the default browser without a shell.
+    const [cmd, ...args] = process.platform === "darwin" ? ["open"] : process.platform === "win32" ? ["rundll32", "url.dll,FileProtocolHandler"] : ["xdg-open"];
+    spawn(cmd, [...args, url], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
   }
   return { server, url, token, port };
 }

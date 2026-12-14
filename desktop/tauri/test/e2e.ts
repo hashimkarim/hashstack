@@ -26,7 +26,7 @@ mkdirSync(join(HOME, ".claude"));
 const DRIVER = "http://127.0.0.1:4444";
 
 let session = "";
-const driver = spawn("tauri-driver", [], { env: { ...process.env, HOME }, stdio: "ignore" });
+const driver = spawn("tauri-driver", [], { env: { ...process.env, HOME, USERPROFILE: HOME }, stdio: "ignore" });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function wd(method: string, path: string, body?: unknown) {
   const res = await fetch(DRIVER + path, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });

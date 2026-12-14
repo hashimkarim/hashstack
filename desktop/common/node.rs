@@ -2,18 +2,33 @@
 //! started. Launchers hand apps a minimal PATH without nvm, fnm or Homebrew,
 //! so after the app's own PATH this asks the user's login shell for its PATH.
 //! That PATH is also passed to the server, so the CLI's `npx` resolves too.
+//! Shared by both desktop apps (each includes it with `#[path]`).
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 /// The oldest Node the CLI declares (package.json `engines`).
-pub const MIN: (u32, u32) = (22, 18);
+pub const MIN: (u32, u32) = (22, 20);
 
+#[derive(Clone, Debug)]
 pub struct Node {
     pub bin: PathBuf,
     /// The PATH to give the server, when it differs from the app's own.
     pub path: Option<OsString>,
+}
+
+/// A command for a console program that opens no console window. Windows
+/// gives a windowed app's console children a window of their own otherwise.
+pub fn command(bin: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(bin);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
 }
 
 /// An executable named `name` in a PATH-style list, the way a shell picks it.
@@ -37,6 +52,7 @@ fn is_executable(p: &Path) -> bool {
 /// add themselves), or None if the shell can't be asked within a few seconds.
 #[cfg(unix)]
 fn login_shell_path() -> Option<OsString> {
+    use std::time::{Duration, Instant};
     let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
     let mut child = Command::new(shell)
         .args(["-ilc", r#"printf '\n__HS_PATH__%s__HS_PATH__\n' "$PATH""#])
@@ -72,7 +88,7 @@ pub fn parse_version(s: &str) -> Option<(u32, u32)> {
 }
 
 fn version(bin: &Path, path: Option<&OsString>) -> Option<String> {
-    let mut cmd = Command::new(bin);
+    let mut cmd = command(bin);
     cmd.arg("--version").stdin(Stdio::null()).stderr(Stdio::null());
     if let Some(p) = path {
         cmd.env("PATH", p);
@@ -130,9 +146,9 @@ mod tests {
 
     #[test]
     fn versions_compare_as_numbers() {
-        assert_eq!(parse_version("v22.18.0\n"), Some((22, 18)));
+        assert_eq!(parse_version("v22.20.0\n"), Some((22, 20)));
         assert!(parse_version("v23.0.0").unwrap() >= MIN);
-        assert!(parse_version("v22.9.9").unwrap() < MIN, "22.9 is older than 22.18, not newer");
+        assert!(parse_version("v22.9.9").unwrap() < MIN, "22.9 is older than 22.20, not newer");
         assert!(parse_version("v100.0.0").unwrap() >= MIN);
         assert_eq!(parse_version("garbage"), None);
     }

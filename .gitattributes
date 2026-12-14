@@ -1,0 +1,5 @@
+# LF everywhere, Windows checkouts included: the core snapshot is checked by hash.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary

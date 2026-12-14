@@ -6,6 +6,11 @@ edition = "2024"
 license = "MIT"
 publish = false
 
+# The installed command; `hashstack` is the npm CLI and `hashstack-app` the Tauri app.
+[[bin]]
+name = "hashstack-native"
+path = "src/main.rs"
+
 [dependencies]
 # The same pin as the author's other gpui apps: gpui-kit moves gpui in lockstep.
 gpui-kit = { version = "=0.10.0", features = ["component"] }
@@ -27,3 +32,28 @@ test = false
 
 [profile.dev]
 debug = 0
+
+# Installers: `cargo packager --release` (cargo install cargo-packager).
+# Each carries its own copy of the CLI, found by `cli::bundled`.
+[package.metadata.packager]
+product-name = "hashstack native"
+identifier = "io.github.hashimkarim.hashstack.native"
+description = "Native hashstack window: bundles, connectors and what loads into every session. Needs Node.js 22.20 or newer."
+homepage = "https://github.com/hashimkarim/hashstack"
+authors = ["Hashim Karim"]
+category = "DeveloperTool"
+out-dir = "target/packages"
+before-packaging-command = "node --no-warnings ../../scripts/build.ts && cargo build --release --locked"
+binaries = [{ path = "hashstack-native", main = true }]
+icons = ["../tauri/icons/32x32.png", "../tauri/icons/128x128.png", "../tauri/icons/icon.icns", "../tauri/icons/icon.ico"]
+resources = [
+  { src = "../../dist", target = "hashstack/dist" },
+  { src = "../../core", target = "hashstack/core" },
+  { src = "../../bundles", target = "hashstack/bundles" },
+  { src = "../../package.json", target = "hashstack/package.json" },
+  { src = "../../LICENSE", target = "hashstack/LICENSE" },
+]
+
+# What the binary links and dlopens (readelf -d, plus gpui's Vulkan and Wayland).
+[package.metadata.packager.deb]
+depends = ["libxcb1", "libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1", "libwayland-client0", "libwayland-egl1", "mesa-vulkan-drivers | vulkan-icd"]

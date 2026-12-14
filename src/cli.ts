@@ -2,7 +2,7 @@
 /**
  * hashstack — a curated agent stack you can keep or customize.
  *
- * Zero dependencies; runs directly on Node >= 22.18 (native type stripping).
+ * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
  * Commands: init, status, enable, disable, connectors, connect, disconnect,
  * deploy, doctor, update, rewire, secrets.
  * Nothing is changed without confirmation; status and doctor are read-only.
@@ -10,7 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
@@ -61,6 +61,24 @@ function saveConfig(cfg: Config) {
   writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + "\n");
 }
 
+// npx (and an npm-installed claude) are .cmd shims on Windows, which Node
+// starts only through a shell. Every argument passed this way comes from the
+// curated manifest (repo names, commit URLs, skill names), never from input.
+const viaShell = process.platform === "win32";
+
+// The skills CLI, pinned like the skills themselves. Unpinned, npm quietly
+// picks an older release on an older Node (22.18 got 1.5.18, which can't
+// clone a pinned commit). 1.11.0 needs Node 22.20, hence the CLI's floor.
+const SKILLS_CLI = "skills@1.11.0";
+
+// npx from the Node running this CLI, not whichever is first on PATH: an app
+// may run the CLI on a newer Node than the system one, and npx would
+// otherwise start the skills CLI on the old one.
+function withOwnNodeFirst(): NodeJS.ProcessEnv {
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  return { ...process.env, [key]: dirname(process.execPath) + delimiter + (process.env[key] ?? "") };
+}
+
 function which(bin: string): boolean {
   return spawnSync(process.platform === "win32" ? "where" : "which", [bin], { stdio: "ignore" }).status === 0;
 }
@@ -105,10 +123,14 @@ function replaceBlock(existing: string, block: string): string {
 }
 
 /** The hashstack checkout whose core these rules import, when this copy isn't it. */
+// A Claude Code import line. In imports a backslash escapes a space, so
+// Windows paths are written with forward slashes and spaces are escaped.
+const importOf = (path: string) => "@" + path.replaceAll("\\", "/").replaceAll(" ", "\\ ");
+
 function checkoutWiredIn(rules: string): string | null {
   for (const m of rules.matchAll(/^@(.+)\/core\/AGENTS\.md$/gm)) {
-    const root = m[1];
-    if (root !== ROOT && existsSync(join(root, ".git")) && existsSync(join(root, "src", "cli.ts"))) return root;
+    const root = m[1].replaceAll("\\ ", " ");
+    if (importOf(root) !== importOf(ROOT) && existsSync(join(root, ".git")) && existsSync(join(root, "src", "cli.ts"))) return resolve(root);
   }
   return null;
 }
@@ -134,9 +156,9 @@ async function wireRules(assumeYes: boolean) {
     const f = AGENTS.claude.rules!;
     const existing = existsSync(f) ? read(f) : "";
     // A checkout takes over from an installed copy's core instead of importing both.
-    const installedCore = `@${join(CONFIG_DIR, "core", "AGENTS.md")}`;
+    const installedCore = importOf(join(CONFIG_DIR, "core", "AGENTS.md"));
     const kept = CORE === SHIPPED_CORE ? existing.split("\n").filter((l) => l !== installedCore).join("\n").replace(/^\n+/, "") : existing;
-    const imports = [`@${CORE}`, ...(existsSync(OVERLAY_RULES) ? [`@${OVERLAY_RULES}`] : [])];
+    const imports = [importOf(CORE), ...(existsSync(OVERLAY_RULES) ? [importOf(OVERLAY_RULES)] : [])];
     const missing = imports.filter((l) => !kept.includes(l));
     if (missing.length === 0 && kept === existing) console.log(`ok      ${f} already imports the core`);
     else if (await confirm(`Point ${f} at the hashstack core?`, assumeYes)) {
@@ -187,7 +209,7 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
     const label = e.skills ? ` (${e.skills.length} curated skills)` : "";
     const pin = e.ref ? ` @ ${e.ref.slice(0, 12)}` : "";
     if (!(await confirm(`   Run \`npx skills add -g ${e.source}${pin}\`${label}?`, assumeYes))) return false;
-    if (spawnSync("npx", ["-y", "skills", "add", "-g", target, ...picks, "-y"], { stdio: "inherit" }).status !== 0) return false;
+    if (spawnSync("npx", ["-y", SKILLS_CLI, "add", "-g", target, ...picks, "-y"], { stdio: "inherit", shell: viaShell, env: withOwnNodeFirst() }).status !== 0) return false;
     // The skills CLI exits 0 when some -s names don't exist upstream; check ourselves.
     const missing = (e.skills ?? []).filter((s) => !existsSync(join(SKILLS_DIR, s, "SKILL.md")));
     if (missing.length) console.log(`   missing after install (renamed upstream?): ${missing.join(", ")}`);
@@ -199,7 +221,7 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
       return false;
     }
     if (!(await confirm(`   Run \`claude plugin install ${e.source}\`?`, assumeYes))) return false;
-    return spawnSync("claude", ["plugin", "install", e.source], { stdio: "inherit" }).status === 0;
+    return spawnSync("claude", ["plugin", "install", e.source], { stdio: "inherit", shell: viaShell }).status === 0;
   }
   console.log(`   ${e.note ?? "see credit link for install steps"}`);
   return true; // informational
@@ -215,7 +237,7 @@ function contextBill(): Array<[number, string]> {
       const f = join(dir, name, "SKILL.md");
       if (seen.has(name) || !existsSync(f)) continue;
       seen.add(name);
-      const m = read(f).match(/^---\n([\s\S]*?)\n---/);
+      const m = read(f).match(/^---\r?\n([\s\S]*?)\r?\n---/); // skills checked out on Windows have CRLF
       rows.push([m ? m[1].length : 0, name]);
     }
   }
@@ -228,7 +250,7 @@ const rulesState = (name: string): string => {
   if (!f) return "project-level";
   if (!existsSync(f)) return "missing";
   const t = read(f);
-  return t.includes(`@${CORE}`) || t.includes(MARK_BEGIN) ? "wired" : "not wired";
+  return t.includes(importOf(CORE)) || t.includes(MARK_BEGIN) ? "wired" : "not wired";
 };
 
 /** Everything `status` knows, as data. The control panel reads only this. */
@@ -396,7 +418,7 @@ function cmdDoctor() {
     console.log(`  agent ${name.padEnd(7)} ${detected[name] ? "found" : "not found"}`);
     if (detected[name] && spec.rules && existsSync(spec.rules)) {
       const t = read(spec.rules);
-      const wired = t.includes(`@${CORE}`) || t.includes(MARK_BEGIN);
+      const wired = t.includes(importOf(CORE)) || t.includes(MARK_BEGIN);
       console.log(`        rules   ${wired ? "wired" : "NOT wired (run hashstack init)"}`);
     }
   }

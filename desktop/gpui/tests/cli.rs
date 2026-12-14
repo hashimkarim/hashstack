@@ -9,7 +9,10 @@ fn reads_state_and_runs_commands_through_the_real_cli() {
     let home = std::env::temp_dir().join(format!("hs-gpui-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
     // SAFETY: this test binary has a single test, so nothing reads the environment concurrently.
-    unsafe { std::env::set_var("HOME", &home) };
+    unsafe {
+        std::env::set_var("HOME", &home);
+        std::env::set_var("USERPROFILE", &home); // what Node's homedir() reads on Windows
+    }
     let cli = Cli::from_env();
 
     let state = cli.state().expect("status --json parses");

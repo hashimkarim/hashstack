@@ -16,7 +16,7 @@ const OUT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "assets", "ba
 type Row = { name: string; label: string; message: string; light: string; dark: string; icon?: string };
 const BADGES: Row[] = [
   { name: "license", label: "license", message: "MIT", light: "#0969DA", dark: "#58A6FF" },
-  { name: "node", label: "node", message: ">=22.18", light: "#1A7F37", dark: "#3FB950", icon: "nodedotjs" },
+  { name: "node", label: "node", message: ">=22.20", light: "#1A7F37", dark: "#3FB950", icon: "nodedotjs" },
   { name: "deps", label: "deps", message: "0", light: "#B35134", dark: "#E8926F" },
   { name: "bundles", label: "bundles", message: "6", light: "#8250DF", dark: "#A371F7" },
 ];

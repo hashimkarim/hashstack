@@ -9,6 +9,7 @@ import { after, before, test } from "node:test";
 // no test can touch the real rule files, config or skills.
 const HOME = mkdtempSync(join(tmpdir(), "hs-ui-"));
 process.env.HOME = HOME;
+process.env.USERPROFILE = HOME; // what homedir() reads on Windows
 const { startUi } = await import("../src/ui.ts");
 
 let ui: Awaited<ReturnType<typeof startUi>>;

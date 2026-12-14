@@ -10,7 +10,7 @@
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -21,6 +21,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 type Server = Arc<Mutex<Option<Child>>>;
 
+#[path = "../../common/node.rs"]
 mod node;
 
 /// The CLI to serve: HASHSTACK_CLI if set, else the copy bundled with the app.
@@ -34,7 +35,7 @@ fn cli_path(app: &tauri::App) -> Result<PathBuf, String> {
     if let Ok(p) = &bundled
         && p.exists()
     {
-        return Ok(p.clone());
+        return Ok(plain(p));
     }
     #[cfg(debug_assertions)]
     return Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/cli.ts"));
@@ -43,6 +44,17 @@ fn cli_path(app: &tauri::App) -> Result<PathBuf, String> {
         Ok(p) => format!("This install is missing its copy of the hashstack CLI ({}). Reinstall the app.", p.display()),
         Err(e) => format!("Could not find the app's resources: {e}. Reinstall the app."),
     })
+}
+
+/// Windows reports the resource folder as a verbatim path (`\\?\C:\...`).
+/// Node 22.20 can't start a script given that way (it lstats `C:`), so pass
+/// the ordinary form. UNC and other paths are left as they are.
+fn plain(p: &std::path::Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => p.to_path_buf(),
+    }
 }
 
 /// The URL `hashstack ui` prints once it is listening, if this line is it.
@@ -58,7 +70,7 @@ fn start_server(server: &Server, cli: PathBuf) -> Result<Url, String> {
         return Err(format!("hashstack CLI not found at {}. Set HASHSTACK_CLI.", cli.display()));
     }
     let node = node::find()?;
-    let mut cmd = Command::new(&node.bin);
+    let mut cmd = node::command(&node.bin);
     if let Some(path) = &node.path {
         cmd.env("PATH", path);
     }
@@ -171,7 +183,15 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::panel_url;
+    use super::{panel_url, plain};
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn verbatim_drive_paths_become_ordinary_ones() {
+        assert_eq!(plain(Path::new(r"\\?\C:\Users\a\cli.js")), PathBuf::from(r"C:\Users\a\cli.js"));
+        assert_eq!(plain(Path::new(r"\\?\UNC\server\share\cli.js")), PathBuf::from(r"\\?\UNC\server\share\cli.js"));
+        assert_eq!(plain(Path::new("/usr/lib/hashstack/cli.js")), PathBuf::from("/usr/lib/hashstack/cli.js"));
+    }
 
     #[test]
     fn only_the_loopback_panel_line_is_taken() {

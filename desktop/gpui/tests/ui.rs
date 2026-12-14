@@ -18,7 +18,10 @@ fn clicking_a_bundle_asks_first_then_runs_the_cli(cx: &mut TestAppContext) {
     let home = std::env::temp_dir().join(format!("hs-gpui-ui-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
     // SAFETY: the only test in this binary; nothing else reads the environment.
-    unsafe { std::env::set_var("HOME", &home) };
+    unsafe {
+        std::env::set_var("HOME", &home);
+        std::env::set_var("USERPROFILE", &home); // what Node's homedir() reads on Windows
+    }
     cx.update(gpui_kit::init);
 
     let (window, panel) = cx.update(|cx| {
