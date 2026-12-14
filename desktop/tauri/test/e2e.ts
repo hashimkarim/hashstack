@@ -96,6 +96,8 @@ try {
   const academic = `//ul[@id="bundles"]/li[contains(., "Academic")]//button[@role="switch"]`;
   await click(academic);
   await click(`//button[@id="confirm-ok"]`);
+  // The dialog fades out before it unmounts; a fast action can finish inside that fade.
+  await waitFor(`//body[not(.//*[@id="confirm"])]`, "the confirm dialog to close");
   for (let i = 0; (await text(`//*[@id="activity-title"]`)) !== "Finished"; i++) {
     if (i > 100) throw new Error(`the action never finished: ${await text(`//*[@id="activity-title"]`)}`);
     await sleep(200);
