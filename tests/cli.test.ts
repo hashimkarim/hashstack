@@ -304,6 +304,8 @@ test("rule files keep one hashstack owner: a checkout wins over an installed cop
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(coreImports(a), [checkoutCore], "the installed copy added a second core import");
   assert.match(r.stdout, new RegExp(`checkout at ${ROOT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  const claude = JSON.parse(installed(["status", "--json"], a).stdout).agents.find((x: { name: string }) => x.name === "claude");
+  assert.equal(claude.rules, "wired", "the installed copy reported the checkout's wiring as not wired");
 
   // Installed copy first: the checkout takes over instead of stacking a second import.
   const c = mkdtempSync(join(tmpdir(), "hs-"));

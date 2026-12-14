@@ -292,7 +292,8 @@ const rulesState = (name: string): string => {
   if (!f) return "project-level";
   if (!existsSync(f)) return "missing";
   const t = read(f);
-  return t.includes(importOf(CORE)) || t.includes(MARK_BEGIN) ? "wired" : "not wired";
+  // An import of another hashstack checkout's core counts: that checkout owns the wiring.
+  return t.includes(importOf(CORE)) || t.includes(MARK_BEGIN) || checkoutWiredIn(t) ? "wired" : "not wired";
 };
 
 /** Everything `status` knows, as data. The control panel reads only this. */
