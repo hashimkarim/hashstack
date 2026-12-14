@@ -62,6 +62,41 @@ An installed package can move (the npx cache does), so it copies the core to
 asks what you work on, and enables matching bundles. Nothing installs without
 a yes.
 
+### Installing for someone (instructions for AI agents)
+
+If a user asks you to set hashstack up for them, your shell has no terminal
+for `init`'s questions: every prompt is printed and answered "no", and
+nothing changes. So you ask the questions in the chat and run each step
+with `--yes` once they agree. Offer them two ways:
+
+**In the chat (CLI).**
+
+1. Clone the repo as above, then run `node src/cli.ts status --json`. It is
+   read-only. `agents` shows which agents were found and whether their rule
+   files are wired. `bundles` lists each bundle with its `question`,
+   `description` and what it would install.
+2. Ask the user each bundle's `question` in your own words. Tell them which
+   rule files will get one line importing the core (one per detected agent,
+   e.g. `~/.claude/CLAUDE.md`). Skip bundles marked `comingSoon`.
+3. With their go-ahead, run `node src/cli.ts rewire --yes` to wire the core,
+   then `node src/cli.ts enable <bundle> --yes` for each bundle they chose.
+4. `enable` runs `skills-cli` and `claude-plugin` entries itself, through
+   `npx skills add -g` and `claude plugin install`. For `manual` entries it
+   only prints steps, yet still marks the bundle enabled. Show those steps
+   to the user, and run them yourself only if they ask you to.
+5. Finish with `node src/cli.ts status` and show them the context bill.
+
+**In a window (GUI).** Run `node src/cli.ts ui` as a background process. It
+opens the control panel in their browser and prints its address, a
+`http://127.0.0.1:<port>/#t=<token>` URL. Give them that URL in case no
+browser opened; on a remote machine use `--no-open` and forward the port.
+They toggle bundles and connectors themselves. Stop the process when
+they're done. The token is only valid for that run, so don't save it.
+
+Either way: don't run `init --yes`, which says yes to every bundle. Don't
+write to rule files by hand, and put no secrets in the chat (see
+`hashstack secrets`).
+
 ## Commands
 
 | Command | Does |

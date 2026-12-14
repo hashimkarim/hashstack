@@ -56,6 +56,18 @@ test("enable does not record a bundle when confirmation is unavailable", () => {
   assert.deepEqual(enabled, []);
 });
 
+test("init without a terminal shows every question it declined, and changes nothing", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(home, ".claude"));
+  const r = run(["init"], home); // what an agent's shell looks like: no TTY, no --yes
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /Prepend hashstack core block|Point .* at the hashstack core/);
+  assert.match(r.stdout, /Do you build software features beyond quick scripts\?/);
+  assert.match(r.stdout, /no terminal/);
+  assert.doesNotMatch(r.stdout, /\(--yes\)/);
+  assert.ok(!existsSync(join(home, ".claude", "CLAUDE.md")));
+});
+
 test("init wiring is idempotent across agents (temp HOME)", () => {
   const home = mkdtempSync(join(tmpdir(), "hs-"));
   for (const dir of [".claude", ".codex", ".gemini"]) mkdirSync(join(home, dir), { recursive: true });

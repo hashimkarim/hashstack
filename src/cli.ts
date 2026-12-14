@@ -74,7 +74,10 @@ async function confirm(prompt: string, assumeYes: boolean): Promise<boolean> {
     console.log(`${prompt} [y/N] y  (--yes)`);
     return true;
   }
-  if (!process.stdin.isTTY) return false;
+  if (!process.stdin.isTTY) {
+    console.log(`${prompt} [y/N] n  (no terminal; rerun with --yes to accept)`);
+    return false;
+  }
   rl ??= createInterface({ input: process.stdin, output: process.stdout });
   try {
     const a = (await rl.question(`${prompt} [y/N] `)).trim().toLowerCase();
