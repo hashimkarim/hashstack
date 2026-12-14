@@ -3,7 +3,7 @@
 //! that asks before anything runs and then shows the command's output.
 
 use gpui_kit::{
-    component::{ActiveTheme, Disableable, button::*},
+    component::{ActiveTheme, Disableable, button::*, text::TextView},
     *,
 };
 
@@ -12,8 +12,13 @@ use crate::model::{self, Entry, Kind, Layer, LayerKind, State};
 
 const STACK_HEIGHT: f32 = 380.;
 const MIN_LAYER: f32 = 26.;
-// gpui takes one family name, with no generic "monospace". GNOME's default
-// mono font; where it's missing, gpui falls back to its own default.
+// gpui takes one family name, with no generic "monospace", and falls back to
+// a proportional font when it's missing: name each platform's own mono font.
+#[cfg(target_os = "windows")]
+const MONO: &str = "Consolas";
+#[cfg(target_os = "macos")]
+const MONO: &str = "Menlo";
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 const MONO: &str = "Adwaita Mono";
 
 /// Waiting for a yes before running.
@@ -374,11 +379,19 @@ impl Panel {
                         .px_8()
                         .py_3()
                         .text_sm()
-                        .font_family(MONO)
-                        .child(strip_ansi(&out.text)),
+                        .child(TextView::markdown("output-text", code_block(&strip_ansi(&out.text))).selectable(true)),
                 ),
         )
     }
+}
+
+/// Output as a Markdown code block, so the text view shows it verbatim in a
+/// monospace font and lets it be selected and copied. The fence is longer
+/// than any run of backticks in the text.
+fn code_block(text: &str) -> String {
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest.max(2) + 1);
+    format!("{fence}text\n{}\n{fence}", text.trim_end())
 }
 
 /// The skills CLI colours its output; a window shows it as plain text.
@@ -453,5 +466,11 @@ mod tests {
     #[test]
     fn ansi_colours_are_stripped() {
         assert_eq!(super::strip_ansi("\u{1b}[32m✓\u{1b}[0m done"), "✓ done");
+    }
+
+    #[test]
+    fn output_with_backticks_stays_inside_its_code_block() {
+        assert_eq!(super::code_block("ok\n"), "```text\nok\n```");
+        assert_eq!(super::code_block("run `x` or ```y```"), "````text\nrun `x` or ```y```\n````");
     }
 }

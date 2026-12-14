@@ -38,7 +38,7 @@ mod shots {
         );
         cx.update(gpui_kit::init);
         let state = model::parse(FIXTURE).unwrap();
-        let cli = Cli { node: "node".into(), script: PathBuf::from("/nonexistent") };
+        let cli = Cli { node: Err("screenshots never run the CLI".into()), script: PathBuf::from("/nonexistent") };
 
         let coding = state.bundles.iter().find(|b| b.name == "coding").unwrap().clone();
         let shots: Vec<(&str, ThemeMode, Option<Pending>, Option<Output>)> = vec![
