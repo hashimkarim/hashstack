@@ -73,14 +73,15 @@ function renderStack(s) {
   const total = ls.reduce((n, l) => n + l.bytes, 0);
   $("total").replaceChildren(h("strong", {}, `≈ ${fmt(tokens(total))}`), " tokens");
   $("column").setAttribute("aria-label", `About ${fmt(tokens(total))} tokens loaded into every session`);
-  // Bottom-up, like the stack it is: the core sits at the base. Each layer is
-  // as tall as its share of the bill, with its label beside it.
+  // One bar, the core first: each layer is as wide as its share of the bill.
+  // The legend below names them, biggest first after the core.
+  $("bar").replaceChildren(...ls.map((l) => h("span", { class: l.kind, style: { flexGrow: String(l.bytes) }, title: `${l.label}: ≈ ${fmt(tokens(l.bytes))} tokens` })));
   $("column").replaceChildren(
     ...ls.map((l) => {
       const label = l.target ? h("a", { href: `#${l.target}` }, l.label) : l.label;
       const detail = l.count == null ? null : h("span", { class: "fine" }, ` ${l.count} skill${l.count === 1 ? "" : "s"}`);
-      return h("li", { class: `layer ${l.kind}`, style: { flexGrow: String(l.bytes) } },
-        h("span", { class: "slab", title: `${l.label}: ≈ ${fmt(tokens(l.bytes))} tokens` }),
+      return h("li", { class: `layer ${l.kind}` },
+        h("span", { class: "slab" }),
         h("span", { class: "name" }, label, detail),
         h("span", { class: "num" }, fmt(tokens(l.bytes))),
       );
@@ -140,7 +141,7 @@ function row(b, kind) {
   const autoInstalls = b.installs.filter((e) => e.kind !== "manual");
   const verbOn = kind === "connector" ? "Connect" : "Turn on";
   const verbOff = kind === "connector" ? "Disconnect" : "Turn off";
-  const state = b.comingSoon ? "Coming soon" : b.on ? (kind === "connector" ? "Connected" : "On") : "Off";
+  const state = b.comingSoon ? "Coming soon" : b.on ? (kind === "connector" ? "Connected" : "On") : "";
   const action = b.comingSoon ? null : b.on
     ? h("button", { type: "button", class: "quiet", onclick: () => askOff(b, kind) }, verbOff)
     : h("button", { type: "button", onclick: () => askOn(b, kind) }, b.installs.some((e) => e.kind !== "manual") ? verbOn : markVerb(kind));
@@ -397,7 +398,7 @@ async function newProfile(empty) {
 function renderProfiles(s) {
   const { profiles, backups } = s.rules;
   $("profile-chip").hidden = !profiles.active;
-  $("profile-chip").textContent = profiles.active ? `Profile: ${profiles.active}` : "";
+  $("profile-chip").textContent = profiles.active ?? "";
   const last = backups.at(-1);
   $("profiles").replaceChildren(
     profiles.list.length
@@ -406,7 +407,6 @@ function renderProfiles(s) {
           return h("li", { class: active ? "on" : "", title: p.agents.length ? `Rules for ${p.agents.map((a) => AGENT_NAMES[a]).join(", ")}` : "No rule files" },
             h("span", { class: "pdot", "aria-hidden": "true" }),
             h("span", { class: "pname" }, p.name),
-            h("span", { class: "pmeta" }, p.agents.length ? `${p.agents.length} file${p.agents.length === 1 ? "" : "s"}` : "empty"),
             active
               ? h("span", { class: "state on" }, "Active")
               : h("span", { class: "pact" },
