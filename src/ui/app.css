@@ -513,3 +513,13 @@ body.busy .setup .btn, body.busy .setup .pick, body.busy .more-toggle { opacity:
   .agent-extra { grid-column: 1 / -1; }
   .seg-label { display: none; }
 }
+
+/* ------------------------------------------------ rule profiles */
+.profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1rem; }
+.profile-actions .fine { margin-left: auto; }
+.profile-chip { font-size: 0.85rem; padding: 0.2rem 0.65rem; border: 1px solid var(--bundle); border-radius: 999px; color: var(--bundle); text-decoration: none; }
+#confirm-body input { width: 100%; }
+.setup-note { font-size: 0.88rem; color: var(--s-text); }
+.setup-note.muted { color: var(--s-muted); font-size: 0.82rem; }
+.picks.two { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.pick-check.round { border-radius: 50%; }

@@ -8,12 +8,13 @@
  * Nothing is changed without confirmation; status and doctor are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
+import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,6 +32,8 @@ const DEPLOY_DIR = join(CONFIG_DIR, "deploy");
 const DEPLOY_PROFILES = join(DEPLOY_DIR, "profiles.json");
 const DEPLOY_DOC = join(DEPLOY_DIR, "DEPLOY.md");
 const SKILLS_DIR = join(HOME, ".agents", "skills");
+const BACKUP_DIR = join(CONFIG_DIR, "backups");
+const PROFILES_DIR = join(CONFIG_DIR, "profiles");
 const MARK_BEGIN = "<!-- hashstack:begin -->";
 const MARK_END = "<!-- hashstack:end -->";
 
@@ -149,8 +152,18 @@ function checkoutWiredIn(rules: string): string | null {
   return null;
 }
 
+let backedUp = false;
+/** A backup before the first rule file hashstack ever writes; `force` makes a fresh one now. */
+function ensureBackup(force = false) {
+  if (backedUp || (!force && backups(BACKUP_DIR).length)) return;
+  const m = backup(HOME, BACKUP_DIR);
+  backedUp = true;
+  console.log(`backup  ${m.present.length} rule and settings file${m.present.length === 1 ? "" : "s"} to ${join(BACKUP_DIR, m.id)}`);
+}
+
 /** `all`: also write rule files for agents that aren't installed yet, so they start wired. */
-async function wireRules(assumeYes: boolean, all = false) {
+async function wireRules(assumeYes: boolean, all = false, freshBackup = false) {
+  if (freshBackup) ensureBackup(true);
   const detected = { ...detectAgents(), ...(all ? { claude: true, codex: true, gemini: true } : {}) };
   // One owner per set of rule files. An installed copy (npm, the desktop app)
   // defers to a checkout that is already wired in, rather than adding its own
@@ -177,6 +190,7 @@ async function wireRules(assumeYes: boolean, all = false) {
     const missing = imports.filter((l) => !kept.includes(l));
     if (missing.length === 0 && kept === existing) console.log(`ok      ${f} already imports the core`);
     else if (await confirm(`Point ${f} at the hashstack core?`, assumeYes)) {
+      ensureBackup();
       mkdirSync(dirname(f), { recursive: true });
       writeFileSync(f, missing.length ? `${missing.join("\n")}\n\n${kept}` : kept);
       console.log(`wired   ${f}`);
@@ -192,10 +206,12 @@ async function wireRules(assumeYes: boolean, all = false) {
       const updated = replaceBlock(existing, block);
       if (updated === existing) console.log(`ok      ${f}`);
       else if (await confirm(`Refresh hashstack block in ${f}?`, assumeYes)) {
+        ensureBackup();
         writeFileSync(f, updated);
         console.log(`updated ${f}`);
       }
     } else if (await confirm(`Prepend hashstack core block to ${f}?`, assumeYes)) {
+      ensureBackup();
       mkdirSync(dirname(f), { recursive: true });
       writeFileSync(f, `${block}\n${existing}`);
       console.log(`wired   ${f}`);
@@ -260,6 +276,17 @@ function contextBill(): Array<[number, string]> {
 }
 
 // ---------------------------------------------------------------- state (machine-readable)
+/** A rule file's text without hashstack's own lines: the marked block and the core and overlay imports. */
+function withoutOurs(text: string): string {
+  let t = text;
+  const start = t.indexOf(MARK_BEGIN);
+  const end = t.indexOf(MARK_END);
+  if (start !== -1 && end !== -1) t = t.slice(0, start) + t.slice(end + MARK_END.length);
+  const ours = new Set([importOf(CORE), importOf(OVERLAY_RULES), importOf(join(CONFIG_DIR, "core", "AGENTS.md"))]);
+  return t.split(/\r?\n/).filter((l) => !ours.has(l.trim())).join("\n").replace(/^\s*\n/, "");
+}
+const hasOwnRules = (f: string) => existsSync(f) && withoutOurs(read(f)).trim() !== "";
+
 const rulesState = (name: string): string => {
   const f = AGENTS[name].rules;
   if (!f) return "project-level";
@@ -295,6 +322,11 @@ function state() {
     // hand or by the CLI never sees the setup wizard.
     setup: { done: Boolean(cfg.setupDone) || cfg.enabled.length > 0 || cfg.connected.length > 0 || agents.some((a) => a.rules === "wired") },
     agents,
+    rules: {
+      files: Object.entries(RULE_FILES).map(([agent, rel]) => ({ agent, path: `~/${rel}`, exists: existsSync(join(HOME, rel)), own: hasOwnRules(join(HOME, rel)) })),
+      profiles: profiles(PROFILES_DIR),
+      backups: backups(BACKUP_DIR).map((b) => ({ id: b.id, files: b.present.length })),
+    },
     core: { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
     skills: contextBill().map(([bytes, name]) => ({ name, bytes })),
     bundles: entries(bundles(), cfg.enabled),
@@ -480,6 +512,81 @@ An encrypted vault for deploy credentials (backup + new-machine restore)
 is planned; it ships only after an independent security review.`);
 }
 
+// ---------------------------------------------------------------- backups and profiles
+async function cmdRestore(id: string | undefined, assumeYes: boolean) {
+  if (!id) {
+    console.error("usage: hashstack restore <id>   (hashstack backup list shows ids)");
+    process.exitCode = 1;
+    return;
+  }
+  if (!backups(BACKUP_DIR).some((b) => b.id === id)) {
+    console.error(`no backup ${id}; hashstack backup list shows them`);
+    process.exitCode = 1;
+    return;
+  }
+  if (!(await confirm(`Put back backup ${id}? Your current files are backed up first.`, assumeYes))) return;
+  ensureBackup(true);
+  restore(HOME, BACKUP_DIR, id);
+  console.log(`restored ${id}`);
+}
+
+/** Your rule files become one profile, hashstack's rules another (the setup's "profiles" choice). */
+async function cmdProfileSplit(assumeYes: boolean) {
+  if (!(await confirm("Save your rule files as a profile and give hashstack's rules a profile of their own?", assumeYes))) return;
+  ensureBackup(true);
+  const mine = profiles(PROFILES_DIR).active ?? freeName(PROFILES_DIR, "my-setup");
+  saveProfile(HOME, PROFILES_DIR, mine);
+  const ours = freeName(PROFILES_DIR, "hashstack");
+  newProfile(HOME, PROFILES_DIR, ours, true);
+  useProfile(HOME, PROFILES_DIR, ours);
+  // After the switch, which saved the live files into it: your profile holds
+  // only your rules, even if an earlier run merged hashstack's in.
+  for (const rel of Object.values(RULE_FILES)) {
+    const kept = join(PROFILES_DIR, mine, rel);
+    if (!existsSync(kept)) continue;
+    const own = withoutOurs(read(kept));
+    if (own.trim()) writeFileSync(kept, own);
+    else rmSync(kept);
+  }
+  await wireRules(true, true);
+  saveProfile(HOME, PROFILES_DIR, ours);
+  console.log(`\nprofiles: your rules are in "${mine}", hashstack's in "${ours}" (active).`);
+  console.log(`switch back any time: hashstack profile use ${mine}`);
+}
+
+function cmdProfile(rest: string[]) {
+  const [sub, name] = [rest[0], rest.slice(1).find((a) => !a.startsWith("-"))];
+  const fail = (msg: string) => {
+    console.error(msg);
+    process.exitCode = 1;
+  };
+  try {
+    if (!sub || sub === "list") {
+      const { active, list } = profiles(PROFILES_DIR);
+      if (!list.length) return console.log("no profiles yet. hashstack profile save <name> stores your current rule files.");
+      for (const p of list) console.log(`  ${p.name === active ? "*" : " "} ${p.name.padEnd(20)} ${p.agents.join(", ") || "no rule files"}`);
+      return;
+    }
+    if (!name) return fail(`usage: hashstack profile ${sub} <name>`);
+    if (!PROFILE_NAME.test(name)) return fail(`profile names are lowercase letters, digits and dashes, like work or my-setup`);
+    if (sub === "use") {
+      const savedAs = useProfile(HOME, PROFILES_DIR, name);
+      console.log(`saved current rule files as "${savedAs}"\nactive: ${name} (agents read it from their next session)`);
+    } else if (sub === "save") {
+      saveProfile(HOME, PROFILES_DIR, name);
+      console.log(`saved current rule files as "${name}" (active)`);
+    } else if (sub === "new") {
+      newProfile(HOME, PROFILES_DIR, name, rest.includes("--empty"));
+      console.log(`created ${name}${rest.includes("--empty") ? " (empty)" : " from your current rule files"}. hashstack profile use ${name} switches to it.`);
+    } else if (sub === "remove") {
+      removeProfile(PROFILES_DIR, name);
+      console.log(`removed ${name}`);
+    } else fail("usage: hashstack profile list|use|save|new|remove <name>");
+  } catch (err) {
+    fail((err as Error).message);
+  }
+}
+
 // ---------------------------------------------------------------- agents
 /** Exit code of the agent's own sign-in check: true, false, or null when it can't tell. */
 function signedIn(path: string, argv: string[]): Promise<boolean | null> {
@@ -585,8 +692,10 @@ const USAGE = `usage: hashstack <command> [--yes]
   connect | disconnect <c>
   deploy <list|show|add|remove>   deploy targets + secret references
   update                   pull hashstack, rewire rules, reinstall at pinned refs
-  rewire [--all]           refresh rule files after editing your overlay;
+  rewire [--all] [--backup] refresh rule files after editing your overlay;
                            --all also writes them for agents not installed yet
+  backup [list] | restore <id>   agents' rule and settings files
+  profile list|use|save|new|remove <name>   switch between sets of rule files
   ui [--port N] [--no-open] local control panel in your browser
     [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
   secrets                  where secrets go`;
@@ -610,7 +719,19 @@ async function main() {
     case "status": rest.includes("--json") ? console.log(JSON.stringify(state(), null, 2)) : cmdStatus(); break;
     case "doctor": cmdDoctor(); break;
     case "update": await cmdUpdate(yes); break;
-    case "rewire": await wireRules(yes, rest.includes("--all")); break;
+    case "rewire": await wireRules(yes, rest.includes("--all"), rest.includes("--backup")); break;
+    case "backup":
+      if (rest[0] === "list") {
+        const all = backups(BACKUP_DIR);
+        if (!all.length) console.log("no backups yet");
+        for (const b of all) console.log(`  ${b.id}  ${b.present.length} file${b.present.length === 1 ? "" : "s"}`);
+      } else ensureBackup(true);
+      break;
+    case "restore": await cmdRestore(arg, yes); break;
+    case "profile":
+      if (rest[0] === "split") await cmdProfileSplit(yes);
+      else cmdProfile(rest);
+      break;
     case "secrets": cmdSecrets(); break;
     case "ui": {
       const p = rest.indexOf("--port");

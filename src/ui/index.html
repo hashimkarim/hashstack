@@ -15,6 +15,7 @@
       <span class="tagline">Your agent stack on this machine</span>
     </div>
     <ul class="agents" id="agents" aria-label="Coding agents"></ul>
+    <a class="profile-chip" id="profile-chip" href="#profiles-title" hidden></a>
     <button class="quiet" id="setup-open" type="button">Setup</button>
     <button class="quiet" id="rewire" type="button">Rewire rules</button>
   </header>
@@ -44,6 +45,12 @@
     </aside>
 
     <div class="content">
+      <section aria-labelledby="profiles-title">
+        <h2 id="profiles-title">Rule profiles</h2>
+        <p class="hint">Named sets of your agents' rule files. Switching rewrites the files in place; agents pick it up in their next session.</p>
+        <div id="profiles"></div>
+      </section>
+
       <section aria-labelledby="bundles-title">
         <h2 id="bundles-title">Bundles</h2>
         <p class="hint">Skill packs for kinds of work. Turn on only what you do.</p>

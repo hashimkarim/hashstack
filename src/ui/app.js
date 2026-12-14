@@ -373,6 +373,52 @@ async function run(action, name, extra = {}) {
   return exit;
 }
 
+// ------------------------------------------------------------ rule profiles
+function askName(title, okLabel, hint) {
+  const input = h("input", { autocomplete: "off", spellcheck: "false", placeholder: "work", "aria-label": "Profile name" });
+  const err = h("p", { class: "form-error", hidden: true });
+  const done = confirmDialog(title, [h("p", {}, hint), input, err], okLabel);
+  setTimeout(() => input.focus(), 0);
+  return done.then((ok) => (ok ? input.value.trim() : null));
+}
+const PROFILE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+async function newProfile(empty) {
+  const name = await askName(empty ? "New empty profile" : "Save current rules as a profile", empty ? "Create" : "Save",
+    empty ? "A profile with no rule files. Switch to it, then wire or write the rules you want." : "Stores your current rule files under this name and makes it the active profile.");
+  if (name == null) return;
+  if (!PROFILE_RE.test(name)) return fatal("Profile names are lowercase letters, digits and dashes, like work or my-setup.");
+  run(empty ? "profile-new" : "profile-save", name, empty ? { empty: true } : {});
+}
+
+function renderProfiles(s) {
+  const { profiles, backups } = s.rules;
+  $("profile-chip").hidden = !profiles.active;
+  $("profile-chip").textContent = profiles.active ? `Profile: ${profiles.active}` : "";
+  const last = backups.at(-1);
+  $("profiles").replaceChildren(
+    profiles.list.length
+      ? h("ul", { class: "rows" }, ...profiles.list.map((p) => {
+          const active = p.name === profiles.active;
+          return h("li", { class: `row ${active ? "on" : ""}` }, h("div", { class: "row-main" },
+            h("div", { class: "row-text" },
+              h("h3", {}, p.name, " ", h("span", { class: `state ${active ? "on" : ""}` }, active ? "Active" : "")),
+              h("p", {}, p.agents.length ? `Rules for ${p.agents.map((a) => AGENT_NAMES[a]).join(", ")}` : "No rule files")),
+            active ? null : h("div", { class: "row-actions" },
+              h("button", { type: "button", onclick: () => run("profile-use", p.name) }, "Switch"),
+              h("button", { type: "button", class: "small", onclick: async () => {
+                if (await confirmDialog(`Remove ${p.name}?`, [h("p", {}, "Deletes this saved set of rule files. Your live files and backups are untouched.")], "Remove")) run("profile-remove", p.name);
+              } }, "Remove"))));
+        }))
+      : h("p", { class: "empty" }, "No profiles yet. Save your current rule files as one, then make more to switch between setups."),
+    h("div", { class: "profile-actions" },
+      h("button", { type: "button", onclick: () => newProfile(false) }, "Save current as profile"),
+      h("button", { type: "button", class: "quiet", onclick: () => newProfile(true) }, "New empty profile"),
+      h("span", { class: "fine" }, last ? `Last backup ${last.id.slice(0, 16).replace("T", " ")} (${last.files} file${last.files === 1 ? "" : "s"})` : "No backup yet"),
+      h("button", { type: "button", class: "small", onclick: () => run("backup") }, "Back up now")),
+  );
+}
+
 // ------------------------------------------------------------ first-run setup
 // A guided pass over the same actions as the panel: agents, rules, bundles.
 // It opens by itself only while the CLI says this machine isn't set up yet.
@@ -571,26 +617,46 @@ function agentsStep() {
   };
 }
 
+let rulesMode = "merge";
 function rulesStep() {
   // All three rule files, installed agent or not: a file written now is read
   // by its agent from the first run after it's installed.
-  const rows = Object.keys(RULE_FILES).map((name) => {
-    const a = lastState.agents.find((x) => x.name === name);
-    return { name, found: Boolean(a?.found), wired: a?.rules === "wired" };
+  const { files, profiles } = lastState.rules;
+  const rows = files.map((f) => {
+    const a = lastState.agents.find((x) => x.name === f.agent);
+    return { ...f, found: Boolean(a?.found), wired: a?.rules === "wired" };
   });
   const allWired = rows.every((r) => r.wired);
+  const own = rows.filter((r) => r.own && !r.wired);
+  const choose = own.length > 0 && !profiles.active;
+  const list = h("ul", { class: "card list" }, ...rows.map((r) => h("li", { class: "agent-row" },
+    tile(r.agent === "gemini" ? "agy" : r.agent),
+    h("div", { class: "agent-main" }, h("span", { class: "agent-name" }, AGENT_NAMES[r.agent]), h("code", { class: "agent-blurb" }, r.path)),
+    r.wired ? badge("ok", "Wired") : r.own ? badge("warn", "Has your rules") : r.found ? badge("warn", "Not wired") : badge("off", "Not installed yet"),
+  )));
+  const option = (mode, title, text) => h("li", {}, h("label", { class: `pick ${rulesMode === mode ? "selected" : ""}` },
+    h("input", { type: "radio", name: "rules-mode", class: "visually-hidden", checked: rulesMode === mode, onchange: () => { rulesMode = mode; renderSetup(); } }),
+    h("span", { class: "pick-check round" }, icon("check")),
+    h("span", { class: "pick-text" }, h("span", { class: "pick-title" }, title), h("span", { class: "pick-question" }, text))));
+  const body = [list];
+  if (choose) {
+    body.push(h("p", { class: "setup-note" }, `You already have your own rules in ${own.map((r) => r.path).join(", ")}. How should hashstack's sit with them?`));
+    body.push(h("ul", { class: "picks two" },
+      option("merge", "Merge", "hashstack's core goes at the top of each file; your rules stay below it."),
+      option("profiles", "Separate profiles", "Your files become the profile my-setup; hashstack's rules get their own. Switch between them any time from the panel.")));
+  } else if (profiles.active) {
+    body.push(h("p", { class: "setup-note" }, `Profile ${profiles.active} is active, so its files are the ones wired.`));
+  }
+  body.push(h("p", { class: "setup-note muted" }, "Your agents' rule and settings files are backed up first, never sign-in tokens or history."));
+  const wire = choose && rulesMode === "profiles"
+    ? btn("Back up and make profiles", async () => { await run("rules-profiles"); renderSetup(); }, "primary")
+    : btn(choose ? "Back up and merge" : "Back up and wire", async () => { await run("rules-merge"); renderSetup(); }, "primary");
   return {
     title: "Wire the core rules",
-    intro: "The core rules load into every session. hashstack adds them at the top of each agent's rule file and leaves the rest of the file alone. Agents you haven't installed yet get their file now, so they start with the rules.",
-    body: [h("ul", { class: "card list" }, ...rows.map((r) => h("li", { class: "agent-row" },
-      tile(r.name === "gemini" ? "agy" : r.name),
-      h("div", { class: "agent-main" }, h("span", { class: "agent-name" }, AGENT_NAMES[r.name]), h("code", { class: "agent-blurb" }, RULE_FILES[r.name])),
-      r.wired ? badge("ok", "Wired") : r.found ? badge("warn", "Not wired") : badge("off", "Not installed yet"),
-    )))],
+    intro: "The core rules load into every session. Agents you haven't installed yet get their file now, so they start with the rules.",
+    body,
     left: [btn("Back", () => go(0), "ghost")],
-    right: allWired
-      ? [btn("Continue", () => go(2), "primary")]
-      : [btn("Skip", () => go(2), "ghost"), btn("Wire rules", async () => { await run("rewire-all"); renderSetup(); }, "primary")],
+    right: allWired ? [btn("Continue", () => go(2), "primary")] : [btn("Skip", () => go(2), "ghost"), wire],
   };
 }
 
@@ -680,6 +746,7 @@ async function load() {
     renderStack(s);
     renderRows(s);
     renderDeploy(s);
+    renderProfiles(s);
     if (!booted && !s.setup.done) openSetup();
     else renderSetup();
     booted = true;

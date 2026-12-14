@@ -386,3 +386,80 @@ test("rewire --all writes rule files for agents that aren't installed yet", () =
   const agents = JSON.parse(bare(["status", "--json"]).stdout).agents;
   for (const name of ["claude", "codex", "gemini"]) assert.equal(agents.find((a: { name: string }) => a.name === name).rules, "wired", name);
 });
+
+// No agent on PATH, so only what a test writes counts.
+const bareRun = (home: string, args: string[]) =>
+  spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...homeEnv(home), PATH: dirname(process.execPath) } });
+
+test("backups take rule and settings files, never sign-in tokens, and restore puts them back", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(home, ".claude", "skills", "mine"), { recursive: true });
+  mkdirSync(join(home, ".codex"));
+  writeFileSync(join(home, ".claude", "CLAUDE.md"), "mine\n");
+  writeFileSync(join(home, ".claude", "skills", "mine", "SKILL.md"), "skill\n");
+  writeFileSync(join(home, ".claude", ".credentials.json"), "TOKEN");
+  writeFileSync(join(home, ".codex", "auth.json"), "TOKEN");
+  assert.equal(bareRun(home, ["backup"]).status, 0);
+  const [id] = bareRun(home, ["backup", "list"]).stdout.trim().split(/\s+/);
+  const files = join(home, ".config", "hashstack", "backups", id, "files");
+  assert.ok(existsSync(join(files, ".claude", "CLAUDE.md")));
+  assert.ok(existsSync(join(files, ".claude", "skills", "mine", "SKILL.md")));
+  assert.ok(!existsSync(join(files, ".claude", ".credentials.json")), "sign-in token copied");
+  assert.ok(!existsSync(join(files, ".codex", "auth.json")), "sign-in token copied");
+
+  writeFileSync(join(home, ".claude", "CLAUDE.md"), "changed\n");
+  writeFileSync(join(home, ".codex", "AGENTS.md"), "new since the backup\n");
+  assert.equal(bareRun(home, ["restore", id]).status, 0, "declines without a terminal");
+  assert.equal(readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8"), "changed\n");
+  assert.equal(bareRun(home, ["restore", id, "--yes"]).status, 0);
+  assert.equal(readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8"), "mine\n");
+  assert.ok(!existsSync(join(home, ".codex", "AGENTS.md")), "a rule file absent at backup time is removed");
+  assert.equal(bareRun(home, ["backup", "list"]).stdout.trim().split("\n").length, 2, "restore backed up the current files first");
+  assert.equal(bareRun(home, ["restore", "../../etc", "--yes"]).status, 1);
+});
+
+test("the first rule file hashstack writes is backed up first", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(home, ".claude"));
+  writeFileSync(join(home, ".claude", "CLAUDE.md"), "mine\n");
+  const r = bareRun(home, ["rewire", "--yes"]);
+  assert.match(r.stdout, /backup {2}1 rule and settings file to/);
+  const [id] = bareRun(home, ["backup", "list"]).stdout.trim().split(/\s+/);
+  assert.equal(readFileSync(join(home, ".config", "hashstack", "backups", id, "files", ".claude", "CLAUDE.md"), "utf8"), "mine\n");
+  assert.doesNotMatch(bareRun(home, ["rewire", "--yes"]).stdout, /backup/, "only before the first write");
+});
+
+test("profiles swap rule files in place and keep edits to the one you leave", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  const claude = join(home, ".claude", "CLAUDE.md");
+  mkdirSync(join(home, ".claude"));
+  writeFileSync(claude, "work rules\n");
+  assert.equal(bareRun(home, ["profile", "save", "work"]).status, 0);
+  assert.equal(bareRun(home, ["profile", "new", "blank", "--empty"]).status, 0);
+  writeFileSync(claude, "work rules, edited\n");
+  assert.equal(bareRun(home, ["profile", "use", "blank"]).status, 0);
+  assert.ok(!existsSync(claude), "a profile without the file removes it");
+  assert.ok(!existsSync(join(home, ".claude")), "and an agent folder left empty");
+  assert.equal(bareRun(home, ["profile", "use", "work"]).status, 0);
+  assert.equal(readFileSync(claude, "utf8"), "work rules, edited\n", "edits were saved when switching away");
+  assert.match(bareRun(home, ["profile", "list"]).stdout, /\* work/);
+  assert.equal(bareRun(home, ["profile", "remove", "work"]).status, 1, "the active profile can't be removed");
+  assert.equal(bareRun(home, ["profile", "save", "../x"]).status, 1);
+  assert.equal(bareRun(home, ["profile", "remove", "blank"]).status, 0);
+});
+
+test("profile split keeps your rules apart from hashstack's", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  const claude = join(home, ".claude", "CLAUDE.md");
+  mkdirSync(join(home, ".claude"));
+  writeFileSync(claude, "my own rule\n");
+  assert.equal(bareRun(home, ["rewire", "--yes"]).status, 0); // merged first, as an earlier run would have
+  assert.equal(bareRun(home, ["profile", "split", "--yes"]).status, 0);
+  assert.equal(readFileSync(join(home, ".config", "hashstack", "profiles", "my-setup", ".claude", "CLAUDE.md"), "utf8"), "my own rule\n");
+  assert.doesNotMatch(readFileSync(claude, "utf8"), /my own rule/);
+  const s = JSON.parse(bareRun(home, ["status", "--json"]).stdout);
+  assert.equal(s.rules.profiles.active, "hashstack");
+  assert.equal(s.agents.find((a: { name: string }) => a.name === "claude").rules, "wired");
+  assert.equal(bareRun(home, ["profile", "use", "my-setup"]).status, 0);
+  assert.equal(readFileSync(claude, "utf8"), "my own rule\n");
+});

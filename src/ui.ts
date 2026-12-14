@@ -20,6 +20,7 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalog } from "./agents.ts";
 import { checkProfile, type Profile } from "./deploy.ts";
+import { PROFILE_NAME } from "./profiles.ts";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
@@ -63,7 +64,7 @@ function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Runnin
   });
 }
 
-async function readState(): Promise<{ bundles: { name: string }[]; connectors: { name: string }[]; deploy: { name: string }[] }> {
+async function readState(): Promise<{ bundles: { name: string }[]; connectors: { name: string }[]; deploy: { name: string }[]; rules: { profiles: { list: { name: string }[] } } }> {
   const { out, code } = await runCli(["status", "--json"]);
   if (code !== 0) throw new Error(out);
   return JSON.parse(out);
@@ -89,7 +90,21 @@ const str = (v: unknown, max: number): string | undefined | null =>
 async function planAction(body: Record<string, unknown>): Promise<Plan> {
   const { action, name } = body;
   if (action === "rewire") return { args: ["rewire", "--yes"], shown: "rewire --yes" };
-  if (action === "rewire-all") return { args: ["rewire", "--all", "--yes"], shown: "rewire --all --yes" };
+  if (action === "backup") return { args: ["backup"], shown: "backup" };
+  // The setup's two answers for rule files that already hold your own rules.
+  if (action === "rules-merge") return { args: ["rewire", "--all", "--backup", "--yes"], shown: "rewire --all --backup --yes" };
+  if (action === "rules-profiles") return { args: ["profile", "split", "--yes"], shown: "profile split --yes" };
+  if (action === "profile-use" || action === "profile-remove") {
+    const names = (await readState()).rules.profiles.list.map((p) => p.name);
+    if (typeof name !== "string" || !names.includes(name)) return { error: "unknown profile" };
+    const sub = action === "profile-use" ? "use" : "remove";
+    return { args: ["profile", sub, name], shown: `profile ${sub} ${name}` };
+  }
+  if (action === "profile-new" || action === "profile-save") {
+    if (typeof name !== "string" || !PROFILE_NAME.test(name)) return { error: "profile names are lowercase letters, digits and dashes" };
+    const args = action === "profile-save" ? ["profile", "save", name] : ["profile", "new", name, ...(body.empty === true ? ["--empty"] : [])];
+    return { args, shown: args.join(" ") };
+  }
   if (action === "setup-done") return { args: ["init", "--done"], shown: "init --done" };
   if (action === "agent-install") {
     // Only catalog ids with an official installer; the command itself comes from the catalog, never the request.
