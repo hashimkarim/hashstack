@@ -378,11 +378,44 @@ async function run(action, name, extra = {}) {
 // It opens by itself only while the CLI says this machine isn't set up yet.
 const STEPS = ["Agents", "Rules", "Bundles", "Ready"];
 const RULE_FILES = { claude: "~/.claude/CLAUDE.md", codex: "~/.codex/AGENTS.md", gemini: "~/.gemini/GEMINI.md" };
+// Lettered tiles, not vendor logos: the page loads nothing from the network.
+const TILES = {
+  claude: ["Cl", "#d97757"], codex: ["Cx", "#10a37f"], agy: ["Ag", "#4f7df3"], gemini: ["Ge", "#8e6cf0"],
+  grok: ["Gk", "#52525b"], copilot: ["Co", "#2f81f7"], opencode: ["Oc", "#3f3f46"], amp: ["Am", "#e5484d"],
+  qwen: ["Qw", "#6d5dfc"], droid: ["Dr", "#f97316"], kilo: ["Ki", "#14b8a6"], goose: ["Go", "#a16207"], cursor: ["Cu", "#27272a"],
+};
 let setupStep = null; // the open step's index, or null when closed
 let lastState = null;
 let agentList = null; // null while checking
-let pickedMore = "";
+let moreOpen = false;
 const picked = new Set();
+
+const SVG = "http://www.w3.org/2000/svg";
+const ICONS = {
+  check: "M20 6 9 17l-5-5",
+  x: "M18 6 6 18M6 6l12 12",
+  chevron: "m6 9 6 6 6-6",
+  refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
+  external: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  minus: "M6 12h12",
+};
+function icon(name, cls = "icon") {
+  const s = document.createElementNS(SVG, "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("class", cls);
+  s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(SVG, "path");
+  p.setAttribute("d", ICONS[name]);
+  s.append(p);
+  return s;
+}
+function tile(id, size = "") {
+  const [text, bg] = TILES[id] ?? [id.slice(0, 2), "#52525b"];
+  return h("span", { class: `tile ${size}`, style: { background: bg }, "aria-hidden": "true" }, text);
+}
+const btn = (label, onclick, kind = "secondary", ...extra) => h("button", { type: "button", class: `btn ${kind}`, onclick }, ...extra, label);
+const badge = (cls, text) => h("span", { class: `badge ${cls}` }, h("span", { class: "dot" }), text);
 
 async function loadAgents() {
   agentList = null;
@@ -417,17 +450,14 @@ function go(step) {
   setupStep = step;
   if (step === 3) loadAgents(); // sign-in and rules may have changed since the first check
   else renderSetup();
-  window.scrollTo?.(0, 0);
+  $("setup").scrollTo?.(0, 0);
 }
 
-const button = (label, onclick, cls) => h("button", { type: "button", class: cls, onclick }, label);
-const yes = (ok, text) => h("li", { class: ok === true ? "yes" : ok === false ? "no" : "unknown" }, text);
-
 function statusOf(a) {
-  if (!a.installed) return ["Not installed", "off"];
-  if (a.signedIn === true) return ["Signed in", "ok"];
-  if (a.signedIn === false) return ["Installed, not signed in", "warn"];
-  return ["Installed", "ok"];
+  if (!a.installed) return ["off", "Not installed"];
+  if (a.signedIn === true) return ["ok", "Signed in"];
+  if (a.signedIn === false) return ["warn", "Not signed in"];
+  return ["ok", "Installed"];
 }
 
 async function askInstall(a) {
@@ -442,71 +472,90 @@ async function askInstall(a) {
   await loadAgents();
 }
 
-function agentCard(a) {
-  const [text, cls] = statusOf(a);
-  const signIn = a.installed && a.signIn && a.signedIn !== true
-    ? h("div", { class: "sign-in" }, h("p", { class: "fine" }, a.signedIn === false ? "Sign in from a terminal:" : "If you haven't signed in yet, run this in a terminal:"), copyable(a.signIn))
-    : null;
-  return h("li", { class: `agent-card ${cls}` },
-    h("div", { class: "agent-card-head" },
-      h("div", {}, h("h3", {}, a.label), h("p", { class: "fine" }, a.blurb)),
-      h("span", { class: `agent-status ${cls}` }, text),
-    ),
-    signIn,
-    h("div", { class: "agent-card-actions" },
-      !a.installed && a.install ? button("Install", () => askInstall(a), "primary") : null,
-      h("a", { href: a.docs, target: "_blank", rel: "noreferrer", class: "fine" }, a.installed ? "Docs" : "Install guide"),
-    ),
+function signInLine(a) {
+  if (!a.installed || !a.signIn || a.signedIn === true) return null;
+  const copy = h("button", { type: "button", class: "chip-copy", "aria-label": `Copy ${a.signIn}`, onclick: async () => {
+    await navigator.clipboard.writeText(a.signIn);
+    copy.textContent = "Copied";
+    setTimeout(() => (copy.textContent = "Copy"), 1500);
+  } }, "Copy");
+  return h("div", { class: "agent-extra" },
+    h("span", {}, a.signedIn === false ? "Sign in from a terminal" : "Not signed in yet? Run in a terminal"),
+    h("span", { class: "chip" }, h("code", {}, a.signIn), copy));
+}
+
+function agentRow(a) {
+  const [cls, text] = statusOf(a);
+  const action = a.installed
+    ? h("a", { class: "btn ghost icon-only", href: a.docs, target: "_blank", rel: "noreferrer", "aria-label": `${a.label} docs`, title: "Docs" }, icon("external"))
+    : a.install
+      ? btn("Install", () => askInstall(a))
+      : h("a", { class: "btn ghost", href: a.docs, target: "_blank", rel: "noreferrer" }, "Guide", icon("external"));
+  return h("li", { class: `agent-row ${cls}` },
+    tile(a.id),
+    h("div", { class: "agent-main" }, h("span", { class: "agent-name" }, a.label), h("span", { class: "agent-blurb" }, a.blurb)),
+    badge(cls, text),
+    action,
+    signInLine(a),
   );
 }
 
+function moreAgents(more) {
+  const installed = more.filter((a) => a.installed).length;
+  const toggle = h("button", { type: "button", class: `more-toggle ${moreOpen ? "open" : ""}`, "aria-expanded": String(moreOpen), onclick: () => { moreOpen = !moreOpen; renderSetup(); } },
+    h("span", { class: "more-tiles" }, ...more.slice(0, 3).map((a) => tile(a.id, "xs"))),
+    h("span", { class: "more-label" }, "More agents", h("span", { class: "more-count" }, installed ? ` · ${installed} installed` : ` · ${more.length}`)),
+    icon("chevron", "icon chevron"),
+  );
+  const grid = moreOpen
+    ? h("div", { class: "more-body" },
+        h("ul", { class: "more-grid" }, ...more.map((a) => h("li", {},
+          h("a", { class: `mini ${a.installed ? "ok" : ""}`, href: a.docs, target: "_blank", rel: "noreferrer", title: `${a.label}: ${a.installed ? "installed" : "install guide"}` },
+            tile(a.id, "sm"),
+            h("span", { class: "mini-name" }, a.label),
+            a.installed ? h("span", { class: "mini-state" }, icon("check"), "Installed") : h("span", { class: "mini-state muted" }, "Guide", icon("external")),
+          )))),
+        h("p", { class: "more-note" }, "These install from their own guides. hashstack wires rules for Claude Code, Codex and Gemini/Antigravity so far."))
+    : null;
+  return h("div", { class: "more" }, toggle, grid);
+}
+
 function agentsStep() {
-  const intro = "hashstack sets up the agents you use. Connect at least one, or go on without one and come back later from Setup in the top bar.";
-  if (!agentList) return { title: "Connect your coding agents", intro, body: [h("p", { class: "checking" }, "Checking which agents are installed and signed in…")], actions: [] };
-  if (agentList.error) return { title: "Connect your coding agents", intro, body: [h("p", { class: "form-error" }, `Couldn't check your agents: ${agentList.error}`)], actions: [button("Check again", loadAgents)] };
+  const head = { title: "Connect your coding agents", intro: "hashstack sets up the agents you already use. Connect one or more, or continue without one and come back from Setup later." };
+  if (!agentList) return { ...head, body: [h("ul", { class: "card list skeleton" }, ...[0, 1, 2].map(() => h("li", { class: "agent-row" }, h("span", { class: "tile ghost" }), h("div", { class: "agent-main" }, h("span", { class: "bar w40" }), h("span", { class: "bar w60" })))))], left: [], right: [] };
+  if (agentList.error) return { ...head, body: [h("p", { class: "form-error" }, `Couldn't check your agents: ${agentList.error}`)], left: [], right: [btn("Check again", loadAgents)] };
   const featured = agentList.filter((a) => a.featured);
-  const more = agentList.filter((a) => !a.featured);
-  const choice = more.find((a) => a.id === pickedMore);
-  const select = h("select", { id: "more-agents", onchange: () => { pickedMore = select.value; renderSetup(); } },
-    h("option", { value: "" }, "Choose an agent…"),
-    ...more.map((a) => h("option", { value: a.id }, `${a.label}${a.installed ? " (installed)" : ""}`)));
-  select.value = pickedMore;
   const any = agentList.some((a) => a.installed);
   return {
-    title: "Connect your coding agents",
-    intro,
-    body: [
-      h("ul", { class: "agent-cards" }, ...featured.map(agentCard)),
-      h("div", { class: "more-agents" },
-        h("label", { for: "more-agents" }, "More agents"),
-        select,
-        h("p", { class: "fine" }, "These install from their own guides. hashstack wires rules for Claude Code, Codex and Gemini/Antigravity so far."),
-      ),
-      choice ? h("ul", { class: "agent-cards" }, agentCard(choice)) : null,
-    ],
-    actions: [
-      button("Check again", loadAgents, "quiet"),
-      any ? button("Next", () => go(1), "primary") : button("Continue without an agent", () => go(1), "primary"),
-    ],
+    ...head,
+    body: [h("ul", { class: "card list" }, ...featured.map(agentRow)), moreAgents(agentList.filter((a) => !a.featured))],
+    left: [btn("Check again", loadAgents, "ghost", icon("refresh"))],
+    right: [any ? btn("Continue", () => go(1), "primary", null) : btn("Continue without an agent", () => go(1), "primary")],
   };
 }
 
 function rulesStep() {
   const found = lastState.agents.filter((a) => a.found && RULE_FILES[a.name]);
   const title = "Wire the core rules";
+  const back = btn("Back", () => go(0), "ghost");
   if (!found.length) {
-    return { title, intro: "No agent with a rule file was found yet. When you install one, use Rewire rules in the top bar.", body: [], actions: [button("Back", () => go(0), "quiet"), button("Next", () => go(2), "primary")] };
+    return { title, intro: "No agent with a rule file was found yet. Once you install one, use Rewire rules in the top bar.", body: [], left: [back], right: [btn("Continue", () => go(2), "primary")] };
   }
   const allWired = found.every((a) => a.rules === "wired");
   return {
     title,
     intro: "The core rules load into every session. hashstack adds them at the top of each agent's rule file and leaves the rest of the file alone.",
-    body: [h("ul", { class: "checklist" }, ...found.map((a) => yes(a.rules === "wired", h("span", {}, h("strong", {}, AGENT_NAMES[a.name]), " ", h("code", {}, RULE_FILES[a.name]), " ", h("span", { class: "fine" }, RULES_TEXT[a.rules] ?? a.rules)))))],
-    actions: [
-      button("Back", () => go(0), "quiet"),
-      allWired ? null : button("Wire rules", async () => { await run("rewire"); renderSetup(); }, "primary"),
-      button(allWired ? "Next" : "Skip", () => go(2), allWired ? "primary" : "quiet"),
-    ],
+    body: [h("ul", { class: "card list" }, ...found.map((a) => {
+      const wired = a.rules === "wired";
+      return h("li", { class: "agent-row" },
+        tile(a.name === "gemini" ? "agy" : a.name),
+        h("div", { class: "agent-main" }, h("span", { class: "agent-name" }, AGENT_NAMES[a.name]), h("code", { class: "agent-blurb" }, RULE_FILES[a.name])),
+        badge(wired ? "ok" : "warn", wired ? "Wired" : a.rules === "missing" ? "No rule file yet" : "Not wired"));
+    }))],
+    left: [back],
+    right: allWired
+      ? [btn("Continue", () => go(2), "primary")]
+      : [btn("Skip", () => go(2), "ghost"), btn("Wire rules", async () => { await run("rewire"); renderSetup(); }, "primary")],
   };
 }
 
@@ -516,50 +565,71 @@ function bundlesStep() {
   return {
     title: "Pick bundles for your work",
     intro: "Each bundle is a pack of skills. Their descriptions load into every session, so turn on only what you do. You can change this any time.",
-    body: [h("ul", { class: "bundle-picks" }, ...list.map((b) => {
-      const box = h("input", { type: "checkbox", checked: b.on || picked.has(b.name), disabled: b.on, onchange: () => { box.checked ? picked.add(b.name) : picked.delete(b.name); renderSetup(); } });
-      const manualOnly = !b.installs.some((e) => e.kind !== "manual");
-      return h("li", {}, h("label", {}, box, h("span", {}, h("strong", {}, b.title), b.on ? h("span", { class: "fine" }, " on") : null, h("span", { class: "question" }, b.question), manualOnly ? h("span", { class: "fine" }, "Installed by hand; hashstack records it as on.") : null)));
+    body: [h("ul", { class: "picks" }, ...list.map((b) => {
+      const sel = b.on || picked.has(b.name);
+      const box = h("input", { type: "checkbox", class: "visually-hidden", checked: sel, disabled: b.on, onchange: () => { box.checked ? picked.add(b.name) : picked.delete(b.name); renderSetup(); } });
+      const skills = b.installs.reduce((n, e) => n + e.skills.length, 0);
+      const meta = [
+        skills ? `${skills} skill${skills === 1 ? "" : "s"}` : null,
+        b.installs.some((e) => e.kind === "claude-plugin") ? "Claude Code plugin" : null,
+        b.installs.some((e) => e.kind === "manual") ? "manual install" : null,
+      ].filter(Boolean).join(" · ");
+      return h("li", {}, h("label", { class: `pick ${sel ? "selected" : ""} ${b.on ? "on" : ""}` },
+        box,
+        h("span", { class: "pick-check" }, icon("check")),
+        h("span", { class: "pick-text" },
+          h("span", { class: "pick-title" }, b.title, b.on ? badge("ok", "On") : null),
+          h("span", { class: "pick-question" }, b.question),
+          meta ? h("span", { class: "pick-meta" }, meta.charAt(0).toUpperCase() + meta.slice(1)) : null),
+      ));
     }))],
-    actions: [
-      button("Back", () => go(1), "quiet"),
-      todo.length
-        ? button(`Turn on ${todo.length} bundle${todo.length === 1 ? "" : "s"}`, async () => {
-            for (const b of todo) if ((await run("enable", b.name)) === 0) picked.delete(b.name);
-            renderSetup();
-          }, "primary")
-        : null,
-      button(todo.length ? "Skip" : "Next", () => go(3), todo.length ? "quiet" : "primary"),
-    ],
+    left: [btn("Back", () => go(1), "ghost")],
+    right: todo.length
+      ? [btn("Skip", () => go(3), "ghost"), btn(`Turn on ${todo.length} bundle${todo.length === 1 ? "" : "s"}`, async () => {
+          for (const b of todo) if ((await run("enable", b.name)) === 0) picked.delete(b.name);
+          renderSetup();
+        }, "primary")]
+      : [btn("Continue", () => go(3), "primary")],
   };
 }
 
+function check(state, text) {
+  return h("li", { class: `check ${state === true ? "yes" : state === false ? "no" : "unknown"}` },
+    h("span", { class: "check-icon" }, icon(state === true ? "check" : state === false ? "x" : "minus")), text);
+}
+
 function readyStep() {
-  const title = "Ready";
-  if (!agentList || agentList.error) return { title, intro: "", body: [h("p", { class: "checking" }, agentList ? `Couldn't check your agents: ${agentList.error}` : "Checking your setup…")], actions: [button("Back", () => go(2), "quiet")] };
+  const title = "You're set";
+  const back = btn("Back", () => go(2), "ghost");
+  if (!agentList || agentList.error) return { title, intro: agentList ? `Couldn't check your agents: ${agentList.error}` : "Checking your setup…", body: [], left: [back], right: [] };
   const installed = agentList.filter((a) => a.installed);
   const on = lastState.bundles.filter((b) => b.on);
   const body = installed.length
-    ? installed.map((a) => h("div", { class: "ready-agent" },
-        h("h3", {}, a.label),
-        h("ul", { class: "checklist" },
-          yes(true, "Installed"),
-          a.signedIn === null ? yes(null, a.signIn ? `Signed in: hashstack can't tell; run ${a.signIn} if not` : "Signed in: hashstack can't tell") : yes(a.signedIn, a.signedIn ? "Signed in" : `Not signed in: run ${a.signIn} in a terminal`),
-          a.rules ? yes(a.rules === "wired", a.rules === "wired" ? "Core rules wired" : "Core rules not wired: use Rewire rules in the top bar") : yes(null, "Rules: hashstack doesn't wire this agent yet"),
-        )))
-    : [h("p", {}, "No agent connected yet. After you install one, open Setup in the top bar to wire it.")];
-  body.push(h("p", { class: "fine" }, on.length ? `Bundles on: ${on.map((b) => b.title).join(", ")}.` : "No bundles on."));
-  return { title, intro: "Here is what's in place. Anything unchecked can be finished later from the panel.", body, actions: [button("Back", () => go(2), "quiet"), button("Finish", closeSetup, "primary")] };
+    ? [h("ul", { class: "card list" }, ...installed.map((a) => h("li", { class: "ready-row" },
+        tile(a.id),
+        h("div", { class: "agent-main" },
+          h("span", { class: "agent-name" }, a.label),
+          h("ul", { class: "checks" },
+            check(true, "Installed"),
+            a.signedIn === null ? check(null, a.signIn ? `Sign-in unknown · run ${a.signIn}` : "Sign-in unknown") : check(a.signedIn, a.signedIn ? "Signed in" : `Run ${a.signIn} to sign in`),
+            a.rules ? check(a.rules === "wired", a.rules === "wired" ? "Rules wired" : "Rules not wired") : check(null, "Rules not managed"),
+          )))))]
+    : [h("div", { class: "card empty-card" }, h("p", {}, "No agent connected yet."), h("p", { class: "muted" }, "After you install one, open Setup in the top bar to wire it."))];
+  body.push(h("div", { class: "card summary" },
+    h("span", { class: "muted" }, "Bundles"),
+    on.length ? h("span", { class: "summary-tags" }, ...on.map((b) => h("span", { class: "tag" }, b.title))) : h("span", { class: "muted" }, "None yet")));
+  return { title, intro: "Here's what's in place. Anything unchecked can be finished later from the panel.", body, left: [back], right: [btn("Finish", closeSetup, "primary")] };
 }
 
 function renderSetup() {
   if (setupStep == null || !lastState) return;
-  $("setup-steps").replaceChildren(...STEPS.map((t, i) => h("li", { class: i === setupStep ? "current" : i < setupStep ? "done" : "", "aria-current": i === setupStep ? "step" : null }, t)));
+  $("setup-steps").replaceChildren(...STEPS.map((t, i) => h("li", { class: i === setupStep ? "current" : i < setupStep ? "done" : "", "aria-current": i === setupStep ? "step" : null }, h("span", { class: "seg" }), h("span", { class: "seg-label" }, t))));
   const step = [agentsStep, rulesStep, bundlesStep, readyStep][setupStep]();
+  $("setup-kicker").textContent = `Step ${setupStep + 1} of ${STEPS.length}`;
   $("setup-title").textContent = step.title;
   $("setup-intro").textContent = step.intro;
   $("setup-body").replaceChildren(...step.body.filter(Boolean));
-  $("setup-actions").replaceChildren(...step.actions.filter(Boolean));
+  $("setup-actions").replaceChildren(h("div", { class: "side" }, ...step.left.filter(Boolean)), h("div", { class: "side" }, ...step.right.filter(Boolean)));
 }
 
 $("setup-open").addEventListener("click", openSetup);

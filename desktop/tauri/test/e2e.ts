@@ -77,13 +77,13 @@ try {
   };
 
   // A fresh HOME opens on the setup wizard: walk it without installing anything.
-  const primary = `//div[@id="setup-actions"]/button[contains(@class, "primary")]`;
-  await waitFor(`//ul[contains(@class, "agent-cards")]`, "the agents step");
+  const primary = `//div[@id="setup-actions"]//button[contains(@class, "primary")]`;
+  await waitFor(`//ul[contains(@class, "list") and not(contains(@class, "skeleton"))]`, "the agents step");
   await click(primary); // Next, or Continue without an agent
   assert.equal(await text(`//*[@id="setup-title"]`), "Wire the core rules");
-  await click(`//div[@id="setup-actions"]/button[last()]`); // Skip
-  await click(`//div[@id="setup-actions"]/button[last()]`); // Next, no bundles picked
-  await waitFor(`//div[@id="setup-actions"]/button[.="Finish"]`, "the ready step");
+  await click(`//div[@id="setup-actions"]//button[.="Skip"]`);
+  await click(primary); // Continue, no bundles picked
+  await waitFor(`//div[@id="setup-actions"]//button[.="Finish"]`, "the ready step");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-setup-ready.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
   await click(primary); // Finish
   await waitFor(`//section[@id="setup" and @hidden]`, "the panel after setup");

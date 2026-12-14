@@ -22,12 +22,14 @@
   <section class="setup" id="setup" hidden aria-labelledby="setup-title">
     <div class="setup-inner">
       <div class="setup-head">
-        <span class="wordmark">hashstack</span>
-        <ol class="steps" id="setup-steps" aria-label="Setup steps"></ol>
-        <button class="quiet small" id="setup-skip" type="button">Skip setup</button>
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="setup-brand">hashstack</span>
+        <button class="btn ghost" id="setup-skip" type="button">Skip setup</button>
       </div>
+      <ol class="progress" id="setup-steps" aria-label="Setup steps"></ol>
+      <p class="kicker" id="setup-kicker"></p>
       <h2 id="setup-title"></h2>
-      <p class="hint" id="setup-intro"></p>
+      <p class="setup-intro" id="setup-intro"></p>
       <div class="setup-body" id="setup-body"></div>
       <div class="setup-actions" id="setup-actions"></div>
     </div>
