@@ -313,3 +313,64 @@ test("rule files keep one hashstack owner: a checkout wins over an installed cop
   assert.equal(run(["rewire", "--yes"], c).status, 0);
   assert.deepEqual(coreImports(c), [checkoutCore]);
 });
+
+test("first run is derived from what's set up, not only from a flag", () => {
+  const fresh = mkdtempSync(join(tmpdir(), "hs-"));
+  const done = (home: string) => JSON.parse(run(["status", "--json"], home).stdout).setup.done;
+  assert.equal(done(fresh), false);
+  assert.equal(run(["init", "--done"], fresh).status, 0);
+  assert.equal(done(fresh), true);
+
+  // A machine set up by hand never sees the wizard: wired rules count.
+  const wired = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(wired, ".claude"));
+  assert.equal(run(["rewire", "--yes"], wired).status, 0);
+  assert.equal(done(wired), true);
+});
+
+test("agents lists the featured three with their official installers", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  const r = run(["agents", "--json"], home);
+  assert.equal(r.status, 0, r.stderr);
+  const list: Array<{ id: string; featured: boolean; install: string | null; docs: string }> = JSON.parse(r.stdout);
+  const hosts = { claude: "https://claude.ai/", codex: "https://chatgpt.com/codex/", agy: "https://antigravity.google/cli/" };
+  for (const [id, host] of Object.entries(hosts)) assert.ok(list.find((a) => a.id === id && a.featured)?.install?.includes(host), id);
+  for (const a of list) {
+    assert.match(a.docs, /^https:\/\//, a.id);
+    if (!a.featured) assert.equal(a.install, null, `${a.id} has no installer the panel runs`);
+  }
+});
+
+test("agents install refuses agents without an official installer", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  for (const id of ["grok", "constructor", "../claude"]) {
+    const r = run(["agents", "install", id, "--yes"], home);
+    assert.equal(r.status, 1, id);
+    assert.match(r.stderr, /usage: hashstack agents install <claude\|codex\|agy>/);
+  }
+});
+
+// A stand-in `bash` on PATH plays the vendor installer; real ones run only in containers.
+test("agents install runs the vendor installer and trusts only the binary it leaves", { skip: process.platform === "win32" && "PowerShell installer path" }, () => {
+  const attempt = (script: string) => {
+    const home = mkdtempSync(join(tmpdir(), "hs-"));
+    const bin = mkdtempSync(join(tmpdir(), "hs-bin-"));
+    writeFileSync(join(bin, "bash"), `#!/bin/sh\nprintf '%s\\n' "$@" > "$HOME/args"\necho "$CODEX_NON_INTERACTIVE" > "$HOME/env"\n${script}\nexit 0\n`, { mode: 0o755 });
+    // No real agent on PATH: only the stand-in, this Node, and the system basics.
+    const PATH = [bin, dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter);
+    const r = spawnSync(process.execPath, [CLI, "agents", "install", "claude", "--yes"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...homeEnv(home), PATH } });
+    return { r, home };
+  };
+
+  const ok = attempt('mkdir -p "$HOME/.local/bin" && printf "#!/bin/sh\\n" > "$HOME/.local/bin/claude" && chmod +x "$HOME/.local/bin/claude"');
+  assert.equal(ok.r.status, 0, ok.r.stdout + ok.r.stderr);
+  assert.deepEqual(readFileSync(join(ok.home, "args"), "utf8").trim().split("\n"), ["-c", "curl -fsSL https://claude.ai/install.sh | bash"]);
+  assert.equal(readFileSync(join(ok.home, "env"), "utf8").trim(), "1", "installers are told not to prompt");
+  assert.match(ok.r.stdout, /installed: Claude Code at .*\.local\/bin\/claude/);
+  assert.match(ok.r.stdout, /sign in from a terminal: claude/);
+
+  // `curl | bash` exits 0 even when the download failed: no binary, no success.
+  const silent = attempt(":");
+  assert.equal(silent.r.status, 1);
+  assert.match(silent.r.stdout, /not installed: Claude Code/);
+});

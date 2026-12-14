@@ -7,12 +7,13 @@
  * deploy, doctor, update, rewire, secrets.
  * Nothing is changed without confirmation; status and doctor are read-only.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { catalog, type AgentSpec } from "./agents.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -35,7 +36,7 @@ const MARK_END = "<!-- hashstack:end -->";
 
 type Install = { kind: "skills-cli" | "claude-plugin" | "manual"; source: string; credit: string; note?: string; ref?: string | null; skills?: string[] };
 type Bundle = { title: string; description: string; question: string; coming_soon?: boolean; installs?: Install[] };
-type Config = { enabled: string[]; connected: string[] };
+type Config = { enabled: string[]; connected: string[]; setupDone?: boolean };
 
 const AGENTS: Record<string, { home: string; bin: string; rules: string | null }> = {
   claude: { home: join(HOME, ".claude"), bin: "claude", rules: join(HOME, ".claude", "CLAUDE.md") },
@@ -43,6 +44,7 @@ const AGENTS: Record<string, { home: string; bin: string; rules: string | null }
   gemini: { home: join(HOME, ".gemini"), bin: "gemini", rules: join(HOME, ".gemini", "GEMINI.md") },
   cursor: { home: join(HOME, ".cursor"), bin: "cursor-agent", rules: null }, // project-level rules only
 };
+const CATALOG = catalog(HOME, process.env.LOCALAPPDATA ?? join(HOME, "AppData", "Local"));
 
 // ---------------------------------------------------------------- helpers
 const read = (p: string) => readFileSync(p, "utf8");
@@ -54,7 +56,7 @@ const bundles = () => manifest("bundles.json");
 const connectors = () => manifest("connectors.json");
 const loadConfig = (): Config => {
   const raw = existsSync(CONFIG) ? JSON.parse(read(CONFIG)) : {};
-  return { enabled: raw.enabled ?? [], connected: raw.connected ?? [] };
+  return { enabled: raw.enabled ?? [], connected: raw.connected ?? [], ...(raw.setupDone ? { setupDone: true } : {}) };
 };
 function saveConfig(cfg: Config) {
   mkdirSync(CONFIG_DIR, { recursive: true });
@@ -79,12 +81,24 @@ function withOwnNodeFirst(): NodeJS.ProcessEnv {
   return { ...process.env, [key]: dirname(process.execPath) + delimiter + (process.env[key] ?? "") };
 }
 
-function which(bin: string): boolean {
-  return spawnSync(process.platform === "win32" ? "where" : "which", [bin], { stdio: "ignore" }).status === 0;
+/** The program's path on PATH, or null. */
+function locate(bin: string): string | null {
+  const r = spawnSync(process.platform === "win32" ? "where" : "which", [bin], { encoding: "utf8" });
+  if (r.status !== 0) return null;
+  const hits = r.stdout.split(/\r?\n/).filter(Boolean);
+  // `where` also lists npm's extensionless sh script, which Windows can't run.
+  return (process.platform === "win32" ? hits.find((h) => /\.(exe|cmd|bat)$/i.test(h)) : hits[0]) ?? null;
 }
+const which = (bin: string) => locate(bin) !== null;
+
+/** An agent's binary: on PATH, or where its official installer puts it (a fresh install isn't on this process's PATH yet). */
+const locateAgent = (spec: AgentSpec): string | null =>
+  locate(spec.bin) ?? (process.platform === "win32" ? spec.paths?.windows : spec.paths?.unix)?.find((p) => existsSync(p)) ?? null;
 
 const detectAgents = (): Record<string, boolean> =>
-  Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, existsSync(a.home) || which(a.bin)]));
+  Object.fromEntries(
+    Object.entries(AGENTS).map(([n, a]) => [n, existsSync(a.home) || which(a.bin) || Object.values(CATALOG).some((s) => s.rules === n && locateAgent(s) !== null)]),
+  );
 
 let rl: ReturnType<typeof createInterface> | null = null;
 async function confirm(prompt: string, assumeYes: boolean): Promise<boolean> {
@@ -274,8 +288,12 @@ function state() {
         skills: (e.skills ?? []).map((s) => ({ name: s, present: existsSync(join(SKILLS_DIR, s, "SKILL.md")) })),
       })),
     }));
+  const agents = Object.keys(AGENTS).map((name) => ({ name, found: detected[name], rules: detected[name] ? rulesState(name) : null }));
   return {
-    agents: Object.keys(AGENTS).map((name) => ({ name, found: detected[name], rules: detected[name] ? rulesState(name) : null })),
+    // First run is derived, not only recorded: a machine already set up by
+    // hand or by the CLI never sees the setup wizard.
+    setup: { done: Boolean(cfg.setupDone) || cfg.enabled.length > 0 || cfg.connected.length > 0 || agents.some((a) => a.rules === "wired") },
+    agents,
     core: { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
     skills: contextBill().map(([bytes, name]) => ({ name, bytes })),
     bundles: entries(bundles(), cfg.enabled),
@@ -461,6 +479,84 @@ An encrypted vault for deploy credentials (backup + new-machine restore)
 is planned; it ships only after an independent security review.`);
 }
 
+// ---------------------------------------------------------------- agents
+/** Exit code of the agent's own sign-in check: true, false, or null when it can't tell. */
+function signedIn(path: string, argv: string[]): Promise<boolean | null> {
+  return new Promise((done) => {
+    // A .cmd shim (npm install on Windows) starts only through a shell; argv is from the catalog.
+    const shim = /\.(cmd|bat)$/i.test(path);
+    const child = spawn(shim ? `"${path}"` : path, argv, { stdio: "ignore", shell: shim, windowsHide: true, timeout: 8000 });
+    child.on("error", () => done(null));
+    child.on("close", (code, signal) => done(signal ? null : code === 0));
+  });
+}
+
+async function agentsState() {
+  const detected = detectAgents();
+  return Promise.all(
+    Object.entries(CATALOG).map(async ([id, s]) => {
+      const path = locateAgent(s);
+      const install = s.install ? (process.platform === "win32" ? s.install.windows : s.install.unix) : null;
+      return {
+        id,
+        label: s.label,
+        blurb: s.blurb,
+        docs: s.docs,
+        featured: s.featured,
+        installed: path !== null,
+        path,
+        install,
+        signedIn: path && s.auth ? await signedIn(path, s.auth) : null,
+        signIn: s.signIn ?? null,
+        rules: s.rules && detected[s.rules] ? rulesState(s.rules) : null,
+      };
+    }),
+  );
+}
+
+async function cmdAgentInstall(id: string | undefined, assumeYes: boolean) {
+  const spec = id && Object.hasOwn(CATALOG, id) ? CATALOG[id] : undefined;
+  if (!spec?.install) {
+    const ids = Object.keys(CATALOG).filter((k) => CATALOG[k].install);
+    console.error(`usage: hashstack agents install <${ids.join("|")}>`);
+    process.exitCode = 1;
+    return;
+  }
+  const before = locateAgent(spec);
+  if (before) {
+    console.log(`ok      ${spec.label} is already installed at ${before}`);
+    return;
+  }
+  const win = process.platform === "win32";
+  const command = win ? spec.install.windows : spec.install.unix;
+  if (!(await confirm(`Run the official ${spec.label} installer: \`${command}\`?`, assumeYes))) return;
+  // The vendor's script, unpinned: the one thing hashstack runs from the
+  // internet as-is. No stdin, so no installer waits on a prompt nobody sees.
+  const env = { ...process.env, CODEX_NON_INTERACTIVE: "1" };
+  const [shell, ...args] = win ? ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command] : [spec.install.shell, "-c", command];
+  const r = spawnSync(shell, args, { stdio: ["ignore", "inherit", "inherit"], env, windowsHide: true, timeout: 10 * 60_000 });
+  // `curl | sh` can exit 0 when the download failed, so the binary decides.
+  const path = locateAgent(spec);
+  if (!path) {
+    console.log(`\nnot installed: ${spec.label} isn't on PATH or where its installer puts it${r.status ? ` (installer exit ${r.status})` : ""}. Install guide: ${spec.docs}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`\ninstalled: ${spec.label} at ${path}`);
+  if (spec.signIn) console.log(`sign in from a terminal: ${spec.signIn}`);
+}
+
+async function cmdAgents(rest: string[], assumeYes: boolean) {
+  if (rest[0] === "install") return cmdAgentInstall(rest.find((a, i) => i > 0 && !a.startsWith("-")), assumeYes);
+  const list = await agentsState();
+  if (rest.includes("--json")) return console.log(JSON.stringify(list, null, 2));
+  for (const a of list) {
+    const status = !a.installed ? "not installed" : a.signedIn === true ? "signed in" : a.signedIn === false ? "not signed in" : "installed";
+    console.log(`  ${a.id.padEnd(9)} ${status.padEnd(14)} ${a.label}${a.rules ? `  (rules ${a.rules})` : ""}`);
+  }
+  console.log("\nhashstack agents install <claude|codex|agy>   ·   more agents: their own install guides (agents --json lists links)");
+}
+
 // ---------------------------------------------------------------- main
 const DEPLOY_POINTER =
   "- Deploy targets and secret references: read ~/.config/hashstack/deploy/DEPLOY.md when deploying; it never holds secret values.";
@@ -480,6 +576,8 @@ async function deploy(args: string[], assumeYes: boolean) {
 const USAGE = `usage: hashstack <command> [--yes]
 
   init                     detect agents, wire core rules, pick bundles
+  agents [--json]          coding agents: installed, signed in, rules wired
+  agents install <a>       install claude, codex or agy with its official installer
   status [--json] | doctor what's enabled, context bill, health (read-only)
   enable | disable <b>     opt-in skill bundles
   connectors               optional apps that plug into your agents
@@ -500,7 +598,13 @@ async function main() {
     process.exitCode = 1;
   };
   switch (cmd) {
-    case "init": await cmdInit(yes); break;
+    case "init":
+      if (rest.includes("--done")) {
+        saveConfig({ ...loadConfig(), setupDone: true }); // the panel's setup was finished or skipped
+        console.log("setup marked done");
+      } else await cmdInit(yes);
+      break;
+    case "agents": await cmdAgents(rest, yes); break;
     case "status": rest.includes("--json") ? console.log(JSON.stringify(state(), null, 2)) : cmdStatus(); break;
     case "doctor": cmdDoctor(); break;
     case "update": await cmdUpdate(yes); break;

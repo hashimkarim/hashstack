@@ -1,7 +1,7 @@
 // hashstack control panel. Reads `status --json` through the local server and
 // asks it to run CLI commands; it never changes anything by itself.
 
-const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", cursor: "Cursor" };
+const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", gemini: "Gemini / Antigravity", cursor: "Cursor" };
 const RULES_TEXT = { wired: "rules wired", "not wired": "rules not wired", missing: "no rules file", "project-level": "project rules only" };
 
 // The token arrives in the URL fragment once; keep it for reloads, then hide it.
@@ -330,7 +330,7 @@ async function askOff(b, kind) {
 
 let running = false;
 async function run(action, name, extra = {}) {
-  if (running) return;
+  if (running) return 1;
   running = true;
   document.body.classList.add("busy");
   const panel = $("activity");
@@ -370,16 +370,214 @@ async function run(action, name, extra = {}) {
   running = false;
   document.body.classList.remove("busy");
   await load();
+  return exit;
 }
 
+// ------------------------------------------------------------ first-run setup
+// A guided pass over the same actions as the panel: agents, rules, bundles.
+// It opens by itself only while the CLI says this machine isn't set up yet.
+const STEPS = ["Agents", "Rules", "Bundles", "Ready"];
+const RULE_FILES = { claude: "~/.claude/CLAUDE.md", codex: "~/.codex/AGENTS.md", gemini: "~/.gemini/GEMINI.md" };
+let setupStep = null; // the open step's index, or null when closed
+let lastState = null;
+let agentList = null; // null while checking
+let pickedMore = "";
+const picked = new Set();
+
+async function loadAgents() {
+  agentList = null;
+  renderSetup();
+  try {
+    agentList = await (await api("/api/agents")).json();
+  } catch (err) {
+    agentList = { error: err.message };
+  }
+  renderSetup();
+}
+
+function openSetup() {
+  setupStep = 0;
+  $("setup").hidden = false;
+  document.body.classList.add("setup-open");
+  loadAgents();
+}
+
+async function closeSetup() {
+  setupStep = null;
+  $("setup").hidden = true;
+  document.body.classList.remove("setup-open");
+  // Recorded so the setup doesn't open again; Setup in the top bar reopens it.
+  try {
+    await (await api("/api/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "setup-done" }) })).text();
+  } catch {}
+  load();
+}
+
+function go(step) {
+  setupStep = step;
+  if (step === 3) loadAgents(); // sign-in and rules may have changed since the first check
+  else renderSetup();
+  window.scrollTo?.(0, 0);
+}
+
+const button = (label, onclick, cls) => h("button", { type: "button", class: cls, onclick }, label);
+const yes = (ok, text) => h("li", { class: ok === true ? "yes" : ok === false ? "no" : "unknown" }, text);
+
+function statusOf(a) {
+  if (!a.installed) return ["Not installed", "off"];
+  if (a.signedIn === true) return ["Signed in", "ok"];
+  if (a.signedIn === false) return ["Installed, not signed in", "warn"];
+  return ["Installed", "ok"];
+}
+
+async function askInstall(a) {
+  const host = new URL(a.install.match(/https:\/\/\S+/)[0]).host;
+  const body = [
+    h("p", {}, `Runs ${a.label}'s official installer from ${host}:`),
+    h("pre", { class: "command" }, a.install),
+    h("p", {}, "It installs into your home folder and may add that folder to your shell profile or user PATH. The script is run as its vendor publishes it; hashstack doesn't pin it."),
+  ];
+  if (!(await confirmDialog(`Install ${a.label}?`, body, "Install"))) return;
+  await run("agent-install", a.id);
+  await loadAgents();
+}
+
+function agentCard(a) {
+  const [text, cls] = statusOf(a);
+  const signIn = a.installed && a.signIn && a.signedIn !== true
+    ? h("div", { class: "sign-in" }, h("p", { class: "fine" }, a.signedIn === false ? "Sign in from a terminal:" : "If you haven't signed in yet, run this in a terminal:"), copyable(a.signIn))
+    : null;
+  return h("li", { class: `agent-card ${cls}` },
+    h("div", { class: "agent-card-head" },
+      h("div", {}, h("h3", {}, a.label), h("p", { class: "fine" }, a.blurb)),
+      h("span", { class: `agent-status ${cls}` }, text),
+    ),
+    signIn,
+    h("div", { class: "agent-card-actions" },
+      !a.installed && a.install ? button("Install", () => askInstall(a), "primary") : null,
+      h("a", { href: a.docs, target: "_blank", rel: "noreferrer", class: "fine" }, a.installed ? "Docs" : "Install guide"),
+    ),
+  );
+}
+
+function agentsStep() {
+  const intro = "hashstack sets up the agents you use. Connect at least one, or go on without one and come back later from Setup in the top bar.";
+  if (!agentList) return { title: "Connect your coding agents", intro, body: [h("p", { class: "checking" }, "Checking which agents are installed and signed in…")], actions: [] };
+  if (agentList.error) return { title: "Connect your coding agents", intro, body: [h("p", { class: "form-error" }, `Couldn't check your agents: ${agentList.error}`)], actions: [button("Check again", loadAgents)] };
+  const featured = agentList.filter((a) => a.featured);
+  const more = agentList.filter((a) => !a.featured);
+  const choice = more.find((a) => a.id === pickedMore);
+  const select = h("select", { id: "more-agents", onchange: () => { pickedMore = select.value; renderSetup(); } },
+    h("option", { value: "" }, "Choose an agent…"),
+    ...more.map((a) => h("option", { value: a.id }, `${a.label}${a.installed ? " (installed)" : ""}`)));
+  select.value = pickedMore;
+  const any = agentList.some((a) => a.installed);
+  return {
+    title: "Connect your coding agents",
+    intro,
+    body: [
+      h("ul", { class: "agent-cards" }, ...featured.map(agentCard)),
+      h("div", { class: "more-agents" },
+        h("label", { for: "more-agents" }, "More agents"),
+        select,
+        h("p", { class: "fine" }, "These install from their own guides. hashstack wires rules for Claude Code, Codex and Gemini/Antigravity so far."),
+      ),
+      choice ? h("ul", { class: "agent-cards" }, agentCard(choice)) : null,
+    ],
+    actions: [
+      button("Check again", loadAgents, "quiet"),
+      any ? button("Next", () => go(1), "primary") : button("Continue without an agent", () => go(1), "primary"),
+    ],
+  };
+}
+
+function rulesStep() {
+  const found = lastState.agents.filter((a) => a.found && RULE_FILES[a.name]);
+  const title = "Wire the core rules";
+  if (!found.length) {
+    return { title, intro: "No agent with a rule file was found yet. When you install one, use Rewire rules in the top bar.", body: [], actions: [button("Back", () => go(0), "quiet"), button("Next", () => go(2), "primary")] };
+  }
+  const allWired = found.every((a) => a.rules === "wired");
+  return {
+    title,
+    intro: "The core rules load into every session. hashstack adds them at the top of each agent's rule file and leaves the rest of the file alone.",
+    body: [h("ul", { class: "checklist" }, ...found.map((a) => yes(a.rules === "wired", h("span", {}, h("strong", {}, AGENT_NAMES[a.name]), " ", h("code", {}, RULE_FILES[a.name]), " ", h("span", { class: "fine" }, RULES_TEXT[a.rules] ?? a.rules)))))],
+    actions: [
+      button("Back", () => go(0), "quiet"),
+      allWired ? null : button("Wire rules", async () => { await run("rewire"); renderSetup(); }, "primary"),
+      button(allWired ? "Next" : "Skip", () => go(2), allWired ? "primary" : "quiet"),
+    ],
+  };
+}
+
+function bundlesStep() {
+  const list = lastState.bundles.filter((b) => !b.comingSoon);
+  const todo = list.filter((b) => !b.on && picked.has(b.name));
+  return {
+    title: "Pick bundles for your work",
+    intro: "Each bundle is a pack of skills. Their descriptions load into every session, so turn on only what you do. You can change this any time.",
+    body: [h("ul", { class: "bundle-picks" }, ...list.map((b) => {
+      const box = h("input", { type: "checkbox", checked: b.on || picked.has(b.name), disabled: b.on, onchange: () => { box.checked ? picked.add(b.name) : picked.delete(b.name); renderSetup(); } });
+      const manualOnly = !b.installs.some((e) => e.kind !== "manual");
+      return h("li", {}, h("label", {}, box, h("span", {}, h("strong", {}, b.title), b.on ? h("span", { class: "fine" }, " on") : null, h("span", { class: "question" }, b.question), manualOnly ? h("span", { class: "fine" }, "Installed by hand; hashstack records it as on.") : null)));
+    }))],
+    actions: [
+      button("Back", () => go(1), "quiet"),
+      todo.length
+        ? button(`Turn on ${todo.length} bundle${todo.length === 1 ? "" : "s"}`, async () => {
+            for (const b of todo) if ((await run("enable", b.name)) === 0) picked.delete(b.name);
+            renderSetup();
+          }, "primary")
+        : null,
+      button(todo.length ? "Skip" : "Next", () => go(3), todo.length ? "quiet" : "primary"),
+    ],
+  };
+}
+
+function readyStep() {
+  const title = "Ready";
+  if (!agentList || agentList.error) return { title, intro: "", body: [h("p", { class: "checking" }, agentList ? `Couldn't check your agents: ${agentList.error}` : "Checking your setup…")], actions: [button("Back", () => go(2), "quiet")] };
+  const installed = agentList.filter((a) => a.installed);
+  const on = lastState.bundles.filter((b) => b.on);
+  const body = installed.length
+    ? installed.map((a) => h("div", { class: "ready-agent" },
+        h("h3", {}, a.label),
+        h("ul", { class: "checklist" },
+          yes(true, "Installed"),
+          a.signedIn === null ? yes(null, a.signIn ? `Signed in: hashstack can't tell; run ${a.signIn} if not` : "Signed in: hashstack can't tell") : yes(a.signedIn, a.signedIn ? "Signed in" : `Not signed in: run ${a.signIn} in a terminal`),
+          a.rules ? yes(a.rules === "wired", a.rules === "wired" ? "Core rules wired" : "Core rules not wired: use Rewire rules in the top bar") : yes(null, "Rules: hashstack doesn't wire this agent yet"),
+        )))
+    : [h("p", {}, "No agent connected yet. After you install one, open Setup in the top bar to wire it.")];
+  body.push(h("p", { class: "fine" }, on.length ? `Bundles on: ${on.map((b) => b.title).join(", ")}.` : "No bundles on."));
+  return { title, intro: "Here is what's in place. Anything unchecked can be finished later from the panel.", body, actions: [button("Back", () => go(2), "quiet"), button("Finish", closeSetup, "primary")] };
+}
+
+function renderSetup() {
+  if (setupStep == null || !lastState) return;
+  $("setup-steps").replaceChildren(...STEPS.map((t, i) => h("li", { class: i === setupStep ? "current" : i < setupStep ? "done" : "", "aria-current": i === setupStep ? "step" : null }, t)));
+  const step = [agentsStep, rulesStep, bundlesStep, readyStep][setupStep]();
+  $("setup-title").textContent = step.title;
+  $("setup-intro").textContent = step.intro;
+  $("setup-body").replaceChildren(...step.body.filter(Boolean));
+  $("setup-actions").replaceChildren(...step.actions.filter(Boolean));
+}
+
+$("setup-open").addEventListener("click", openSetup);
+$("setup-skip").addEventListener("click", closeSetup);
+
 // ------------------------------------------------------------ boot
+let booted = false;
 async function load() {
   try {
     const s = await (await api("/api/state")).json();
+    lastState = s;
     renderAgents(s);
     renderStack(s);
     renderRows(s);
     renderDeploy(s);
+    if (!booted && !s.setup.done) openSetup();
+    else renderSetup();
+    booted = true;
   } catch (err) {
     fatal(TOKEN ? `Couldn't read your stack: ${err.message}` : "This page needs the link that `hashstack ui` printed. Open that link instead.");
   }

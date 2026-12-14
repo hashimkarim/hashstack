@@ -15,8 +15,23 @@
       <span class="tagline">Your agent stack on this machine</span>
     </div>
     <ul class="agents" id="agents" aria-label="Coding agents"></ul>
+    <button class="quiet" id="setup-open" type="button">Setup</button>
     <button class="quiet" id="rewire" type="button">Rewire rules</button>
   </header>
+
+  <section class="setup" id="setup" hidden aria-labelledby="setup-title">
+    <div class="setup-inner">
+      <div class="setup-head">
+        <span class="wordmark">hashstack</span>
+        <ol class="steps" id="setup-steps" aria-label="Setup steps"></ol>
+        <button class="quiet small" id="setup-skip" type="button">Skip setup</button>
+      </div>
+      <h2 id="setup-title"></h2>
+      <p class="hint" id="setup-intro"></p>
+      <div class="setup-body" id="setup-body"></div>
+      <div class="setup-actions" id="setup-actions"></div>
+    </div>
+  </section>
 
   <main class="layout">
     <aside class="stack" aria-labelledby="stack-title">

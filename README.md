@@ -108,7 +108,8 @@ write to rule files by hand, and put no secrets in the chat (see
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
 | `update` | Pull hashstack, refresh rule files, reinstall at the pinned versions |
 | `rewire` | Refresh rule files after editing your overlay |
-| `ui` | Open a local control panel in your browser: what loads into every session, bundles, connectors, deploy targets |
+| `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, bundles, connectors, deploy targets |
+| `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
 
 ### The control panel
@@ -126,6 +127,22 @@ token format (GitHub, OpenAI-style, AWS, Slack, private keys) is refused
 without being stored or echoed; a plain password typed where a name belongs
 can't be told apart from a name, so the form says plainly not to. Manual and plugin
 installs are shown as steps to copy, because the page can't do them for you.
+
+**First run.** On a machine hashstack hasn't set up yet (no rules wired, no
+bundles on), the panel opens as a short setup: connect your coding agents,
+wire the core rules, pick bundles, then a checklist of what's ready. You can
+reopen it from **Setup** at any time. The agent step shows Claude Code,
+Codex and Antigravity (`agy`) with whether each is installed and signed in
+(checked by the exit code of its own status command; nothing it prints is
+read). Their **Install** button runs the vendor's official one-line
+installer (`curl … | sh`, or `irm … | iex` on Windows) after you confirm
+the exact command. It is the one thing the panel runs from the internet
+unpinned, it installs into your home folder, and it may add that folder to
+your shell profile or user `PATH`. Signing in stays in your terminal. More
+agents (Gemini CLI, Grok, Copilot, OpenCode and others) are listed with a
+link to their own install guide; hashstack wires rules only for Claude
+Code, Codex and the Gemini/Antigravity rules file so far. You can also go on
+without connecting any agent.
 
 ### Desktop apps
 

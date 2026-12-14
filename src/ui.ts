@@ -3,7 +3,8 @@
  *
  * The page never changes anything itself. Every action runs the same CLI
  * command a person would type, in a child process, one at a time, and the
- * page shows its output. State comes only from `hashstack status --json`.
+ * page shows its output. State comes only from `hashstack status --json`
+ * and `hashstack agents --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
@@ -16,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { catalog } from "./agents.ts";
 import { checkProfile, type Profile } from "./deploy.ts";
 
 const SELF = fileURLToPath(import.meta.url);
@@ -86,6 +88,13 @@ const str = (v: unknown, max: number): string | undefined | null =>
 async function planAction(body: Record<string, unknown>): Promise<Plan> {
   const { action, name } = body;
   if (action === "rewire") return { args: ["rewire", "--yes"], shown: "rewire --yes" };
+  if (action === "setup-done") return { args: ["init", "--done"], shown: "init --done" };
+  if (action === "agent-install") {
+    // Only catalog ids with an official installer; the command itself comes from the catalog, never the request.
+    const installable = Object.entries(catalog("", "")).filter(([, s]) => s.install).map(([id]) => id);
+    if (typeof name !== "string" || !installable.includes(name)) return { error: "unknown agent" };
+    return { args: ["agents", "install", name, "--yes"], shown: `agents install ${name} --yes` };
+  }
   const list = typeof action === "string" && Object.hasOwn(NEEDS_NAME, action) ? NEEDS_NAME[action] : undefined;
   if (list) {
     const names = (await readState())[list].map((e) => e.name);
@@ -153,6 +162,10 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
     try {
       if (req.method === "GET" && path === "/api/state") {
         const { out, code } = await runCli(["status", "--json"]);
+        return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
+      }
+      if (req.method === "GET" && path === "/api/agents") {
+        const { out, code } = await runCli(["agents", "--json"]);
         return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
       }
       if (req.method === "POST" && path === "/api/action") {

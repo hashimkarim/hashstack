@@ -1,6 +1,7 @@
 /**
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
- * (WebDriver; Linux and Windows only): the panel loads, the window refuses
+ * (WebDriver; Linux and Windows only): the panel loads and its setup can be
+ * walked without installing anything, the window refuses
  * to leave the local panel, the page can't reach Tauri, and quitting stops
  * the server. Writes a screenshot to $SHOTS when set.
  *
@@ -68,6 +69,25 @@ try {
   // textContent, not WebDriver's rendered text, which WebKitWebDriver returned empty here.
   const text = (xpath: string): Promise<string> =>
     run(`return document.evaluate(${JSON.stringify(xpath)}, document, null, 9, null).singleNodeValue?.textContent ?? ""`);
+  const waitFor = async (xpath: string, what: string) => {
+    for (let i = 0; !(await run(`return Boolean(document.evaluate(${JSON.stringify(xpath)}, document, null, 9, null).singleNodeValue)`)); i++) {
+      if (i > 100) throw new Error(`never showed ${what}`);
+      await sleep(200);
+    }
+  };
+
+  // A fresh HOME opens on the setup wizard: walk it without installing anything.
+  const primary = `//div[@id="setup-actions"]/button[contains(@class, "primary")]`;
+  await waitFor(`//ul[contains(@class, "agent-cards")]`, "the agents step");
+  await click(primary); // Next, or Continue without an agent
+  assert.equal(await text(`//*[@id="setup-title"]`), "Wire the core rules");
+  await click(`//div[@id="setup-actions"]/button[last()]`); // Skip
+  await click(`//div[@id="setup-actions"]/button[last()]`); // Next, no bundles picked
+  await waitFor(`//div[@id="setup-actions"]/button[.="Finish"]`, "the ready step");
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-setup-ready.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+  await click(primary); // Finish
+  await waitFor(`//section[@id="setup" and @hidden]`, "the panel after setup");
+
   await click(`//ul[@id="bundles"]/li[contains(., "Academic")]//button`);
   await click(`//button[@id="confirm-ok"]`);
   for (let i = 0; (await text(`//*[@id="activity-title"]`)) !== "Finished"; i++) {
