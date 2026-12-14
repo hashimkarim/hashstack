@@ -93,7 +93,10 @@ function renderAgents(s) {
   $("agents").replaceChildren(
     ...s.agents
       .filter((a) => a.found)
-      .map((a) => h("li", { class: a.rules === "wired" || a.rules === "project-level" ? "ok" : "warn" }, h("span", { class: "agent" }, AGENT_NAMES[a.name] ?? a.name), " ", h("span", { class: "rules" }, RULES_TEXT[a.rules] ?? a.rules))),
+      .map((a) => h("li", { class: a.rules === "wired" || a.rules === "project-level" ? "ok" : "warn" },
+        tile(a.name === "gemini" ? "agy" : a.name, "xs"),
+        h("span", { class: "agent" }, AGENT_NAMES[a.name] ?? a.name),
+        h("span", { class: "rules" }, RULES_TEXT[a.rules] ?? a.rules))),
   );
 }
 
