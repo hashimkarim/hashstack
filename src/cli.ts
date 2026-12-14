@@ -149,8 +149,9 @@ function checkoutWiredIn(rules: string): string | null {
   return null;
 }
 
-async function wireRules(assumeYes: boolean) {
-  const detected = detectAgents();
+/** `all`: also write rule files for agents that aren't installed yet, so they start wired. */
+async function wireRules(assumeYes: boolean, all = false) {
+  const detected = { ...detectAgents(), ...(all ? { claude: true, codex: true, gemini: true } : {}) };
   // One owner per set of rule files. An installed copy (npm, the desktop app)
   // defers to a checkout that is already wired in, rather than adding its own
   // core beside it or refreshing blocks with an older core.
@@ -584,7 +585,8 @@ const USAGE = `usage: hashstack <command> [--yes]
   connect | disconnect <c>
   deploy <list|show|add|remove>   deploy targets + secret references
   update                   pull hashstack, rewire rules, reinstall at pinned refs
-  rewire                   refresh rule files after editing your overlay
+  rewire [--all]           refresh rule files after editing your overlay;
+                           --all also writes them for agents not installed yet
   ui [--port N] [--no-open] local control panel in your browser
     [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
   secrets                  where secrets go`;
@@ -608,7 +610,7 @@ async function main() {
     case "status": rest.includes("--json") ? console.log(JSON.stringify(state(), null, 2)) : cmdStatus(); break;
     case "doctor": cmdDoctor(); break;
     case "update": await cmdUpdate(yes); break;
-    case "rewire": await wireRules(yes); break;
+    case "rewire": await wireRules(yes, rest.includes("--all")); break;
     case "secrets": cmdSecrets(); break;
     case "ui": {
       const p = rest.indexOf("--port");

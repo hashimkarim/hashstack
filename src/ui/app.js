@@ -572,27 +572,25 @@ function agentsStep() {
 }
 
 function rulesStep() {
-  const found = lastState.agents.filter((a) => a.found && RULE_FILES[a.name]);
-  const title = "Wire the core rules";
-  const back = btn("Back", () => go(0), "ghost");
-  if (!found.length) {
-    return { title, intro: "No agent with a rule file was found yet. Once you install one, use Rewire rules in the top bar.", body: [], left: [back], right: [btn("Continue", () => go(2), "primary")] };
-  }
-  const allWired = found.every((a) => a.rules === "wired");
+  // All three rule files, installed agent or not: a file written now is read
+  // by its agent from the first run after it's installed.
+  const rows = Object.keys(RULE_FILES).map((name) => {
+    const a = lastState.agents.find((x) => x.name === name);
+    return { name, found: Boolean(a?.found), wired: a?.rules === "wired" };
+  });
+  const allWired = rows.every((r) => r.wired);
   return {
-    title,
-    intro: "The core rules load into every session. hashstack adds them at the top of each agent's rule file and leaves the rest of the file alone.",
-    body: [h("ul", { class: "card list" }, ...found.map((a) => {
-      const wired = a.rules === "wired";
-      return h("li", { class: "agent-row" },
-        tile(a.name === "gemini" ? "agy" : a.name),
-        h("div", { class: "agent-main" }, h("span", { class: "agent-name" }, AGENT_NAMES[a.name]), h("code", { class: "agent-blurb" }, RULE_FILES[a.name])),
-        badge(wired ? "ok" : "warn", wired ? "Wired" : a.rules === "missing" ? "No rule file yet" : "Not wired"));
-    }))],
-    left: [back],
+    title: "Wire the core rules",
+    intro: "The core rules load into every session. hashstack adds them at the top of each agent's rule file and leaves the rest of the file alone. Agents you haven't installed yet get their file now, so they start with the rules.",
+    body: [h("ul", { class: "card list" }, ...rows.map((r) => h("li", { class: "agent-row" },
+      tile(r.name === "gemini" ? "agy" : r.name),
+      h("div", { class: "agent-main" }, h("span", { class: "agent-name" }, AGENT_NAMES[r.name]), h("code", { class: "agent-blurb" }, RULE_FILES[r.name])),
+      r.wired ? badge("ok", "Wired") : r.found ? badge("warn", "Not wired") : badge("off", "Not installed yet"),
+    )))],
+    left: [btn("Back", () => go(0), "ghost")],
     right: allWired
       ? [btn("Continue", () => go(2), "primary")]
-      : [btn("Skip", () => go(2), "ghost"), btn("Wire rules", async () => { await run("rewire"); renderSetup(); }, "primary")],
+      : [btn("Skip", () => go(2), "ghost"), btn("Wire rules", async () => { await run("rewire-all"); renderSetup(); }, "primary")],
   };
 }
 

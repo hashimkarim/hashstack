@@ -107,7 +107,7 @@ write to rule files by hand, and put no secrets in the chat (see
 | `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents |
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
 | `update` | Pull hashstack, refresh rule files, reinstall at the pinned versions |
-| `rewire` | Refresh rule files after editing your overlay |
+| `rewire [--all]` | Refresh rule files after editing your overlay; `--all` also writes them for Claude Code, Codex and Gemini/Antigravity before they're installed |
 | `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, bundles, connectors, deploy targets |
 | `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
@@ -135,7 +135,9 @@ installs are shown as steps to copy, because the page can't do them for you.
 **First run.** On a machine hashstack hasn't set up yet (no rules wired, no
 bundles on), the panel opens as a short setup: connect your coding agents,
 wire the core rules, pick bundles, then a checklist of what's ready. You can
-reopen it from **Setup** at any time. The agent step shows Claude Code,
+reopen it from **Setup** at any time. Rules and bundles don't need an agent
+yet: the setup can write all three rule files ahead of time, and each agent
+reads its file once you install it. The agent step shows Claude Code,
 Codex and Antigravity (`agy`) with whether each is installed and signed in
 (checked by the exit code of its own status command; nothing it prints is
 read). Their **Install** button runs the vendor's official one-line

@@ -89,6 +89,7 @@ const str = (v: unknown, max: number): string | undefined | null =>
 async function planAction(body: Record<string, unknown>): Promise<Plan> {
   const { action, name } = body;
   if (action === "rewire") return { args: ["rewire", "--yes"], shown: "rewire --yes" };
+  if (action === "rewire-all") return { args: ["rewire", "--all", "--yes"], shown: "rewire --all --yes" };
   if (action === "setup-done") return { args: ["init", "--done"], shown: "init --done" };
   if (action === "agent-install") {
     // Only catalog ids with an official installer; the command itself comes from the catalog, never the request.

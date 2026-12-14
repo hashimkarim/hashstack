@@ -374,3 +374,15 @@ test("agents install runs the vendor installer and trusts only the binary it lea
   assert.equal(silent.r.status, 1);
   assert.match(silent.r.stdout, /not installed: Claude Code/);
 });
+
+test("rewire --all writes rule files for agents that aren't installed yet", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  const files = [join(".claude", "CLAUDE.md"), join(".codex", "AGENTS.md"), join(".gemini", "GEMINI.md")];
+  // No agent on PATH, so nothing counts as installed.
+  const bare = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...homeEnv(home), PATH: dirname(process.execPath) } });
+  assert.equal(bare(["rewire", "--yes"]).status, 0);
+  for (const f of files) assert.ok(!existsSync(join(home, f)), `plain rewire leaves ${f} alone without its agent`);
+  assert.equal(bare(["rewire", "--all", "--yes"]).status, 0);
+  const agents = JSON.parse(bare(["status", "--json"]).stdout).agents;
+  for (const name of ["claude", "codex", "gemini"]) assert.equal(agents.find((a: { name: string }) => a.name === name).rules, "wired", name);
+});
