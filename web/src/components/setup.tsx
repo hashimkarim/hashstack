@@ -1,0 +1,487 @@
+// First-run setup: a guided pass over the same actions as the panel (agents,
+// rules, bundles). It opens by itself only while the CLI says this machine
+// isn't set up yet; Setup in the top bar reopens it.
+import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { Check, ChevronDown, ExternalLink, Minus, RefreshCw, X } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Logo } from "@/components/logo"
+import { Mark } from "@/components/sidebar"
+import { CopyButton, Group } from "@/components/panels"
+import { AGENT_NAMES, api, logoId, plural, type CatalogAgent, type State } from "@/lib/hashstack"
+import { usePanel } from "@/lib/panel"
+import { cn } from "@/lib/utils"
+
+const STEPS = ["Agents", "Rules", "Bundles", "Ready"]
+type Step = { title: string; intro: string; body: ReactNode; left: ReactNode; right: ReactNode }
+type Agents = CatalogAgent[] | { error: string } | null // null while checking
+
+function Status({ tone, children }: { tone: "ok" | "warn" | "off"; children: ReactNode }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "gap-1.5 font-normal",
+        tone === "ok" && "text-foreground",
+        tone === "warn" && "border-warn/40 text-warn",
+        tone === "off" && "text-muted-foreground",
+      )}
+    >
+      <span className={cn("size-1.5 rounded-full", tone === "ok" ? "bg-ok" : tone === "warn" ? "bg-warn" : "bg-muted-foreground/50")} />
+      {children}
+    </Badge>
+  )
+}
+
+function statusOf(a: CatalogAgent): ["ok" | "warn" | "off", string] {
+  if (!a.installed) return ["off", "Not installed"]
+  if (a.signedIn === true) return ["ok", "Signed in"]
+  if (a.signedIn === false) return ["warn", "Not signed in"]
+  return ["ok", "Installed"]
+}
+
+function AgentRow({ a, onInstall }: { a: CatalogAgent; onInstall: (a: CatalogAgent) => void }) {
+  const [tone, text] = statusOf(a)
+  const signIn = a.installed && a.signIn && a.signedIn !== true
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <Logo id={a.id} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{a.label}</p>
+        <p className="truncate text-xs text-muted-foreground">{a.blurb}</p>
+      </div>
+      <Status tone={tone}>{text}</Status>
+      {a.installed ? (
+        <Button asChild variant="ghost" size="icon-sm" aria-label={`${a.label} docs`} title="Docs">
+          <a href={a.docs} target="_blank" rel="noreferrer">
+            <ExternalLink />
+          </a>
+        </Button>
+      ) : a.install ? (
+        <Button size="sm" variant="outline" onClick={() => onInstall(a)}>
+          Install
+        </Button>
+      ) : (
+        <Button asChild size="sm" variant="ghost">
+          <a href={a.docs} target="_blank" rel="noreferrer">
+            Guide <ExternalLink />
+          </a>
+        </Button>
+      )}
+      {signIn && (
+        <div className="flex w-full items-center gap-2 pl-12 text-xs text-muted-foreground">
+          <span>{a.signedIn === false ? "Sign in from a terminal" : "Not signed in yet? Run in a terminal"}</span>
+          <span className="flex items-center gap-1 rounded-md border border-border bg-muted pl-2">
+            <code className="font-mono text-foreground">{a.signIn}</code>
+            <CopyButton text={a.signIn!} />
+          </span>
+        </div>
+      )}
+    </li>
+  )
+}
+
+function MoreAgents({ more }: { more: CatalogAgent[] }) {
+  const installed = more.filter((a) => a.installed).length
+  return (
+    <Collapsible className="group/more rounded-xl border border-border">
+      <CollapsibleTrigger className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-accent/50">
+        <span className="flex -space-x-1.5">
+          {more.slice(0, 3).map((a) => (
+            <Logo key={a.id} id={a.id} size="xs" />
+          ))}
+        </span>
+        <span className="flex-1 font-medium">
+          More agents <span className="font-normal text-muted-foreground">{installed ? `${installed} installed` : more.length}</span>
+        </span>
+        <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]/more:rotate-180" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t border-border px-4 py-3">
+        <ul className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+          {more.map((a) => (
+            <li key={a.id}>
+              <a
+                href={a.docs}
+                target="_blank"
+                rel="noreferrer"
+                title={`${a.label}: ${a.installed ? "installed" : "install guide"}`}
+                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+              >
+                <Logo id={a.id} size="sm" />
+                <span className="min-w-0 flex-1 truncate">{a.label}</span>
+                {a.installed ? <Check className="size-3.5 text-ok" aria-label="Installed" /> : <ExternalLink className="size-3.5 text-muted-foreground" aria-label="Guide" />}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-muted-foreground">
+          These install from their own guides. hashstack wires rules for Claude Code, Codex and Gemini/Antigravity so far.
+        </p>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function CheckLine({ state, children }: { state: boolean | null; children: ReactNode }) {
+  const Icon = state === true ? Check : state === false ? X : Minus
+  return (
+    <li className={cn("flex items-center gap-1.5 text-xs", state === true ? "text-foreground" : state === false ? "text-warn" : "text-muted-foreground")}>
+      <Icon className={cn("size-3.5", state === true && "text-ok")} />
+      {children}
+    </li>
+  )
+}
+
+export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
+  const { run, confirm } = usePanel()
+  const [step, setStep] = useState(0)
+  const [agents, setAgents] = useState<Agents>(null)
+  const [rulesMode, setRulesMode] = useState<"merge" | "profiles">("merge")
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+
+  const loadAgents = useCallback(async () => {
+    setAgents(null)
+    try {
+      setAgents((await (await api("/api/agents")).json()) as CatalogAgent[])
+    } catch (err) {
+      setAgents({ error: (err as Error).message })
+    }
+  }, [])
+  useEffect(() => {
+    loadAgents()
+  }, [loadAgents])
+
+  const go = (n: number) => {
+    setStep(n)
+    if (n === 3) loadAgents() // sign-in and rules may have changed since the first check
+    document.getElementById("setup")?.scrollTo(0, 0)
+  }
+
+  async function install(a: CatalogAgent) {
+    const host = new URL(a.install!.match(/https:\/\/\S+/)![0]).host
+    const ok = await confirm({
+      title: `Install ${a.label}?`,
+      body: (
+        <>
+          <p>Runs {a.label}'s official installer from {host}:</p>
+          <pre className="overflow-x-auto rounded-md border border-border bg-muted px-3 py-2 text-xs text-foreground">{a.install}</pre>
+          <p>
+            It installs into your home folder and may add that folder to your shell profile or user PATH. The script is run as its vendor publishes it;
+            hashstack doesn't pin it.
+          </p>
+        </>
+      ),
+      ok: "Install",
+    })
+    if (ok == null) return
+    await run("agent-install", a.id)
+    await loadAgents()
+  }
+
+  const ghost = (label: ReactNode, onClick: () => void) => (
+    <Button variant="ghost" onClick={onClick}>
+      {label}
+    </Button>
+  )
+  const primary = (label: ReactNode, onClick: () => void) => <Button onClick={onClick}>{label}</Button>
+
+  function agentsStep(): Step {
+    const head = {
+      title: "Connect your coding agents",
+      intro: "hashstack sets up the agents you already use. Connect one or more, or continue without one and come back from Setup later.",
+    }
+    if (!agents)
+      return {
+        ...head,
+        body: (
+          <Group className="skeleton" id="setup-agents-loading">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex items-center gap-3 px-4 py-3">
+                <Skeleton className="size-9 rounded-lg" />
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <Skeleton className="h-3 w-1/3" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              </li>
+            ))}
+          </Group>
+        ),
+        left: null,
+        right: null,
+      }
+    if ("error" in agents)
+      return {
+        ...head,
+        body: <p className="text-sm text-destructive">Couldn't check your agents: {agents.error}</p>,
+        left: null,
+        right: primary("Check again", loadAgents),
+      }
+    const any = agents.some((a) => a.installed)
+    return {
+      ...head,
+      body: (
+        <>
+          <Group id="setup-agents">
+            {agents
+              .filter((a) => a.featured)
+              .map((a) => (
+                <AgentRow key={a.id} a={a} onInstall={install} />
+              ))}
+          </Group>
+          <MoreAgents more={agents.filter((a) => !a.featured)} />
+        </>
+      ),
+      left: ghost(
+        <>
+          <RefreshCw /> Check again
+        </>,
+        loadAgents,
+      ),
+      right: primary(any ? "Continue" : "Continue without an agent", () => go(1)),
+    }
+  }
+
+  function rulesStep(): Step {
+    // All three rule files, installed agent or not: a file written now is read
+    // by its agent from the first run after it's installed.
+    const { files, profiles } = s.rules
+    const rows = files.map((f) => {
+      const a = s.agents.find((x) => x.name === f.agent)
+      return { ...f, found: Boolean(a?.found), wired: a?.rules === "wired" }
+    })
+    const allWired = rows.every((r) => r.wired)
+    const own = rows.filter((r) => r.own && !r.wired)
+    const choose = own.length > 0 && !profiles.active
+    const wire =
+      choose && rulesMode === "profiles"
+        ? primary("Back up and make profiles", () => run("rules-profiles"))
+        : primary(choose ? "Back up and merge" : "Back up and wire", () => run("rules-merge"))
+    return {
+      title: "Wire the core rules",
+      intro: "The core rules load into every session. Agents you haven't installed yet get their file now, so they start with the rules.",
+      body: (
+        <>
+          <Group>
+            {rows.map((r) => (
+              <li key={r.agent} className="flex items-center gap-3 px-4 py-3">
+                <Logo id={logoId(r.agent)} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{AGENT_NAMES[r.agent]}</p>
+                  <code className="block truncate font-mono text-xs text-muted-foreground">{r.path}</code>
+                </div>
+                {r.wired ? (
+                  <Status tone="ok">Wired</Status>
+                ) : r.own ? (
+                  <Status tone="warn">Has your rules</Status>
+                ) : r.found ? (
+                  <Status tone="warn">Not wired</Status>
+                ) : (
+                  <Status tone="off">Not installed yet</Status>
+                )}
+              </li>
+            ))}
+          </Group>
+          {choose && (
+            <>
+              <p className="text-sm">
+                You already have your own rules in {own.map((r) => r.path).join(", ")}. How should hashstack's sit with them?
+              </p>
+              <RadioGroup value={rulesMode} onValueChange={(v) => setRulesMode(v as "merge" | "profiles")} className="grid gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    ["merge", "Merge", "hashstack's core goes at the top of each file; your rules stay below it."],
+                    ["profiles", "Separate profiles", "Your files become the profile my-setup; hashstack's rules get their own. Switch between them any time from the panel."],
+                  ] as const
+                ).map(([mode, title, text]) => (
+                  <label
+                    key={mode}
+                    className="flex cursor-pointer gap-3 rounded-xl border border-border p-4 hover:bg-accent/50 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
+                  >
+                    <RadioGroupItem value={mode} className="mt-0.5" />
+                    <span className="flex flex-col gap-1">
+                      <span className="text-sm font-medium">{title}</span>
+                      <span className="text-xs text-muted-foreground">{text}</span>
+                    </span>
+                  </label>
+                ))}
+              </RadioGroup>
+            </>
+          )}
+          {!choose && profiles.active && <p className="text-sm">Profile {profiles.active} is active, so its files are the ones wired.</p>}
+          <p className="text-xs text-muted-foreground">Your agents' rule and settings files are backed up first, never sign-in tokens or history.</p>
+        </>
+      ),
+      left: ghost("Back", () => go(0)),
+      right: allWired ? (
+        primary("Continue", () => go(2))
+      ) : (
+        <>
+          {ghost("Skip", () => go(2))}
+          {wire}
+        </>
+      ),
+    }
+  }
+
+  function bundlesStep(): Step {
+    const list = s.bundles.filter((b) => !b.comingSoon)
+    const todo = list.filter((b) => !b.on && picked.has(b.name))
+    const toggle = (name: string, on: boolean) =>
+      setPicked((p) => {
+        const n = new Set(p)
+        if (on) n.add(name)
+        else n.delete(name)
+        return n
+      })
+    return {
+      title: "Pick bundles for your work",
+      intro:
+        "Each bundle is a pack of skills. Their descriptions load into every session, so turn on only what you do. You can change this any time.",
+      body: (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {list.map((b) => {
+            const sel = b.on || picked.has(b.name)
+            const skills = b.installs.reduce((n, e) => n + e.skills.length, 0)
+            const meta = [
+              skills ? plural(skills, "skill") : null,
+              b.installs.some((e) => e.kind === "claude-plugin") ? "Claude Code plugin" : null,
+              b.installs.some((e) => e.kind === "manual") ? "manual install" : null,
+            ]
+              .filter(Boolean)
+              .join(", ")
+            return (
+              <li key={b.name}>
+                <label
+                  className={cn(
+                    "flex h-full cursor-pointer gap-3 rounded-xl border border-border p-4 hover:bg-accent/50",
+                    sel && "border-primary bg-primary/5",
+                    b.on && "cursor-default",
+                  )}
+                >
+                  <Checkbox checked={sel} disabled={b.on} onCheckedChange={(v) => toggle(b.name, v === true)} className="mt-0.5" />
+                  <span className="flex flex-col gap-1">
+                    <span className="flex items-center gap-2 text-sm font-medium">
+                      {b.title}
+                      {b.on && <Status tone="ok">On</Status>}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{b.question}</span>
+                    {meta && <span className="text-xs text-muted-foreground/80">{meta.charAt(0).toUpperCase() + meta.slice(1)}</span>}
+                  </span>
+                </label>
+              </li>
+            )
+          })}
+        </ul>
+      ),
+      left: ghost("Back", () => go(1)),
+      right: todo.length ? (
+        <>
+          {ghost("Skip", () => go(3))}
+          {primary(`Turn on ${plural(todo.length, "bundle")}`, async () => {
+            for (const b of todo) if ((await run("enable", b.name)) === 0) toggle(b.name, false)
+          })}
+        </>
+      ) : (
+        primary("Continue", () => go(3))
+      ),
+    }
+  }
+
+  function readyStep(): Step {
+    const title = "You're set"
+    const back = ghost("Back", () => go(2))
+    if (!agents || "error" in agents)
+      return { title, intro: agents ? `Couldn't check your agents: ${agents.error}` : "Checking your setup…", body: null, left: back, right: null }
+    const installed = agents.filter((a) => a.installed)
+    const on = s.bundles.filter((b) => b.on)
+    return {
+      title,
+      intro: "Here's what's in place. Anything unchecked can be finished later from the panel.",
+      body: (
+        <>
+          {installed.length ? (
+            <Group>
+              {installed.map((a) => (
+                <li key={a.id} className="flex items-start gap-3 px-4 py-3">
+                  <Logo id={a.id} />
+                  <div className="flex flex-col gap-1.5">
+                    <p className="text-sm font-medium">{a.label}</p>
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                      <CheckLine state={true}>Installed</CheckLine>
+                      {a.signedIn === null ? (
+                        <CheckLine state={null}>{a.signIn ? `Sign-in unknown, run ${a.signIn}` : "Sign-in unknown"}</CheckLine>
+                      ) : (
+                        <CheckLine state={a.signedIn}>{a.signedIn ? "Signed in" : `Run ${a.signIn} to sign in`}</CheckLine>
+                      )}
+                      {a.rules ? (
+                        <CheckLine state={a.rules === "wired"}>{a.rules === "wired" ? "Rules wired" : "Rules not wired"}</CheckLine>
+                      ) : (
+                        <CheckLine state={null}>Rules not managed</CheckLine>
+                      )}
+                    </ul>
+                  </div>
+                </li>
+              ))}
+            </Group>
+          ) : (
+            <div className="rounded-xl border border-dashed border-border px-5 py-6 text-sm">
+              <p>No agent connected yet.</p>
+              <p className="text-muted-foreground">After you install one, open Setup in the top bar to wire it.</p>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border px-4 py-3 text-sm">
+            <span className="text-muted-foreground">Bundles</span>
+            {on.length ? on.map((b) => <Badge key={b.name} variant="secondary">{b.title}</Badge>) : <span className="text-muted-foreground">None yet</span>}
+          </div>
+        </>
+      ),
+      left: back,
+      right: primary("Finish", onClose),
+    }
+  }
+
+  const cur = [agentsStep, rulesStep, bundlesStep, readyStep][step]()
+  return (
+    <section id="setup" aria-labelledby="setup-title" className="fixed inset-0 z-30 overflow-y-auto bg-background">
+      <div className="mx-auto flex min-h-full max-w-2xl flex-col gap-6 px-5 py-8 sm:py-12">
+        <div className="flex items-center gap-2.5">
+          <Mark />
+          <span className="flex-1 font-semibold tracking-tight">hashstack</span>
+          <Button id="setup-skip" variant="ghost" size="sm" onClick={onClose}>
+            Skip setup
+          </Button>
+        </div>
+        <ol id="setup-steps" aria-label="Setup steps" className="grid grid-cols-4 gap-2">
+          {STEPS.map((t, i) => (
+            <li key={t} aria-current={i === step ? "step" : undefined} className="flex flex-col gap-1.5">
+              <span className={cn("h-1 rounded-full", i <= step ? "bg-primary" : "bg-muted")} />
+              <span className={cn("text-xs", i === step ? "font-medium text-foreground" : "text-muted-foreground")}>{t}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="flex flex-col gap-1.5">
+          <p id="setup-kicker" className="text-xs text-muted-foreground">
+            Step {step + 1} of {STEPS.length}
+          </p>
+          <h2 id="setup-title" className="text-2xl font-semibold tracking-tight">
+            {cur.title}
+          </h2>
+          <p id="setup-intro" className="max-w-[60ch] text-sm text-muted-foreground">
+            {cur.intro}
+          </p>
+        </div>
+        <div id="setup-body" className="flex flex-col gap-4">
+          {cur.body}
+        </div>
+        <div id="setup-actions" className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-5">
+          <div className="flex gap-2">{cur.left}</div>
+          <div className="flex gap-2">{cur.right}</div>
+        </div>
+      </div>
+    </section>
+  )
+}

@@ -1,142 +1,15 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>hashstack</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/app.css">
-  <script src="/app.js" defer></script>
-</head>
-<body>
-
-  <section class="setup" id="setup" hidden aria-labelledby="setup-title">
-    <div class="setup-inner">
-      <div class="setup-head">
-        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="setup-brand">hashstack</span>
-        <button class="btn ghost" id="setup-skip" type="button">Skip setup</button>
-      </div>
-      <ol class="progress" id="setup-steps" aria-label="Setup steps"></ol>
-      <p class="kicker" id="setup-kicker"></p>
-      <h2 id="setup-title"></h2>
-      <p class="setup-intro" id="setup-intro"></p>
-      <div class="setup-body" id="setup-body"></div>
-      <div class="setup-actions" id="setup-actions"></div>
-    </div>
-  </section>
-
-  <div class="shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="wordmark">hashstack</span>
-      </div>
-
-      <section class="stack" aria-labelledby="stack-title">
-        <h2 id="stack-title">Loaded into every session</h2>
-        <p class="total" id="total"></p>
-        <div class="bar" id="bar" aria-hidden="true"></div>
-        <ol class="column" id="column"></ol>
-        <details class="counted">
-          <summary>What's counted</summary>
-          <p class="hint">Agents read this before your first message, so smaller is faster and cheaper. It counts the core rules, your overlay, and the descriptions of skills in <code>~/.agents/skills</code> and <code>~/.claude/skills</code>. Plugin skills, MCP servers and the rest of your rule files aren't counted, so the real total is higher.</p>
-        </details>
-      </section>
-
-      <section class="profiles" aria-labelledby="profiles-title">
-        <h2 id="profiles-title">Rule profile</h2>
-        <div id="profiles"></div>
-      </section>
-    </aside>
-
-    <div class="main">
-      <header class="top">
-        <div class="tabs" role="tablist" aria-label="Sections" id="tabs">
-          <button type="button" role="tab" id="tab-agents" aria-controls="panel-agents">Agents <span class="count" id="count-agents"></span></button>
-          <button type="button" role="tab" id="tab-bundles" aria-controls="panel-bundles">Bundles <span class="count" id="count-bundles"></span></button>
-          <button type="button" role="tab" id="tab-connectors" aria-controls="panel-connectors">Connectors <span class="count" id="count-connectors"></span></button>
-          <button type="button" role="tab" id="tab-deploy" aria-controls="panel-deploy">Deploy targets <span class="count" id="count-deploy"></span></button>
-        </div>
-        <button class="quiet" id="setup-open" type="button">Setup</button>
-        <button id="rewire" type="button">Rewire rules</button>
-      </header>
-
-      <main class="content">
-        <section role="tabpanel" id="panel-agents" aria-labelledby="tab-agents" hidden>
-          <p class="hint">The coding agents on this machine, and whether each one's rule file loads hashstack.</p>
-          <ul class="rows" id="agents"></ul>
-        </section>
-
-        <section role="tabpanel" id="panel-bundles" aria-labelledby="tab-bundles">
-          <p class="hint">Skill packs for kinds of work. Turn on only what you do.</p>
-          <ul class="rows" id="bundles"></ul>
-        </section>
-
-        <section role="tabpanel" id="panel-connectors" aria-labelledby="tab-connectors" hidden>
-          <p class="hint">Other apps that plug into your agents. Off unless you connect them.</p>
-          <ul class="rows" id="connectors"></ul>
-        </section>
-
-        <section role="tabpanel" id="panel-deploy" aria-labelledby="tab-deploy" hidden>
-          <div class="section-head">
-            <p class="hint">Where your projects deploy, and where each secret lives. This stores references, such as an environment variable's name or a key file's path, never the secrets themselves.</p>
-            <button type="button" id="deploy-add">Add target</button>
-          </div>
-          <div id="deploy"></div>
-        </section>
-      </main>
-    </div>
-  </div>
-
-  <section class="activity" id="activity" hidden aria-live="polite" aria-labelledby="activity-title">
-    <div class="activity-head">
-      <h2 id="activity-title">Running</h2>
-      <code id="activity-command"></code>
-      <button class="quiet" id="activity-close" type="button">Close</button>
-    </div>
-    <pre id="activity-log"></pre>
-  </section>
-
-  <dialog id="confirm">
-    <form method="dialog">
-      <h2 id="confirm-title"></h2>
-      <div id="confirm-body"></div>
-      <div class="dialog-actions">
-        <button value="cancel" class="quiet">Cancel</button>
-        <button value="ok" id="confirm-ok" class="primary"></button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="target-dialog" aria-labelledby="target-title">
-    <form id="target-form" novalidate>
-      <h2 id="target-title">Add deploy target</h2>
-      <div class="fields">
-        <label>Name <input name="name" required autocomplete="off" spellcheck="false" placeholder="my-site"></label>
-        <label>Kind <input name="kind" autocomplete="off" placeholder="vps, static, container"></label>
-        <label>Host <input name="host" autocomplete="off" spellcheck="false" placeholder="example.com"></label>
-        <label>User <input name="user" autocomplete="off" spellcheck="false" placeholder="deploy"></label>
-        <label>Port <input name="port" inputmode="numeric" autocomplete="off" placeholder="22"></label>
-        <label class="wide">URL <input name="url" autocomplete="off" spellcheck="false" placeholder="https://example.com"></label>
-        <label class="wide">Notes <textarea name="notes" rows="2" placeholder="How deploys work here, for your agents"></textarea></label>
-      </div>
-      <fieldset>
-        <legend>Secrets</legend>
-        <p class="fine">Say where each secret lives. Type a name or path, never the secret itself.</p>
-        <div class="secret-head" aria-hidden="true"><span>Name</span><span>Where it lives</span><span>Name or path</span></div>
-        <ul class="secret-rows" id="secret-rows"></ul>
-        <button type="button" id="secret-add" class="small">Add a secret</button>
-      </fieldset>
-      <p class="form-error" id="target-error" role="alert" hidden></p>
-      <p class="fine">The first time you save a target, hashstack also adds one line to your overlay so agents know where targets live, and refreshes your rule files.</p>
-      <div class="dialog-actions">
-        <button type="button" id="target-cancel">Cancel</button>
-        <button type="submit" class="primary">Save target</button>
-      </div>
-    </form>
-  </dialog>
-
-  <p class="fatal" id="fatal" hidden></p>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>hashstack</title>
+    <link rel="icon" href="data:," />
+    <script type="module" crossorigin src="/app.js"></script>
+    <link rel="stylesheet" crossorigin href="/app.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>

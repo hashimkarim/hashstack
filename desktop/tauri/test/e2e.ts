@@ -76,9 +76,13 @@ try {
     }
   };
 
+  // The page's CSP refuses inline styles. Record any refusal from here on, while
+  // dialogs open below; UI libraries that inject <style> tags fail here.
+  await run(`window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(e.violatedDirective + " " + e.blockedURI)); return true`);
+
   // A fresh HOME opens on the setup wizard: walk it without installing anything.
-  const primary = `//div[@id="setup-actions"]//button[contains(@class, "primary")]`;
-  await waitFor(`//ul[contains(@class, "list") and not(contains(@class, "skeleton"))]`, "the agents step");
+  const primary = `//div[@id="setup-actions"]//button[@data-variant="default"]`;
+  await waitFor(`//ul[@id="setup-agents"]`, "the agents step");
   await click(primary); // Next, or Continue without an agent
   assert.equal(await text(`//*[@id="setup-title"]`), "Wire the core rules");
   await click(`//div[@id="setup-actions"]//button[.="Skip"]`);
@@ -86,19 +90,20 @@ try {
   await waitFor(`//div[@id="setup-actions"]//button[.="Finish"]`, "the ready step");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-setup-ready.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
   await click(primary); // Finish
-  await waitFor(`//section[@id="setup" and @hidden]`, "the panel after setup");
+  await waitFor(`//body[not(.//section[@id="setup"])]`, "the panel after setup");
 
   await click(`//button[@id="tab-bundles"]`);
-  await click(`//ul[@id="bundles"]/li[contains(., "Academic")]//button`);
+  const academic = `//ul[@id="bundles"]/li[contains(., "Academic")]//button[@role="switch"]`;
+  await click(academic);
   await click(`//button[@id="confirm-ok"]`);
   for (let i = 0; (await text(`//*[@id="activity-title"]`)) !== "Finished"; i++) {
     if (i > 100) throw new Error(`the action never finished: ${await text(`//*[@id="activity-title"]`)}`);
     await sleep(200);
   }
   assert.equal(await text(`//*[@id="activity-command"]`), "hashstack enable academic --yes");
-  const academicButton = `//ul[@id="bundles"]/li[contains(., "Academic")]//button`;
-  for (let i = 0; (await text(academicButton)) !== "Turn off"; i++) {
-    if (i > 50) throw new Error(`the row never showed the new state: ${await text(academicButton)}`);
+  const academicOn = () => run(`return document.evaluate(${JSON.stringify(academic)}, document, null, 9, null).singleNodeValue?.getAttribute("aria-checked")`);
+  for (let i = 0; (await academicOn()) !== "true"; i++) {
+    if (i > 50) throw new Error(`the switch never showed the new state: ${await academicOn()}`);
     await sleep(200);
   }
   await click(`//button[@id="activity-close"]`);
@@ -109,6 +114,7 @@ try {
   await sleep(300);
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-dialog.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
   await click(`//button[@id="target-cancel"]`);
+  assert.deepEqual(await run(`return window.__csp`), [], "the page tried to apply styles its CSP refuses");
   await wd("POST", `${s}/window/rect`, { width: 400, height: 860 });
   await sleep(500);
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-narrow.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));

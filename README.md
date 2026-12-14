@@ -148,7 +148,8 @@ on jsDelivr, at the latest 1.x release so new marks appear without a
 hashstack update. They load as images, which can't run code; without a
 connection the page shows lettered tiles instead. A sidebar holds the
 token count, with your rule profiles pinned to its foot; agents, bundles,
-connectors and deploy targets each get a tab. Its token count
+connectors and deploy targets each get a tab, and bundles and connectors
+turn on and off with a switch that moves once the command has finished. Its token count
 covers the core, your overlay and installed skill descriptions; plugin
 skills and MCP servers aren't counted. You can add, edit
 and remove deploy targets there too. The form takes secret *references* only
@@ -159,6 +160,15 @@ token format (GitHub, OpenAI-style, AWS, Slack, private keys) is refused
 without being stored or echoed; a plain password typed where a name belongs
 can't be told apart from a name, so the form says plainly not to. Manual and plugin
 installs are shown as steps to copy, because the page can't do them for you.
+
+The page is built with React, Tailwind and shadcn/ui from [`web/`](web/),
+its own package, and the built `index.html`, `app.js` and `app.css` are
+committed to `src/ui/`, so the CLI still runs with zero dependencies and a
+clone needs no `npm install`. After changing `web/`, run `npm run build`
+there; CI rebuilds and fails if `src/ui/` is out of date. The server's
+content security policy refuses inline styles, so components that inject
+`<style>` tags can't be used as they are: Radix's scroll lock is swapped
+for one that sets styles directly, and selects are native.
 
 **First run.** On a machine hashstack hasn't set up yet (no rules wired, no
 bundles on), the panel opens as a short setup: connect your coding agents,
