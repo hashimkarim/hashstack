@@ -2,7 +2,7 @@
 // asks it to run CLI commands; it never changes anything by itself.
 
 const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", gemini: "Gemini / Antigravity", cursor: "Cursor" };
-const RULES_TEXT = { wired: "rules wired", "not wired": "rules not wired", missing: "no rules file", "project-level": "project rules only" };
+const RULES_TEXT = { wired: "Rules wired", "not wired": "Rules not wired", missing: "No rules file", "project-level": "Project rules only" };
 
 // The token arrives in the URL fragment once; keep it for reloads, then hide it.
 const fromHash = new URLSearchParams(location.hash.slice(1)).get("t");
@@ -91,14 +91,22 @@ function renderStack(s) {
 
 // ------------------------------------------------------------ agents
 function renderAgents(s) {
-  $("agents").replaceChildren(
-    ...s.agents
-      .filter((a) => a.found)
-      .map((a) => h("li", { class: a.rules === "wired" || a.rules === "project-level" ? "ok" : "warn" },
-        tile(a.name === "gemini" ? "agy" : a.name, "xs"),
-        h("span", { class: "agent" }, AGENT_NAMES[a.name] ?? a.name),
-        h("span", { class: "rules" }, RULES_TEXT[a.rules] ?? a.rules))),
-  );
+  const files = new Map(s.rules.files.map((f) => [f.agent, f.path]));
+  const found = s.agents.filter((a) => a.found);
+  if (!found.length) {
+    $("agents").replaceChildren(h("li", { class: "row" }, h("p", { class: "fine" }, "No coding agents found on this machine. Setup can install Claude Code, Codex or Antigravity.")));
+    return;
+  }
+  $("agents").replaceChildren(...found.map((a) => {
+    const ok = a.rules === "wired" || a.rules === "project-level";
+    return h("li", { class: `row agent-line ${ok ? "ok" : "warn"}` },
+      tile(a.name === "gemini" ? "agy" : a.name),
+      h("div", { class: "row-text" },
+        h("h3", {}, AGENT_NAMES[a.name] ?? a.name),
+        h("code", { class: "path" }, files.get(a.name) ?? "Rules live in each project")),
+      h("span", { class: "agent-state" }, RULES_TEXT[a.rules] ?? a.rules),
+      ok ? null : h("button", { type: "button", class: "small", onclick: () => $("rewire").click() }, "Wire"));
+  }));
 }
 
 // ------------------------------------------------------------ bundle and connector rows
@@ -395,38 +403,37 @@ async function newProfile(empty) {
   run(empty ? "profile-new" : "profile-save", name, empty ? { empty: true } : {});
 }
 
+// Pinned to the foot of the sidebar: the active profile, opening upward into
+// the list and the profile actions.
 function renderProfiles(s) {
   const { profiles, backups } = s.rules;
-  $("profile-chip").hidden = !profiles.active;
-  $("profile-chip").textContent = profiles.active ?? "";
   const last = backups.at(-1);
-  $("profiles").replaceChildren(
-    profiles.list.length
-      ? h("ul", { class: "plist" }, ...profiles.list.map((p) => {
-          const active = p.name === profiles.active;
-          return h("li", { class: active ? "on" : "", title: p.agents.length ? `Rules for ${p.agents.map((a) => AGENT_NAMES[a]).join(", ")}` : "No rule files" },
-            h("span", { class: "pdot", "aria-hidden": "true" }),
-            h("span", { class: "pname" }, p.name),
-            active
-              ? h("span", { class: "state on" }, "Active")
-              : h("span", { class: "pact" },
-                  h("button", { type: "button", class: "small", onclick: () => run("profile-use", p.name) }, "Switch"),
-                  h("button", { type: "button", class: "small quiet", "aria-label": `Remove ${p.name}`, title: "Remove", onclick: async () => {
-                    if (await confirmDialog(`Remove ${p.name}?`, [h("p", {}, "Deletes this saved set of rule files. Your live files and backups are untouched.")], "Remove")) run("profile-remove", p.name);
-                  } }, "×")));
-        }))
-      : h("p", { class: "fine" }, "None yet. Save your current rule files as one, then make more to switch between setups."),
-    h("div", { class: "profile-actions" },
-      h("button", { type: "button", class: "small", onclick: () => newProfile(false) }, "Save current"),
-      h("button", { type: "button", class: "small quiet", onclick: () => newProfile(true) }, "New empty")),
-    h("p", { class: "backup-line" },
-      h("span", {}, last ? `Backed up ${last.id.slice(0, 16).replace("T", " ")} · ${last.files} file${last.files === 1 ? "" : "s"}` : "No backup yet"),
-      h("button", { type: "button", class: "link", onclick: () => run("backup") }, "Back up now")),
-  );
+  const wasOpen = $("profiles").querySelector("details")?.open ?? false;
+  const close = (fn) => () => { $("profiles").querySelector("details").open = false; fn(); };
+  $("profiles").replaceChildren(h("details", { class: "pmenu", open: wasOpen },
+    h("summary", {},
+      h("span", { class: "pname" }, profiles.active ?? "None yet"),
+      h("span", { class: "pmeta" }, last ? `Backed up ${last.id.slice(0, 16).replace("T", " ")}` : "No backup yet")),
+    h("div", { class: "pmenu-pop" },
+      profiles.list.length
+        ? h("ul", { class: "plist" }, ...profiles.list.map((p) => {
+            const active = p.name === profiles.active;
+            return h("li", { class: active ? "on" : "", title: p.agents.length ? `Rules for ${p.agents.map((a) => AGENT_NAMES[a]).join(", ")}` : "No rule files" },
+              h("button", { type: "button", class: "pchoice", disabled: active, onclick: close(() => run("profile-use", p.name)) },
+                h("span", { class: "pdot", "aria-hidden": "true" }), p.name),
+              active ? h("span", { class: "fine" }, "Active") : h("button", { type: "button", class: "small quiet", "aria-label": `Remove ${p.name}`, title: "Remove", onclick: close(async () => {
+                if (await confirmDialog(`Remove ${p.name}?`, [h("p", {}, "Deletes this saved set of rule files. Your live files and backups are untouched.")], "Remove")) run("profile-remove", p.name);
+              }) }, "×"));
+          }))
+        : h("p", { class: "fine" }, "No profiles yet. Save your current rule files as one, then make more to switch between setups."),
+      h("div", { class: "pmenu-actions" },
+        h("button", { type: "button", class: "item", onclick: close(() => newProfile(false)) }, "Save current as profile"),
+        h("button", { type: "button", class: "item", onclick: close(() => newProfile(true)) }, "New empty profile"),
+        h("button", { type: "button", class: "item", onclick: close(() => run("backup")) }, last ? `Back up now (last ${last.files} file${last.files === 1 ? "" : "s"})` : "Back up now")))));
 }
 
 // ------------------------------------------------------------ tabs
-const TABS = ["bundles", "connectors", "deploy"];
+const TABS = ["agents", "bundles", "connectors", "deploy"];
 function showTab(name, focus = false) {
   if (!TABS.includes(name)) name = TABS[0];
   for (const t of TABS) {
@@ -448,6 +455,8 @@ showTab((() => { try { return localStorage.getItem("hashstack.tab"); } catch { r
 
 function renderCounts(s) {
   const on = (list) => list.filter((x) => x.on).length;
+  const found = s.agents.filter((a) => a.found);
+  $("count-agents").textContent = `${found.filter((a) => a.rules === "wired" || a.rules === "project-level").length}/${found.length}`;
   $("count-bundles").textContent = `${on(s.bundles)}/${s.bundles.length}`;
   $("count-connectors").textContent = `${on(s.connectors)}/${s.connectors.length}`;
   $("count-deploy").textContent = String(knownTargets.length);

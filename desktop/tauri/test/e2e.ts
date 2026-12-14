@@ -88,6 +88,7 @@ try {
   await click(primary); // Finish
   await waitFor(`//section[@id="setup" and @hidden]`, "the panel after setup");
 
+  await click(`//button[@id="tab-bundles"]`);
   await click(`//ul[@id="bundles"]/li[contains(., "Academic")]//button`);
   await click(`//button[@id="confirm-ok"]`);
   for (let i = 0; (await text(`//*[@id="activity-title"]`)) !== "Finished"; i++) {
