@@ -378,7 +378,7 @@ async function run(action, name, extra = {}) {
 // It opens by itself only while the CLI says this machine isn't set up yet.
 const STEPS = ["Agents", "Rules", "Bundles", "Ready"];
 const RULE_FILES = { claude: "~/.claude/CLAUDE.md", codex: "~/.codex/AGENTS.md", gemini: "~/.gemini/GEMINI.md" };
-// Lettered tiles, not vendor logos: the page loads nothing from the network.
+// Lettered tiles, shown when a logo can't load (offline, or no mark yet).
 const TILES = {
   claude: ["Cl", "#d97757"], codex: ["Cx", "#10a37f"], agy: ["Ag", "#4f7df3"], gemini: ["Ge", "#8e6cf0"],
   grok: ["Gk", "#52525b"], copilot: ["Co", "#2f81f7"], opencode: ["Oc", "#3f3f46"], amp: ["Am", "#e5484d"],
@@ -410,9 +410,46 @@ function icon(name, cls = "icon") {
   s.append(p);
   return s;
 }
+// Logos come live from provider-icons (latest 1.x: IDs and asset paths are
+// stable within a major), so new artwork shows up without a hashstack
+// release. Images only: the CSP lets nothing else load from the CDN.
+const ICON_CDN = "https://cdn.jsdelivr.net/npm/@agenticdriver/provider-icons@1/assets/";
+const PROVIDER_ICON = {
+  claude: "claudecode", codex: "codex", agy: "antigravity", gemini: "geminicli", grok: "grok", copilot: "githubcopilot",
+  opencode: "opencode", amp: "amp", qwen: "qwen", droid: "factory", kilo: "kilo", goose: "goose", cursor: "cursor",
+};
+const iconStyle = new Map(); // provider id -> "color" | "mono" | "none", learned from what loads
+
 function tile(id, size = "") {
   const [text, bg] = TILES[id] ?? [id.slice(0, 2), "#52525b"];
-  return h("span", { class: `tile ${size}`, style: { background: bg }, "aria-hidden": "true" }, text);
+  const el = h("span", { class: `tile logo ${size}`, "aria-hidden": "true" });
+  const letters = () => {
+    el.className = `tile ${size}`;
+    el.style.background = bg;
+    el.replaceChildren(text);
+  };
+  const pid = PROVIDER_ICON[id];
+  const known = pid ? iconStyle.get(pid) : "none";
+  if (known === "none") return letters(), el;
+  // Colour artwork first; marks without it have only the monochrome file.
+  const style = known ?? "color";
+  const img = h("img", { alt: "", decoding: "async", src: `${ICON_CDN}${pid}${style === "color" ? "-color" : ""}.svg` });
+  if (style === "mono") el.classList.add("mono");
+  img.addEventListener("load", () => {
+    img.classList.add("loaded"); // hidden until then, so a missing variant never flashes a broken-image glyph
+    iconStyle.set(pid, el.classList.contains("mono") ? "mono" : "color");
+  });
+  img.addEventListener("error", () => {
+    if (!el.classList.contains("mono")) {
+      el.classList.add("mono");
+      img.src = `${ICON_CDN}${pid}.svg`;
+    } else {
+      iconStyle.set(pid, "none");
+      letters();
+    }
+  });
+  el.append(img);
+  return el;
 }
 const btn = (label, onclick, kind = "secondary", ...extra) => h("button", { type: "button", class: `btn ${kind}`, onclick }, ...extra, label);
 const badge = (cls, text) => h("span", { class: `badge ${cls}` }, h("span", { class: "dot" }), text);

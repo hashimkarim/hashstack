@@ -9,7 +9,8 @@
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
  * on every API call (cross-site requests can't send it), sends no CORS
- * headers, and the page loads nothing from the network.
+ * headers, and the page loads nothing from the network except agent logos,
+ * as images (which can't run script) from one CDN.
  */
 import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -37,7 +38,7 @@ const NEEDS_NAME: Record<string, "bundles" | "connectors"> = {
 };
 const SECURITY_HEADERS = {
   "content-security-policy":
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "cache-control": "no-store",

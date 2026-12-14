@@ -116,7 +116,11 @@ write to rule files by hand, and put no secrets in the chat (see
 
 `hashstack ui` serves a page on `127.0.0.1` with a token made fresh for
 each launch, and opens it. It runs the same CLI commands you would type, one at a time, and shows
-their output. It never loads anything from the internet. Its token count
+their output. The only thing it loads from the internet is agent logos:
+images from [provider-icons](https://github.com/agenticdriver/provider-icons)
+on jsDelivr, at the latest 1.x release so new marks appear without a
+hashstack update. They load as images, which can't run code; without a
+connection the page shows lettered tiles instead. Its token count
 covers the core, your overlay and installed skill descriptions; plugin
 skills and MCP servers aren't counted. You can add, edit
 and remove deploy targets there too. The form takes secret *references* only

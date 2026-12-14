@@ -51,10 +51,15 @@ test("the server binds loopback and puts the token only in the URL fragment", ()
   assert.equal((ui.server.address() as { address: string }).address, "127.0.0.1");
 });
 
-test("the page loads nothing from the network", async () => {
+test("the page loads nothing from the network but logo images", async () => {
   const r = await call("/", { token: null });
   assert.equal(r.status, 200);
-  assert.match(String(r.headers["content-security-policy"]), /default-src 'none'.*connect-src 'self'/);
+  const csp = String(r.headers["content-security-policy"]);
+  assert.match(csp, /default-src 'none'.*connect-src 'self'/);
+  // Scripts and styles stay local; only images may come from the logo CDN.
+  assert.match(csp, /script-src 'self';/);
+  assert.match(csp, /style-src 'self';/);
+  assert.match(csp, /img-src 'self' data: https:\/\/cdn\.jsdelivr\.net;/);
   // No external loads: example URLs in placeholder text are fine, a src or href to the network is not.
   assert.doesNotMatch(r.body, /(src|href)=["']?(https?:)?\/\//);
 });
