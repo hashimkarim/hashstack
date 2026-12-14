@@ -38,34 +38,42 @@
   </section>
 
   <main class="layout">
-    <aside class="stack" aria-labelledby="stack-title">
-      <h2 id="stack-title">Loaded into every session</h2>
-      <p class="total" id="total"></p>
-      <p class="hint">Agents read this before your first message, so smaller is faster and cheaper. It counts the core rules, your overlay, and the descriptions of skills in <code>~/.agents/skills</code> and <code>~/.claude/skills</code>. Plugin skills, MCP servers and the rest of your rule files aren't counted, so the real total is higher.</p>
-      <ol class="column" id="column"></ol>
+    <aside class="sidebar">
+      <section class="stack" aria-labelledby="stack-title">
+        <h2 id="stack-title">Loaded into every session</h2>
+        <p class="total" id="total"></p>
+        <ol class="column" id="column"></ol>
+        <details class="counted">
+          <summary>What's counted</summary>
+          <p class="hint">Agents read this before your first message, so smaller is faster and cheaper. It counts the core rules, your overlay, and the descriptions of skills in <code>~/.agents/skills</code> and <code>~/.claude/skills</code>. Plugin skills, MCP servers and the rest of your rule files aren't counted, so the real total is higher.</p>
+        </details>
+      </section>
+
+      <section class="profiles" aria-labelledby="profiles-title">
+        <h2 id="profiles-title">Rule profiles</h2>
+        <p class="hint">Named sets of your agents' rule files. Switching rewrites them in place.</p>
+        <div id="profiles"></div>
+      </section>
     </aside>
 
     <div class="content">
-      <section aria-labelledby="profiles-title">
-        <h2 id="profiles-title">Rule profiles</h2>
-        <p class="hint">Named sets of your agents' rule files. Switching rewrites the files in place; agents pick it up in their next session.</p>
-        <div id="profiles"></div>
-      </section>
+      <div class="tabs" role="tablist" aria-label="Sections" id="tabs">
+        <button type="button" role="tab" id="tab-bundles" aria-controls="panel-bundles">Bundles <span class="count" id="count-bundles"></span></button>
+        <button type="button" role="tab" id="tab-connectors" aria-controls="panel-connectors">Connectors <span class="count" id="count-connectors"></span></button>
+        <button type="button" role="tab" id="tab-deploy" aria-controls="panel-deploy">Deploy targets <span class="count" id="count-deploy"></span></button>
+      </div>
 
-      <section aria-labelledby="bundles-title">
-        <h2 id="bundles-title">Bundles</h2>
+      <section role="tabpanel" id="panel-bundles" aria-labelledby="tab-bundles">
         <p class="hint">Skill packs for kinds of work. Turn on only what you do.</p>
         <ul class="rows" id="bundles"></ul>
       </section>
 
-      <section aria-labelledby="connectors-title">
-        <h2 id="connectors-title">Connectors</h2>
+      <section role="tabpanel" id="panel-connectors" aria-labelledby="tab-connectors" hidden>
         <p class="hint">Other apps that plug into your agents. Off unless you connect them.</p>
         <ul class="rows" id="connectors"></ul>
       </section>
 
-      <section aria-labelledby="deploy-title">
-        <h2 id="deploy-title">Deploy targets</h2>
+      <section role="tabpanel" id="panel-deploy" aria-labelledby="tab-deploy" hidden>
         <div class="section-head">
           <p class="hint">Where your projects deploy, and where each secret lives. This stores references, such as an environment variable's name or a key file's path, never the secrets themselves.</p>
           <button type="button" id="deploy-add">Add target</button>

@@ -401,25 +401,56 @@ function renderProfiles(s) {
   const last = backups.at(-1);
   $("profiles").replaceChildren(
     profiles.list.length
-      ? h("ul", { class: "rows" }, ...profiles.list.map((p) => {
+      ? h("ul", { class: "plist" }, ...profiles.list.map((p) => {
           const active = p.name === profiles.active;
-          return h("li", { class: `row ${active ? "on" : ""}` }, h("div", { class: "row-main" },
-            h("div", { class: "row-text" },
-              h("h3", {}, p.name, " ", h("span", { class: `state ${active ? "on" : ""}` }, active ? "Active" : "")),
-              h("p", {}, p.agents.length ? `Rules for ${p.agents.map((a) => AGENT_NAMES[a]).join(", ")}` : "No rule files")),
-            active ? null : h("div", { class: "row-actions" },
-              h("button", { type: "button", onclick: () => run("profile-use", p.name) }, "Switch"),
-              h("button", { type: "button", class: "small", onclick: async () => {
-                if (await confirmDialog(`Remove ${p.name}?`, [h("p", {}, "Deletes this saved set of rule files. Your live files and backups are untouched.")], "Remove")) run("profile-remove", p.name);
-              } }, "Remove"))));
+          return h("li", { class: active ? "on" : "", title: p.agents.length ? `Rules for ${p.agents.map((a) => AGENT_NAMES[a]).join(", ")}` : "No rule files" },
+            h("span", { class: "pdot", "aria-hidden": "true" }),
+            h("span", { class: "pname" }, p.name),
+            h("span", { class: "pmeta" }, p.agents.length ? `${p.agents.length} file${p.agents.length === 1 ? "" : "s"}` : "empty"),
+            active
+              ? h("span", { class: "state on" }, "Active")
+              : h("span", { class: "pact" },
+                  h("button", { type: "button", class: "small", onclick: () => run("profile-use", p.name) }, "Switch"),
+                  h("button", { type: "button", class: "small quiet", "aria-label": `Remove ${p.name}`, title: "Remove", onclick: async () => {
+                    if (await confirmDialog(`Remove ${p.name}?`, [h("p", {}, "Deletes this saved set of rule files. Your live files and backups are untouched.")], "Remove")) run("profile-remove", p.name);
+                  } }, "×")));
         }))
-      : h("p", { class: "empty" }, "No profiles yet. Save your current rule files as one, then make more to switch between setups."),
+      : h("p", { class: "fine" }, "None yet. Save your current rule files as one, then make more to switch between setups."),
     h("div", { class: "profile-actions" },
-      h("button", { type: "button", onclick: () => newProfile(false) }, "Save current as profile"),
-      h("button", { type: "button", class: "quiet", onclick: () => newProfile(true) }, "New empty profile"),
-      h("span", { class: "fine" }, last ? `Last backup ${last.id.slice(0, 16).replace("T", " ")} (${last.files} file${last.files === 1 ? "" : "s"})` : "No backup yet"),
-      h("button", { type: "button", class: "small", onclick: () => run("backup") }, "Back up now")),
+      h("button", { type: "button", class: "small", onclick: () => newProfile(false) }, "Save current"),
+      h("button", { type: "button", class: "small quiet", onclick: () => newProfile(true) }, "New empty")),
+    h("p", { class: "backup-line" },
+      h("span", {}, last ? `Backed up ${last.id.slice(0, 16).replace("T", " ")} · ${last.files} file${last.files === 1 ? "" : "s"}` : "No backup yet"),
+      h("button", { type: "button", class: "link", onclick: () => run("backup") }, "Back up now")),
   );
+}
+
+// ------------------------------------------------------------ tabs
+const TABS = ["bundles", "connectors", "deploy"];
+function showTab(name, focus = false) {
+  if (!TABS.includes(name)) name = TABS[0];
+  for (const t of TABS) {
+    const on = t === name;
+    $(`tab-${t}`).setAttribute("aria-selected", String(on));
+    $(`tab-${t}`).tabIndex = on ? 0 : -1;
+    $(`panel-${t}`).hidden = !on;
+  }
+  if (focus) $(`tab-${name}`).focus();
+  try { localStorage.setItem("hashstack.tab", name); } catch {}
+}
+for (const t of TABS) $(`tab-${t}`).addEventListener("click", () => showTab(t));
+$("tabs").addEventListener("keydown", (e) => {
+  const i = TABS.findIndex((t) => $(`tab-${t}`).getAttribute("aria-selected") === "true");
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (step) { e.preventDefault(); showTab(TABS[(i + step + TABS.length) % TABS.length], true); }
+});
+showTab((() => { try { return localStorage.getItem("hashstack.tab"); } catch { return null; } })());
+
+function renderCounts(s) {
+  const on = (list) => list.filter((x) => x.on).length;
+  $("count-bundles").textContent = `${on(s.bundles)}/${s.bundles.length}`;
+  $("count-connectors").textContent = `${on(s.connectors)}/${s.connectors.length}`;
+  $("count-deploy").textContent = String(knownTargets.length);
 }
 
 // ------------------------------------------------------------ first-run setup
@@ -750,6 +781,7 @@ async function load() {
     renderRows(s);
     renderDeploy(s);
     renderProfiles(s);
+    renderCounts(s);
     if (!booted && !s.setup.done) openSetup();
     else renderSetup();
     booted = true;

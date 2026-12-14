@@ -146,7 +146,9 @@ their output. The only thing it loads from the internet is agent logos:
 images from [provider-icons](https://github.com/agenticdriver/provider-icons)
 on jsDelivr, at the latest 1.x release so new marks appear without a
 hashstack update. They load as images, which can't run code; without a
-connection the page shows lettered tiles instead. Its token count
+connection the page shows lettered tiles instead. The left column holds
+the token count and your rule profiles; bundles, connectors and deploy
+targets each get a tab. Its token count
 covers the core, your overlay and installed skill descriptions; plugin
 skills and MCP servers aren't counted. You can add, edit
 and remove deploy targets there too. The form takes secret *references* only

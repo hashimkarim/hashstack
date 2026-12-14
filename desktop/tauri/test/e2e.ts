@@ -103,6 +103,7 @@ try {
   await click(`//button[@id="activity-close"]`);
 
   // The deploy form, then the narrow layout, both drawn by the system web view.
+  await click(`//button[@id="tab-deploy"]`);
   await click(`//button[@id="deploy-add"]`);
   await sleep(300);
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-dialog.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
