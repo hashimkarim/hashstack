@@ -18,7 +18,7 @@ import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, example, exampleNames, freeName, newProfile, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, useProfile, type StackProfile } from "./profiles.ts";
 import { idOf, keyOf, NO_PLUGINS, sameScope, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { CLI_ROOT, READERS, ROOTS, type AgentId, type ReaderRoot } from "./readers.ts";
-import { displayMode, picksOf, resolve as resolveStack, sameName, toggle, type Choice, type Desired } from "./selection.ts";
+import { displayMode, picksOf, resolve as resolveStack, sameName, toggle, type Choice, type Resolved } from "./selection.ts";
 import { COMMIT, folderOf, refOf, SKILL_NAME, splitRef, type Category, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, lockSources, skillsRoot, updateTracked } from "./skills-cli.ts";
@@ -216,7 +216,7 @@ const ownersRecord = (all = managed(HOME)) => Object.fromEntries(Object.entries(
 }));
 const skillRows = (plugins: PluginPort = NO_PLUGINS) => {
   const cfg = loadStack(HOME);
-  const { selected, connected } = owners(cfg);
+  const { selected, connected } = ownersOf(selectionOf(cfg).resolved.by);
   const pins = Object.fromEntries(Object.entries(pinsOf(Object.keys(managed(HOME)))).map(([ref, o]) => [ref, o.pin]));
   const tracked = lockSources(lockOf(HOME, "global", process.env));
   return scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, cfg).dirs, installRecord: ownersRecord(), selected, connected, pins, tracked });
@@ -586,7 +586,7 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
       const row = rowOf(id);
       const owner = row?.where.scope === "global" ? row.owner : undefined;
       if (cmd === "park" && owner?.kind === "category") {
-        const connector = owners(loadStack(HOME)).connected[owner.ref];
+        const [connector] = (selectionOf(loadStack(HOME)).resolved.by[owner.ref] ?? []).flatMap((w) => ("connector" in w ? [w.connector] : []));
         if (connector) throw new Error(`this skill comes with the connector ${connector} too, so unticking it wouldn't park it; disconnect ${connector} first`);
         return await pickOne(owner.category, owner.ref, false, `park ${id}`, assumeYes);
       }
@@ -598,8 +598,7 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
     const ref = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
     let unpicked = false;
     if (ref) {
-      const { selected, connected } = owners(loadStack(HOME));
-      unpicked = !selected[ref] && !connected[ref];
+      unpicked = !selectionOf(loadStack(HOME)).resolved.by[ref];
       const manifest = loadManifest(ROOT);
       const offering = Object.entries(manifest.categories).filter(([, c]) => !c.comingSoon && sourcesOf(c).has(splitRef(ref).source));
       if (unpicked && offering.length === 1) return await pickOne(offering[0][0], ref, true, `unpark ${id}`, assumeYes, parkedId(id));
@@ -801,26 +800,27 @@ async function cmdProjects(rest: string[], assumeYes: boolean) {
 
 // ---------------------------------------------------------------- stack: categories, presets, apply
 /**
- * Who selects each skill: categories' picks map to their category, and a
- * connected connector's skills, a fixed selection, map to the connector.
+ * Config resolved against the manifest and the connectors: what is desired,
+ * and who selects each ref. `plugins` is Claude's switches, when asked.
  */
-function owners(cfg: StackConfig) {
+function selectionOf(cfg: StackConfig, installRecord = managed(HOME), plugins?: Record<string, boolean>) {
   const manifest = loadManifest(ROOT);
-  const selected: Record<SkillRef, string> = {};
-  for (const [id, c] of Object.entries(manifest.categories)) for (const ref of picksOf(cfg.categories[id], c)) selected[ref] ??= id;
   const all = loadConnectors(ROOT, manifest);
+  const resolved = resolveStack(manifest, cfg.categories, { plugins, listed: listedIn(manifest, installRecord), connectors: all, connected: cfg.connected });
+  return { manifest, connectors: all, resolved };
+}
+
+/** A row's owner for the inventory: the first category that selects its ref, else the first connector. */
+function ownersOf(by: Resolved["by"]) {
+  const selected: Record<SkillRef, string> = {};
   const connected: Record<SkillRef, string> = {};
-  const fixed: Desired[] = [];
-  const unknown: string[] = [];
-  for (const id of cfg.connected) {
-    const s = Object.hasOwn(all, id) ? all[id].source : undefined;
-    if (!s) unknown.push(`connected: no connector ${id}; it is ignored`);
-    else if (s.kind === "skills-cli") for (const o of s.offer) {
-      connected[refOf(id, o.name)] = id;
-      fixed.push({ ref: refOf(id, o.name), repo: s.repo, pin: s.ref, name: o.name });
-    }
+  for (const [ref, who] of Object.entries(by)) {
+    const [category] = who.flatMap((w) => ("category" in w ? [w.category] : []));
+    const [connector] = who.flatMap((w) => ("connector" in w ? [w.connector] : []));
+    if (category) selected[ref] = category;
+    if (connector) connected[ref] = connector;
   }
-  return { selected, connected, fixed, unknown, all };
+  return { selected, connected };
 }
 
 /**
@@ -828,17 +828,16 @@ function owners(cfg: StackConfig) {
  * commands: `status` doesn't start `claude`, so it plans no plugin steps.
  */
 function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want["manual"] } = {}) {
-  const manifest = loadManifest(ROOT);
   const records = opts.plugins?.installed();
   const pluginsOn = records && Object.fromEntries(records.flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
   const installRecord = managed(HOME);
-  const resolved = resolveStack(manifest, cfg.categories, { plugins: pluginsOn, listed: listedIn(manifest, installRecord) });
-  const { selected, connected, fixed, unknown, all } = owners(cfg);
+  const { manifest, connectors: all, resolved } = selectionOf(cfg, installRecord, pluginsOn);
+  const { selected, connected } = ownersOf(resolved.by);
   const store = readParkStore(HOME);
   const projects = projectDirs(HOME, cfg);
   const rows = scan(HOME, { projects: projects.dirs, installRecord: ownersRecord(installRecord), selected, connected, parked: store.parked.map((m) => m.key), plugins: opts.plugins ?? NO_PLUGINS });
   const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(HOME, m, process.env) }));
-  const { ops, warnings } = plan({ skills: [...resolved.desired, ...fixed], parked: cfg.parked, released: cfg.releasing, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
+  const { ops, warnings } = plan({ skills: resolved.desired, parked: cfg.parked, released: cfg.releasing, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
   const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const parkedBy = new Map(store.parked.map((m) => [m.parkId, m.managed]));
@@ -855,7 +854,7 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
     return live(row) && row.owner.kind === "yours" ? "unmanaged" : "absent";
   };
   const old = configNotice(HOME);
-  const notices = [...(old ? [old] : []), ...store.broken, ...projects.notices, ...resolved.ignored, ...unknown];
+  const notices = [...(old ? [old] : []), ...store.broken, ...projects.notices, ...resolved.ignored];
   return { manifest, connectors: all, cfg, resolved, ops, warnings, notices, origin: (id: string) => origins.get(id), skillState };
 }
 
