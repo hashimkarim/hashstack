@@ -92,6 +92,10 @@ export type SkillRow = {
   near: { id: string; score: number }[]
   /** Why park would refuse it; set only for plugin skills. */
   parkRefused?: string
+  /** Why delete would refuse it: a category picks it, or a connected connector brings it. */
+  deleteRefused?: string
+  /** What Update runs, when it would change something: to the pin, through skills update, or through claude plugin update. */
+  update: "pin" | "unpinned" | "plugin" | null
   /** A skill hashstack installed whose recorded commit isn't its source's pin now. */
   behind?: { have: string; pin: string }
   /** Your own skill whose skills-lockfile entry names a source: `skills update` can move it, unpinned. */

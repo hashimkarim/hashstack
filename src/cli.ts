@@ -337,13 +337,19 @@ function cmdSkills(rest: string[]) {
   }
   const records = claudePlugins.installed();
   const refusal = (r: SkillRow) => (r.owner.kind === "plugin" ? pluginParkRefusal(HOME, r.owner.plugin, records) : null);
+  // What each action would do, decided here once so the panel doesn't re-derive it.
+  const listed = (r: SkillRow) => {
+    const park = refusal(r);
+    const del = deleteRefusal(r);
+    return { ...r, ...(park ? { parkRefused: park } : {}), ...(del ? { deleteRefused: del } : {}), update: updateOf(r, records) };
+  };
   const rows = skillRows(claudePlugins).filter((r) =>
     (agent === undefined || r.readers.some((x) => x.agent === (agent as AgentId))) &&
     (owner === undefined || r.owner.kind === owner) &&
     (!rest.includes("--parked") || r.state === "parked") &&
     (!rest.includes("--dupes") || r.duplicates.length > 0 || r.near.length > 0) &&
     (!rest.includes("--behind") || r.behind !== undefined));
-  if (rest.includes("--json")) return console.log(JSON.stringify(rows.map((r) => { const why = refusal(r); return why ? { ...r, parkRefused: why } : r; }), null, 2));
+  if (rest.includes("--json")) return console.log(JSON.stringify(rows.map(listed), null, 2));
   if (!rows.length) return console.log("no skills found");
   for (const r of rows) {
     const version = r.owner.kind === "plugin" ? records.find((p) => p.id === (r.owner as { plugin: string }).plugin)?.version : undefined;
@@ -357,6 +363,27 @@ function cmdSkills(rest: string[]) {
     const why = refusal(r);
     if (why && r.owner.kind === "plugin") console.log(`        ${why}${why === NOT_PARKABLE ? ` (hashstack plugin off ${r.owner.plugin})` : ""}`);
   }
+}
+
+/** Why delete refuses a row: apply would install it again. Picks and connectors are global, so a project row is never refused. */
+function deleteRefusal(row: SkillRow): string | null {
+  const owner = row.where.scope === "global" ? row.owner : undefined;
+  if (owner?.kind === "category") return `${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`;
+  if (owner?.kind === "connector") return `this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`;
+  return null;
+}
+
+/**
+ * What `skill update` would run for a row, when it would change something:
+ * a hashstack skill behind its pin is installed at the pin, your own
+ * lock-tracked skill goes through `skills update`, and a plugin's skill
+ * through `claude plugin update` once Claude has said the plugin's state.
+ */
+function updateOf(row: SkillRow, records: PluginRecord[]): "pin" | "unpinned" | "plugin" | null {
+  if (row.behind) return "pin";
+  if (row.tracked) return "unpinned";
+  const plugin = row.owner.kind === "plugin" ? records.find((p) => p.id === (row.owner as { plugin: string }).plugin) : undefined;
+  return plugin && plugin.enabled !== "unknown" ? "plugin" : null;
 }
 
 /** The most of a SKILL.md that `skills show` prints, and the panel's reader shows. */
@@ -584,13 +611,13 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
     if (cmd === "park" || cmd === "delete") {
       const row = rowOf(id);
       const owner = row?.where.scope === "global" ? row.owner : undefined;
+      const refused = cmd === "delete" && row ? deleteRefusal(row) : null;
+      if (refused) throw new Error(refused);
       if (cmd === "park" && owner?.kind === "category") {
         const [connector] = (selectionOf(loadStack(HOME)).resolved.by[owner.ref] ?? []).flatMap((w) => ("connector" in w ? [w.connector] : []));
         if (connector) throw new Error(`this skill comes with the connector ${connector} too, so unticking it wouldn't park it; disconnect ${connector} first`);
         return await pickOne(owner.category, owner.ref, false, `park ${id}`, assumeYes);
       }
-      if (cmd === "delete" && owner?.kind === "category") throw new Error(`${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`);
-      if (cmd === "delete" && owner?.kind === "connector") throw new Error(`this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`);
     }
     // Picks are global: only a global folder park can tick one. A project's or a plugin's park just unparks.
     const slot = cmd === "unpark" ? listParked(HOME).find((m) => m.parkId === parkedId(id)) : undefined;

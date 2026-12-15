@@ -168,8 +168,7 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
   const plugin = o.kind === "plugin" ? plugins.find((p) => p.id === o.plugin) : undefined
   const others = [...r.duplicates.map((id) => ({ id, why: "same name" })), ...r.near.map((n) => ({ id: n.id, why: `similar description (${Math.round(n.score * 100)}%)` }))]
   const parked = r.state === "parked"
-  // What Update does here: a hashstack skill to its pin, your own through skills update, a plugin through Claude.
-  const update = r.behind ? "pin" : r.tracked ? "unpinned" : plugin && plugin.enabled !== "unknown" ? "plugin" : null
+  const update = r.update
 
   async function act(req: ConfirmRequest, action: string, extra: Record<string, unknown>) {
     if ((await confirm(req)) == null) return
@@ -262,8 +261,6 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
     const title = update === "plugin" ? `Update the Claude plugin ${plugin?.id.split("@")[0]}?` : `Update ${r.name}?`
     act({ title, body, ok: update === "plugin" ? "Update plugin" : "Update" }, "skill-update", { id: r.id })
   }
-  const noDelete =
-    o.kind === "category" ? `${ownerText(s, r)} picks it, so Apply would install it again. Park it first.` : o.kind === "connector" ? `It comes with ${ownerText(s, r)}. Disconnect that first.` : null
 
   return (
     <>
@@ -289,14 +286,14 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
               {update === "plugin" ? "Update plugin" : "Update"}
             </Button>
           )}
-          <Button id="skill-delete" size="sm" variant="outline" disabled={running || Boolean(noDelete)} onClick={remove} className="text-destructive">
+          <Button id="skill-delete" size="sm" variant="outline" disabled={running || Boolean(r.deleteRefused)} onClick={remove} className="text-destructive">
             Delete
           </Button>
         </div>
-        {(r.parkRefused || noDelete) && (
+        {(r.parkRefused || r.deleteRefused) && (
           <p className="-mt-3 flex gap-1.5 text-xs text-muted-foreground">
             <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-            {[r.parkRefused && !parked ? `Can't park: ${r.parkRefused}.` : null, noDelete].filter(Boolean).join(" ")}
+            {[r.parkRefused && !parked ? `Can't park: ${r.parkRefused}.` : null, r.deleteRefused ? `Can't delete: ${r.deleteRefused}.` : null].filter(Boolean).join(" ")}
           </p>
         )}
         {plugin && (

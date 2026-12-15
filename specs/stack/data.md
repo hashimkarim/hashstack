@@ -272,8 +272,12 @@ type SkillRow = {
   behind?: { have: string; pin: string };  // a skill hashstack installed, live or parked, whose installed.json commit isn't the manifest's (or connector's) pin
   tracked?: { source: string };            // your own skill in ~/.agents/skills whose skills-lockfile entry names a source: `skills update` can move it, unpinned
 };
-// `skills --json` adds, per row, why park would refuse it (park.ts decides; set only for plugin skills):
-type ListedRow = SkillRow & { parkRefused?: string };
+// `skills --json` adds, per row, what each explorer action would do, decided by the CLI so the panel never re-derives it:
+type ListedRow = SkillRow & {
+  parkRefused?: string;     // why park would refuse it (park.ts decides; set only for plugin skills)
+  deleteRefused?: string;   // why delete would refuse it: a category picks it, or a connected connector brings it (global rows only)
+  update: "pin" | "unpinned" | "plugin" | null;   // what `skill update` runs when it would change something: behind its pin, lock-tracked, or a plugin whose state Claude reported
+};
 // `skills show <id> --json`: the row's SKILL.md, read up to 256 KB. Live rows only; a parked or missing row is refused.
 type SkillText = { id: string; text: string; bytes: number; truncated: boolean };
 // `plugin list --json`: every installed plugin, on or off (disabled plugins have no rows).
