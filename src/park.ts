@@ -322,9 +322,13 @@ export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEn
   notMidSwap(from);
   // A plugin update may have brought the skill back since it was parked: park it again, so the live copy goes too.
   // A folder that is in place again is parked again too: an identical copy is one skill, a different one is refused (settleTwoCopies).
+  // Not when another recorded skill is in place: two picks that share a folder, the slot holding the one that isn't.
   const key = meta.key;
   if (typeof id === "string" && "plugin" in key && (io.plugins ?? NO_PLUGINS).installed().some((p) => p.id === key.plugin)) meta = park(home, key, env, io).meta;
-  else if (typeof id === "string" && !("plugin" in key) && lexists(locate(home, checkKey(key)).origin)) meta = park(home, key, env, io).meta;
+  else if (typeof id === "string" && !("plugin" in key) && lexists(locate(home, key).origin)) {
+    const partner = meta.managed && !("project" in key) && key.root === CANONICAL ? inPlace(home, key.name, env) : undefined;
+    if (!partner || partner === meta.managed) meta = park(home, key, env, io).meta;
+  }
   if (!lexists(storedOf(from, meta))) throw new Error(`park ${parkId} is incomplete; run park again first`);
   checkStore(home, home);
   let backupId = `${new Date().toISOString().replace(/[:.]/g, "-")}-${parkId}`;

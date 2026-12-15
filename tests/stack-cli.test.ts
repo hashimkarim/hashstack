@@ -468,3 +468,18 @@ test("parking a skill picked in two categories unticks it in both, so it is park
   assert.ok(!exists(AGENTS(h, "frontend-design")), "the skill is still in place");
   assert.equal(parks(h).length, 1);
 });
+
+test("two picks that share a folder, both turned off: deleting the slot's parked copy, as the warning says, keeps the one in place", () => {
+  const h = home();
+  ok(cli(h, ["sources", "open-design", "--all"]));
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  ok(cli(h, ["stack", "pick", "design", "open-design:frontend-design", "--add", "--yes"])); // Anthropic's is parked in the folder's slot
+  const off = ok(cli(h, ["stack", "set", "design", "off", "--yes"]));
+  const parkId = /hashstack delete ([0-9a-f]{12})/.exec(off)?.[1];
+  assert.ok(parkId, off);
+  const del = cli(h, ["delete", parkId, "--yes"]);
+  assert.equal(del.status, 0, del.stdout + del.stderr);
+  assert.match(del.stdout, /deleted/);
+  assert.ok(exists(join(AGENTS(h, "frontend-design"), "SKILL.md")), "the pick in place went with the delete");
+  assert.equal(json(LOCK(h)).skills["frontend-design"].source, "nexu-io/open-design");
+});
