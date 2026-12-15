@@ -19,14 +19,14 @@ import { backup, backups, example, exampleNames, freeName, newProfile, profiles,
 import { idOf, keyOf, NO_PLUGINS, sameScope, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { CLI_ROOT, READERS, ROOTS, type AgentId, type ReaderRoot } from "./readers.ts";
 import { displayMode, picksOf, resolve as resolveStack, sameName, toggle, type Choice, type Resolved } from "./selection.ts";
-import { COMMIT, folderOf, refOf, SKILL_NAME, splitRef, type Category, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
+import { allSources, COMMIT, folderOf, offerOf, refOf, splitRef, type Category, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, lockSources, skillsRoot, updateTracked } from "./skills-cli.ts";
 import { checkProjectDir, load as loadStack, notice as configNotice, projectDirs, save as saveStack, type StackConfig } from "./stack-config.ts";
 import { describe, live, plan, recordKey, slotKey, type Op, type Want } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, managedIn, record } from "./install-record.ts";
-import { cached, cachedAvailable, type UpstreamSkill } from "./upstream.ts";
+import { cached, cachedAvailable, inListing, isPickable, type UpstreamSkill } from "./upstream.ts";
 import { spawnRunner } from "./run.ts";
 import { installed as installedPlugins, setEnabled, switchVerb, update as updatePlugin } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
@@ -229,12 +229,11 @@ const skillRows = (plugins: PluginPort = NO_PLUGINS) => {
  */
 function pinsOf(refs: SkillRef[]): Record<SkillRef, { repo: string; pin: string; name: string }> {
   const manifest = loadManifest(ROOT);
-  const connected = loadConnectors(ROOT, manifest);
+  const sources = allSources(manifest, loadConnectors(ROOT, manifest));
   const out: Record<SkillRef, { repo: string; pin: string; name: string }> = {};
   for (const ref of refs) {
-    const { source, name } = splitRef(ref);
-    const s = Object.hasOwn(manifest.sources, source) ? manifest.sources[source] : Object.hasOwn(connected, source) ? connected[source].source : undefined;
-    if (s?.kind === "skills-cli") out[ref] = { repo: s.repo, pin: s.ref, name };
+    const hit = offerOf(sources, ref);
+    if (hit) out[ref] = { repo: hit.source.repo, pin: hit.source.ref, name: hit.name };
   }
   return out;
 }
@@ -863,20 +862,13 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
  * at the pin. One hashstack already installed counts without the cache, since
  * its record vouches for it; reading never fetches.
  */
-const listedIn = (manifest: Manifest, installRecord: Record<SkillRef, unknown>) => (ref: SkillRef): boolean => {
-  if (Object.hasOwn(installRecord, ref)) return true;
-  const { source, name } = splitRef(ref);
-  const s = manifest.sources[source];
-  return s?.kind === "skills-cli" && (cached(HOME, s.repo, s.ref)?.some((l) => l.name === name) ?? false);
-};
+const listedIn = (manifest: Manifest, installRecord: Record<SkillRef, unknown>) => (ref: SkillRef): boolean => Object.hasOwn(installRecord, ref) || inListing(HOME, manifest, ref);
 
-/** A ref a person may pick: offered, or a valid name in its source's cached listing (an install record doesn't vouch for a new pick). */
+/** Refuses a ref a person may not pick (isPickable), saying why. */
 function checkPick(manifest: Manifest, ref: string) {
-  const { source, name } = splitRef(ref);
-  const s = manifest.sources[source];
-  if (s?.kind !== "skills-cli") throw new Error(`${ref} isn't offered (refs look like anthropic-skills:frontend-design)`);
-  if (s.offer.some((o) => o.name === name)) return;
-  if (!SKILL_NAME.test(name) || !listedIn(manifest, {})(ref)) throw new Error(`${ref} isn't offered, and isn't in ${source}'s listing at its pin (\`hashstack sources ${source} --all\` fetches it)`);
+  if (!offerOf(manifest.sources, ref)) throw new Error(`${ref} isn't offered (refs look like anthropic-skills:frontend-design)`);
+  const { source } = splitRef(ref);
+  if (!isPickable(HOME, manifest, ref)) throw new Error(`${ref} isn't offered, and isn't in ${source}'s listing at its pin (\`hashstack sources ${source} --all\` fetches it)`);
 }
 type StackPlan = ReturnType<typeof stackPlan>;
 type SkillState = "installed" | "parked" | "unmanaged" | "absent";
@@ -1188,10 +1180,8 @@ function compareState(cat: string, wanted: string[]) {
   };
   const presets = Object.entries(c.presets).filter(([id]) => !wanted.length || wanted.includes(id)).map(([id, p]) => {
     const skills = p.picks.map((ref) => {
-      const { source, name } = splitRef(ref);
-      const s = manifest.sources[source] as Extract<Source, { kind: "skills-cli" }>;
-      const offer = s.offer.find((o) => o.name === name);
-      return { ref, name, licence: offer?.licence ?? s.licence, credit: offer?.credit ?? s.credit, tokens: tokensOf(ref, name) };
+      const { source, name, offer } = offerOf(manifest.sources, ref)!; // a preset picks offers only
+      return { ref, name, licence: offer?.licence ?? source.licence, credit: offer?.credit ?? source.credit, tokens: tokensOf(ref, name) };
     });
     const requires = new Map<string, Requirement>();
     for (const sid of [...p.picks.map((r) => splitRef(r).source), ...(p.manual ?? [])]) for (const r of manifest.sources[sid]?.requires ?? []) requires.set(r.label, r);

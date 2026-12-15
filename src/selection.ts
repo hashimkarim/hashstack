@@ -3,7 +3,7 @@
  * to warn about. Pure, with no Node imports: the panel's bundle imports
  * picksOf, displayMode and toggle for its drafts. Shapes: specs/stack/data.md.
  */
-import { folderOf, refOf, SKILL_NAME, splitRef, type Connector, type Manifest, type Preset, type SkillRef } from "./manifest.ts";
+import { folderOf, offerOf, refOf, SKILL_NAME, splitRef, type Connector, type Manifest, type Preset, type SkillRef } from "./manifest.ts";
 
 /** What config.json stores per category. A category that isn't listed is "off". */
 export type Choice = "off" | { preset: string } | { custom: SkillRef[] };
@@ -85,12 +85,10 @@ export function resolve(manifest: Manifest, choices: Record<string, Choice>, ctx
     if (choice && choice !== "off" && "preset" in choice) for (const source of category.presets[choice.preset]?.manual ?? []) manual.push({ category: id, source });
     for (const ref of picksOf(choice, category)) {
       select(ref, { category: id });
-      const { source, name } = splitRef(ref);
-      const s = manifest.sources[source];
-      const offered = s?.kind === "skills-cli" && s.offer.some((o) => o.name === name);
-      const listed = s?.kind === "skills-cli" && choice !== undefined && choice !== "off" && "custom" in choice && SKILL_NAME.test(name) && ctx.listed?.(ref) === true;
-      if (!s || s.kind !== "skills-cli" || !(offered || listed)) { ignored.push(`${id}: ${ref} is not offered`); continue; }
-      desired.set(ref, { ref, repo: s.repo, pin: s.ref, name });
+      const hit = offerOf(manifest.sources, ref);
+      const listed = hit !== undefined && choice !== undefined && choice !== "off" && "custom" in choice && SKILL_NAME.test(hit.name) && ctx.listed?.(ref) === true;
+      if (!hit || !(hit.offer || listed)) { ignored.push(`${id}: ${ref} is not offered`); continue; }
+      desired.set(ref, { ref, repo: hit.source.repo, pin: hit.source.ref, name: hit.name });
     }
   }
   for (const id of Object.keys(choices)) if (!manifest.categories[id]) ignored.push(`${id}: no such category`);

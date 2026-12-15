@@ -33,7 +33,8 @@ export type Connector = { title: string; description: string; question: string; 
 
 /** A name the skills CLI accepts for `-s`. Every name that reaches the CLI passes this. */
 export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** A source, connector, category or preset id. */
+export const MANIFEST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const COMMIT = /^[0-9a-f]{40}$/;
 export const REPO = /^[\w.-]+\/[\w.-]+$/;
 /** A Claude plugin id, `<plugin>@<marketplace>`. */
@@ -49,6 +50,21 @@ export function splitRef(ref: SkillRef): { source: string; name: string } {
 }
 /** The folder the skills CLI installs a skill into: `stitch::generate-design` → `stitch-generate-design`. */
 export const folderOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9._]+/g, "-").replace(/^-+|-+$/g, "");
+
+/**
+ * The skills-cli source a ref names, with its offer when the source offers
+ * it (else `offer` is undefined: a show-all pick, if its listing has it).
+ * Undefined when the ref names no skills-cli source.
+ */
+export function offerOf(sources: Record<string, Source>, ref: SkillRef): { source: SkillsCliSource; name: string; offer?: Offer } | undefined {
+  const { source, name } = splitRef(ref);
+  const s = Object.hasOwn(sources, source) ? sources[source] : undefined;
+  return s?.kind === "skills-cli" ? { source: s, name, offer: s.offer.find((o) => o.name === name) } : undefined;
+}
+
+/** Every source by id: the manifest's and each connector's. Connector ids never reuse a source id. */
+export const allSources = (manifest: Manifest, connectors: Record<string, Connector>): Record<string, Source> =>
+  ({ ...manifest.sources, ...Object.fromEntries(Object.entries(connectors).map(([id, c]) => [id, c.source])) });
 
 const isObj = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -121,7 +137,7 @@ export function parseManifest(json: unknown): Manifest | string[] {
   const sources: Record<string, Source> = {};
   for (const [id, s] of Object.entries(json.sources)) {
     const path = `sources.${id}`;
-    if (!ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
+    if (!MANIFEST_ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
     const parsed = source(s, path);
     if (parsed) sources[id] = parsed;
   }
@@ -136,7 +152,7 @@ export function parseManifest(json: unknown): Manifest | string[] {
 
   for (const [id, c] of Object.entries(json.categories)) {
     const path = `categories.${id}`;
-    if (!ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
+    if (!MANIFEST_ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
     if (!isObj(c)) { err(path, "must be an object"); continue; }
     only(c, path, ["title", "description", "question", "presets", "sources", "listed", "comingSoon"]);
     for (const k of ["title", "description", "question"]) str(c[k], `${path}.${k}`);
@@ -145,7 +161,7 @@ export function parseManifest(json: unknown): Manifest | string[] {
     let recommended = 0;
     for (const [pid, p] of Object.entries(c.presets)) {
       const pp = `${path}.presets.${pid}`;
-      if (!ID.test(pid)) err(pp, "id must be lowercase letters, digits and dashes");
+      if (!MANIFEST_ID.test(pid)) err(pp, "id must be lowercase letters, digits and dashes");
       if (!isObj(p)) { err(pp, "must be an object"); continue; }
       only(p, pp, ["title", "recommended", "picks", "manual", "check"]);
       str(p.title, `${pp}.title`);
@@ -215,7 +231,7 @@ export function parseConnectors(json: unknown, manifest: Manifest): Record<strin
   const out: Record<string, Connector> = {};
   for (const [id, c] of Object.entries(json.connectors)) {
     const path = `connectors.${id}`;
-    if (!ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
+    if (!MANIFEST_ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
     if (Object.hasOwn(manifest.sources, id)) err(path, "id is already a manifest source id");
     if (!isObj(c)) { err(path, "must be an object"); continue; }
     only(c, path, ["title", "description", "question", "source"]);

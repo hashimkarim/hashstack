@@ -501,13 +501,15 @@ The allowlist gains these actions, each validated against current state before
 the CLI runs:
 - `stack-set {category, preset | "off"}`
 - `stack-pick {category, add: SkillRef[], drop: SkillRef[]}`, one
-  `stack pick` call: drops first, then adds
+  `stack pick` call: drops first, then adds. The server checks only that
+  each is shaped like a ref; the CLI's dry run decides whether it may be
+  picked (`isPickable`), and its refusal is the 400
 - `stack-apply`
 - `skill-park {id}`, `skill-unpark {id}`, `skill-delete {id}`, `skill-restore {backup}`, `skill-update {id}`
 - `plugin-set {id, enabled}`
 - `try {category, preset | picks, project}`: the project path goes through
   `checkProjectDir` in the CLI; the server only checks it is a string of at
-  most 1024 characters
+  most 1024 characters. Picks are checked like `stack-pick`'s
 - `profile-*`, which keeps today's names
 
 `POST /api/preview` takes the same body as `stack-set`, `stack-pick`,

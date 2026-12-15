@@ -12,7 +12,7 @@
  */
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Source } from "../src/manifest.ts";
+import { allSources } from "../src/manifest.ts";
 import { loadConnectors, loadManifest } from "../src/stack-files.ts";
 import { listing } from "./listing.ts";
 
@@ -25,7 +25,7 @@ if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITH
 type Pinned = { id: string; repo: string; ref: string; names: string[] };
 // The manifest's sources and the connectors' share one type, so one check covers both.
 const manifest = loadManifest(ROOT);
-const sources: [string, Source][] = [...Object.entries(manifest.sources), ...Object.entries(loadConnectors(ROOT, manifest)).map(([id, c]) => [id, c.source] as [string, Source])];
+const sources = Object.entries(allSources(manifest, loadConnectors(ROOT, manifest)));
 const pinned: Pinned[] = sources.flatMap(([id, s]) => (s.kind === "skills-cli" ? [{ id, repo: s.repo, ref: s.ref, names: s.offer.map((o) => o.name) }] : []));
 
 const LICENCE = /(^|\/)(LICEN[CS]E|COPYING)(\.[\w]+)?$/i;

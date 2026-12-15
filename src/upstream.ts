@@ -8,7 +8,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { COMMIT, REPO } from "./manifest.ts";
+import { COMMIT, offerOf, REPO, SKILL_NAME, type Manifest, type SkillRef } from "./manifest.ts";
 import type { Runner } from "./run.ts";
 import { listAvailable, type Listed } from "./skills-cli.ts";
 
@@ -42,3 +42,12 @@ export function cachedAvailable(home: string, repo: string, ref: string, run: Ru
   renameSync(`${p}.part`, p);
   return listed;
 }
+
+/** A ref whose name is in its skills-cli source's cached listing at the pin: a show-all pick. Never fetches. */
+export function inListing(home: string, manifest: Manifest, ref: SkillRef): boolean {
+  const hit = offerOf(manifest.sources, ref);
+  return hit !== undefined && SKILL_NAME.test(hit.name) && (cached(home, hit.source.repo, hit.source.ref)?.some((l) => l.name === hit.name) ?? false);
+}
+
+/** A ref a person may pick: offered, or in its source's cached listing. An install record doesn't vouch for a new pick. */
+export const isPickable = (home: string, manifest: Manifest, ref: SkillRef): boolean => offerOf(manifest.sources, ref)?.offer !== undefined || inListing(home, manifest, ref);
