@@ -7,13 +7,12 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { forget, record } from "./install-record.ts";
 import type { ParkKey, PluginPort } from "./inventory.ts";
-import type { SkillRef } from "./manifest.ts";
+import { folderOf, type SkillRef } from "./manifest.ts";
 import { acquireLock } from "./lock.ts";
 import { park, swap, unpark } from "./park.ts";
 import type { Op } from "./plan.ts";
 import { setEnabled } from "./plugins.ts";
 import type { Runner } from "./run.ts";
-import { folderOf } from "./selection.ts";
 import { install, skillsRoot, type Installed } from "./skills-cli.ts";
 
 export type InstallOp = Extract<Op, { op: "install" }>;

@@ -1,8 +1,9 @@
 /**
  * Category choices → the skills wanted, how each category displays, and what
- * to warn about. Pure: no fs, no spawn. Shapes: specs/stack/data.md.
+ * to warn about. Pure, with no Node imports: the panel's bundle imports
+ * picksOf, displayMode and toggle for its drafts. Shapes: specs/stack/data.md.
  */
-import { SKILL_NAME, splitRef, type Category, type Manifest, type SkillRef } from "./manifest.ts";
+import { folderOf, SKILL_NAME, splitRef, type Manifest, type Preset, type SkillRef } from "./manifest.ts";
 
 /** What config.json stores per category. A category that isn't listed is "off". */
 export type Choice = "off" | { preset: string } | { custom: SkillRef[] };
@@ -26,19 +27,19 @@ export type Context = {
   listed?: (ref: SkillRef) => boolean;
 };
 
-/** The folder the skills CLI installs a skill into: `stitch::generate-design` → `stitch-generate-design`. */
-export const folderOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9._]+/g, "-").replace(/^-+|-+$/g, "");
+/** What choosing within a category needs of it: its presets' picks, by preset id. The panel builds this from `status --json`. */
+export type Presets = { presets: Record<string, Pick<Preset, "picks" | "manual">> };
 
-const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set([...a, ...b]).size === a.length;
+export const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set([...a, ...b]).size === a.length;
 
 /** The skills a choice selects, before validation. */
-export function picksOf(choice: Choice | undefined, category: Category): SkillRef[] {
+export function picksOf(choice: Choice | undefined, category: Presets): SkillRef[] {
   if (!choice || choice === "off") return [];
   if ("preset" in choice) return category.presets[choice.preset]?.picks ?? [];
   return choice.custom;
 }
 
-export function displayMode(choice: Choice | undefined, category: Category): Mode {
+export function displayMode(choice: Choice | undefined, category: Presets): Mode {
   if (!choice || choice === "off") return "off";
   if ("preset" in choice) return category.presets[choice.preset] ? { preset: choice.preset } : "off";
   if (!choice.custom.length) return "off";
@@ -51,7 +52,7 @@ export function displayMode(choice: Choice | undefined, category: Category): Mod
  * now. Ticking a skill unticks any pick that installs into the same folder:
  * the two act as a radio pair.
  */
-export function toggle(choice: Choice | undefined, category: Category, ref: SkillRef, on: boolean): Choice {
+export function toggle(choice: Choice | undefined, category: Presets, ref: SkillRef, on: boolean): Choice {
   const current = picksOf(choice, category);
   if (!on) return { custom: current.filter((r) => r !== ref) };
   const dir = folderOf(splitRef(ref).name);

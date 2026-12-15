@@ -12,50 +12,33 @@ import { CompareDialog } from "@/components/compare"
 import { CopyButton, CreditLink, PanelHead } from "@/components/panels"
 import { UpstreamList, UpstreamProvider, useUpstream } from "@/components/upstream"
 import { plural, previewAction, short, type CardSkill, type CardSource, type Category, type Preview, type State } from "@/lib/hashstack"
+import { displayMode, picksOf, sameSet, toggle, type Choice, type Presets } from "../../../src/selection.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
-/** A card's unsaved choice. */
-type Draft = { kind: "preset"; id: string } | { kind: "off" } | { kind: "custom"; picks: string[] }
+/** The selection rules the CLI applies, so a draft displays and ticks exactly as the saved choice will. */
+const presetsOf = (c: Category): Presets => ({ presets: Object.fromEntries(c.presets.map((p) => [p.id, p])) })
 
-const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
-
-function savedDraft(c: Category): Draft {
-  if (c.mode === "off") return { kind: "off" }
-  if (c.mode === "custom") return { kind: "custom", picks: c.picks }
-  return { kind: "preset", id: c.mode.preset }
+/** What the select shows: a preset's id, "custom" or "off". */
+const shown = (c: Category, d: Choice): string => {
+  const m = displayMode(d, presetsOf(c))
+  return typeof m === "object" ? m.preset : m
 }
 
-function picksOf(c: Category, d: Draft): string[] {
-  if (d.kind === "off") return []
-  if (d.kind === "preset") return c.presets.find((p) => p.id === d.id)?.picks ?? []
-  return d.picks
+function savedDraft(c: Category): Choice {
+  if (c.mode === "off") return "off"
+  if (c.mode === "custom") return { custom: c.picks }
+  return { preset: c.mode.preset }
 }
 
-/** What the select shows: a preset, Custom, or Off. Ticks that match a preset show as that preset, as the CLI derives it. */
-function shown(c: Category, d: Draft): string {
-  if (d.kind === "off") return "off"
-  if (d.kind === "preset") return d.id
-  if (!d.picks.length) return "off"
-  return c.presets.find((p) => !p.manual.length && sameSet(p.picks, d.picks))?.id ?? "custom"
-}
-
-const same = (c: Category, a: Draft, b: Draft) => shown(c, a) === shown(c, b) && (shown(c, a) !== "custom" || sameSet(picksOf(c, a), picksOf(c, b)))
-
-/** Any tick makes the draft Custom; ticking a skill unticks any pick that installs into the same folder. */
-function tick(c: Category, d: Draft, ref: string, dir: string, on: boolean): Draft {
-  const now = picksOf(c, d)
-  if (!on) return { kind: "custom", picks: now.filter((r) => r !== ref) }
-  // Every pick is a card skill, so the card knows its folder.
-  const dirs = new Map(c.sources.flatMap((s) => (s.kind === "skills-cli" ? s.skills.map((k) => [k.ref, k.dir] as const) : [])))
-  return { kind: "custom", picks: [...now.filter((r) => r !== ref && dirs.get(r) !== dir), ref] }
-}
+const same = (c: Category, a: Choice, b: Choice) =>
+  shown(c, a) === shown(c, b) && (shown(c, a) !== "custom" || sameSet(picksOf(a, presetsOf(c)), picksOf(b, presetsOf(c))))
 
 /** The one CLI command for a draft: `stack set` for a preset or Off, else `stack pick` with what changed. */
-function actionFor(c: Category, d: Draft): { action: string; extra: Record<string, unknown> } {
+function actionFor(c: Category, d: Choice): { action: string; extra: Record<string, unknown> } {
   const value = shown(c, d)
   if (value !== "custom") return { action: "stack-set", extra: { category: c.id, preset: value } }
-  const now = picksOf(c, d)
+  const now = picksOf(d, presetsOf(c))
   return { action: "stack-pick", extra: { category: c.id, add: now.filter((r) => !c.picks.includes(r)), drop: c.picks.filter((r) => !now.includes(r)) } }
 }
 
@@ -141,7 +124,7 @@ function Needs({ src }: { src: CardSource }) {
   )
 }
 
-function SourceGroup({ c, src, picks, onTick }: { c: Category; src: Extract<CardSource, { kind: "skills-cli" }>; picks: string[]; onTick: (ref: string, dir: string, on: boolean) => void }) {
+function SourceGroup({ c, src, picks, onTick }: { c: Category; src: Extract<CardSource, { kind: "skills-cli" }>; picks: string[]; onTick: (ref: string, on: boolean) => void }) {
   const { running } = usePanel()
   const upstream = useUpstream()
   const key = `${c.id}:${src.id}`
@@ -170,7 +153,7 @@ function SourceGroup({ c, src, picks, onTick }: { c: Category; src: Extract<Card
         {src.skills.map((sk) => (
           <li key={sk.ref} id={`skill-${c.id}-${sk.dir}`} data-state={sk.state}>
             <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm has-disabled:cursor-default">
-              <Checkbox checked={picks.includes(sk.ref)} disabled={running} onCheckedChange={(v) => onTick(sk.ref, sk.dir, v === true)} aria-label={`${sk.name} from ${src.id}`} />
+              <Checkbox checked={picks.includes(sk.ref)} disabled={running} onCheckedChange={(v) => onTick(sk.ref, v === true)} aria-label={`${sk.name} from ${src.id}`} />
               <span className="min-w-0 truncate font-mono text-[13px]">{sk.name}</span>
               {sk.licence !== src.licence && <span className="text-xs text-muted-foreground">{sk.licence}</span>}
               {!sk.curated && (
@@ -224,7 +207,7 @@ function Callout({ children }: { children: ReactNode }) {
 function CategoryCard({ c, s }: { c: Category; s: State }) {
   const { run, confirm, running, fail } = usePanel()
   const saved = savedDraft(c)
-  const [draft, setDraft] = useState<Draft>(saved)
+  const [draft, setDraft] = useState<Choice>(saved)
   const [comparing, setComparing] = useState(false)
 
   if (c.comingSoon)
@@ -239,7 +222,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
     )
 
   const value = shown(c, draft)
-  const picks = picksOf(c, draft)
+  const picks = picksOf(draft, presetsOf(c))
   const preset = c.presets.find((p) => p.id === value)
   const dirty = !same(c, draft, saved)
   const refs = new Set(c.sources.flatMap((src) => (src.kind === "skills-cli" ? src.skills.map((sk) => sk.ref) : [])))
@@ -247,7 +230,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
   const manualNow = new Set(preset?.manual ?? [])
 
   /** Previews a choice with the CLI's dry run, asks, then applies it: the draft's, or a preset picked in Compare. */
-  async function apply(d: Draft = draft) {
+  async function apply(d: Choice = draft) {
     const { action, extra } = actionFor(c, d)
     const v = shown(c, d)
     let plan: Preview
@@ -279,7 +262,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
             aria-label={`${c.title} preset`}
             value={value}
             disabled={running}
-            onChange={(e) => setDraft(e.target.value === "off" ? { kind: "off" } : { kind: "preset", id: e.target.value })}
+            onChange={(e) => setDraft(e.target.value === "off" ? "off" : { preset: e.target.value })}
             className="w-full"
           >
             {c.presets.map((p) => (
@@ -331,7 +314,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
         )}
         {c.sources.map((src) =>
           src.kind === "skills-cli" ? (
-            <SourceGroup key={src.id} c={c} src={src} picks={picks} onTick={(ref, dir, on) => setDraft(tick(c, draft, ref, dir, on))} />
+            <SourceGroup key={src.id} c={c} src={src} picks={picks} onTick={(ref, on) => setDraft(toggle(draft, presetsOf(c), ref, on))} />
           ) : (
             <ManualSource key={src.id} src={src} selected={manualNow.has(src.id)} />
           ),
@@ -360,7 +343,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
           </Button>
         </div>
       )}
-      {comparing && <CompareDialog c={c} projects={s.projects} onUse={(id) => apply({ kind: "preset", id })} onClose={() => setComparing(false)} />}
+      {comparing && <CompareDialog c={c} projects={s.projects} onUse={(id) => apply({ preset: id })} onClose={() => setComparing(false)} />}
     </article>
   )
 }

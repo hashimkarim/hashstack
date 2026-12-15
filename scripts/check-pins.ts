@@ -12,7 +12,8 @@
  */
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConnectors, loadManifest, type Source } from "../src/manifest.ts";
+import type { Source } from "../src/manifest.ts";
+import { loadConnectors, loadManifest } from "../src/stack-files.ts";
 import { listing } from "./listing.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");

@@ -6,10 +6,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { parseJson } from "./json-file.ts";
-import { COMMIT, REPO, SKILL_NAME } from "./manifest.ts";
+import { COMMIT, folderOf, REPO, SKILL_NAME } from "./manifest.ts";
 import type { Scope } from "./inventory.ts";
 import type { Runner } from "./run.ts";
-import { folderOf } from "./selection.ts";
 
 // Pinned like the skills themselves. Unpinned, npm quietly picks an older
 // release on an older Node (22.18 got 1.5.18, which can't clone a pinned

@@ -2,11 +2,10 @@
  * The stack manifest (`stack/manifest.json`): where skills come from, how
  * they're grouped into categories and presets, and which ones collide. Also
  * the connectors (`stack/connectors.json`), which name sources of the same
- * type. Pure: nothing else parses either file. Shapes and rules:
- * specs/stack/data.md.
+ * type, and skill identity. Pure, with no Node imports, so the panel's
+ * bundle can share it: nothing else validates either file, and
+ * stack-files.ts reads them. Shapes and rules: specs/stack/data.md.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 /** `"<sourceId>:<name>"`; the name is the skill's frontmatter name and may contain `::`. */
 export type SkillRef = string;
@@ -48,6 +47,8 @@ export function splitRef(ref: SkillRef): { source: string; name: string } {
   const i = ref.indexOf(":");
   return i < 0 ? { source: ref, name: "" } : { source: ref.slice(0, i), name: ref.slice(i + 1) };
 }
+/** The folder the skills CLI installs a skill into: `stitch::generate-design` → `stitch-generate-design`. */
+export const folderOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9._]+/g, "-").replace(/^-+|-+$/g, "");
 
 const isObj = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -205,12 +206,6 @@ export function parseManifest(json: unknown): Manifest | string[] {
   return { sources, categories: json.categories as Record<string, Category>, conflicts: conflicts as Conflict[] };
 }
 
-export function loadManifest(root: string): Manifest {
-  const m = parseManifest(JSON.parse(readFileSync(join(root, "stack", "manifest.json"), "utf8")));
-  if (Array.isArray(m)) throw new Error(`stack/manifest.json is invalid:\n  ${m.join("\n  ")}`);
-  return m;
-}
-
 /** The validated connectors, or every problem found. `manifest` keeps their ids apart from its source ids, so every ref names one source. */
 export function parseConnectors(json: unknown, manifest: Manifest): Record<string, Connector> | string[] {
   const { errors, err, str, only, source } = checker();
@@ -229,10 +224,4 @@ export function parseConnectors(json: unknown, manifest: Manifest): Record<strin
     if (parsed) out[id] = { ...(c as Connector), source: parsed };
   }
   return errors.length ? errors : out;
-}
-
-export function loadConnectors(root: string, manifest: Manifest): Record<string, Connector> {
-  const c = parseConnectors(JSON.parse(readFileSync(join(root, "stack", "connectors.json"), "utf8")), manifest);
-  if (Array.isArray(c)) throw new Error(`stack/connectors.json is invalid:\n  ${c.join("\n  ")}`);
-  return c;
 }

@@ -14,6 +14,8 @@ export default defineConfig({
       "react-remove-scroll": path.resolve(import.meta.dirname, "./src/lib/remove-scroll.tsx"),
     },
   },
+  // The panel imports the CLI's pure selection rules from ../src, so the dev server may read there too.
+  server: { fs: { allow: [import.meta.dirname, path.resolve(import.meta.dirname, "../src")] } },
   build: {
     outDir: "../src/ui",
     emptyOutDir: true,

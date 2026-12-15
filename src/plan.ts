@@ -10,8 +10,8 @@
  *   state: an interrupted move looks like drift, and park and unpark both
  *   finish one.
  */
-import type { SkillRef } from "./manifest.ts";
-import { folderOf, type Desired } from "./selection.ts";
+import { folderOf, type SkillRef } from "./manifest.ts";
+import type { Desired } from "./selection.ts";
 import { idOf, type InstallRecordView, type ParkKey, type ParkStatus, type PluginRecord, type Scope, type SkillRow } from "./inventory.ts";
 
 export type Op =

@@ -2,7 +2,8 @@ import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadManifest, parseManifest, refOf, splitRef, type Manifest } from "../src/manifest.ts";
+import { parseManifest, refOf, splitRef, type Manifest } from "../src/manifest.ts";
+import { loadManifest } from "../src/stack-files.ts";
 import { FIXTURES, ROOT } from "./helpers.ts";
 
 const SHA = "1".repeat(40);

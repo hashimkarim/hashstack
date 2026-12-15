@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { idOf } from "../src/inventory.ts";
-import { loadManifest } from "../src/manifest.ts";
+import { loadManifest } from "../src/stack-files.ts";
 import { parkStore } from "../src/park.ts";
 import { installedFile } from "../src/plugins.ts";
 import { treeUrl } from "../src/skills-cli.ts";

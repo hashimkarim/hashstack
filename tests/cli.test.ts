@@ -4,7 +4,8 @@ import { copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync,
 import { tmpdir } from "node:os";
 import { basename, delimiter, join, dirname } from "node:path";
 import { test } from "node:test";
-import { loadConnectors, loadManifest, parseConnectors } from "../src/manifest.ts";
+import { parseConnectors } from "../src/manifest.ts";
+import { loadConnectors, loadManifest } from "../src/stack-files.ts";
 import { CLI, ROOT, isolatedEnv, tempHome } from "./helpers.ts";
 
 // Every child runs under a temp HOME with the XDG and agent-home variables

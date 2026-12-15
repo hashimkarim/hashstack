@@ -2,6 +2,8 @@
 // `agents --json`, the local API, and the helpers that read them.
 // The panel never changes anything by itself; it asks the server to run CLI commands.
 
+import type { Choice, Mode } from "../../../src/selection.ts"
+
 export type Requirement = { label: string; docs?: string }
 export type SkillState = "installed" | "parked" | "unmanaged" | "absent"
 /** `curated: false`: a current pick from the source's whole listing (show everything upstream). */
@@ -10,8 +12,6 @@ export type CardSkill = { ref: string; name: string; dir: string; licence: strin
 export type CardSource =
   | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[] }
   | { id: string; kind: "manual"; url: string; note: string; credit: string; licence: string | null; requires: Requirement[] }
-export type Choice = "off" | { preset: string } | { custom: string[] }
-export type Mode = "off" | "custom" | { preset: string }
 export type Preset = {
   id: string
   title: string
