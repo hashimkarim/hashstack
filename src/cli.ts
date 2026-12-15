@@ -1515,20 +1515,23 @@ async function deploy(args: string[], assumeYes: boolean) {
 const USAGE = `usage: hashstack <command> [--yes]
 
   init                     detect agents, wire core rules, pick categories
+  init --done              mark first-run setup finished (the control panel's setup runs this)
   agents [--json]          coding agents: installed, signed in, rules wired
   agents install <a>       install claude, codex or agy with its official installer
   status [--json] | doctor categories, context bill, health (read-only)
   skills [--json] [--agent a] [--owner o] [--parked] [--dupes] [--behind]
                            every skill any agent can see (read-only)
-  skills show <id>         print one skill's SKILL.md (read-only)
+  skills show <id> [--json]  print one skill's SKILL.md (read-only)
   skill update <id>        update one skill: hashstack's to the manifest's pin (--behind lists them),
                            yours through skills update, a plugin's through claude plugin update
   projects [add <folder>]  project folders whose skills are listed too
   stack [--json]           categories: each one's preset, Custom picks or off
   stack set <c> <preset|off> | stack pick <c> <skill>… --add [<skill>… --drop]
                            choose, preview, then make the disk match
-  stack apply              make the disk match your choices (adopt <id>: manage a skill found on disk)
-                           --dry-run [--json] on set, pick, apply, connect, disconnect: show the steps only
+  stack apply              make the disk match your choices
+  stack adopt <id>         let hashstack manage a skill found on disk
+                           --dry-run [--json] on stack set|pick|apply, try, connect, disconnect
+                           and profile use: show the steps only
   sources [<id>] [--all] [--json]
                            each source's curated skills; --all: every skill at its pin
   compare <c> [presets…] [--json]
@@ -1541,12 +1544,15 @@ const USAGE = `usage: hashstack <command> [--yes]
   update                   pull hashstack, rewire rules, apply your categories, count skills behind their pin
   rewire [--all] [--backup] refresh rule files after editing your overlay;
                            --all also writes them for agents not installed yet
-  backup [list] | restore <id>   agents' rule and settings files
+  backup [list]            back up agents' rule and settings files, or list backups
+  restore <id>             put back a rule-file backup or a deleted skill (whichever the id names)
   park | unpark <id>       turn a skill off without deleting it, or back on
-  delete <id>              delete a skill, keeping a backup (restore <id> puts it back)
+  park                     with no id: list parked and deleted skills with their ids
+  delete <id>              delete a skill, keeping a backup
   plugin list | on|off <id>  Claude plugins; turn one on or off, through claude plugin
   profile list|use|save|new|remove <name>   save and switch whole setups: rule files,
-                           categories, parked skills, plugins (use --dry-run [--json])
+                           categories, parked skills, plugins (new --empty: start blank)
+  profile split            your rule files become one profile, hashstack's rules another
   ui [--port N] [--no-open] local control panel in your browser
     [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
   secrets                  where secrets go`;
