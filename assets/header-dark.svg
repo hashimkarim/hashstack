@@ -2,7 +2,7 @@
   <rect x="1" y="1" width="798" height="118" rx="12" fill="#161b22" stroke="#30363d"/>
   <text x="48" y="62" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="42" font-weight="700" fill="#e6edf3">hashstack</text>
   <text x="286" y="62" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="16" fill="#848d97">// curated agent stack</text>
-  <text x="48" y="92" font-family="system-ui,-apple-system,sans-serif" font-size="14" fill="#848d97">tiny core &#183; opt-in bundles &#183; install, never fork</text>
+  <text x="48" y="92" font-family="system-ui,-apple-system,sans-serif" font-size="14" fill="#848d97">tiny core &#183; skills by category &#183; install, never fork</text>
   <g stroke="#30363d" stroke-width="2">
     <rect x="628" y="26" width="124" height="15" rx="7.5" fill="#21262d"/>
     <rect x="641" y="50" width="98"  height="15" rx="7.5" fill="#21262d"/>

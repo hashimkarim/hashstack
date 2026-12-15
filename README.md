@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/header-dark.svg">
-    <img src="assets/header-light.svg" width="100%" alt="hashstack — curated agent stack: tiny core, opt-in bundles, install never fork">
+    <img src="assets/header-light.svg" width="100%" alt="hashstack — curated agent stack: tiny core, skills by category, install never fork">
   </picture>
 </p>
 
@@ -9,15 +9,15 @@
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/license-dark.svg"><img alt="license: MIT" src="assets/badges/license-light.svg"></picture></a>
   <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/node-dark.svg"><img alt="node: >=22.20" src="assets/badges/node-light.svg"></picture></a>
   <a href="package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/deps-dark.svg"><img alt="dependencies: 0" src="assets/badges/deps-light.svg"></picture></a>
-  <a href="bundles/bundles.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/bundles-dark.svg"><img alt="bundles: 6" src="assets/badges/bundles-light.svg"></picture></a>
+  <a href="stack/manifest.json"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/categories-dark.svg"><img alt="categories: 6" src="assets/badges/categories-light.svg"></picture></a>
 </p>
 
 <sub>Banner and badges are generated — edit `BADGES` in [scripts/badges.ts](scripts/badges.ts) and rerun when a fact changes.</sub>
 
 A curated starting point for working with AI coding agents (Claude Code,
-Codex, Gemini CLI) — one short rulebook that loads everywhere, plus opt-in
-skill bundles for what you actually do. Keep it as-is, or customize it in an
-overlay that updates never touch.
+Codex, Gemini CLI) — one short rulebook that loads everywhere, plus skills
+chosen by category for what you actually do. Keep it as-is, or customize it
+in an overlay that updates never touch.
 
 ## Why
 
@@ -30,9 +30,10 @@ bet:
    That's the only thing every session pays for. The core is owned by
    [hstack-core](https://github.com/hashimkarim/hstack-core) and pinned
    here as a snapshot.
-2. **Opt-in bundles.** Coding workflow, hardware/PCB, academic writing,
-   frontend design, web scraping. Enable only what you use;
-   `hashstack status` shows the token cost of what's enabled.
+2. **Skills by category, off until you choose.** Design, coding workflow,
+   hardware/PCB, academic writing, web scraping. In each one pick a curated
+   preset, tick single skills, or leave it off; a skill you turn off is
+   parked, not deleted. `hashstack status` shows the token cost of what's on.
 3. **Install, never fork.** Third-party suites are installed from their
    upstream repos, with credit — pinned to a reviewed commit and limited to
    the curated skills, not the whole repo. Updates arrive when the curated
@@ -59,8 +60,8 @@ An installed package can move (the npx cache does), so it copies the core to
 `~/.config/hashstack/core/` and agents import that copy instead.
 
 `init` detects your agents, wires the core rules in (with your confirmation),
-asks what you work on, and enables matching bundles. Nothing installs without
-a yes.
+asks what you work on, and sets each matching category to its recommended
+preset. Nothing installs without a yes.
 
 ### Installing for someone (instructions for AI agents)
 
@@ -73,27 +74,31 @@ with `--yes` once they agree. Offer them two ways:
 
 1. Clone the repo as above, then run `node src/cli.ts status --json`. It is
    read-only. `agents` shows which agents were found and whether their rule
-   files are wired. `bundles` lists each bundle with its `question`,
-   `description` and what it would install.
-2. Ask the user each bundle's `question` in your own words. Tell them which
-   rule files will get one line importing the core (one per detected agent,
-   e.g. `~/.claude/CLAUDE.md`). Skip bundles marked `comingSoon`.
+   files are wired. `stack.categories` lists each category with its
+   `question`, `description`, its `presets` (one is `recommended`) and the
+   skills each source offers.
+2. Ask the user each category's `question` in your own words, and say which
+   preset you'd pick. Tell them which rule files will get one line importing
+   the core (one per detected agent, e.g. `~/.claude/CLAUDE.md`). Skip
+   categories marked `comingSoon`.
 3. With their go-ahead, run `node src/cli.ts rewire --yes` to wire the core,
-   then `node src/cli.ts enable <bundle> --yes` for each bundle they chose.
-4. `enable` runs `skills-cli` and `claude-plugin` entries itself, through
-   `npx skills add -g` and `claude plugin install`. For `manual` entries it
-   only prints steps, yet still marks the bundle enabled. Show those steps
-   to the user, and run them yourself only if they ask you to.
+   then `node src/cli.ts stack set <category> <preset> --yes` for each
+   category they chose. Add `--dry-run` first to see the steps without
+   changing anything.
+4. `stack set` installs the preset's skills itself, through the pinned
+   `npx skills add -g`. A preset that names a `manual` source only prints its
+   steps. Show those steps to the user, and run them yourself only if they
+   ask you to.
 5. Finish with `node src/cli.ts status` and show them the context bill.
 
 **In a window (GUI).** Run `node src/cli.ts ui` as a background process. It
 opens the control panel in their browser and prints its address, a
 `http://127.0.0.1:<port>/#t=<token>` URL. Give them that URL in case no
 browser opened; on a remote machine use `--no-open` and forward the port.
-They toggle bundles and connectors themselves. Stop the process when
+They pick categories and connectors themselves. Stop the process when
 they're done. The token is only valid for that run, so don't save it.
 
-Either way: don't run `init --yes`, which says yes to every bundle. Don't
+Either way: don't run `init --yes`, which says yes to every category. Don't
 write to rule files by hand, and put no secrets in the chat (see
 `hashstack secrets`).
 
@@ -101,20 +106,19 @@ write to rule files by hand, and put no secrets in the chat (see
 
 | Command | Does |
 |---|---|
-| `init` | Detect agents, wire core rules, interview, enable bundles |
-| `status` / `doctor` | Agents, what's enabled, your context bill, health (read-only) |
+| `init` | Detect agents, wire core rules, interview, set categories to their recommended presets |
+| `status` / `doctor` | Agents, each category's choice, your context bill, health (read-only) |
 | `skills [--json] [--agent a] [--owner o] [--parked] [--dupes]` | Every skill any agent can see: who reads it, who owns it, what it costs, and its duplicates (read-only) |
-| `enable` / `disable <bundle>` | Noise control; disable tells you how to remove the skills too |
-| `stack [--json]`, `stack set <category> <preset\|off>`, `stack pick <category> <skill>… --add\|--drop`, `stack apply [--dry-run]`, `stack adopt <id>` | Choose skills by category, then make the disk match ([below](#categories-and-presets)) |
-| `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents |
+| `stack [--json]`, `stack set <category> <preset\|off>`, `stack pick <category> <skill>… --add [<skill>… --drop]`, `stack apply`, `stack adopt <id>` | Choose skills by category, then make the disk match; `--dry-run` shows the steps and changes nothing ([below](#categories-and-presets)) |
+| `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents; connecting installs their skills through the same steps |
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
-| `update` | Pull hashstack, refresh rule files, reinstall at the pinned versions |
+| `update` | Pull hashstack, refresh rule files, apply your categories and connectors |
 | `rewire [--all] [--backup]` | Refresh rule files after editing your overlay; `--all` also writes them for Claude Code, Codex and Gemini/Antigravity before they're installed; `--backup` backs up first |
 | `backup [list]`, `restore <id>` | Back up your agents' rule and settings files, list backups, put one back |
 | `park` / `unpark <id>`, `delete <id>`, `restore <backup>` | Turn a skill off without losing it, bring it back, or delete it with a backup first ([below](#parking-and-deleting-skills)) |
 | `plugin on\|off <id>` | Turn a Claude plugin on or off, through Claude's own `claude plugin` ([below](#skills-inside-claude-plugins)) |
 | `profile list\|use\|save\|new\|remove <name>` | Switch between named sets of rule files |
-| `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, bundles, connectors, deploy targets |
+| `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, categories, connectors, deploy targets |
 | `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
 
@@ -136,8 +140,10 @@ and `status` counts the same rows.
 
 The skills you want are grouped into categories. In each one you pick a
 curated preset with `stack set`, turn it `off`, or tick and untick single
-skills with `stack pick`, which makes it Custom. `hashstack stack` shows each
-category's choice and the steps that would make the disk match.
+skills with `stack pick`, which makes it Custom (`stack pick design a b --add
+c --drop` ticks `a` and `b` and unticks `c` in one go). `hashstack stack`
+shows each category's choice and the steps that would make the disk match.
+Every category starts off.
 
 - **Your choice is saved first, then applied.** Each command shows the steps
   and asks before it saves or changes anything (`--yes` skips the question;
@@ -151,6 +157,12 @@ category's choice and the steps that would make the disk match.
   on disk but wasn't installed by hashstack is shown as "present, not
   managed" and left alone; `stack adopt <id>` hands it to hashstack, and
   hashstack never installs over it.
+- `--dry-run` on `stack set`, `stack pick`, `stack apply`, `connect` and
+  `disconnect` prints the steps and changes nothing; `--json` prints them as
+  data.
+- Your choices live in `~/.config/hashstack/config.json`. A config from an
+  older hashstack (without `"version": 2`) reads as empty, and `status` says
+  so once; choose again and it is rewritten.
 - `update` also applies your categories, and `plugin on|off` is remembered.
   If something brings a parked skill back, the next apply parks it again.
   A skill folder that came back different from its parked copy is shown to
@@ -244,9 +256,16 @@ images from [provider-icons](https://github.com/agenticdriver/provider-icons)
 on jsDelivr, at the latest 1.x release so new marks appear without a
 hashstack update. They load as images, which can't run code; without a
 connection the page shows lettered tiles instead. A sidebar holds the
-token count, with your rule profiles pinned to its foot; agents, bundles,
-connectors and deploy targets each get a tab, and bundles and connectors
-turn on and off with a switch that moves once the command has finished. Its token count
+token count, grouped by category, with your rule profiles pinned to its
+foot; agents, the stack, connectors and deploy targets each get a tab. The
+Stack tab has one card per category: a select with its presets (the
+recommended one is marked), Custom when your ticks match no preset, and
+Off; under it, the category's skills grouped by source, with credit,
+licence, what each needs and whether it's installed or parked. Skills that
+install into the same folder act as a pair: ticking one unticks the other.
+Changes are drafts until you press **Apply**, which shows the steps it will
+take (install, park, unpark) and asks first. Connectors turn on and off
+with a switch that moves once the command has finished. Its token count
 covers the core, your overlay and installed skill descriptions; plugin
 skills and MCP servers aren't counted. You can add, edit
 and remove deploy targets there too. The form takes secret *references* only
@@ -255,8 +274,9 @@ separate fields), checks them in the page with the same rules as the CLI, and
 the server checks again before anything is saved. A value in a recognisable
 token format (GitHub, OpenAI-style, AWS, Slack, private keys) is refused
 without being stored or echoed; a plain password typed where a name belongs
-can't be told apart from a name, so the form says plainly not to. Manual and plugin
-installs are shown as steps to copy, because the page can't do them for you.
+can't be told apart from a name, so the form says plainly not to. Manual
+sources are shown as steps to follow, because the page can't do them for
+you, and greyed "listed" rows name apps that aren't skills.
 
 The page is built with React, Tailwind and shadcn/ui from [`web/`](web/),
 its own package, and the built `index.html`, `app.js` and `app.css` are
@@ -268,9 +288,10 @@ content security policy refuses inline styles, so components that inject
 for one that sets styles directly, and selects are native.
 
 **First run.** On a machine hashstack hasn't set up yet (no rules wired, no
-bundles on), the panel opens as a short setup: connect your coding agents,
-wire the core rules, pick bundles, then a checklist of what's ready. You can
-reopen it from **Setup** at any time. Rules and bundles don't need an agent
+category on), the panel opens as a short setup: connect your coding agents,
+wire the core rules, turn categories on with their recommended presets,
+then a checklist of what's ready. You can
+reopen it from **Setup** at any time. Rules and categories don't need an agent
 yet: the setup can write all three rule files ahead of time, and each agent
 reads its file once you install it. The agent step shows Claude Code,
 Codex and Antigravity (`agy`) with whether each is installed and signed in
@@ -297,8 +318,10 @@ package so the CLI keeps zero dependencies.
   server exits with the window even if the app is killed.
 - **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
   that reads `hashstack status --json` and runs the same CLI commands. It
-  covers the session stack, bundles and connectors. Deploy targets stay in
-  the web panel.
+  covers the session stack, each category (title, current choice, and a
+  switch between its recommended preset and Off) and connectors. Presets
+  beyond the recommended one, single skills and deploy targets stay in the
+  web panel.
 
 **Installers.** The release workflow builds both apps from a version tag:
 the Tauri app as `hashstack-app` (Linux `.deb`, `.rpm`, AppImage; Windows
@@ -360,8 +383,9 @@ them where it is, so it costs nothing in other sessions.
 ## Connectors
 
 Connectors are optional apps by the same author that plug into your agents.
-They're never enabled by `init` — only listed — and use the same pinned,
-curated install path as bundles ([bundles/connectors.json](bundles/connectors.json)):
+They're never connected by `init`, only listed. They're kept apart from the
+categories ([stack/connectors.json](stack/connectors.json)), but use the same
+source format and the same pinned install and park steps:
 
 | Connector | What it adds |
 |---|---|
@@ -369,19 +393,28 @@ curated install path as bundles ([bundles/connectors.json](bundles/connectors.js
 | [themespace](https://themespace.app) | Your palette and design system as a DESIGN.md + tokens package agents follow |
 | [AgenticDriver](https://github.com/agenticdriver/agenticdriver) | For app builders: run work on your users' own agent CLIs or model APIs |
 
-## Bundles & credits
+## Categories & credits
 
-All third-party content is installed from its upstream — see
-[bundles/bundles.json](bundles/bundles.json):
+All third-party content is installed from its upstream at a pinned commit,
+never copied into this repo: see [stack/manifest.json](stack/manifest.json).
+Each category's recommended preset is listed first.
 
-| Bundle | Source | License |
-|---|---|---|
-| coding | [dzhng/skills](https://github.com/dzhng/skills) | MIT |
-| hardware | [aklofas/kicad-happy](https://github.com/aklofas/kicad-happy), [wokwi/skills](https://github.com/wokwi/skills), [embedded-debugger-mcp](https://github.com/Adancurusul/embedded-debugger-mcp) | MIT |
-| academic | [thesis-skills](https://github.com/hashimkarim/thesis-skills) | MIT |
-| design | [frontend-design](https://github.com/anthropics/claude-plugins-official), [unslop](https://github.com/heydamir/unslop) | MIT / CC BY 4.0 |
-| web-data | [Scrapling](https://github.com/D4Vinci/Scrapling) | BSD-3 |
-| deploy | coming soon | |
+| Category | Presets | Source | Licence |
+|---|---|---|---|
+| design | frontend-design + unslop (recommended), Open Design (standalone subset), Astryx, UI UX Pro Max, Stitch | [anthropics/skills](https://github.com/anthropics/skills) | Apache-2.0, per skill (`frontend-design`) |
+| | | [heydamir/unslop](https://github.com/heydamir/unslop) | CC BY 4.0 |
+| | | [nexu-io/open-design](https://github.com/nexu-io/open-design) | Apache-2.0 |
+| | | [meta/astryx](https://github.com/meta/astryx) | MIT |
+| | | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | MIT |
+| | | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | Apache-2.0 |
+| coding | dzhng/skills workflow (recommended) | [dzhng/skills](https://github.com/dzhng/skills) | MIT |
+| hardware | kicad-happy (recommended), Wokwi simulation, kicad-happy + Wokwi + board debugger | [aklofas/kicad-happy](https://github.com/aklofas/kicad-happy), [wokwi/skills](https://github.com/wokwi/skills), [embedded-debugger-mcp](https://github.com/Adancurusul/embedded-debugger-mcp) (by hand) | MIT |
+| academic | thesis-skills (recommended) | [thesis-skills](https://github.com/hashimkarim/thesis-skills) | MIT |
+| scraping | Scrapling (recommended) | [Scrapling](https://github.com/D4Vinci/Scrapling) | BSD-3-Clause |
+| release | coming soon | | |
+
+A licence or credit set on a single offer overrides its source's; the panel
+and `status --json` show each skill's own.
 
 The always-on core rules live in their own repo,
 [hstack-core](https://github.com/hashimkarim/hstack-core), which carries
@@ -395,4 +428,4 @@ so they travel with the file wherever it's copied or installed.
 
 ## License
 
-MIT. Bundled *pointers* only — each installed suite keeps its own license.
+MIT. This repo holds *pointers* only: each installed suite keeps its own licence.

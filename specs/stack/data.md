@@ -17,8 +17,7 @@ instead of restating them.
 
 ## Manifest: `stack/manifest.json` (owner `src/manifest.ts`)
 
-Replaces `bundles/bundles.json`. `bundles/connectors.json` moves to
-`stack/connectors.json` in slice 08.
+The only manifest; the bundle file it replaced is gone (slice 08).
 
 ```jsonc
 {
@@ -121,6 +120,8 @@ Rules, checked by `validateManifest()` and its tests:
 
 - A file without `"version": 2` reads as empty, and `status` prints one notice
   line. There is no migration.
+- This is the whole file: a save writes exactly these keys, so fields from an
+  older format are dropped the first time anything is saved.
 - A category that isn't listed counts as `"off"`.
 - Custom is stored as the list of picks. The display derives the mode: a
   `custom` list equal to a preset's picks shows as that preset.
@@ -240,9 +241,65 @@ type SkillRow = {
 };
 ```
 
-`status --json` gains `stack` (categories with mode, resolved picks, conflicts
+`status --json` carries `stack` (categories with mode, resolved picks, conflicts
 and the plan preview) and a token count computed from active rows. Parked rows
-count zero.
+count zero. There is no `bundles` key.
+
+## `status --json` (owner `src/cli.ts`; the panel and the gpui app read only this)
+
+```ts
+type SkillState = "installed" | "parked" | "unmanaged" | "absent";   // unmanaged: a same-folder skill in ~/.agents/skills that hashstack didn't install
+type CardSkill = { ref: SkillRef; name: string; dir: string; licence: string; credit: string; state: SkillState };
+type CardSource =
+  | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[] }
+  | { id: string; kind: "manual"; url: string; note: string; credit: string; licence: string | null; requires: Requirement[] };
+type CategoryState = {
+  id: string; title: string; description: string; question: string; comingSoon: boolean;
+  choice: Choice; mode: Mode; picks: SkillRef[]; manual: string[];
+  presets: { id: string; title: string; recommended: boolean; picks: SkillRef[]; manual: string[]; check: Check | null }[];
+  sources: CardSource[];        // the sources its presets use, its `sources`, and the source of any current pick, in that order
+  listed: Listing[];
+  pairs: { refs: SkillRef[]; why: string }[];   // skills in this card that install into one folder: ticking one unticks the other
+};
+type Status = {
+  stack: { categories: CategoryState[]; conflicts: Warning[]; plan: Preview; notices: string[] };
+  connectors: { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }[];
+  // …agents, rules, core, skills (token bill), deploy, deployRules, setup: unchanged
+};
+type Preview = { ops: Op[]; lines: string[]; warnings: string[]; notices: string[] };   // lines[i] describes ops[i]
+```
+
+A licence and credit set on an offer override its source's. A config that
+isn't `version: 2` adds one line to `notices`.
+
+## Connectors: `stack/connectors.json` (owner `src/manifest.ts`)
+
+Replaces `bundles/connectors.json`. Each connector names one `Source`, the
+same type the manifest's sources use, and is never part of a category.
+
+```jsonc
+{
+  "_comment": "…",
+  "connectors": {
+    "android-agent-lab": {
+      "title": "Android Agent Lab", "description": "…", "question": "…",
+      "source": { "repo": "hashimkarim/android-agent-lab", "ref": "<sha>", "licence": "MIT", "credit": "…",
+                  "offer": [ { "name": "adb-coordination" }, { "name": "android-agent-lab-projects" } ] }
+    },
+    "themespace": { "title": "themespace", "description": "…", "question": "…",
+                    "source": { "kind": "manual", "url": "https://themespace.app", "note": "…", "credit": "…" } }
+  }
+}
+```
+
+- A connector's skills are refs `<connectorId>:<name>`, so connector ids may
+  not reuse a manifest source id.
+- Config `connected` is a fixed selection: every offer of each connected
+  `skills-cli` connector is desired, beside the categories' picks, and goes
+  through the same plan and apply. Disconnecting parks them.
+- A `manual` connector prints its note when connected and how to remove it
+  when disconnected, like a manual source in a preset.
+- Inventory owns these skills as `{ kind: "connector", connector }`.
 
 ## Upstream list (owners `src/skills-cli.ts` for listing, `src/upstream.ts` for the cache)
 
@@ -308,12 +365,18 @@ type Op =
 The allowlist gains these actions, each validated against current state before
 the CLI runs:
 - `stack-set {category, preset | "off"}`
-- `stack-pick {category, add: SkillRef[], drop: SkillRef[]}`
+- `stack-pick {category, add: SkillRef[], drop: SkillRef[]}`, one
+  `stack pick` call: drops first, then adds
 - `stack-apply`
 - `skill-park {id}`, `skill-unpark {id}`, `skill-delete {id}`, `skill-restore {backup}`, `skill-update {id}`
 - `plugin-set {id, enabled}`
 - `try {category, preset | picks, project}`
 - `profile-*`, which keeps today's names
+
+`POST /api/preview` takes the same body as `stack-set`, `stack-pick`,
+`stack-apply`, `connect` and `disconnect`, runs that command with
+`--dry-run --json` (which saves and changes nothing) and returns its
+`Preview`. The panel's Apply confirm shows it.
 
 New reads, each running the CLI with the token required:
 - `GET /api/skills`
