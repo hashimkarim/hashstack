@@ -3,7 +3,7 @@
  * category's choice, connected connectors, extra parks, plugin switches,
  * project folders and whether setup is done. It is written before anything
  * is applied, so a failed or interrupted apply is finished by applying
- * again. Shapes: specs/stack/data.md ("Config v2").
+ * again. Shapes: specs/done/stack/data.md ("Config v2").
  *
  * This module owns the whole file. One without `version: 2` reads as empty
  * (there is no migration), and a save writes exactly these fields.

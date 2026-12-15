@@ -126,7 +126,7 @@ export function updateTracked(name: string, run: Runner, opts: { stream?: boolea
 
 /**
  * One of the skills CLI's lockfiles. Only the functions below read or write
- * them, and only in the format slice 01 recorded: without its entry, `skills
+ * them, and only in the format the probes recorded: without its entry, `skills
  * update` leaves a parked skill parked; `skills remove` is never called,
  * because it deletes same-name folders in other agents' roots.
  */

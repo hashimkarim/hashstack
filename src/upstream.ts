@@ -4,7 +4,7 @@
  * `~/.cache/hashstack/upstream/<owner>__<repo>@<sha>.json`. The key is a
  * commit, so an entry never expires. Reading never fetches: only
  * `cachedAvailable` runs the CLI, and it writes the cache only when the
- * listing parsed. Shapes: specs/stack/data.md ("Upstream list").
+ * listing parsed. Shapes: specs/done/stack/data.md ("Upstream list").
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

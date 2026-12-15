@@ -4,7 +4,7 @@
  * the connectors (`stack/connectors.json`), which name sources of the same
  * type, and skill identity. Pure, with no Node imports, so the panel's
  * bundle can share it: nothing else validates either file, and
- * stack-files.ts reads them. Shapes and rules: specs/stack/data.md.
+ * stack-files.ts reads them. Shapes and rules: specs/done/stack/data.md.
  */
 
 /** `"<sourceId>:<name>"`; the name is the skill's frontmatter name and may contain `::`. */

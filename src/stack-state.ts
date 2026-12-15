@@ -4,7 +4,7 @@
  * it for printing and for `--json`: skill rows, the plan, category cards,
  * previews, compare and source listings. Read-only: nothing here writes or
  * runs a step. A command builds one read (`readState`) and derives from it;
- * a command that writes reads again afterwards. Shapes: specs/stack/data.md.
+ * a command that writes reads again afterwards. Shapes: specs/done/stack/data.md.
  */
 import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";

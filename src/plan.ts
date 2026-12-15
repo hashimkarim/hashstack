@@ -1,6 +1,6 @@
 /**
  * Desired stack vs what is on disk → the steps that make them match. Pure:
- * no fs, no spawn. Rules: specs/stack/data.md ("Plan steps").
+ * no fs, no spawn. Rules: specs/done/stack/data.md ("Plan steps").
  * - Only skills hashstack installed, skills listed as parked, and skills
  *   already in the park store are parked (unless a profile switch releases
  *   them); a skill that is present but not

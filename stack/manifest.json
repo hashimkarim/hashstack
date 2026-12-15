@@ -1,5 +1,5 @@
 {
-  "_comment": "hashstack stack manifest. Third-party skills are INSTALLED FROM UPSTREAM at the pinned commit, never copied into this repo. Each category offers presets; Custom ticks any offered skill. Shapes and rules: specs/stack/data.md.",
+  "_comment": "hashstack stack manifest. Third-party skills are INSTALLED FROM UPSTREAM at the pinned commit, never copied into this repo. Each category offers presets; Custom ticks any offered skill. Shapes and rules: specs/done/stack/data.md.",
   "sources": {
     "anthropic-skills": {
       "repo": "anthropics/skills",

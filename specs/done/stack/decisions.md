@@ -122,15 +122,17 @@ moves a folder out of every root an agent reads. Slice 01 confirmed by probe
 that Gemini CLI reads `~/.agents/skills`. Claude Code, Codex, Antigravity
 (`agy`) and Cursor have no signed-out command that lists skills, so their
 reads come from docs (which disagree for Antigravity), and so does the claim
-that parking hides a skill from them. The explorer's "read by" column marks
+that parking hides a skill from them; `READERS` marks Antigravity, Cursor
+and Codex's `~/.codex/skills` unconfirmed. The explorer's "read by" column marks
 each agent's confidence (`src/readers.ts`). *To change:* probe each agent
 once a listing command exists, or with a signed-in throwaway profile that
 never copies real sign-in files. Then update `READERS`.
 
 **Parking on Windows is unverified.** *Confidence: low. Declared in the spec,
 still open.* Park moves folders and recreates other agents' links to them.
-On Windows those links may be junctions or copies. CI runs only on Ubuntu,
-so nothing has exercised the Windows path. Frontmatter parsing does accept
+On Windows those links may be junctions or copies. Per-push CI runs only on
+Ubuntu; the release workflow tests Windows and macOS only on a tag or manual
+run, and none is recorded, so nothing has exercised the Windows path. Frontmatter parsing does accept
 CRLF line endings. *To change:* add a Windows runner and run the park, swap
 and delete tests on it.
 
@@ -388,7 +390,7 @@ line, so its total can now read one higher than before. *To change:* edit
 ## Sound: high confidence (42)
 
 **Parking takes the skill's skills-lockfile entry out; hashstack never calls
-`skills remove`.** *Since slice 01, now design call 1 in the README.* The
+`skills remove`.** *Since slice 01, now "Parking, not deleting" in the README.* The
 slice 01 probe showed that `skills remove -g <name>` also deletes folders of
 the same name that you made yourself in `~/.gemini/skills` and
 `~/.cursor/skills`. So park moves the folder and takes its entry out of the

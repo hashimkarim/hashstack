@@ -2,7 +2,7 @@
  * What is on disk: every skill any agent can see, with its owner, readers,
  * token cost, duplicates and state. Read-only: no writes, no spawns, and the
  * park store is never scanned (parked skills arrive as keys). Shapes:
- * specs/stack/data.md.
+ * specs/done/stack/data.md.
  */
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";

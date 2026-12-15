@@ -1,5 +1,5 @@
 // A stand-in for `npx -y skills@<pin> …`, matching the behaviour slice 01
-// recorded from the real skills CLI (specs/stack/assets/probes.md). Sources
+// recorded from the real skills CLI (specs/done/stack/assets/probes.md). Sources
 // are synthetic skills under tests/fixtures/stack/sources/<owner>__<repo>/;
 // a repo without a fixture folder gets a synthetic skill for each name asked
 // for, so any manifest source installs offline (the desktop e2e and gpui

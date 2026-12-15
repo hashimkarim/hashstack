@@ -1,7 +1,7 @@
 /**
  * Category choices → the skills wanted, how each category displays, and what
  * to warn about. Pure, with no Node imports: the panel's bundle imports
- * picksOf, displayMode and toggle for its drafts. Shapes: specs/stack/data.md.
+ * picksOf, displayMode and toggle for its drafts. Shapes: specs/done/stack/data.md.
  */
 import { folderOf, offerOf, refOf, SKILL_NAME, splitRef, type Connector, type Manifest, type Preset, type SkillRef } from "./manifest.ts";
 

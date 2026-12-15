@@ -1,7 +1,7 @@
 # Data shapes
 
-Every shape the feature stores or serves, with its owner. Slices refer here
-instead of restating them.
+Every shape the feature stores or serves, with its owner. This is the
+behaviour contract: the code's comments point here instead of restating it.
 
 ## Identity
 
@@ -17,7 +17,7 @@ instead of restating them.
 
 ## Manifest: `stack/manifest.json` (owner `src/manifest.ts`)
 
-The only manifest; the bundle file it replaced is gone (slice 08).
+The only manifest.
 
 ```jsonc
 {
@@ -77,21 +77,19 @@ A preset lists manual sources in `"manual": ["<sourceId>"]`:
 - Unselecting prints how to remove it.
 - Nothing is moved.
 
-Slice 02 converts today's manual entries to `skills-cli` wherever the pinned
-CLI installs them. unslop is probed to work. Check kicad-happy, wokwi,
-thesis-skills and Scrapling. Only what can't be installed stays manual.
-Connectors use the same `Source` type.
+A source is `skills-cli` wherever the pinned CLI installs it; only what it
+can't install stays manual. Connectors use the same `Source` type.
 
 A conflict can also name a **plugin**:
 `{ "refs": ["anthropic-skills:frontend-design"], "plugin": "frontend-design@claude-plugins-official", "why": "The Claude plugin provides the same skill." }`.
 When that plugin is enabled, the apply confirm warns, and offers to switch the
 plugin off, since Claude would otherwise load the skill twice.
 
-Rules, checked by `validateManifest()` and its tests:
+Rules, checked by `parseManifest()` (and `parseConnectors()` for connectors) and their tests:
 
 - Every `ref` is a 40-hex commit.
 - Every preset pick resolves to an `offer`. Show-all picks are allowed in
-  Custom only (slice 10).
+  Custom only.
 - Every source in a category is used by at least one of its presets, or listed
   in `category.sources` (optional, for show-all-only sources).
 - Every non-recommended preset has a `check`. Exactly one preset per category
@@ -256,7 +254,7 @@ type BackupMeta = ParkMeta & { backupId: string; deletedAt: string; record?: Ins
 type SkillRow = {
   id: string;                     // idOf(the row's ParkKey), using parkId's formula, so stable across temp HOMEs; the API accepts ids only, never paths
   name: string; dir: string; description: string;
-  bytes: number;                  // UTF-8 bytes of the frontmatter block (slice 04: what `status` always counted, so its totals hold)
+  bytes: number;                  // UTF-8 bytes of the frontmatter block (what `status` always counted, so its totals hold)
   tokens: number;                 // bytes / 4, rounded
   where: { scope: "global" | { project: string }; root: ReaderRoot | "plugin"; path: string; link?: string };
   owner: { kind: "category"; category: string; ref: SkillRef }
@@ -297,7 +295,7 @@ has nothing to do.
 - Deleting a skill a category picks, or a connected connector brings, is
   refused: apply would install it again.
 
-Updating (slice 12), `hashstack skill update <id>`, and the panel's `skill-update {id}`:
+Updating, `hashstack skill update <id>`, and the panel's `skill-update {id}`:
 - A **managed** skill (hashstack installed it) is behind when its install
   record's commit isn't the pin of the source that offers it now. Update
   installs it again with `add <tree URL at the pin> -s <name>`, the same
@@ -483,7 +481,7 @@ type Op =
   "plugins": { "frontend-design@claude-plugins-official": true } }   // every installed plugin's state when saved
 ```
 
-- The rule files stay beside it, exactly as `profiles.ts` stores them today.
+- The rule files stay beside it, as `profiles.ts` stores them.
   A profile without `stack.json` (made with `--empty`) switches the rule
   files only and leaves the stack as it is.
 - Saving takes config's choices (desired state), and for plugins config's
@@ -501,7 +499,9 @@ type Op =
   into config `releasing`, so the unpark is finished later if it can't run
   now.
 - The shipped example is `stack/profiles/minimal.json`: everything off, nothing
-  connected, no parks, no plugin keys, and core-only rules. `profile use
+  connected, no parks, no plugin keys. Its rule files come from the standard
+  wiring (`wireRules(true, true)`), so they hold the core rules plus the
+  user's overlay if one exists; rule wiring is not forked for it. `profile use
   minimal` creates it on first use, so `status` stays read-only; until then
   `status --json` lists it in `rules.profiles.examples`.
 - **Plugins:** applying a profile toggles only the plugins it names that are
@@ -510,9 +510,9 @@ type Op =
 - **Unknown preset:** a preset that no longer exists falls back to Custom with
   the saved picks, and a warning is shown.
 
-## Panel API additions (`src/ui.ts`)
+## Panel API (`src/ui.ts`)
 
-The allowlist gains these actions, each validated against current state before
+The stack actions on the allowlist, each validated against current state before
 the CLI runs:
 - `stack-set {category, preset | "off"}`
 - `stack-pick {category, add: SkillRef[], drop: SkillRef[]}`, one
@@ -525,7 +525,7 @@ the CLI runs:
 - `try {category, preset | picks, project}`: the project path goes through
   `checkProjectDir` in the CLI; the server only checks it is a string of at
   most 1024 characters. Picks are checked like `stack-pick`'s
-- `profile-*`, which keeps today's names
+- `profile-*`, under the names the rule-file profiles already used
 
 `POST /api/preview` takes the same body as `stack-set`, `stack-pick`,
 `stack-apply`, `connect` and `disconnect`, runs that command with
@@ -541,7 +541,7 @@ restore), never a `<root>:<folder>` address or a path; `plugin-set` takes a
 `<plugin>@<marketplace>` id. The CLI looks each id up again in a fresh scan
 and refuses a stale one.
 
-New reads, each running the CLI with the token required:
+Reads, each running the CLI with the token required:
 - `GET /api/skills` returns `{ skills: ListedRow[]; plugins: PluginListed[] }`
   from `skills --json` and `plugin list --json`.
 - `GET /api/skill?id=` returns SKILL.md as plain text, capped at 256 KB

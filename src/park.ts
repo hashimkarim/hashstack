@@ -2,7 +2,7 @@
  * Park, unpark, delete with a backup, and restore. A parked skill's folder
  * (or link) moves to ~/.config/hashstack/parked/, where no agent reads, with
  * everything needed to put it back offline. Rules and shapes:
- * specs/stack/data.md ("Park store"). Never follows a link it doesn't own,
+ * specs/done/stack/data.md ("Park store"). Never follows a link it doesn't own,
  * never calls `skills remove`. A skill inside a Claude plugin parks as that
  * skill's folder only (or its SKILL.md, see skillDirs); the rest of the plugin,
  * and Claude's own records, are never touched.

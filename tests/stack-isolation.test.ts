@@ -1,6 +1,6 @@
 // The test harness itself: isolation from the real profile, and fakes that
 // behave as the real skills CLI and Claude Code were recorded to behave
-// (specs/stack/assets/probes.md).
+// (specs/done/stack/assets/probes.md).
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";

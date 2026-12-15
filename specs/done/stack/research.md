@@ -1,10 +1,11 @@
 # Research (checked 2026-12-15)
 
 Probes ran under a throwaway HOME, never the real profile. Upstream repos were
-read at the commits named here. Slice 01 records the probe outputs as test
-fixtures; until then, treat these as claims to re-check.
+read at the commits named here. The probe outputs are recorded as test
+fixtures ([probes](assets/probes.md)); what follows is the evidence the
+design rests on.
 
-## skills CLI (`skills@1.11.0`, pinned as `SKILLS_CLI` in `src/cli.ts`)
+## skills CLI (`skills@1.11.0`, pinned as `SKILLS_CLI` in `src/skills-cli.ts`)
 
 Source: [vercel-labs/skills v1.11.0](https://github.com/vercel-labs/skills/releases/tag/v1.11.0).
 
@@ -28,10 +29,9 @@ Source: [vercel-labs/skills v1.11.0](https://github.com/vercel-labs/skills/relea
   sourceType, sourceUrl, ref, commit, skillPath, skillFolderHash, installedAt,
   updatedAt}}}`. ([global.ts](https://github.com/vercel-labs/skills/blob/v1.11.0/src/lock/global.ts))
 - **Moving a skill folder away is undone by `skills update -g -y`**, which
-  reinstalled it at the locked ref, not at upstream HEAD (re-probed in slice
-  01 with `dzhng/skills` HEAD ahead of the pin: the commit stayed at the pin).
+  reinstalled it at the locked ref, not at upstream HEAD (re-probed with `dzhng/skills` HEAD ahead of the pin: the commit stayed at the pin).
 - **`skills remove -g <name>` deletes same-name folders in other agents'
-  roots**, links or not. Slice 01 put independent real folders at
+  roots**, links or not. A probe put independent real folders at
   `~/.gemini/skills/<name>` and `~/.cursor/skills/<name>`; `remove` deleted
   both (`~/.codex/skills/<name>` survived, because Codex reads
   `~/.agents/skills`). The drafts' park recipe (move, then `remove`) is
@@ -53,8 +53,8 @@ Source: [vercel-labs/skills v1.11.0](https://github.com/vercel-labs/skills/relea
   ([local lock](https://github.com/vercel-labs/skills/blob/v1.11.0/src/lock/local.ts))
 - **Audits:** `add` and `update` print skills.sh audit verdicts (Snyk,
   Socket). Show them; never pass `--bypass-audit`.
-- **Test leak:** today's `homeEnv()` in `tests/cli.test.ts` doesn't unset
-  `XDG_STATE_HOME`, so a test could write the real lockfile. Fixed in slice 01, which also clears `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME`: all three are set in a desktop session.
+- **Test leak:** the old test helper didn't unset `XDG_STATE_HOME`, so a
+  test could write the real lockfile. The tests' `isolatedEnv()` unsets it and also clears `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME`: all three are set in a desktop session.
 
 ## Where agents read skills
 
@@ -88,7 +88,7 @@ effect for **new sessions**; a running one may keep what it already loaded.
 - **No per-skill switch:** `skillOverrides` doesn't apply to plugin skills
   ("Manage those through /plugin"), so moving the skill's folder is the only
   per-skill switch. Manifest-declared skill paths and root `SKILL.md` exist
-  too; slice 06 handles them.
+  too; `skillDirs` in `src/inventory.ts` handles them, from the docs (unprobed).
   ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference))
 
 ## Design sources
@@ -111,8 +111,7 @@ file count, body; the drafts' counts vary by about 5):
   Emil Kowalski's skills, impeccable, anthropics' frontend-design. If wanted,
   offer them **from their real upstream**, pinned there.
 - **About 25 are original.** 11 of those are templates tied to the app's
-  preview. Candidates for the curated subset, to be read at the pin in slice
-  02:
+  preview. Candidates for the curated subset, then read at the pin (see Curation):
   - `design-brief`
   - `reference-design-contract`
   - `research-decision-room`
@@ -124,7 +123,7 @@ file count, body; the drafts' counts vary by about 5):
 **Name collisions across sources:** `frontend-design`, `design-md`,
 `enhance-prompt` and `ui-ux-pro-max` each appear in two or more repos.
 
-## Other categories (carry over, checked later in slice 02)
+## Other categories (carried over; see Curation)
 
 - **Coding workflow:** `dzhng/skills` at today's pin.
 - **Hardware:**
@@ -138,7 +137,7 @@ file count, body; the drafts' counts vary by about 5):
   if it validates.
 - **Release:** stays "coming soon".
 
-## Curation (slice 02, read at the pins)
+## Curation (read at the pins)
 
 What `stack/manifest.json` offers, and why. Listings are recorded in
 `tests/fixtures/stack/upstream/`; re-read a source with

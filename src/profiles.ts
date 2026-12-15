@@ -1,6 +1,6 @@
 // Backups of agents' rule and settings files, and profiles: named copies of
 // the three rule files that can be swapped in place, each with the stack
-// choices saved beside them (stack.json; specs/stack/data.md, "Stack
+// choices saved beside them (stack.json; specs/done/stack/data.md, "Stack
 // profile"). This module stores those choices, takes them from config
 // (stackSnapshot) and turns them back into config (profileConfig); planning
 // and applying the result is cli.ts's job, through apply.ts.

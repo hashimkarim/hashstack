@@ -74,7 +74,7 @@ export type State = {
   /** Deleted skills, kept as backups. */
   deleted: { id: string; origin: string; deletedAt: string }[]
 }
-/** One row of `hashstack skills --json` (specs/stack/data.md, SkillRow). */
+/** One row of `hashstack skills --json` (specs/done/stack/data.md, SkillRow). */
 export type SkillRow = {
   id: string
   name: string

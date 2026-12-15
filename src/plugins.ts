@@ -4,7 +4,7 @@
  * plugin folders; this module never writes ~/.claude/settings.json,
  * installed_plugins.json or a marketplace. Where skills sit inside a plugin
  * is skillDirs() in inventory.ts, which lists them. Probe results:
- * specs/stack/assets/probes.md ("Claude plugins").
+ * specs/done/stack/assets/probes.md ("Claude plugins").
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

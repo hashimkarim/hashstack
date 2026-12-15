@@ -1,7 +1,7 @@
 // Claude plugins: listing, on/off, parking one skill inside a plugin, drift
 // and unpark after an update, against temp HOMEs and the fake `claude`.
 //
-// Slice 01's real-Claude probe (Claude Code 2.1.346, specs/stack/assets/probes.md,
+// The recorded real-Claude probe (Claude Code 2.1.346, specs/done/stack/assets/probes.md,
 // "Claude plugins"): a plugin with its own source is read from
 // ~/.claude/plugins/cache/<mkt>/<plugin>/<version>; moving skills/alpha out of
 // it leaves `plugin details` showing only beta; `plugin update` to 2.0.0 writes
