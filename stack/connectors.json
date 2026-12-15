@@ -1,0 +1,42 @@
+{
+  "_comment": "Connectors: the author's own apps that plug into your agents. Never part of a category and never connected by init, only listed: `hashstack connect <name>`. Each names one source, in the manifest's source format; a connected skills-cli source installs and parks through the same plan and apply. Shapes: specs/stack/data.md.",
+  "connectors": {
+    "android-agent-lab": {
+      "title": "Android Agent Lab",
+      "description": "Share Android phones and emulators between agent threads: ADB claims, serialized commands, browser emulator previews.",
+      "question": "Do your agents test on Android devices or emulators?",
+      "source": {
+        "repo": "hashimkarim/android-agent-lab",
+        "ref": "79b6d844096e2666d8f4c255df14543081259c5c",
+        "licence": "MIT",
+        "credit": "Android Agent Lab (MIT) — https://github.com/hashimkarim/android-agent-lab",
+        "offer": [
+          { "name": "adb-coordination" },
+          { "name": "android-agent-lab-projects" }
+        ]
+      }
+    },
+    "themespace": {
+      "title": "themespace",
+      "description": "Design a palette and design system once, export it everywhere — including a DESIGN.md + tokens package your agents can follow.",
+      "question": "Do you want agents to build UI in your own design system?",
+      "source": {
+        "kind": "manual",
+        "url": "https://themespace.app",
+        "note": "Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file.",
+        "credit": "themespace — https://github.com/hashimkarim/themespace"
+      }
+    },
+    "agenticdriver": {
+      "title": "AgenticDriver",
+      "description": "One SDK for apps to run work on model APIs or on the agent CLIs you already have installed (Codex, Claude Code, Gemini CLI).",
+      "question": "Are you building an app that should run on your users' own agents?",
+      "source": {
+        "kind": "manual",
+        "url": "https://github.com/agenticdriver/agenticdriver",
+        "note": "For app builders: npm install @agenticdriver/sdk — docs at https://github.com/agenticdriver/agenticdriver.",
+        "credit": "AgenticDriver — https://github.com/agenticdriver/agenticdriver"
+      }
+    }
+  }
+}

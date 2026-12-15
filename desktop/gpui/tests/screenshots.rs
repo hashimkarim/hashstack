@@ -40,7 +40,8 @@ mod shots {
         let state = model::parse(FIXTURE).unwrap();
         let cli = Cli { node: Err("screenshots never run the CLI".into()), script: PathBuf::from("/nonexistent") };
 
-        let coding = state.bundles.iter().find(|b| b.name == "coding").unwrap().clone();
+        let coding = state.categories.iter().find(|b| b.name == "coding").unwrap().clone();
+        let verb = model::verb(&coding).unwrap();
         let shots: Vec<(&str, ThemeMode, Option<Pending>, Option<Output>)> = vec![
             ("gpui-light", ThemeMode::Light, None, None),
             ("gpui-dark", ThemeMode::Dark, None, None),
@@ -48,9 +49,9 @@ mod shots {
                 "gpui-confirm",
                 ThemeMode::Light,
                 Some(Pending {
-                    title: format!("{} {}?", model::verb(&coding), coding.title),
+                    title: format!("{verb} {}?", coding.title),
                     detail: model::confirm_text(&coding),
-                    verb: model::verb(&coding).into(),
+                    verb: verb.into(),
                     args: model::command(&coding),
                 }),
                 None,
@@ -60,9 +61,9 @@ mod shots {
                 ThemeMode::Dark,
                 None,
                 Some(Output {
-                    command: "hashstack enable coding --yes".into(),
+                    command: "hashstack stack set coding dzhng-skills --yes".into(),
                     code: Some(1),
-                    text: "-> dzhng/skills\n   needs Node.js (npx) on PATH.\n\nnot enabled: coding (an install was declined or failed — rerun when ready)".into(),
+                    text: "1 step:\n  install  write-spec, review from dzhng/skills@c363ed386ec7\nfailed   install  write-spec, review from dzhng/skills@c363ed386ec7: npx exited 1\nyour choices are saved; `hashstack stack apply` finishes the job once the problem is fixed".into(),
                 }),
             ),
         ];

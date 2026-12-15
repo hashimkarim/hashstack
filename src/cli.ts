@@ -3,8 +3,8 @@
  * hashstack — a curated agent stack you can keep or customize.
  *
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
- * Commands: init, status, skills, enable, disable, connectors, connect, disconnect,
- * deploy, doctor, update, rewire, secrets, park, unpark, delete, plugin, stack.
+ * Commands: init, status, skills, stack, connectors, connect, disconnect,
+ * deploy, doctor, update, rewire, secrets, park, unpark, delete, plugin.
  * Nothing is changed without confirmation; status, skills and doctor are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -17,15 +17,15 @@ import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
 import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { READERS, type AgentId } from "./readers.ts";
-import { folderOf, picksOf, resolve as resolveStack, sameName, toggle, type Choice } from "./selection.ts";
-import { COMMIT, loadManifest, refOf, splitRef, type SkillRef, type Source } from "./manifest.ts";
-import { findLockEntry, lockOf, SKILLS_CLI } from "./skills-cli.ts";
-import { load as loadStack, projectDirs, save as saveStack, type StackConfig } from "./stack-config.ts";
+import { folderOf, picksOf, resolve as resolveStack, sameName, toggle, type Choice, type Desired } from "./selection.ts";
+import { COMMIT, loadConnectors, loadManifest, refOf, splitRef, type SkillRef, type Source } from "./manifest.ts";
+import { findLockEntry, lockOf } from "./skills-cli.ts";
+import { load as loadStack, notice as configNotice, projectDirs, save as saveStack, type StackConfig } from "./stack-config.ts";
 import { describe, live, plan, recordKey, type Want } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, record } from "./install-record.ts";
-import { spawnRunner, viaShell, withOwnNodeFirst } from "./run.ts";
-import { installed as installedPlugins, setEnabled } from "./plugins.ts";
+import { spawnRunner } from "./run.ts";
+import { installed as installedPlugins, setEnabled, switchVerb } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
 import { listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, parkStatus, parkStore, parseAddress, readParkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
@@ -33,7 +33,6 @@ import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = homedir();
 const CONFIG_DIR = join(HOME, ".config", "hashstack");
-const CONFIG = join(CONFIG_DIR, "config.json");
 const OVERLAY = join(CONFIG_DIR, "overlay");
 const OVERLAY_RULES = join(OVERLAY, "AGENTS.md");
 const SHIPPED_CORE = join(ROOT, "core", "AGENTS.md");
@@ -44,15 +43,10 @@ const CORE = existsSync(join(ROOT, ".git")) ? SHIPPED_CORE : join(CONFIG_DIR, "c
 const DEPLOY_DIR = join(CONFIG_DIR, "deploy");
 const DEPLOY_PROFILES = join(DEPLOY_DIR, "profiles.json");
 const DEPLOY_DOC = join(DEPLOY_DIR, "DEPLOY.md");
-const SKILLS_DIR = join(HOME, ".agents", "skills");
 const BACKUP_DIR = join(CONFIG_DIR, "backups");
 const PROFILES_DIR = join(CONFIG_DIR, "profiles");
 const MARK_BEGIN = "<!-- hashstack:begin -->";
 const MARK_END = "<!-- hashstack:end -->";
-
-type Install = { kind: "skills-cli" | "claude-plugin" | "manual"; source: string; credit: string; note?: string; ref?: string | null; skills?: string[] };
-type Bundle = { title: string; description: string; question: string; coming_soon?: boolean; installs?: Install[] };
-type Config = { enabled: string[]; connected: string[]; setupDone?: boolean };
 
 const AGENTS: Record<string, { home: string; bin: string; rules: string | null }> = {
   claude: { home: join(HOME, ".claude"), bin: "claude", rules: join(HOME, ".claude", "CLAUDE.md") },
@@ -64,22 +58,7 @@ const CATALOG = catalog(HOME, process.env.LOCALAPPDATA ?? join(HOME, "AppData", 
 
 // ---------------------------------------------------------------- helpers
 const read = (p: string) => readFileSync(p, "utf8");
-const manifest = (file: string): Record<string, Bundle> => {
-  const { _comment, ...rest } = JSON.parse(read(join(ROOT, "bundles", file)));
-  return rest;
-};
-const bundles = () => manifest("bundles.json");
-const connectors = () => manifest("connectors.json");
-const loadConfig = (): Config => {
-  const raw = existsSync(CONFIG) ? JSON.parse(read(CONFIG)) : {};
-  return { enabled: raw.enabled ?? [], connected: raw.connected ?? [], ...(raw.setupDone ? { setupDone: true } : {}) };
-};
-/** Keeps the keys it doesn't know: the stack fields (src/stack-config.ts) share this file until slice 08. */
-function saveConfig(cfg: Config) {
-  mkdirSync(CONFIG_DIR, { recursive: true });
-  const raw = existsSync(CONFIG) ? JSON.parse(read(CONFIG)) : {};
-  writeFileSync(CONFIG, JSON.stringify({ ...raw, ...cfg }, null, 2) + "\n");
-}
+const connectors = () => loadConnectors(ROOT, loadManifest(ROOT));
 
 /** The program's path on PATH, or null. */
 function locate(bin: string): string | null {
@@ -218,43 +197,6 @@ async function wireRules(assumeYes: boolean, all = false, freshBackup = false) {
   if (detected.cursor) console.log("note    Cursor reads project-level rules; add AGENTS.md per project.");
 }
 
-// ---------------------------------------------------------------- installs
-/** Returns true only if this entry is actually in place (or informational). */
-async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
-  console.log(`\n-> ${e.source}  [${e.credit}]`);
-  if (e.kind === "skills-cli") {
-    if (!which("npx")) {
-      console.log("   needs Node.js (npx) on PATH.");
-      return false;
-    }
-    // `owner/repo@x` selects a skill in the skills CLI, not a version; a pinned
-    // commit is expressed as a GitHub tree URL, which the lockfile then records.
-    const target = e.ref ? `https://github.com/${e.source}/tree/${e.ref}` : e.source;
-    // -g: hashstack wires user-level rule files, so skills install at the same
-    // scope; without it the skills CLI auto-detects "project" and dumps into cwd.
-    // -s per curated skill: an unfiltered add pulls the whole upstream repo.
-    const picks = (e.skills ?? []).flatMap((s) => ["-s", s]);
-    const label = e.skills ? ` (${e.skills.length} curated skills)` : "";
-    const pin = e.ref ? ` @ ${e.ref.slice(0, 12)}` : "";
-    if (!(await confirm(`   Run \`npx skills add -g ${e.source}${pin}\`${label}?`, assumeYes))) return false;
-    if (spawnSync("npx", ["-y", SKILLS_CLI, "add", "-g", target, ...picks, "-y"], { stdio: "inherit", shell: viaShell, env: withOwnNodeFirst() }).status !== 0) return false;
-    // The skills CLI exits 0 when some -s names don't exist upstream; check ourselves.
-    const missing = (e.skills ?? []).filter((s) => !existsSync(join(SKILLS_DIR, s, "SKILL.md")));
-    if (missing.length) console.log(`   missing after install (renamed upstream?): ${missing.join(", ")}`);
-    return missing.length === 0;
-  }
-  if (e.kind === "claude-plugin") {
-    if (!which("claude")) {
-      console.log("   needs Claude Code. See https://claude.com/claude-code");
-      return false;
-    }
-    if (!(await confirm(`   Run \`claude plugin install ${e.source}\`?`, assumeYes))) return false;
-    return spawnSync("claude", ["plugin", "install", e.source], { stdio: "inherit", shell: viaShell }).status === 0;
-  }
-  console.log(`   ${e.note ?? "see credit link for install steps"}`);
-  return true; // informational
-}
-
 // ---------------------------------------------------------------- skills on disk
 /**
  * Claude's plugins, as `claude plugin list --json` reports them, asked once per
@@ -263,7 +205,11 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
  */
 let pluginRecords: PluginRecord[] | undefined;
 const claudePlugins: PluginPort = { installed: () => (pluginRecords ??= installedPlugins(HOME, spawnRunner)) };
-const skillRows = (plugins: PluginPort = NO_PLUGINS) => scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, loadStack(HOME)).dirs });
+const skillRows = (plugins: PluginPort = NO_PLUGINS) => {
+  const cfg = loadStack(HOME);
+  const { selected, connected } = owners(cfg);
+  return scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, cfg).dirs, installRecord: managed(HOME), selected, connected });
+};
 
 // ---------------------------------------------------------------- state (machine-readable)
 /** A rule file's text without hashstack's own lines: the marked block and the core and overlay imports. */
@@ -286,32 +232,16 @@ const rulesState = (name: string): string => {
   return t.includes(importOf(CORE)) || t.includes(MARK_BEGIN) || checkoutWiredIn(t) ? "wired" : "not wired";
 };
 
-/** Everything `status` knows, as data. The control panel reads only this. */
+/** Everything `status` knows, as data. The control panel and the gpui app read only this. */
 function state() {
-  const cfg = loadConfig();
+  const cfg = loadStack(HOME);
   const detected = detectAgents();
-  const entries = (all: Record<string, Bundle>, on: string[]) =>
-    Object.entries(all).map(([name, b]) => ({
-      name,
-      title: b.title,
-      description: b.description,
-      question: b.question,
-      comingSoon: Boolean(b.coming_soon),
-      on: on.includes(name),
-      installs: (b.installs ?? []).map((e) => ({
-        kind: e.kind,
-        source: e.source,
-        credit: e.credit,
-        note: e.note ?? null,
-        ref: e.ref ?? null,
-        skills: (e.skills ?? []).map((s) => ({ name: s, present: existsSync(join(SKILLS_DIR, s, "SKILL.md")) })),
-      })),
-    }));
   const agents = Object.keys(AGENTS).map((name) => ({ name, found: detected[name], rules: detected[name] ? rulesState(name) : null }));
+  const p = stackPlan(cfg);
   return {
     // First run is derived, not only recorded: a machine already set up by
     // hand or by the CLI never sees the setup wizard.
-    setup: { done: Boolean(cfg.setupDone) || cfg.enabled.length > 0 || cfg.connected.length > 0 || agents.some((a) => a.rules === "wired") },
+    setup: { done: cfg.setupDone || Object.values(cfg.categories).some((c) => c !== "off") || cfg.connected.length > 0 || agents.some((a) => a.rules === "wired") },
     agents,
     rules: {
       files: Object.entries(RULE_FILES).map(([agent, rel]) => ({ agent, path: `~/${rel}`, exists: existsSync(join(HOME, rel)), own: hasOwnRules(join(HOME, rel)) })),
@@ -320,9 +250,10 @@ function state() {
     },
     core: { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
     skills: tokenBill(skillRows()),
-    bundles: entries(bundles(), cfg.enabled),
-    stack: stackState(stackPlan(loadStack(HOME))),
-    connectors: entries(connectors(), cfg.connected),
+    stack: stackState(p),
+    connectors: Object.entries(p.connectors).map(([name, c]) => ({
+      name, title: c.title, description: c.description, question: c.question, on: cfg.connected.includes(name), source: cardSource(p, name, c.source),
+    })),
     // References, never values: profiles can only hold references (deploy.ts).
     deploy: Object.entries(loadProfiles(DEPLOY_PROFILES)).map(([name, p]) => ({
       name,
@@ -346,17 +277,14 @@ function state() {
 
 // ---------------------------------------------------------------- commands
 function cmdStatus() {
-  const cfg = loadConfig();
+  const cfg = loadStack(HOME);
   const detected = detectAgents();
+  const p = stackPlan(cfg);
   console.log("agents :", Object.keys(detected).filter((k) => detected[k]).join(", ") || "none detected");
-  console.log("enabled:", cfg.enabled.join(", ") || "none");
   console.log("connected:", cfg.connected.join(", ") || "none");
-  console.log("\nbundles:");
-  for (const [name, b] of Object.entries(bundles())) {
-    const state = cfg.enabled.includes(name) ? "ENABLED" : b.coming_soon ? "coming soon" : "off";
-    console.log(`  ${name.padEnd(10)} ${state.padEnd(12)} ${b.title}`);
-  }
-  for (const b of readParkStore(HOME).broken) console.log(`note: ${b}`);
+  console.log("\ncategories:");
+  for (const c of stackState(p).categories) console.log(`  ${c.id.padEnd(10)} ${modeLabel(p, c).padEnd(28)} ${c.title}`);
+  for (const n of p.notices) console.log(`note: ${n}`);
   const rows = tokenBill(skillRows());
   const total = rows.reduce((s, r) => s + r.bytes, 0);
   console.log(`\ncontext bill: ~${total} bytes (~${Math.floor(total / 4)} tokens) of always-on skill descriptions`);
@@ -395,59 +323,8 @@ function cmdSkills(rest: string[]) {
   }
 }
 
-type Kind = { label: string; key: "enabled" | "connected"; all: () => Record<string, Bundle> };
-const BUNDLES: Kind = { label: "bundle", key: "enabled", all: bundles };
-const CONNECTORS: Kind = { label: "connector", key: "connected", all: connectors };
-
-async function cmdEnable(name: string, assumeYes: boolean, kind: Kind = BUNDLES) {
-  const all = kind.all();
-  const b = all[name];
-  if (!b) {
-    console.error(`unknown ${kind.label}: ${name}. Available: ${Object.keys(all).join(", ")}`);
-    process.exitCode = 1;
-    return;
-  }
-  if (b.coming_soon) {
-    console.error(`${name} is not released yet: ${b.description}`);
-    process.exitCode = 1;
-    return;
-  }
-  let ok = true;
-  for (const e of b.installs ?? []) ok = (await runInstall(e, assumeYes)) && ok;
-  if (!ok) {
-    console.log(`\nnot enabled: ${name} (an install was declined or failed — rerun when ready)`);
-    process.exitCode = 1;
-    return;
-  }
-  const cfg = loadConfig();
-  if (!cfg[kind.key].includes(name)) {
-    cfg[kind.key].push(name);
-    saveConfig(cfg);
-  }
-  console.log(`\n${kind.key === "connected" ? "connected" : "enabled"}: ${name}`);
-}
-
-function cmdDisable(name: string, kind: Kind = BUNDLES) {
-  const cfg = loadConfig();
-  cfg[kind.key] = cfg[kind.key].filter((n) => n !== name);
-  saveConfig(cfg);
-  const installs = kind.all()[name]?.installs ?? [];
-  const skills = installs.flatMap((e) => e.skills ?? []);
-  const manual = installs.filter((e) => e.kind !== "skills-cli");
-  console.log(`disabled: ${name}`);
-  if (skills.length) {
-    // Not `skills remove`: it also deletes same-name folders in other agents' roots.
-    console.log("to stop loading its skills (and their context cost), park them:");
-    for (const s of skills) console.log(`  hashstack park agents:${folderOf(s)}`);
-  }
-  if (manual.length) {
-    console.log("installed by hand or by plugin — uninstall the same way:");
-    for (const e of manual) console.log(`  ${e.source}  (${e.credit.split(" — ").at(-1)})`);
-  }
-}
-
 function cmdConnectors() {
-  const cfg = loadConfig();
+  const cfg = loadStack(HOME);
   console.log("Connectors: optional apps that plug into your agents. Off unless you connect them.\n");
   for (const [name, c] of Object.entries(connectors())) {
     const state = cfg.connected.includes(name) ? "CONNECTED" : "off";
@@ -455,6 +332,19 @@ function cmdConnectors() {
     console.log(`  ${"".padEnd(18)} ${"".padEnd(10)} ${c.description}`);
   }
   console.log("\nhashstack connect <name>   ·   hashstack disconnect <name>");
+}
+
+/** connect and disconnect: a connector's skills are a fixed selection, installed and parked through the same plan. */
+async function cmdConnect(name: string | undefined, on: boolean, mode: Mode) {
+  const all = connectors();
+  if (!name || !Object.hasOwn(all, name)) {
+    console.error(`unknown connector: ${name ?? ""}. Available: ${Object.keys(all).join(", ")}`);
+    process.exitCode = 1;
+    return;
+  }
+  const cfg = loadStack(HOME);
+  const connected = on ? [...new Set([...cfg.connected, name])] : cfg.connected.filter((n) => n !== name);
+  await changeStack(`${on ? "connect" : "disconnect"} ${name}`, { ...cfg, connected }, mode);
 }
 
 async function cmdInit(assumeYes: boolean) {
@@ -472,12 +362,15 @@ async function cmdInit(assumeYes: boolean) {
   mkdirSync(OVERLAY, { recursive: true });
   await wireRules(assumeYes);
 
-  for (const [name, b] of Object.entries(bundles())) {
-    if (b.coming_soon) continue;
-    if (await confirm(`\n${b.question}\n  -> enable '${name}' (${b.title})?`, assumeYes)) {
-      await cmdEnable(name, assumeYes);
-    }
+  // Each yes sets that category to its recommended preset; one preview and apply covers them all.
+  const cfg = loadStack(HOME);
+  const categories = { ...cfg.categories };
+  for (const [id, c] of Object.entries(loadManifest(ROOT).categories)) {
+    const [preset, p] = Object.entries(c.presets).find(([, x]) => x.recommended) ?? Object.entries(c.presets)[0] ?? [];
+    if (c.comingSoon || !preset || !p) continue;
+    if (await confirm(`\n${c.question}\n  -> set ${c.title} to "${p.title}"?`, assumeYes)) categories[id] = { preset };
   }
+  await changeStack("init", { ...cfg, categories }, { assumeYes, dryRun: false, json: false });
 
   const names = Object.keys(connectors());
   if (names.length) console.log(`\nOptional connectors (not installed): ${names.join(", ")} — see \`hashstack connectors\`.`);
@@ -509,17 +402,10 @@ async function cmdUpdate(assumeYes: boolean) {
     spawnSync("git", ["-C", ROOT, "pull", "--ff-only"], { stdio: "inherit" });
   }
   await wireRules(assumeYes); // refresh embedded core+overlay blocks
-  // Re-run installs at the manifest's pinned refs: versions move only when the
+  // Installs stay at the manifest's pinned refs: versions move only when the
   // curated manifest moves, never by an unpinned `skills update`.
-  const cfg = loadConfig();
-  for (const [kind, names] of [[BUNDLES, cfg.enabled], [CONNECTORS, cfg.connected]] as const) {
-    for (const name of names) {
-      const b = kind.all()[name];
-      if (!b) { console.log(`skip    ${name}: no longer in the manifest`); continue; }
-      for (const e of b.installs ?? []) if (e.kind === "skills-cli") await runInstall(e, assumeYes);
-    }
-  }
-  if (Object.values(loadStack(HOME).categories).some((c) => c !== "off")) await cmdStack(["apply"], assumeYes);
+  const cfg = loadStack(HOME);
+  if (Object.values(cfg.categories).some((c) => c !== "off") || cfg.connected.length) await cmdStack(["apply"], assumeYes);
   console.log("overlay untouched:", OVERLAY);
 }
 
@@ -635,7 +521,7 @@ async function cmdPlugin(rest: string[], assumeYes: boolean) {
     return;
   }
   try {
-    if (!(await confirm(`Turn the Claude plugin ${id} ${verb}? hashstack runs \`claude plugin ${verb === "on" ? "enable" : "disable"} ${id}\`.`, assumeYes))) return;
+    if (!(await confirm(`Turn the Claude plugin ${id} ${verb}? hashstack runs \`claude plugin ${switchVerb(verb === "on")} ${id}\`.`, assumeYes))) return;
     const release = acquireLock(HOME, `plugin ${verb} ${id}`);
     try {
       const { changed } = setEnabled(id, verb === "on", spawnRunner);
@@ -653,6 +539,29 @@ async function cmdPlugin(rest: string[], assumeYes: boolean) {
 
 // ---------------------------------------------------------------- stack: categories, presets, apply
 /**
+ * Who selects each skill: categories' picks map to their category, and a
+ * connected connector's skills, a fixed selection, map to the connector.
+ */
+function owners(cfg: StackConfig) {
+  const manifest = loadManifest(ROOT);
+  const selected: Record<SkillRef, string> = {};
+  for (const [id, c] of Object.entries(manifest.categories)) for (const ref of picksOf(cfg.categories[id], c)) selected[ref] ??= id;
+  const all = loadConnectors(ROOT, manifest);
+  const connected: Record<SkillRef, string> = {};
+  const fixed: Desired[] = [];
+  const unknown: string[] = [];
+  for (const id of cfg.connected) {
+    const s = Object.hasOwn(all, id) ? all[id].source : undefined;
+    if (!s) unknown.push(`connected: no connector ${id}; it is ignored`);
+    else if (s.kind === "skills-cli") for (const o of s.offer) {
+      connected[refOf(id, o.name)] = id;
+      fixed.push({ ref: refOf(id, o.name), repo: s.repo, pin: s.ref, name: o.name });
+    }
+  }
+  return { selected, connected, fixed, unknown, all };
+}
+
+/**
  * The desired stack against the disk. `plugins` is asked only by the stack
  * commands: `status` doesn't start `claude`, so it plans no plugin steps.
  */
@@ -661,14 +570,13 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
   const records = opts.plugins?.installed();
   const pluginsOn = records && Object.fromEntries(records.flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
   const resolved = resolveStack(manifest, cfg.categories, { plugins: pluginsOn });
-  const selected: Record<string, string> = {};
-  for (const [id, c] of Object.entries(manifest.categories)) for (const ref of picksOf(cfg.categories[id], c)) selected[ref] ??= id;
+  const { selected, connected, fixed, unknown, all } = owners(cfg);
   const store = readParkStore(HOME);
   const projects = projectDirs(HOME, cfg);
   const installRecord = managed(HOME);
-  const rows = scan(HOME, { projects: projects.dirs, installRecord, selected, parked: store.parked.map((m) => m.key), plugins: opts.plugins ?? NO_PLUGINS });
+  const rows = scan(HOME, { projects: projects.dirs, installRecord, selected, connected, parked: store.parked.map((m) => m.key), plugins: opts.plugins ?? NO_PLUGINS });
   const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(HOME, m, process.env) }));
-  const { ops, warnings } = plan({ skills: resolved.desired, parked: cfg.parked, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
+  const { ops, warnings } = plan({ skills: [...resolved.desired, ...fixed], parked: cfg.parked, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
   const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const parkedIds = new Set(store.parked.map((m) => m.parkId));
@@ -680,7 +588,9 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
     if (rec) return live(row) ? "installed" : parkedIds.has(id) ? "parked" : "absent";
     return live(row) && row.owner.kind === "yours" ? "unmanaged" : "absent";
   };
-  return { manifest, cfg, resolved, ops, warnings, notices: [...store.broken, ...projects.notices, ...resolved.ignored], origin: (id: string) => origins.get(id), skillState };
+  const old = configNotice(HOME);
+  const notices = [...(old ? [old] : []), ...store.broken, ...projects.notices, ...resolved.ignored, ...unknown];
+  return { manifest, connectors: all, cfg, resolved, ops, warnings, notices, origin: (id: string) => origins.get(id), skillState };
 }
 type StackPlan = ReturnType<typeof stackPlan>;
 type SkillState = "installed" | "parked" | "unmanaged" | "absent";
@@ -738,12 +648,15 @@ function printPlan(p: StackPlan) {
   for (const op of p.ops) console.log(`  ${describe(op, p.origin)}`);
 }
 
+/** "off", "Custom", "coming soon", or the preset's title. */
+const modeLabel = (p: StackPlan, c: ReturnType<typeof stackState>["categories"][number]) =>
+  c.comingSoon ? "coming soon" : c.mode === "off" ? "off" : c.mode === "custom" ? "Custom" : p.manifest.categories[c.id].presets[c.mode.preset].title;
+
 function cmdStackShow(json: boolean) {
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
   if (json) return console.log(JSON.stringify(stackState(p), null, 2));
   for (const c of stackState(p).categories) {
-    const mode = c.comingSoon ? "coming soon" : c.mode === "off" ? "off" : c.mode === "custom" ? "Custom" : p.manifest.categories[c.id].presets[c.mode.preset].title;
-    console.log(`  ${c.id.padEnd(10)} ${mode}${c.mode === "custom" ? `: ${c.picks.join(", ")}` : ""}${c.manual.length ? `  (+ by hand: ${c.manual.join(", ")})` : ""}`);
+    console.log(`  ${c.id.padEnd(10)} ${modeLabel(p, c)}${c.mode === "custom" ? `: ${c.picks.join(", ")}` : ""}${c.manual.length ? `  (+ by hand: ${c.manual.join(", ")})` : ""}`);
   }
   console.log("");
   printPlan(p);
@@ -752,17 +665,18 @@ function cmdStackShow(json: boolean) {
 /** What to print for manual sources whose selection changed: never run, only shown. */
 function manualChanges(before: StackConfig, after: StackConfig): Want["manual"] {
   const manifest = loadManifest(ROOT);
-  const of = (cfg: StackConfig) => new Set(resolveStack(manifest, cfg.categories).manual.map((m) => m.source));
+  const all = loadConnectors(ROOT, manifest);
+  // Manual sources of the chosen presets, and connected manual connectors, by name.
+  const of = (cfg: StackConfig) => {
+    const out = new Map<string, Source>();
+    for (const m of resolveStack(manifest, cfg.categories).manual) out.set(m.source, manifest.sources[m.source]);
+    for (const id of cfg.connected) if (Object.hasOwn(all, id)) out.set(id, all[id].source);
+    return out;
+  };
   const [was, now] = [of(before), of(after)];
   const out: Want["manual"] = [];
-  for (const source of now) {
-    const s = manifest.sources[source];
-    if (!was.has(source) && s.kind === "manual") out.push({ source, note: `${s.note} (${s.url})` });
-  }
-  for (const source of was) {
-    const s = manifest.sources[source];
-    if (!now.has(source) && s.kind === "manual") out.push({ source, note: `no longer selected; remove it the way you installed it (${s.url})` });
-  }
+  for (const [source, s] of now) if (!was.has(source) && s.kind === "manual") out.push({ source, note: `${s.note} (${s.url})` });
+  for (const [source, s] of was) if (!now.has(source) && s.kind === "manual") out.push({ source, note: `no longer selected; remove it the way you installed it (${s.url})` });
   return out;
 }
 
@@ -1033,21 +947,21 @@ async function deploy(args: string[], assumeYes: boolean) {
 
 const USAGE = `usage: hashstack <command> [--yes]
 
-  init                     detect agents, wire core rules, pick bundles
+  init                     detect agents, wire core rules, pick categories
   agents [--json]          coding agents: installed, signed in, rules wired
   agents install <a>       install claude, codex or agy with its official installer
-  status [--json] | doctor what's enabled, context bill, health (read-only)
+  status [--json] | doctor categories, context bill, health (read-only)
   skills [--json] [--agent a] [--owner o] [--parked] [--dupes]
                            every skill any agent can see (read-only)
-  enable | disable <b>     opt-in skill bundles
   stack [--json]           categories: each one's preset, Custom picks or off
-  stack set <c> <preset|off> | stack pick <c> <skill>… --add|--drop
+  stack set <c> <preset|off> | stack pick <c> <skill>… --add [<skill>… --drop]
                            choose, preview, then make the disk match
-  stack apply [--dry-run]  make the disk match your choices (adopt <id>: manage a skill found on disk)
+  stack apply              make the disk match your choices (adopt <id>: manage a skill found on disk)
+                           --dry-run [--json] on set, pick, apply, connect, disconnect: show the steps only
   connectors               optional apps that plug into your agents
-  connect | disconnect <c>
+  connect | disconnect <c> install a connector's skills, or park them
   deploy <list|show|add|remove>   deploy targets + secret references
-  update                   pull hashstack, rewire rules, reinstall at pinned refs
+  update                   pull hashstack, rewire rules, apply your categories
   rewire [--all] [--backup] refresh rule files after editing your overlay;
                            --all also writes them for agents not installed yet
   backup [list] | restore <id>   agents' rule and settings files
@@ -1070,7 +984,7 @@ async function main() {
   switch (cmd) {
     case "init":
       if (rest.includes("--done")) {
-        saveConfig({ ...loadConfig(), setupDone: true }); // the panel's setup was finished or skipped
+        saveStack(HOME, { ...loadStack(HOME), setupDone: true }); // the panel's setup was finished or skipped
         console.log("setup marked done");
       } else await cmdInit(yes);
       break;
@@ -1114,10 +1028,12 @@ async function main() {
     case "stack": await cmdStack(rest, yes); break;
     case "connectors": cmdConnectors(); break;
     case "deploy": await deploy(rest, yes); break;
-    case "enable": arg ? await cmdEnable(arg, yes) : need("bundle"); break;
-    case "disable": arg ? cmdDisable(arg) : need("bundle"); break;
-    case "connect": arg ? await cmdEnable(arg, yes, CONNECTORS) : need("connector"); break;
-    case "disconnect": arg ? cmdDisable(arg, CONNECTORS) : need("connector"); break;
+    case "connect":
+    case "disconnect": {
+      const dryRun = rest.includes("--dry-run");
+      arg ? await cmdConnect(arg, cmd === "connect", { assumeYes: yes, dryRun, json: dryRun && rest.includes("--json") }) : need("connector");
+      break;
+    }
     default:
       console.log(USAGE);
       if (cmd) process.exitCode = 1;

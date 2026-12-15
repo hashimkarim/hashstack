@@ -10,15 +10,18 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadManifest } from "../src/manifest.ts";
 
-const OUT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "assets", "badges");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = join(ROOT, "assets", "badges");
 
 type Row = { name: string; label: string; message: string; light: string; dark: string; icon?: string };
 const BADGES: Row[] = [
   { name: "license", label: "license", message: "MIT", light: "#0969DA", dark: "#58A6FF" },
   { name: "node", label: "node", message: ">=22.20", light: "#1A7F37", dark: "#3FB950", icon: "nodedotjs" },
   { name: "deps", label: "deps", message: "0", light: "#B35134", dark: "#E8926F" },
-  { name: "bundles", label: "bundles", message: "6", light: "#8250DF", dark: "#A371F7" },
+  // Counted from the manifest, coming-soon categories included, so it can't drift.
+  { name: "categories", label: "categories", message: String(Object.keys(loadManifest(ROOT).categories).length), light: "#8250DF", dark: "#A371F7" },
 ];
 
 const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";

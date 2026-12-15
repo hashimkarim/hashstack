@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Logo } from "@/components/logo"
-import { AGENT_NAMES, logoId, plural, RULES_TEXT, rulesOk, short, type Install, type Item, type Kind, type State } from "@/lib/hashstack"
+import { AGENT_NAMES, logoId, plural, RULES_TEXT, rulesOk, short, type CardSource, type Connector, type State } from "@/lib/hashstack"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -97,31 +97,33 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
   )
 }
 
-// ------------------------------------------------------------ bundles and connectors
-function CreditLink({ credit }: { credit: string }) {
-  const [who, url] = credit.split(" — ")
+// ------------------------------------------------------------ connectors
+/** "Who (licence) — url" as a link to url. The licence is dropped: it is shown beside the credit. */
+export function CreditLink({ credit }: { credit: string }) {
+  const [full, url] = credit.split(" — ")
+  const who = full.replace(/\s*\([^)]*\)$/, "")
   return url ? (
     <a href={url} target="_blank" rel="noreferrer" className="font-medium text-foreground underline-offset-3 hover:underline">
       {who}
     </a>
   ) : (
-    <span className="font-medium text-foreground">{credit}</span>
+    <span className="font-medium text-foreground">{who}</span>
   )
 }
 
-function InstallDetail({ e }: { e: Install }) {
-  if (e.kind === "skills-cli") {
-    const present = e.skills.filter((sk) => sk.present).length
+function SourceDetail({ src }: { src: CardSource }) {
+  if (src.kind === "skills-cli") {
+    const present = src.skills.filter((sk) => sk.state === "installed").length
     return (
       <div className="flex flex-col gap-2">
         <p className="text-xs text-muted-foreground">
-          <CreditLink credit={e.credit} />
-          {e.ref && <span title={e.ref}> · pinned at {short(e.ref)}</span>} · {present} of {plural(e.skills.length, "skill")} installed
+          <CreditLink credit={src.credit} /> · {src.licence} · <span title={src.ref}>pinned at {short(src.ref)}</span> · {present} of{" "}
+          {plural(src.skills.length, "skill")} installed
         </p>
         <ul className="flex flex-wrap gap-1">
-          {e.skills.map((sk) => (
-            <li key={sk.name} title={sk.present ? "installed" : "not installed"}>
-              <Badge variant={sk.present ? "secondary" : "outline"} className={cn("font-mono font-normal", !sk.present && "text-muted-foreground")}>
+          {src.skills.map((sk) => (
+            <li key={sk.ref} title={sk.state}>
+              <Badge variant={sk.state === "installed" ? "secondary" : "outline"} className={cn("font-mono font-normal", sk.state !== "installed" && "text-muted-foreground")}>
                 {sk.name}
               </Badge>
             </li>
@@ -130,86 +132,41 @@ function InstallDetail({ e }: { e: Install }) {
       </div>
     )
   }
-  const step = e.kind === "claude-plugin" ? `claude plugin install ${e.source}` : null
   return (
     <div className="flex flex-col gap-2 text-xs text-muted-foreground">
       <p>
-        <CreditLink credit={e.credit} />
+        <CreditLink credit={src.credit} />
       </p>
-      {e.note && <p>{e.note.replace(/`/g, "")}</p>}
-      {step && (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted px-2.5 py-1">
-          <code className="font-mono text-foreground">{step}</code>
-          <CopyButton text={step} />
-        </div>
-      )}
-      <p>{e.kind === "claude-plugin" ? "Installed through Claude Code's plugin system." : "Installed by hand: the page can't do this step for you."}</p>
+      <p>{src.note.replace(/`/g, "")}</p>
+      <p>Installed by hand: the page can't do this step for you.</p>
     </div>
   )
 }
 
-const markVerb = (kind: Kind) => (kind === "connector" ? "Mark as connected" : "Mark as on")
-
-function useToggle() {
-  const { run, confirm } = usePanel()
-  async function askOn(b: Item, kind: Kind) {
-    const cmd = kind === "connector" ? "connect" : "enable"
-    const auto = b.installs.some((e) => e.kind !== "manual")
-    // With nothing to install automatically, the action only records it as on.
-    const verb = auto ? (kind === "connector" ? "Connect" : "Turn on") : markVerb(kind)
-    const body: ReactNode[] = []
-    for (const e of b.installs) {
-      if (e.kind === "skills-cli")
-        body.push(`Installs ${plural(e.skills.length, "skill")} from ${e.source}${e.ref ? ` at ${short(e.ref)}` : ""} into ~/.agents/skills, for every agent.`)
-      else if (e.kind === "claude-plugin") body.push(`Runs claude plugin install ${e.source}.`)
-    }
-    const manual = b.installs.filter((e) => e.kind === "manual")
-    if (manual.length)
-      body.push(
-        auto
-          ? `${manual.map((e) => e.source).join(", ")} can't be installed from here. Follow the steps under "How to install".`
-          : `Nothing is installed from here. hashstack records it as on; follow the steps under "How to install" yourself.`,
-      )
-    const title = auto ? `${verb} ${b.title}?` : `Mark ${b.title} as ${kind === "connector" ? "connected" : "on"}?`
-    if ((await confirm({ title, body: body.map((t, i) => <p key={i}>{t}</p>), ok: verb })) != null) run(cmd, b.name)
+function ConnectorRow({ c }: { c: Connector }) {
+  const { run, confirm, running } = usePanel()
+  const auto = c.source.kind === "skills-cli"
+  const verb = c.on ? "Disconnect" : auto ? "Connect" : "Mark as connected"
+  async function ask() {
+    const src = c.source
+    const body = c.on
+      ? auto
+        ? "Its skills are parked: moved where no agent reads them, so connecting again is instant and works offline."
+        : "This removes it from your hashstack config. Undo its steps the way you did them."
+      : src.kind === "skills-cli"
+        ? `Installs ${plural(src.skills.length, "skill")} from ${src.repo} at ${short(src.ref)} into ~/.agents/skills, for every agent.`
+        : `Nothing is installed from here. hashstack records it as connected; follow the steps under "How to install" yourself.`
+    if ((await confirm({ title: `${verb} ${c.title}?`, body, ok: verb })) != null) run(c.on ? "disconnect" : "connect", c.name)
   }
-  async function askOff(b: Item, kind: Kind) {
-    const cmd = kind === "connector" ? "disconnect" : "disable"
-    const verb = kind === "connector" ? "Disconnect" : "Turn off"
-    const ok = await confirm({
-      title: `${verb} ${b.title}?`,
-      body: "This removes it from your hashstack config. Installed skills stay until you remove them; the output will show the command to do that.",
-      ok: verb,
-    })
-    if (ok != null) run(cmd, b.name)
-  }
-  return { askOn, askOff }
-}
-
-function ItemRow({ b, kind }: { b: Item; kind: Kind }) {
-  const { running } = usePanel()
-  const { askOn, askOff } = useToggle()
-  const auto = b.installs.some((e) => e.kind !== "manual")
-  const verb = b.on ? (kind === "connector" ? "Disconnect" : "Turn off") : auto ? (kind === "connector" ? "Connect" : "Turn on") : markVerb(kind)
   return (
-    <li id={`${kind}-${b.name}`} className="scroll-mt-24 px-4 py-3.5">
+    <li id={`connector-${c.name}`} className="scroll-mt-24 px-4 py-3.5">
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <h3 className="flex items-center gap-2 text-sm font-medium">
-            {b.title}
-            {b.comingSoon && <Badge variant="outline">Coming soon</Badge>}
-          </h3>
-          <p className="mt-0.5 max-w-[66ch] text-sm text-muted-foreground">{b.description}</p>
+          <h3 className="text-sm font-medium">{c.title}</h3>
+          <p className="mt-0.5 max-w-[66ch] text-sm text-muted-foreground">{c.description}</p>
         </div>
         {/* Controlled by the server's state: the switch moves only after the action finishes and the page reloads. */}
-        <Switch
-          checked={b.on}
-          disabled={b.comingSoon || running}
-          aria-label={`${verb} ${b.title}`}
-          title={b.comingSoon ? "Coming soon" : verb}
-          onCheckedChange={() => (b.on ? askOff(b, kind) : askOn(b, kind))}
-          className="mt-0.5"
-        />
+        <Switch checked={c.on} disabled={running} aria-label={`${verb} ${c.title}`} title={verb} onCheckedChange={ask} className="mt-0.5" />
       </div>
       <Collapsible className="group/details mt-2">
         <CollapsibleTrigger className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
@@ -217,29 +174,20 @@ function ItemRow({ b, kind }: { b: Item; kind: Kind }) {
           {auto ? "What it installs" : "How to install"}
         </CollapsibleTrigger>
         <CollapsibleContent className="mt-3 flex flex-col gap-4 border-l border-border pl-4">
-          {b.installs.map((e, i) => (
-            <InstallDetail key={i} e={e} />
-          ))}
+          <SourceDetail src={c.source} />
         </CollapsibleContent>
       </Collapsible>
     </li>
   )
 }
 
-export function ItemsPanel({ items, kind }: { items: Item[]; kind: Kind }) {
+export function ConnectorsPanel({ connectors }: { connectors: Connector[] }) {
   return (
     <>
-      <PanelHead
-        title={kind === "bundle" ? "Bundles" : "Connectors"}
-        hint={
-          kind === "bundle"
-            ? "Skill packs for kinds of work. Turn on only what you do."
-            : "Other apps that plug into your agents. Off unless you connect them."
-        }
-      />
-      <Group id={kind === "bundle" ? "bundles" : "connectors"}>
-        {items.map((b) => (
-          <ItemRow key={b.name} b={b} kind={kind} />
+      <PanelHead title="Connectors" hint="Other apps that plug into your agents. Off unless you connect them." />
+      <Group id="connectors">
+        {connectors.map((c) => (
+          <ConnectorRow key={c.name} c={c} />
         ))}
       </Group>
     </>

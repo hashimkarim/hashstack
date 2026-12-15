@@ -4,6 +4,7 @@ import { copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync,
 import { tmpdir } from "node:os";
 import { basename, delimiter, join, dirname } from "node:path";
 import { test } from "node:test";
+import { loadConnectors, loadManifest, parseConnectors } from "../src/manifest.ts";
 import { CLI, ROOT, isolatedEnv, tempHome } from "./helpers.ts";
 
 // Every child runs under a temp HOME with the XDG and agent-home variables
@@ -12,43 +13,51 @@ function run(args: string[], home: string = tempHome()) {
   return spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home) });
 }
 
-test("manifest parses and entries are complete", () => {
-  const bundles = JSON.parse(readFileSync(join(ROOT, "bundles", "bundles.json"), "utf8"));
-  const names = Object.keys(bundles).filter((k) => k !== "_comment");
-  assert.ok(names.length >= 5);
-  for (const name of names) {
-    const b = bundles[name];
-    assert.ok(b.title && b.description && b.question, `${name} metadata`);
-    for (const e of b.installs ?? []) {
-      assert.ok(["skills-cli", "claude-plugin", "manual"].includes(e.kind), `${name} kind`);
-      assert.ok(e.source && e.credit, `${name} source/credit`);
-      if (e.kind === "manual") assert.ok(e.note, `${name} manual note`);
+test("the shipped connectors parse: complete entries, pinned and curated skills, ids apart from the manifest's sources", () => {
+  const manifest = loadManifest(ROOT);
+  const connectors = loadConnectors(ROOT, manifest);
+  const names = Object.keys(connectors);
+  assert.ok(names.length >= 3);
+  for (const [name, c] of Object.entries(connectors)) {
+    assert.ok(c.title && c.description && c.question, `${name} metadata`);
+    assert.ok(!(name in manifest.sources), `${name} reuses a source id`);
+    if (c.source.kind === "manual") assert.ok(c.source.note && c.source.url, `${name} manual note`);
+    else {
+      assert.match(c.source.ref, /^[0-9a-f]{40}$/, `${name} needs a full commit ref`);
+      assert.ok(c.source.offer.length > 0, `${name} needs a curated skills list`);
     }
   }
+  const raw = JSON.parse(readFileSync(join(ROOT, "stack", "connectors.json"), "utf8"));
+  const clash = { connectors: { "anthropic-skills": raw.connectors.themespace } };
+  assert.deepEqual(parseConnectors(clash, manifest), ["connectors.anthropic-skills: id is already a manifest source id"]);
+  const unpinned = structuredClone(raw);
+  unpinned.connectors["android-agent-lab"].source.ref = "main";
+  assert.match(String(parseConnectors(unpinned, manifest)), /android-agent-lab\.source\.ref: doesn't match/);
 });
 
-test("status is read-only and reports bundles", () => {
-  const r = run(["status"], mkdtempSync(join(tmpdir(), "hs-")));
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /bundles:/);
-  assert.match(r.stdout, /context bill/);
-});
-
-test("unknown bundle fails", () => {
-  const r = run(["enable", "definitely-not-a-bundle"], mkdtempSync(join(tmpdir(), "hs-")));
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /unknown bundle/);
-});
-
-test("enable does not record a bundle when confirmation is unavailable", () => {
+test("status is read-only and reports categories", () => {
   const home = mkdtempSync(join(tmpdir(), "hs-"));
-  const r = run(["enable", "coding"], home); // no TTY, no --yes -> declined
+  const r = run(["status"], home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /categories:\n {2}design {5}off/);
+  assert.match(r.stdout, /release {4}coming soon/);
+  assert.match(r.stdout, /context bill/);
+  assert.ok(!existsSync(join(home, ".config")), "status wrote nothing");
+});
+
+test("unknown category fails", () => {
+  const r = run(["stack", "set", "definitely-not-a-category", "off"], mkdtempSync(join(tmpdir(), "hs-")));
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /not enabled/);
-  const cfgPath = join(home, ".config", "hashstack", "config.json");
-  let enabled: string[] = [];
-  try { enabled = JSON.parse(readFileSync(cfgPath, "utf8")).enabled; } catch {}
-  assert.deepEqual(enabled, []);
+  assert.match(r.stderr, /unknown category/);
+});
+
+test("stack set does not record a choice when confirmation is unavailable", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  const r = run(["stack", "set", "coding", "dzhng-skills"], home); // no TTY, no --yes -> declined
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /no terminal; rerun with --yes/);
+  assert.ok(!existsSync(join(home, ".config", "hashstack", "config.json")));
+  assert.ok(!existsSync(join(home, ".agents")));
 });
 
 test("init without a terminal shows every question it declined, and changes nothing", () => {
@@ -63,7 +72,7 @@ test("init without a terminal shows every question it declined, and changes noth
   assert.ok(!existsSync(join(home, ".claude", "CLAUDE.md")));
 });
 
-test("enable runs the pinned skills install through the npx beside its own Node (a .cmd shim on Windows)", () => {
+test("stack set runs the pinned skills install through the npx beside its own Node (a .cmd shim on Windows)", () => {
   const home = mkdtempSync(join(tmpdir(), "hs-"));
   // A Node install that is NOT on PATH: a copy of this node with a stand-in npx beside it.
   // The CLI must use that npx, not the system's, which may sit on an older Node.
@@ -84,14 +93,15 @@ test("enable runs the pinned skills install through the npx beside its own Node 
   if (process.platform === "win32") writeFileSync(join(bin, "npx.cmd"), `@"%~dp0${basename(node)}" "${fake}" %*\r\n`);
   else writeFileSync(join(bin, "npx"), `#!/bin/sh\nexec "$(dirname "$0")/${basename(node)}" "${fake}" "$@"\n`, { mode: 0o755 });
 
-  const r = spawnSync(node, [CLI, "enable", "coding", "--yes"], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home) });
+  const r = spawnSync(node, [CLI, "stack", "set", "coding", "dzhng-skills", "--yes"], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const e = JSON.parse(readFileSync(join(ROOT, "bundles", "bundles.json"), "utf8")).coding.installs[0];
+  const m = loadManifest(ROOT);
+  const src = m.sources["dzhng-skills"] as { repo: string; ref: string };
   const seen: { args: string[]; path: string } = JSON.parse(readFileSync(log, "utf8"));
-  assert.deepEqual(seen.args.slice(0, 5), ["-y", "skills@1.11.0", "add", "-g", `https://github.com/${e.source}/tree/${e.ref}`]);
-  assert.deepEqual(seen.args.filter((_, i) => seen.args[i - 1] === "-s"), e.skills);
+  assert.deepEqual(seen.args.slice(0, 5), ["-y", "skills@1.11.0", "add", `https://github.com/${src.repo}/tree/${src.ref}`, "-g"]);
+  assert.deepEqual(seen.args.filter((_, i) => seen.args[i - 1] === "-s"), m.categories.coding.presets["dzhng-skills"].picks.map((ref) => ref.split(":")[1]));
   assert.equal(seen.path.split(delimiter)[0], bin, "npx and the node it starts come from the CLI's own install");
-  assert.match(r.stdout, /enabled: coding/);
+  assert.match(r.stdout, /applied {2}1 step/);
 });
 
 test("import lines use forward slashes and escape spaces, as Claude Code reads them", () => {
@@ -179,20 +189,6 @@ test("status never leaks manifest metadata", () => {
   assert.ok(!r.stdout.includes("undefined"));
 });
 
-test("every skills-cli install is pinned to a commit and curated", () => {
-  for (const file of ["bundles.json", "connectors.json"]) {
-    const m = JSON.parse(readFileSync(join(ROOT, "bundles", file), "utf8"));
-    for (const [name, b] of Object.entries<any>(m)) {
-      if (name === "_comment") continue;
-      for (const e of b.installs ?? []) {
-        if (e.kind !== "skills-cli") continue;
-        assert.match(e.ref ?? "", /^[0-9a-f]{40}$/, `${file}:${name} needs a full commit ref`);
-        assert.ok(Array.isArray(e.skills) && e.skills.length > 0, `${file}:${name} needs a curated skills list`);
-      }
-    }
-  }
-});
-
 test("connectors are listed and off by default", () => {
   const r = run(["connectors"], mkdtempSync(join(tmpdir(), "hs-")));
   assert.equal(r.status, 0);
@@ -270,7 +266,7 @@ test("the package build runs as plain JavaScript", () => {
     env: isolatedEnv(tempHome()),
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(JSON.parse(r.stdout).bundles.length > 0);
+  assert.ok(JSON.parse(r.stdout).stack.categories.length > 0);
 });
 
 test("rule files keep one hashstack owner: a checkout wins over an installed copy", () => {

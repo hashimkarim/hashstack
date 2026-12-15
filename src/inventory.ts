@@ -56,6 +56,8 @@ export type ScanOptions = {
   installRecord?: InstallRecordView;
   /** Refs some category selects now, mapped to that category. */
   selected?: Record<SkillRef, string>;
+  /** Refs of connected connectors, mapped to the connector. */
+  connected?: Record<SkillRef, string>;
   parked?: ParkKey[];
   plugins?: PluginPort;
 };
@@ -204,7 +206,8 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
       for (const [ref, rec] of Object.entries(opts.installRecord ?? {})) {
         if (rec.dir !== dir || !sameScope(rec.scope, where.scope)) continue;
         const category = opts.selected?.[ref];
-        return category ? { kind: "category", category, ref } : { kind: "managed-unselected", ref };
+        const connector = opts.connected?.[ref];
+        return category ? { kind: "category", category, ref } : connector ? { kind: "connector", connector } : { kind: "managed-unselected", ref };
       }
     }
     return { kind: "yours" };

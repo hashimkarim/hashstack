@@ -61,6 +61,9 @@ export function installed(home: string, run: Runner): PluginRecord[] {
   return onePerId(fromClaude(run) ?? fromFile(home));
 }
 
+/** Claude's subcommand that turns a plugin on (`enable`) or off (`disable`). */
+export const switchVerb = (on: boolean) => `${on ? "en" : "dis"}able`;
+
 /**
  * Turns a plugin on or off with `claude plugin enable|disable <id>`, the
  * switch Claude supports. Reads the state before (nothing runs when it is
@@ -68,7 +71,7 @@ export function installed(home: string, run: Runner): PluginRecord[] {
  */
 export function setEnabled(id: string, on: boolean, run: Runner): { changed: boolean } {
   if (!PLUGIN.test(id)) throw new Error(`not a plugin id: ${JSON.stringify(id)} (expected <plugin>@<marketplace>)`);
-  const verb = on ? "enable" : "disable";
+  const verb = switchVerb(on);
   const state = () => {
     const list = fromClaude(run);
     if (!list) throw new Error("`claude plugin list --json` didn't answer. Plugins are switched only through Claude's own CLI, so `claude` must be on your PATH.");

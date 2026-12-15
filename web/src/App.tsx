@@ -6,14 +6,15 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Sidebar } from "@/components/sidebar"
-import { AgentsPanel, ItemsPanel } from "@/components/panels"
+import { AgentsPanel, ConnectorsPanel } from "@/components/panels"
+import { StackPanel } from "@/components/stack"
 import { DeployPanel } from "@/components/deploy"
 import { ActivitySheet, ConfirmDialog } from "@/components/overlays"
 import { Setup } from "@/components/setup"
 import { api, rulesOk, type State } from "@/lib/hashstack"
 import { PanelProvider, usePanel } from "@/lib/panel"
 
-const TABS = ["agents", "bundles", "connectors", "deploy"] as const
+const TABS = ["agents", "stack", "connectors", "deploy"] as const
 type Tab = (typeof TABS)[number]
 const savedTab = (): Tab => {
   try {
@@ -25,16 +26,16 @@ const savedTab = (): Tab => {
 }
 
 function counts(s: State): Record<Tab, string> {
-  const on = (list: { on: boolean }[]) => list.filter((x) => x.on).length
   const found = s.agents.filter((a) => a.found)
+  const released = s.stack.categories.filter((c) => !c.comingSoon)
   return {
     agents: `${found.filter((a) => rulesOk(a.rules)).length}/${found.length}`,
-    bundles: `${on(s.bundles)}/${s.bundles.length}`,
-    connectors: `${on(s.connectors)}/${s.connectors.length}`,
+    stack: `${released.filter((c) => c.mode !== "off").length}/${released.length}`,
+    connectors: `${s.connectors.filter((c) => c.on).length}/${s.connectors.length}`,
     deploy: String(s.deploy.length),
   }
 }
-const LABELS: Record<Tab, string> = { agents: "Agents", bundles: "Bundles", connectors: "Connectors", deploy: "Deploy targets" }
+const LABELS: Record<Tab, string> = { agents: "Agents", stack: "Stack", connectors: "Connectors", deploy: "Deploy targets" }
 
 function Panel() {
   const { state: s, error, run, confirm, reload, running } = usePanel()
@@ -57,7 +58,7 @@ function Panel() {
     }
   }
   const jump = (target: string) => {
-    choose(target.startsWith("connector-") ? "connectors" : "bundles")
+    choose(target.startsWith("connector-") ? "connectors" : "stack")
     requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" }))
   }
 
@@ -131,15 +132,15 @@ function Panel() {
           </header>
           {fatal}
           <main className="w-full max-w-4xl px-6 pt-6 pb-24">
-            {/* Mounted while hidden, so state (and the e2e's #bundles) exists before the tab is opened. */}
+            {/* Mounted while hidden, so state (and the e2e's #stack) exists before the tab is opened. */}
             <TabsContent value="agents" id="panel-agents" aria-labelledby="tab-agents" forceMount className="data-[state=inactive]:hidden">
               <AgentsPanel s={s} onRewire={rewire} />
             </TabsContent>
-            <TabsContent value="bundles" id="panel-bundles" aria-labelledby="tab-bundles" forceMount className="data-[state=inactive]:hidden">
-              <ItemsPanel items={s.bundles} kind="bundle" />
+            <TabsContent value="stack" id="panel-stack" aria-labelledby="tab-stack" forceMount className="data-[state=inactive]:hidden">
+              <StackPanel s={s} />
             </TabsContent>
             <TabsContent value="connectors" id="panel-connectors" aria-labelledby="tab-connectors" forceMount className="data-[state=inactive]:hidden">
-              <ItemsPanel items={s.connectors} kind="connector" />
+              <ConnectorsPanel connectors={s.connectors} />
             </TabsContent>
             <TabsContent value="deploy" id="panel-deploy" aria-labelledby="tab-deploy" forceMount className="data-[state=inactive]:hidden">
               <DeployPanel s={s} />

@@ -31,12 +31,6 @@ const PAGE: Record<string, [string, string]> = {
   "/app.css": ["app.css", "text/css; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
 };
-const NEEDS_NAME: Record<string, "bundles" | "connectors"> = {
-  enable: "bundles",
-  disable: "bundles",
-  connect: "connectors",
-  disconnect: "connectors",
-};
 const SECURITY_HEADERS = {
   "content-security-policy":
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -66,7 +60,6 @@ function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Runnin
 
 type CategoryState = { id: string; comingSoon: boolean; presets: { id: string }[]; sources: { skills?: { ref: string }[] }[] };
 async function readState(): Promise<{
-  bundles: { name: string }[];
   connectors: { name: string }[];
   deploy: { name: string }[];
   rules: { profiles: { list: { name: string }[] } };
@@ -141,11 +134,10 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
     if (typeof name !== "string" || !installable.includes(name)) return { error: "unknown agent" };
     return { args: ["agents", "install", name, "--yes"], shown: `agents install ${name} --yes` };
   }
-  const list = typeof action === "string" && Object.hasOwn(NEEDS_NAME, action) ? NEEDS_NAME[action] : undefined;
-  if (list) {
-    const names = (await readState())[list].map((e) => e.name);
-    if (typeof name !== "string" || !names.includes(name)) return { error: "unknown name" };
-    return { args: [action as string, name, "--yes"], shown: `${action} ${name} --yes` };
+  if (action === "connect" || action === "disconnect") {
+    const names = (await readState()).connectors.map((e) => e.name);
+    if (typeof name !== "string" || !names.includes(name)) return { error: "unknown connector" };
+    return { args: [action, name, "--yes"], shown: `${action} ${name} --yes`, preview: [action, name, "--dry-run", "--json"] };
   }
   if (action === "deploy-remove") {
     const names = (await readState()).deploy.map((e) => e.name);

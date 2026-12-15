@@ -1,7 +1,8 @@
 /**
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
  * (WebDriver; Linux and Windows only): the panel loads and its setup can be
- * walked without installing anything, the window refuses
+ * walked without installing anything, a category's preset applies through
+ * the fake skills CLI (no network), the window refuses
  * to leave the local panel, the page can't reach Tauri, and quitting stops
  * the server. Writes a screenshot to $SHOTS when set.
  *
@@ -15,10 +16,11 @@
  */
 import { strict as assert } from "node:assert";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fakeBin, isolatedEnv } from "../../../tests/helpers.ts";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = process.env.HASHSTACK_APP ?? join(APP, "target", "debug", process.platform === "win32" ? "hashstack-app.exe" : "hashstack-app");
@@ -27,7 +29,11 @@ mkdirSync(join(HOME, ".claude"));
 const DRIVER = "http://127.0.0.1:4444";
 
 let session = "";
-const driver = spawn("tauri-driver", [], { env: { ...process.env, HOME, USERPROFILE: HOME }, stdio: "ignore" });
+// The app finds Node through HASHSTACK_NODE; the CLI runs npx from beside that Node, so the fake wins.
+const fakes = fakeBin(["npx"]);
+const LOG = join(HOME, "fake.log");
+const env = { ...isolatedEnv(HOME, { prepend: fakes.dir }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG };
+const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function wd(method: string, path: string, body?: unknown) {
   const res = await fetch(DRIVER + path, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });
@@ -49,8 +55,8 @@ try {
   const run = (script: string) => wd("POST", `${s}/execute/sync`, { script, args: [] });
   const runAsync = (script: string) => wd("POST", `${s}/execute/async`, { script, args: [] });
 
-  for (let i = 0; (await wd("POST", `${s}/elements`, { using: "css selector", value: "#bundles li" })).length === 0; i++) {
-    if (i > 100) throw new Error("the panel never listed bundles");
+  for (let i = 0; (await wd("POST", `${s}/elements`, { using: "css selector", value: "#stack article" })).length === 0; i++) {
+    if (i > 100) throw new Error("the panel never listed categories");
     await sleep(200);
   }
   const origin = new URL(await wd("GET", `${s}/url`)).origin;
@@ -86,15 +92,20 @@ try {
   await click(primary); // Next, or Continue without an agent
   assert.equal(await text(`//*[@id="setup-title"]`), "Wire the core rules");
   await click(`//div[@id="setup-actions"]//button[.="Skip"]`);
-  await click(primary); // Continue, no bundles picked
+  assert.equal(await text(`//*[@id="setup-title"]`), "Turn on categories for your work");
+  await click(primary); // Continue, no categories picked
   await waitFor(`//div[@id="setup-actions"]//button[.="Finish"]`, "the ready step");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-setup-ready.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
   await click(primary); // Finish
   await waitFor(`//body[not(.//section[@id="setup"])]`, "the panel after setup");
 
-  await click(`//button[@id="tab-bundles"]`);
-  const academic = `//ul[@id="bundles"]/li[contains(., "Academic")]//button[@role="switch"]`;
-  await click(academic);
+  assert.ok(!existsSync(LOG), "setup without picks ran the skills CLI");
+
+  // Choose a preset, Apply, read the plan, confirm.
+  await click(`//button[@id="tab-stack"]`);
+  await click(`//select[@id="preset-academic"]/option[@value="thesis-skills"]`);
+  await click(`//button[@id="apply-academic"]`);
+  await waitFor(`//*[@id="plan-install"]`, "the plan in the confirm dialog");
   await click(`//button[@id="confirm-ok"]`);
   // The dialog fades out before it unmounts; a fast action can finish inside that fade.
   await waitFor(`//body[not(.//*[@id="confirm"])]`, "the confirm dialog to close");
@@ -102,12 +113,14 @@ try {
     if (i > 100) throw new Error(`the action never finished: ${await text(`//*[@id="activity-title"]`)}`);
     await sleep(200);
   }
-  assert.equal(await text(`//*[@id="activity-command"]`), "hashstack enable academic --yes");
-  const academicOn = () => run(`return document.evaluate(${JSON.stringify(academic)}, document, null, 9, null).singleNodeValue?.getAttribute("aria-checked")`);
-  for (let i = 0; (await academicOn()) !== "true"; i++) {
-    if (i > 50) throw new Error(`the switch never showed the new state: ${await academicOn()}`);
+  assert.equal(await text(`//*[@id="activity-command"]`), "hashstack stack set academic thesis-skills --yes");
+  const installed = () => run(`return document.getElementById("skill-academic-thesis-writing")?.dataset.state ?? ""`);
+  for (let i = 0; (await installed()) !== "installed"; i++) {
+    if (i > 50) throw new Error(`the card never showed the new state: ${await installed()}`);
     await sleep(200);
   }
+  assert.equal(await run(`return document.getElementById("preset-academic").value`), "thesis-skills");
+  assert.equal(readFileSync(LOG, "utf8").trim().split("\n").length, 1, "one pinned install through the fake skills CLI");
   await click(`//button[@id="activity-close"]`);
 
   // The deploy form, then the narrow layout, both drawn by the system web view.

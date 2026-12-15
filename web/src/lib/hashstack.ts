@@ -2,24 +2,43 @@
 // `agents --json`, the local API, and the helpers that read them.
 // The panel never changes anything by itself; it asks the server to run CLI commands.
 
-export type Install = {
-  kind: "skills-cli" | "claude-plugin" | "manual"
-  source: string
-  ref?: string
-  credit: string
-  note?: string
-  skills: { name: string; present: boolean; bytes: number }[]
+export type Requirement = { label: string; docs?: string }
+export type SkillState = "installed" | "parked" | "unmanaged" | "absent"
+export type CardSkill = { ref: string; name: string; dir: string; licence: string; credit: string; state: SkillState }
+/** A source as `status --json` serves it: credit, licence, needs, and each offered skill with where it stands. */
+export type CardSource =
+  | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[] }
+  | { id: string; kind: "manual"; url: string; note: string; credit: string; licence: string | null; requires: Requirement[] }
+export type Choice = "off" | { preset: string } | { custom: string[] }
+export type Mode = "off" | "custom" | { preset: string }
+export type Preset = {
+  id: string
+  title: string
+  recommended: boolean
+  picks: string[]
+  manual: string[]
+  check: { date: string; note: string } | null
 }
-export type Item = {
-  name: string
+export type Category = {
+  id: string
   title: string
   description: string
   question: string
-  on: boolean
-  comingSoon?: boolean
-  installs: Install[]
+  comingSoon: boolean
+  choice: Choice
+  mode: Mode
+  picks: string[]
+  manual: string[]
+  presets: Preset[]
+  sources: CardSource[]
+  listed: { title: string; note: string; url: string }[]
+  /** Skills in this card that install into one folder: ticking one unticks the other. */
+  pairs: { refs: string[]; why: string }[]
 }
-export type Kind = "bundle" | "connector"
+export type Op = { op: "install" | "park" | "unpark" | "plugin" | "manual" }
+/** What `--dry-run --json` prints: the steps, each described, and what to know first. */
+export type Preview = { ops: Op[]; lines: string[]; warnings: string[]; notices: string[] }
+export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }
 export type Target = {
   name: string
   kind?: string
@@ -37,8 +56,8 @@ export type State = {
     profiles: { active: string | null; list: { name: string; agents: string[] }[] }
     backups: { id: string; files: number }[]
   }
-  bundles: Item[]
-  connectors: Item[]
+  stack: { categories: Category[]; conflicts: { refs: string[]; why: string }[]; plan: Preview; notices: string[] }
+  connectors: Connector[]
   skills: { name: string; bytes: number }[]
   core: { bytes: number; overlayBytes: number }
   deploy: Target[]
@@ -115,6 +134,12 @@ export async function streamAction(body: Record<string, unknown>, on: (e: Stream
   return exit
 }
 
+/** The steps an action would take, from the CLI's own dry run; nothing is saved or changed. */
+export async function previewAction(body: Record<string, unknown>): Promise<Preview> {
+  const res = await api("/api/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  return (await res.json()) as Preview
+}
+
 export const tokens = (bytes: number) => Math.round(bytes / 4)
 export const fmt = (n: number) => n.toLocaleString("en")
 export const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
@@ -123,18 +148,22 @@ export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" :
 
 export type Layer = {
   label: string
-  kind: "core" | "overlay" | "bundle" | "connector" | "own"
+  kind: "core" | "overlay" | "category" | "connector" | "own"
   bytes: number
   count: number | null
   target?: string | null
 }
 
-/** Group always-on bytes by who put them there: core, overlay, each bundle or connector, or you. */
+/** Group always-on bytes by who put them there: core, overlay, each category or connector, or you. */
 export function layers(s: State): Layer[] {
-  const owner = new Map<string, { kind: Kind; name: string; title: string }>()
-  for (const [list, kind] of [[s.bundles, "bundle"], [s.connectors, "connector"]] as const) {
-    for (const b of list) for (const e of b.installs) for (const sk of e.skills) owner.set(sk.name, { kind, name: b.name, title: b.title })
-  }
+  // Keyed by installed folder: the token bill counts folders.
+  const owner = new Map<string, { kind: "category" | "connector"; name: string; title: string }>()
+  for (const c of s.stack.categories)
+    for (const src of c.sources)
+      if (src.kind === "skills-cli")
+        for (const sk of src.skills) if (c.picks.includes(sk.ref) && sk.state === "installed") owner.set(sk.dir, { kind: "category", name: c.id, title: c.title })
+  for (const c of s.connectors)
+    if (c.on && c.source.kind === "skills-cli") for (const sk of c.source.skills) owner.set(sk.dir, { kind: "connector", name: c.name, title: c.title })
   const groups = new Map<string, Layer>()
   const add = (key: string, label: string, kind: Layer["kind"], bytes: number, target: string | null) => {
     const g = groups.get(key) ?? { label, kind, bytes: 0, count: 0, target }

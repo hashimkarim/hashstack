@@ -1,5 +1,5 @@
 // First-run setup: a guided pass over the same actions as the panel (agents,
-// rules, bundles). It opens by itself only while the CLI says this machine
+// rules, categories). It opens by itself only while the CLI says this machine
 // isn't set up yet; Setup in the top bar reopens it.
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Check, ChevronDown, ExternalLink, Minus, RefreshCw, X } from "lucide-react"
@@ -16,7 +16,7 @@ import { AGENT_NAMES, api, logoId, plural, type CatalogAgent, type State } from 
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
-const STEPS = ["Agents", "Rules", "Bundles", "Ready"]
+const STEPS = ["Agents", "Rules", "Categories", "Ready"]
 type Step = { title: string; intro: string; body: ReactNode; left: ReactNode; right: ReactNode }
 type Agents = CatalogAgent[] | { error: string } | null // null while checking
 
@@ -327,49 +327,50 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
     }
   }
 
-  function bundlesStep(): Step {
-    const list = s.bundles.filter((b) => !b.comingSoon)
-    const todo = list.filter((b) => !b.on && picked.has(b.name))
-    const toggle = (name: string, on: boolean) =>
+  function categoriesStep(): Step {
+    // Per category: its recommended preset, or Off. Other presets and single skills are in the Stack tab.
+    const list = s.stack.categories.flatMap((c) => {
+      const preset = c.presets.find((p) => p.recommended) ?? c.presets[0]
+      return c.comingSoon || !preset ? [] : [{ c, preset }]
+    })
+    const todo = list.filter(({ c }) => c.mode === "off" && picked.has(c.id))
+    const toggle = (id: string, on: boolean) =>
       setPicked((p) => {
         const n = new Set(p)
-        if (on) n.add(name)
-        else n.delete(name)
+        if (on) n.add(id)
+        else n.delete(id)
         return n
       })
     return {
-      title: "Pick bundles for your work",
+      title: "Turn on categories for your work",
       intro:
-        "Each bundle is a pack of skills. Their descriptions load into every session, so turn on only what you do. You can change this any time.",
+        "Each category installs a recommended preset of skills. Their descriptions load into every session, so turn on only what you do. Other presets and single skills are in the Stack tab, any time.",
       body: (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {list.map((b) => {
-            const sel = b.on || picked.has(b.name)
-            const skills = b.installs.reduce((n, e) => n + e.skills.length, 0)
-            const meta = [
-              skills ? plural(skills, "skill") : null,
-              b.installs.some((e) => e.kind === "claude-plugin") ? "Claude Code plugin" : null,
-              b.installs.some((e) => e.kind === "manual") ? "manual install" : null,
-            ]
-              .filter(Boolean)
-              .join(", ")
+        <ul id="setup-categories" className="grid gap-2 sm:grid-cols-2">
+          {list.map(({ c, preset }) => {
+            const on = c.mode !== "off"
+            const sel = on || picked.has(c.id)
+            const meta = [preset.picks.length ? plural(preset.picks.length, "skill") : null, preset.manual.length ? "a step by hand" : null].filter(Boolean).join(" and ")
             return (
-              <li key={b.name}>
+              <li key={c.id}>
                 <label
                   className={cn(
                     "flex h-full cursor-pointer gap-3 rounded-xl border border-border p-4 hover:bg-accent/50",
                     sel && "border-primary bg-primary/5",
-                    b.on && "cursor-default",
+                    on && "cursor-default",
                   )}
                 >
-                  <Checkbox checked={sel} disabled={b.on} onCheckedChange={(v) => toggle(b.name, v === true)} className="mt-0.5" />
+                  <Checkbox checked={sel} disabled={on} onCheckedChange={(v) => toggle(c.id, v === true)} className="mt-0.5" aria-label={`Turn on ${c.title}`} />
                   <span className="flex flex-col gap-1">
                     <span className="flex items-center gap-2 text-sm font-medium">
-                      {b.title}
-                      {b.on && <Status tone="ok">On</Status>}
+                      {c.title}
+                      {on && <Status tone="ok">On</Status>}
                     </span>
-                    <span className="text-xs text-muted-foreground">{b.question}</span>
-                    {meta && <span className="text-xs text-muted-foreground/80">{meta.charAt(0).toUpperCase() + meta.slice(1)}</span>}
+                    <span className="text-xs text-muted-foreground">{c.question}</span>
+                    <span className="text-xs text-muted-foreground/80">
+                      {preset.title}
+                      {meta && `: ${meta}`}
+                    </span>
                   </span>
                 </label>
               </li>
@@ -381,8 +382,8 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
       right: todo.length ? (
         <>
           {ghost("Skip", () => go(3))}
-          {primary(`Turn on ${plural(todo.length, "bundle")}`, async () => {
-            for (const b of todo) if ((await run("enable", b.name)) === 0) toggle(b.name, false)
+          {primary(`Turn on ${todo.length} ${todo.length === 1 ? "category" : "categories"}`, async () => {
+            for (const { c, preset } of todo) if ((await run("stack-set", null, { category: c.id, preset: preset.id })) === 0) toggle(c.id, false)
           })}
         </>
       ) : (
@@ -397,7 +398,7 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
     if (!agents || "error" in agents)
       return { title, intro: agents ? `Couldn't check your agents: ${agents.error}` : "Checking your setup…", body: null, left: back, right: null }
     const installed = agents.filter((a) => a.installed)
-    const on = s.bundles.filter((b) => b.on)
+    const on = s.stack.categories.filter((c) => c.mode !== "off")
     return {
       title,
       intro: "Here's what's in place. Anything unchecked can be finished later from the panel.",
@@ -434,8 +435,8 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border px-4 py-3 text-sm">
-            <span className="text-muted-foreground">Bundles</span>
-            {on.length ? on.map((b) => <Badge key={b.name} variant="secondary">{b.title}</Badge>) : <span className="text-muted-foreground">None yet</span>}
+            <span className="text-muted-foreground">Categories</span>
+            {on.length ? on.map((c) => <Badge key={c.id} variant="secondary">{c.title}</Badge>) : <span className="text-muted-foreground">None yet</span>}
           </div>
         </>
       ),
@@ -444,7 +445,7 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
     }
   }
 
-  const cur = [agentsStep, rulesStep, bundlesStep, readyStep][step]()
+  const cur = [agentsStep, rulesStep, categoriesStep, readyStep][step]()
   return (
     <section id="setup" aria-labelledby="setup-title" className="fixed inset-0 z-30 overflow-y-auto bg-background">
       <div className="mx-auto flex min-h-full max-w-2xl flex-col gap-6 px-5 py-8 sm:py-12">

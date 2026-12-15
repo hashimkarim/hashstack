@@ -1,7 +1,7 @@
 {
   "name": "hashstack",
   "version": "0.1.0",
-  "description": "A curated agent stack: tiny always-on core, opt-in skill bundles installed from upstream, and a configurator.",
+  "description": "A curated agent stack: tiny always-on core, skills chosen by category and installed from upstream, and a configurator.",
   "license": "MIT",
   "author": "Hashim Karim",
   "type": "module",
@@ -21,7 +21,6 @@
   "files": [
     "dist",
     "core",
-    "bundles",
     "stack",
     "README.md",
     "LICENSE"

@@ -389,9 +389,17 @@ test("park takes the id hashstack skills prints, and leaves a same-name folder e
   assert.ok(existsSync(join(home, ".agents", "skills", "alpha-one", "SKILL.md")));
 });
 
-test("disable points at hashstack park, never at skills remove", () => {
-  const r = spawnSync(process.execPath, [CLI, "disable", "coding"], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(tempHome()) });
+test("turning a category off parks its skills, never runs skills remove", () => {
+  const home = tempHome();
+  const { node } = fakeBin(["npx"]);
+  const log = join(home, "fake.log");
+  const cli = (...args: string[]) => spawnSync(node, [CLI, ...args, "--yes"], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(home), HASHSTACK_FAKE_LOG: log } });
+  assert.equal(cli("stack", "set", "coding", "dzhng-skills").status, 0);
+  const r = cli("stack", "set", "coding", "off");
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /hashstack park agents:write-spec/);
+  assert.match(r.stdout, /park {5}agents:write-spec/);
   assert.doesNotMatch(r.stdout, /skills remove/);
+  const calls = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).argv[2]);
+  assert.deepEqual(calls, ["add"], "the only skills CLI call was the install");
+  assert.equal(listParked(home).length, 11);
 });

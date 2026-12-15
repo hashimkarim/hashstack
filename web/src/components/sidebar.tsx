@@ -17,11 +17,11 @@ import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
 export function Mark({ className }: { className?: string }) {
-  // Three stacked layers: the core, bundles, connectors.
+  // Three stacked layers: the core, categories, connectors.
   return (
     <span aria-hidden="true" className={cn("inline-flex flex-col gap-[3px]", className)}>
       <i className="block h-[3px] w-4 rounded-full bg-core" />
-      <i className="block h-[3px] w-4 rounded-full bg-bundle" />
+      <i className="block h-[3px] w-4 rounded-full bg-category" />
       <i className="block h-[3px] w-4 rounded-full bg-connector" />
     </span>
   )
@@ -30,7 +30,7 @@ export function Mark({ className }: { className?: string }) {
 const SWATCH: Record<Layer["kind"], string> = {
   core: "bg-core",
   overlay: "bg-core/50",
-  bundle: "bg-bundle",
+  category: "bg-category",
   connector: "bg-connector",
   own: "bg-own",
 }

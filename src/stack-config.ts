@@ -1,12 +1,12 @@
 /**
  * The desired stack (`~/.config/hashstack/config.json`, `version: 2`): each
- * category's choice, extra parks, plugin switches and project folders. It is
- * written before anything is applied, so a failed or interrupted apply is
- * finished by applying again. Shapes: specs/stack/data.md ("Config v2").
+ * category's choice, connected connectors, extra parks, plugin switches,
+ * project folders and whether setup is done. It is written before anything
+ * is applied, so a failed or interrupted apply is finished by applying
+ * again. Shapes: specs/stack/data.md ("Config v2").
  *
- * Until the bundle model is deleted (slice 08) its fields share the file:
- * save() keeps every key it doesn't own, and load() reads its own fields
- * whatever `version` says.
+ * This module owns the whole file. One without `version: 2` reads as empty
+ * (there is no migration), and a save writes exactly these fields.
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
@@ -15,6 +15,9 @@ import type { Choice } from "./selection.ts";
 import type { ParkKey } from "./inventory.ts";
 
 export type StackConfig = {
+  setupDone: boolean;
+  /** Connector ids: each one's skills are a fixed selection. */
+  connected: string[];
   categories: Record<string, Choice>;
   showAll: Record<string, boolean>;
   /** Parks made outside categories. */
@@ -42,8 +45,19 @@ const isChoice = (v: unknown): v is Choice =>
 const isKey = (v: unknown): v is ParkKey =>
   isObj(v) && (isStr(v.plugin) ? isStr(v.skill) : isStr(v.root) && isStr(v.name) && (v.project === undefined || isStr(v.project)));
 
+export const EMPTY: StackConfig = { setupDone: false, connected: [], categories: {}, showAll: {}, parked: [], plugins: {}, projects: [] };
+
+/** One line for `status` when the file is there but isn't `version: 2`, so it counts for nothing. */
+export function notice(home: string): string | null {
+  const r = raw(home);
+  return existsSync(configPath(home)) && r.version !== 2
+    ? `${configPath(home)} is from an older hashstack (no "version": 2), so it reads as empty; choose again and it is rewritten`
+    : null;
+}
+
 export function load(home: string): StackConfig {
   const r = raw(home);
+  if (r.version !== 2) return structuredClone(EMPTY);
   const bad = (field: string, want: string): never => { throw new Error(`${configPath(home)}: ${field} must be ${want}`); };
   const record = <T>(field: string, ok: (v: unknown) => v is T, want: string): Record<string, T> => {
     const v = r[field] ?? {};
@@ -58,7 +72,10 @@ export function load(home: string): StackConfig {
   };
   const plugins = record("plugins", (v): v is boolean => typeof v === "boolean", "true or false");
   for (const id of Object.keys(plugins)) if (!PLUGIN.test(id)) bad(`plugins.${id}`, "keyed by <plugin>@<marketplace>");
+  if (r.setupDone !== undefined && typeof r.setupDone !== "boolean") bad("setupDone", "true or false");
   return {
+    setupDone: r.setupDone === true,
+    connected: list("connected", isStr, "connector names"),
     categories: record("categories", isChoice, `"off", {"preset": …} or {"custom": […]}`),
     showAll: record("showAll", (v): v is boolean => typeof v === "boolean", "true or false"),
     parked: list("parked", isKey, "park keys"),
@@ -67,10 +84,10 @@ export function load(home: string): StackConfig {
   };
 }
 
-/** Writes the stack fields and `version: 2`; every other key in the file is kept. */
+/** Writes `version: 2` and exactly these fields; anything else in the file is dropped. */
 export function save(home: string, cfg: StackConfig): void {
   const p = configPath(home);
-  const next = { ...raw(home), version: 2, ...cfg };
+  const next = { version: 2, ...cfg };
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(`${p}.part`, JSON.stringify(next, null, 2) + "\n");
   renameSync(`${p}.part`, p);

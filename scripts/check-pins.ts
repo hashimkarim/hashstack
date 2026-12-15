@@ -10,10 +10,9 @@
  *   node scripts/check-pins.ts                    network; run in CI (uses GITHUB_TOKEN when set)
  *   node scripts/check-pins.ts --recorded <dir>   offer names only, against recorded listings
  */
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadManifest } from "../src/manifest.ts";
+import { loadConnectors, loadManifest, type Source } from "../src/manifest.ts";
 import { listing } from "./listing.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,13 +22,10 @@ const headers: Record<string, string> = { "User-Agent": "hashstack-check-pins", 
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
 type Pinned = { id: string; repo: string; ref: string; names: string[] };
-const pinned: Pinned[] = Object.entries(loadManifest(ROOT).sources).flatMap(([id, s]) =>
-  s.kind === "skills-cli" ? [{ id, repo: s.repo, ref: s.ref, names: s.offer.map((o) => o.name) }] : [],
-);
-// Connectors keep the bundle format until slice 08 moves them into stack/.
-for (const [id, c] of Object.entries<any>(JSON.parse(readFileSync(join(ROOT, "bundles", "connectors.json"), "utf8")))) {
-  for (const e of c.installs ?? []) if (e.kind === "skills-cli") pinned.push({ id, repo: e.source, ref: e.ref, names: e.skills });
-}
+// The manifest's sources and the connectors' share one type, so one check covers both.
+const manifest = loadManifest(ROOT);
+const sources: [string, Source][] = [...Object.entries(manifest.sources), ...Object.entries(loadConnectors(ROOT, manifest)).map(([id, c]) => [id, c.source] as [string, Source])];
+const pinned: Pinned[] = sources.flatMap(([id, s]) => (s.kind === "skills-cli" ? [{ id, repo: s.repo, ref: s.ref, names: s.offer.map((o) => o.name) }] : []));
 
 const LICENCE = /(^|\/)(LICEN[CS]E|COPYING)(\.[\w]+)?$/i;
 let failed = 0;

@@ -1,5 +1,5 @@
 //! The window. Same layout and words as the web panel: the session stack on
-//! the left, bundles and connectors on the right, and a bar at the bottom
+//! the left, categories and connectors on the right, and a bar at the bottom
 //! that asks before anything runs and then shows the command's output.
 
 use gpui_kit::{
@@ -46,15 +46,15 @@ pub struct Panel {
 }
 
 /// Colours from the README badges, so the window reads as the same product as
-/// the web panel: green is the core, purple bundles, blue connectors, grey yours.
+/// the web panel: green is the core, purple categories, blue connectors, grey yours.
 fn layer_color(kind: LayerKind, dark: bool) -> Hsla {
     let hex = match (kind, dark) {
         (LayerKind::Core, false) => 0x1a7f37,
         (LayerKind::Core, true) => 0x3fb950,
         (LayerKind::Overlay, false) => 0x4ac26b,
         (LayerKind::Overlay, true) => 0x7ee787,
-        (LayerKind::Bundle, false) => 0x8250df,
-        (LayerKind::Bundle, true) => 0xa371f7,
+        (LayerKind::Category, false) => 0x8250df,
+        (LayerKind::Category, true) => 0xa371f7,
         (LayerKind::Connector, false) => 0x0969da,
         (LayerKind::Connector, true) => 0x58a6ff,
         (LayerKind::Own, false) => 0x8c959f,
@@ -112,7 +112,7 @@ impl Panel {
     }
 
     fn ask(&mut self, e: &Entry, cx: &mut Context<Self>) {
-        let verb = model::verb(e);
+        let Some(verb) = model::verb(e) else { return };
         self.pending = Some(Pending {
             title: format!("{verb} {}?", e.title),
             detail: model::confirm_text(e),
@@ -258,13 +258,13 @@ impl Panel {
     fn row(&self, e: &Entry, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
         let dark = theme.is_dark();
-        let accent = layer_color(if e.kind == Kind::Bundle { LayerKind::Bundle } else { LayerKind::Connector }, dark);
+        let accent = layer_color(if e.kind == Kind::Category { LayerKind::Category } else { LayerKind::Connector }, dark);
         let installed = e.skills.iter().filter(|(_, p)| *p).count();
-        let id = SharedString::from(format!("{}-{}", if e.kind == Kind::Bundle { "bundle" } else { "connector" }, e.name));
+        let id = SharedString::from(format!("{}-{}", if e.kind == Kind::Category { "category" } else { "connector" }, e.name));
         let entry = e.clone();
-        let action = (!e.coming_soon).then(|| {
+        let action = model::verb(e).map(|verb| {
             Button::new(id)
-                .label(model::verb(e))
+                .label(verb)
                 .disabled(self.busy)
                 .on_click(cx.listener(move |p, _, _, cx| p.ask(&entry, cx)))
         });
@@ -329,6 +329,7 @@ impl Panel {
                     .child(
                         div()
                             .flex_1()
+                            .min_w(px(0.))
                             .flex()
                             .flex_col()
                             .gap_1()
@@ -431,7 +432,12 @@ impl Render for Panel {
                 .child(div().text_sm().font_family(MONO).child(e.clone())),
             Some(Ok(s)) => {
                 let stack = self.stack(s, cx);
-                let bundles = self.section("Bundles", "Skill packs for kinds of work. Turn on only what you do.", &s.bundles, cx);
+                let categories = self.section(
+                    "Stack",
+                    "Skills by kind of work. Each switch turns on a category's recommended preset, or off; other presets and single skills are in the web panel.",
+                    &s.categories,
+                    cx,
+                );
                 let connectors = self.section("Connectors", "Other apps that plug into your agents. Off unless you connect them.", &s.connectors, cx);
                 div().flex().gap_12().p_8().child(stack).child(
                     div()
@@ -440,7 +446,7 @@ impl Render for Panel {
                         .flex()
                         .flex_col()
                         .gap_10()
-                        .child(bundles)
+                        .child(categories)
                         .child(connectors)
                         .child(div().text_sm().text_color(cx.theme().muted_foreground).child(
                             "Deploy targets are edited in the web panel: run hashstack ui.",

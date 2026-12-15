@@ -16,7 +16,7 @@ import { install, SKILLS_CLI } from "../src/skills-cli.ts";
 import { isolatedEnv, tempHome } from "./helpers.ts";
 
 const skip = process.env.HASHSTACK_E2E_NETWORK !== "1" && "set HASHSTACK_E2E_NETWORK=1 to run";
-const PIN = "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a"; // dzhng/skills, the coding bundle's pin
+const PIN = "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a"; // dzhng/skills, the coding preset's pin
 const SOURCE = `https://github.com/dzhng/skills/tree/${PIN}`;
 
 function skills(home: string, args: string[], cwd = home) {

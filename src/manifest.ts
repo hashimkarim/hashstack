@@ -1,7 +1,9 @@
 /**
  * The stack manifest (`stack/manifest.json`): where skills come from, how
- * they're grouped into categories and presets, and which ones collide.
- * Pure: nothing else parses the file. Shapes and rules: specs/stack/data.md.
+ * they're grouped into categories and presets, and which ones collide. Also
+ * the connectors (`stack/connectors.json`), which name sources of the same
+ * type. Pure: nothing else parses either file. Shapes and rules:
+ * specs/stack/data.md.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,6 +29,8 @@ export type Category = {
 };
 export type Conflict = { refs: SkillRef[]; plugin?: string; why: string };
 export type Manifest = { sources: Record<string, Source>; categories: Record<string, Category>; conflicts: Conflict[] };
+/** An app of the author's that plugs into agents: one source, outside every category. Its skills are refs `<connectorId>:<name>`. */
+export type Connector = { title: string; description: string; question: string; source: Source };
 
 /** A name the skills CLI accepts for `-s`. Every name that reaches the CLI passes this. */
 export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
@@ -45,11 +49,12 @@ export function splitRef(ref: SkillRef): { source: string; name: string } {
   return i < 0 ? { source: ref, name: "" } : { source: ref.slice(0, i), name: ref.slice(i + 1) };
 }
 
-/** The validated manifest, or every problem found. */
-export function parseManifest(json: unknown): Manifest | string[] {
+const isObj = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The checks both files share; each problem is collected, never thrown. */
+function checker() {
   const errors: string[] = [];
   const err = (path: string, msg: string) => errors.push(`${path}: ${msg}`);
-  const isObj = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
   const str = (v: unknown, path: string, re?: RegExp) => {
     if (typeof v !== "string" || !v.trim()) err(path, "must be a non-empty string");
     else if (re && !re.test(v)) err(path, `doesn't match ${re}`);
@@ -67,17 +72,9 @@ export function parseManifest(json: unknown): Manifest | string[] {
       if (r.docs !== undefined) str(r.docs, `${path}[${i}].docs`, URL_RE);
     });
   };
-
-  if (!isObj(json)) return ["manifest: must be an object"];
-  only(json, "manifest", ["_comment", "sources", "categories", "conflicts"]);
-  if (!isObj(json.sources)) return [...errors, "sources: must be an object"];
-  if (!isObj(json.categories)) return [...errors, "categories: must be an object"];
-
-  const sources: Record<string, Source> = {};
-  for (const [id, s] of Object.entries(json.sources)) {
-    const path = `sources.${id}`;
-    if (!ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
-    if (!isObj(s)) { err(path, "must be an object"); continue; }
+  /** One source, either kind; undefined when it isn't even an object. */
+  const source = (s: unknown, path: string): Source | undefined => {
+    if (!isObj(s)) { err(path, "must be an object"); return undefined; }
     const kind = s.kind ?? "skills-cli";
     if (kind === "skills-cli") {
       only(s, path, ["kind", "repo", "ref", "licence", "credit", "offer", "requires"]);
@@ -107,7 +104,25 @@ export function parseManifest(json: unknown): Manifest | string[] {
       if (s.licence !== undefined) str(s.licence, `${path}.licence`);
     } else err(`${path}.kind`, `must be "skills-cli" or "manual"`);
     requires(s.requires, `${path}.requires`);
-    sources[id] = { ...s, kind } as Source;
+    return { ...s, kind } as Source;
+  };
+  return { errors, err, str, only, source };
+}
+
+/** The validated manifest, or every problem found. */
+export function parseManifest(json: unknown): Manifest | string[] {
+  const { errors, err, str, only, source } = checker();
+  if (!isObj(json)) return ["manifest: must be an object"];
+  only(json, "manifest", ["_comment", "sources", "categories", "conflicts"]);
+  if (!isObj(json.sources)) return [...errors, "sources: must be an object"];
+  if (!isObj(json.categories)) return [...errors, "categories: must be an object"];
+
+  const sources: Record<string, Source> = {};
+  for (const [id, s] of Object.entries(json.sources)) {
+    const path = `sources.${id}`;
+    if (!ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
+    const parsed = source(s, path);
+    if (parsed) sources[id] = parsed;
   }
 
   const offered = (ref: unknown): boolean => {
@@ -194,4 +209,30 @@ export function loadManifest(root: string): Manifest {
   const m = parseManifest(JSON.parse(readFileSync(join(root, "stack", "manifest.json"), "utf8")));
   if (Array.isArray(m)) throw new Error(`stack/manifest.json is invalid:\n  ${m.join("\n  ")}`);
   return m;
+}
+
+/** The validated connectors, or every problem found. `manifest` keeps their ids apart from its source ids, so every ref names one source. */
+export function parseConnectors(json: unknown, manifest: Manifest): Record<string, Connector> | string[] {
+  const { errors, err, str, only, source } = checker();
+  if (!isObj(json)) return ["connectors: must be an object"];
+  only(json, "connectors file", ["_comment", "connectors"]);
+  if (!isObj(json.connectors)) return [...errors, "connectors: must be an object"];
+  const out: Record<string, Connector> = {};
+  for (const [id, c] of Object.entries(json.connectors)) {
+    const path = `connectors.${id}`;
+    if (!ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
+    if (Object.hasOwn(manifest.sources, id)) err(path, "id is already a manifest source id");
+    if (!isObj(c)) { err(path, "must be an object"); continue; }
+    only(c, path, ["title", "description", "question", "source"]);
+    for (const k of ["title", "description", "question"]) str(c[k], `${path}.${k}`);
+    const parsed = source(c.source, `${path}.source`);
+    if (parsed) out[id] = { ...(c as Connector), source: parsed };
+  }
+  return errors.length ? errors : out;
+}
+
+export function loadConnectors(root: string, manifest: Manifest): Record<string, Connector> {
+  const c = parseConnectors(JSON.parse(readFileSync(join(root, "stack", "connectors.json"), "utf8")), manifest);
+  if (Array.isArray(c)) throw new Error(`stack/connectors.json is invalid:\n  ${c.join("\n  ")}`);
+  return c;
 }

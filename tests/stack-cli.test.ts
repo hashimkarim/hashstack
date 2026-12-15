@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { idOf } from "../src/inventory.ts";
 import { lockPath } from "../src/lock.ts";
@@ -305,7 +305,7 @@ test("a parked skill that comes back is parked again when identical, and shown w
   oneCopyEach(h, ["frontend-design"]);
 });
 
-test("status --json carries stack next to bundles, reports an unreadable park instead of failing, and old writers keep the stack fields", () => {
+test("status --json carries stack and no bundles, and reports an unreadable park instead of failing", () => {
   const h = home();
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   mkdirSync(join(parkStore(h), "0123456789ab"), { recursive: true });
@@ -313,7 +313,8 @@ test("status --json carries stack next to bundles, reports an unreadable park in
   mkdirSync(join(parkStore(h), "ba9876543210"), { recursive: true });
   writeFileSync(join(parkStore(h), "ba9876543210", "meta.json"), JSON.stringify({ parkId: "ba9876543210", key: {} }));
   const s = JSON.parse(ok(cli(h, ["status", "--json"])));
-  assert.ok(Array.isArray(s.bundles));
+  assert.equal(s.bundles, undefined, "the bundle model is gone");
+  assert.equal(s.setup.done, true, "a category that is on counts as set up");
   const design = s.stack.categories.find((c: { id: string }) => c.id === "design");
   assert.deepEqual(design.mode, { preset: "frontend-design-unslop" });
   assert.deepEqual(design.picks, ["anthropic-skills:frontend-design", "unslop:unslop"]);
@@ -321,15 +322,56 @@ test("status --json carries stack next to bundles, reports an unreadable park in
   assert.match(s.stack.notices[0], /0123456789ab\/meta\.json can't be read/);
   assert.match(s.stack.notices[1], /ba9876543210\/meta\.json can't be read \(not a park record\)/);
   assert.match(ok(cli(h, ["status"])), /note: .*0123456789ab\/meta\.json can't be read/);
+});
+
+test("a config without version 2 reads as empty with one notice, and the first save drops its old fields", () => {
+  const h = home();
+  mkdirSync(dirname(configPath(h)), { recursive: true });
+  const old = { enabled: ["coding"], connected: ["themespace"], setupDone: true, categories: { design: { preset: "stitch" } } };
+  writeFileSync(configPath(h), JSON.stringify(old));
+  assert.deepEqual(load(h).categories, {}, "no migration: nothing of it counts");
+  assert.deepEqual(load(h).connected, []);
+  const s = JSON.parse(ok(cli(h, ["status", "--json"])));
+  assert.equal(s.setup.done, false);
+  assert.ok(s.stack.categories.every((c: { mode: string }) => c.mode === "off"));
+  assert.equal(s.connectors.find((c: { name: string }) => c.name === "themespace").on, false);
+  assert.match(s.stack.notices[0], /config\.json is from an older hashstack \(no "version": 2\), so it reads as empty/);
+  assert.equal(ok(cli(h, ["status"])).match(/older hashstack/g)?.length, 1, "status says so once");
+  assert.ok(!existsSync(AGENTS(h)), "nothing was installed from it");
 
   ok(cli(h, ["init", "--done"]));
-  ok(cli(h, ["disable", "coding"]));
-  const raw = json(configPath(h));
-  assert.equal(raw.setupDone, true);
-  assert.equal(raw.version, 2);
-  assert.deepEqual(raw.categories, { design: { preset: "frontend-design-unslop" } }, "the bundle model's writer keeps the stack fields");
-  save(h, { ...load(h), projects: [] });
-  assert.equal(json(configPath(h)).setupDone, true, "and the stack's writer keeps the bundle model's");
+  assert.deepEqual(json(configPath(h)), { version: 2, setupDone: true, connected: [], categories: {}, showAll: {}, parked: [], plugins: {}, projects: [] });
+  assert.doesNotMatch(ok(cli(h, ["status"])), /older hashstack/);
+});
+
+test("connect installs a connector's skills through the plan, disconnect parks them, and a manual connector only prints its steps", () => {
+  const h = home();
+  const preview = JSON.parse(ok(cli(h, ["connect", "android-agent-lab", "--dry-run", "--json"])));
+  assert.deepEqual(preview.ops.map((o: { op: string; names?: string[] }) => [o.op, o.names]), [["install", ["adb-coordination", "android-agent-lab-projects"]]]);
+  assert.equal(npxCalls(h), 0);
+  const on = ok(cli(h, ["connect", "android-agent-lab", "--yes"]));
+  assert.match(on, /install {2}adb-coordination, android-agent-lab-projects from hashimkarim\/android-agent-lab@79b6d844096e/);
+  assert.deepEqual(load(h).connected, ["android-agent-lab"]);
+  assert.deepEqual(managedRefs(h), ["android-agent-lab:adb-coordination", "android-agent-lab:android-agent-lab-projects"]);
+  const owners = JSON.parse(ok(cli(h, ["skills", "--json"]))).map((r: { owner: unknown }) => r.owner);
+  assert.deepEqual(owners, [{ kind: "connector", connector: "android-agent-lab" }, { kind: "connector", connector: "android-agent-lab" }]);
+  const s = JSON.parse(ok(cli(h, ["status", "--json"])));
+  const aal = s.connectors.find((c: { name: string }) => c.name === "android-agent-lab");
+  assert.equal(aal.on, true);
+  assert.deepEqual(aal.source.skills.map((x: { state: string }) => x.state), ["installed", "installed"]);
+
+  const off = ok(cli(h, ["disconnect", "android-agent-lab", "--yes"]));
+  assert.match(off, /park {5}agents:adb-coordination/);
+  assert.deepEqual(readdirSync(AGENTS(h)), []);
+  assert.deepEqual(load(h).connected, []);
+
+  const manual = ok(cli(h, ["connect", "themespace", "--yes"]));
+  assert.match(manual, /by hand {2}themespace: Design or remix a theme/);
+  assert.deepEqual(load(h).connected, ["themespace"]);
+  assert.match(ok(cli(h, ["disconnect", "themespace", "--yes"])), /by hand {2}themespace: no longer selected; remove it the way you installed it/);
+  const unknown = cli(h, ["connect", "nope", "--yes"]);
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /unknown connector: nope/);
 });
 
 test("update applies the categories that are set", () => {

@@ -16,7 +16,7 @@
     "targets": "all",
     "category": "DeveloperTool",
     "shortDescription": "Control panel for your hashstack agent setup",
-    "longDescription": "A window around hashstack ui: see what loads into every agent session, turn skill bundles and connectors on or off, and record deploy targets. Needs Node.js 22.20 or newer.",
+    "longDescription": "A window around hashstack ui: see what loads into every agent session, choose skills by category, turn connectors on or off, and record deploy targets. Needs Node.js 22.20 or newer.",
     "license": "MIT",
     "homepage": "https://github.com/hashimkarim/hashstack",
     "icon": [
@@ -29,7 +29,6 @@
     "resources": {
       "../../dist/": "hashstack/dist/",
       "../../core/": "hashstack/core/",
-      "../../bundles/": "hashstack/bundles/",
       "../../stack/": "hashstack/stack/",
       "../../package.json": "hashstack/package.json",
       "../../LICENSE": "hashstack/LICENSE"

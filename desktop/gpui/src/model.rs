@@ -13,7 +13,7 @@ pub struct Agent {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    Bundle,
+    Category,
     Connector,
 }
 
@@ -25,9 +25,13 @@ pub struct Entry {
     pub description: String,
     pub coming_soon: bool,
     pub on: bool,
+    /// A category's current choice as the web panel names it: a preset's title, "Custom" or "Off".
+    pub mode: String,
+    /// A category's recommended preset (id, title): what its switch turns on.
+    pub recommended: Option<(String, String)>,
     /// True when something installs from here; false when every step is manual.
     pub installs_something: bool,
-    /// Curated skills and whether each is installed.
+    /// Selected skills by installed folder, and whether each is installed.
     pub skills: Vec<(String, bool)>,
 }
 
@@ -37,7 +41,7 @@ pub struct State {
     pub core_bytes: u64,
     pub overlay_bytes: u64,
     pub skills: Vec<(String, u64)>,
-    pub bundles: Vec<Entry>,
+    pub categories: Vec<Entry>,
     pub connectors: Vec<Entry>,
 }
 
@@ -45,25 +49,56 @@ fn s(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_owned()
 }
 
-fn entries(v: &Value, kind: Kind) -> Vec<Entry> {
-    v.as_array()
-        .into_iter()
-        .flatten()
-        .map(|b| {
-            let installs = b["installs"].as_array().cloned().unwrap_or_default();
+fn list(v: &Value) -> impl Iterator<Item = &Value> {
+    v.as_array().into_iter().flatten()
+}
+
+/// Skills of a source that `wanted` keeps, as (folder, installed).
+fn skills_of(source: &Value, wanted: impl Fn(&Value) -> bool) -> Vec<(String, bool)> {
+    list(&source["skills"]).filter(|sk| wanted(sk)).map(|sk| (s(&sk["dir"]), sk["state"] == "installed")).collect()
+}
+
+fn categories(v: &Value) -> Vec<Entry> {
+    list(v)
+        .map(|c| {
+            let picks: Vec<&str> = list(&c["picks"]).filter_map(Value::as_str).collect();
+            let presets: Vec<&Value> = list(&c["presets"]).collect();
+            let mode = match &c["mode"] {
+                Value::String(m) if m == "custom" => "Custom".to_owned(),
+                Value::Object(m) => presets.iter().find(|p| p["id"] == m["preset"]).map(|p| s(&p["title"])).unwrap_or_default(),
+                _ => "Off".to_owned(),
+            };
             Entry {
-                kind,
-                name: s(&b["name"]),
-                title: s(&b["title"]),
-                description: s(&b["description"]),
-                coming_soon: b["comingSoon"] == true,
-                on: b["on"] == true,
-                installs_something: installs.iter().any(|e| e["kind"] != "manual"),
-                skills: installs
-                    .iter()
-                    .flat_map(|e| e["skills"].as_array().cloned().unwrap_or_default())
-                    .map(|sk| (s(&sk["name"]), sk["present"] == true))
-                    .collect(),
+                kind: Kind::Category,
+                name: s(&c["id"]),
+                title: s(&c["title"]),
+                description: s(&c["description"]),
+                coming_soon: c["comingSoon"] == true,
+                on: c["mode"] != "off",
+                mode,
+                recommended: presets.iter().find(|p| p["recommended"] == true).map(|p| (s(&p["id"]), s(&p["title"]))),
+                installs_something: true,
+                skills: list(&c["sources"]).flat_map(|src| skills_of(src, |sk| picks.contains(&sk["ref"].as_str().unwrap_or_default()))).collect(),
+            }
+        })
+        .collect()
+}
+
+fn connectors(v: &Value) -> Vec<Entry> {
+    list(v)
+        .map(|c| {
+            let on = c["on"] == true;
+            Entry {
+                kind: Kind::Connector,
+                name: s(&c["name"]),
+                title: s(&c["title"]),
+                description: s(&c["description"]),
+                coming_soon: false,
+                on,
+                mode: if on { "Connected" } else { "Off" }.to_owned(),
+                recommended: None,
+                installs_something: c["source"]["kind"] != "manual",
+                skills: skills_of(&c["source"], |_| true),
             }
         })
         .collect()
@@ -71,26 +106,16 @@ fn entries(v: &Value, kind: Kind) -> Vec<Entry> {
 
 pub fn parse(json: &str) -> Result<State, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("hashstack status --json returned something unreadable: {e}"))?;
-    if !v["bundles"].is_array() {
-        return Err("hashstack status --json has no bundles; is this an older hashstack?".into());
+    if !v["stack"]["categories"].is_array() {
+        return Err("hashstack status --json has no stack categories; is this an older hashstack?".into());
     }
     Ok(State {
-        agents: v["agents"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|a| Agent { name: s(&a["name"]), found: a["found"] == true, rules: a["rules"].as_str().map(String::from) })
-            .collect(),
+        agents: list(&v["agents"]).map(|a| Agent { name: s(&a["name"]), found: a["found"] == true, rules: a["rules"].as_str().map(String::from) }).collect(),
         core_bytes: v["core"]["bytes"].as_u64().unwrap_or(0),
         overlay_bytes: v["core"]["overlayBytes"].as_u64().unwrap_or(0),
-        skills: v["skills"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|sk| (s(&sk["name"]), sk["bytes"].as_u64().unwrap_or(0)))
-            .collect(),
-        bundles: entries(&v["bundles"], Kind::Bundle),
-        connectors: entries(&v["connectors"], Kind::Connector),
+        skills: list(&v["skills"]).map(|sk| (s(&sk["name"]), sk["bytes"].as_u64().unwrap_or(0))).collect(),
+        categories: categories(&v["stack"]["categories"]),
+        connectors: connectors(&v["connectors"]),
     })
 }
 
@@ -98,7 +123,7 @@ pub fn parse(json: &str) -> Result<State, String> {
 pub enum LayerKind {
     Core,
     Overlay,
-    Bundle,
+    Category,
     Connector,
     Own,
 }
@@ -112,17 +137,18 @@ pub struct Layer {
 }
 
 /// Always-on bytes grouped by who put them there, base first: the core, the
-/// overlay, then each bundle, connector or "your own skills", largest first.
+/// overlay, then each category, connector or "your own skills", largest first.
 pub fn layers(state: &State) -> Vec<Layer> {
     let mut groups: Vec<Layer> = Vec::new();
     for (name, bytes) in &state.skills {
+        // The token bill counts installed folders; only what is on and installed has an owner.
         let owner = state
-            .bundles
+            .categories
             .iter()
             .chain(&state.connectors)
-            .find(|e| e.skills.iter().any(|(sk, _)| sk == name));
+            .find(|e| e.on && e.skills.iter().any(|(dir, installed)| dir == name && *installed));
         let (label, kind) = match owner {
-            Some(e) if e.kind == Kind::Bundle => (e.title.clone(), LayerKind::Bundle),
+            Some(e) if e.kind == Kind::Category => (e.title.clone(), LayerKind::Category),
             Some(e) => (e.title.clone(), LayerKind::Connector),
             None => ("Your own skills".to_owned(), LayerKind::Own),
         };
@@ -184,49 +210,46 @@ pub fn rules_ok(rules: &str) -> bool {
     matches!(rules, "wired" | "project-level")
 }
 
-/// The button text for an entry, matching the web panel's words.
-pub fn verb(e: &Entry) -> &'static str {
+/// The button text for an entry, matching the web panel's words; None when there is nothing to switch.
+pub fn verb(e: &Entry) -> Option<&'static str> {
     match (e.kind, e.on, e.installs_something) {
-        (Kind::Bundle, true, _) => "Turn off",
-        (Kind::Connector, true, _) => "Disconnect",
-        (Kind::Bundle, false, true) => "Turn on",
-        (Kind::Connector, false, true) => "Connect",
-        (Kind::Bundle, false, false) => "Mark as on",
-        (Kind::Connector, false, false) => "Mark as connected",
+        (Kind::Category, _, _) if e.coming_soon || e.recommended.is_none() => None,
+        (Kind::Category, true, _) => Some("Turn off"),
+        (Kind::Category, false, _) => Some("Turn on"),
+        (Kind::Connector, true, _) => Some("Disconnect"),
+        (Kind::Connector, false, true) => Some("Connect"),
+        (Kind::Connector, false, false) => Some("Mark as connected"),
     }
 }
 
-pub fn state_label(e: &Entry) -> &'static str {
-    match (e.coming_soon, e.on, e.kind) {
-        (true, _, _) => "Coming soon",
-        (false, true, Kind::Bundle) => "On",
-        (false, true, Kind::Connector) => "Connected",
-        (false, false, _) => "Off",
-    }
+pub fn state_label(e: &Entry) -> String {
+    if e.coming_soon { "Coming soon".into() } else { e.mode.clone() }
 }
 
-/// The CLI arguments that flip an entry; the same command a person would type.
+/// The CLI arguments the switch runs; the same command a person would type.
+/// A category switches between its recommended preset and Off.
 pub fn command(e: &Entry) -> Vec<String> {
-    let sub = match (e.kind, e.on) {
-        (Kind::Bundle, false) => "enable",
-        (Kind::Bundle, true) => "disable",
-        (Kind::Connector, false) => "connect",
-        (Kind::Connector, true) => "disconnect",
-    };
-    vec![sub.into(), e.name.clone(), "--yes".into()]
+    match (e.kind, e.on) {
+        (Kind::Category, true) => vec!["stack".into(), "set".into(), e.name.clone(), "off".into(), "--yes".into()],
+        (Kind::Category, false) => {
+            let preset = e.recommended.as_ref().map(|(id, _)| id.clone()).unwrap_or_default();
+            vec!["stack".into(), "set".into(), e.name.clone(), preset, "--yes".into()]
+        }
+        (Kind::Connector, false) => vec!["connect".into(), e.name.clone(), "--yes".into()],
+        (Kind::Connector, true) => vec!["disconnect".into(), e.name.clone(), "--yes".into()],
+    }
 }
 
 /// What confirming will do, in the same words as the web panel's dialog.
 pub fn confirm_text(e: &Entry) -> String {
-    if e.on {
-        return "This removes it from your hashstack config. Installed skills stay until you remove them; the output will show the command to do that.".into();
+    match (e.kind, e.on, e.installs_something) {
+        (_, true, true) => "Its skills are parked: moved where no agent reads them, so turning it on again is instant and works offline.".into(),
+        (_, true, false) => "This removes it from your hashstack config. Undo its steps the way you did them.".into(),
+        (Kind::Category, false, _) => format!(
+            "Installs the recommended preset, {}, into ~/.agents/skills, for every agent. Other presets and single skills are in the web panel.",
+            e.recommended.as_ref().map(|(_, t)| t.as_str()).unwrap_or_default()
+        ),
+        (Kind::Connector, false, true) => format!("Installs {} skills into ~/.agents/skills, for every agent.", e.skills.len()),
+        (Kind::Connector, false, false) => "Nothing is installed from here. hashstack records it as connected; follow the steps in its README yourself.".into(),
     }
-    if e.installs_something {
-        let n = e.skills.len();
-        if n > 0 {
-            return format!("Installs {n} skills into ~/.agents/skills, for every agent.");
-        }
-        return "Runs its install command.".into();
-    }
-    "Nothing is installed from here. hashstack records it as on; follow the steps in its README yourself.".into()
 }
