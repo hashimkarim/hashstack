@@ -72,7 +72,7 @@ const STEP_NAMES: [string, string][] = [
 export function PlanBody({ p, empty }: { p: Preview; empty: string }) {
   return (
     <>
-      {p.ops.length === 0 && <p>{empty}</p>}
+      {p.ops.length === 0 && empty && <p>{empty}</p>}
       {STEP_NAMES.map(([op, label]) => {
         const lines = p.lines.filter((_, i) => p.ops[i].op === op).map((l) => l.replace(/^(by hand|\w+)\s+/, ""))
         if (!lines.length) return null
@@ -360,7 +360,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
           </Button>
         </div>
       )}
-      {comparing && <CompareDialog c={c} projects={s.stack.projects} onUse={(id) => apply({ kind: "preset", id })} onClose={() => setComparing(false)} />}
+      {comparing && <CompareDialog c={c} projects={s.projects} onUse={(id) => apply({ kind: "preset", id })} onClose={() => setComparing(false)} />}
     </article>
   )
 }

@@ -5,21 +5,21 @@
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
  * Commands: init, status, skills, stack, sources, compare, try, connectors,
  * connect, disconnect, deploy, doctor, update, rewire, secrets, park, unpark,
- * delete, plugin.
+ * delete, plugin, projects.
  * Nothing is changed without confirmation; status, skills, compare and doctor are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
-import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
+import { backup, backups, example, exampleNames, freeName, newProfile, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, useProfile, type StackProfile } from "./profiles.ts";
 import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { READERS, ROOTS, type AgentId, type ReaderRoot } from "./readers.ts";
 import { displayMode, folderOf, picksOf, resolve as resolveStack, sameName, toggle, type Choice, type Desired } from "./selection.ts";
-import { COMMIT, loadConnectors, loadManifest, refOf, SKILL_NAME, splitRef, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
+import { COMMIT, loadConnectors, loadManifest, refOf, SKILL_NAME, splitRef, type Category, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { findLockEntry, lockOf } from "./skills-cli.ts";
 import { checkProjectDir, load as loadStack, notice as configNotice, projectDirs, save as saveStack, type StackConfig } from "./stack-config.ts";
 import { describe, live, plan, recordKey, type Op, type Want } from "./plan.ts";
@@ -29,7 +29,7 @@ import { cached, cachedAvailable, type UpstreamSkill } from "./upstream.ts";
 import { spawnRunner } from "./run.ts";
 import { installed as installedPlugins, setEnabled, switchVerb } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
-import { inPlace, listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, parkStatus, parkStore, parseAddress, readParkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
+import { inPlace, listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, pluginParkRefusal, parkStatus, parkStore, parseAddress, readParkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -253,12 +253,15 @@ function state() {
     agents,
     rules: {
       files: Object.entries(RULE_FILES).map(([agent, rel]) => ({ agent, path: `~/${rel}`, exists: existsSync(join(HOME, rel)), own: hasOwnRules(join(HOME, rel)) })),
-      profiles: profiles(PROFILES_DIR),
+      profiles: profileList(),
       backups: backups(BACKUP_DIR).map((b) => ({ id: b.id, files: b.present.length })),
     },
     core: { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
     skills: tokenBill(skillRows()),
     stack: stackState(p),
+    home: HOME,
+    projects: projectDirs(HOME, cfg).dirs,
+    deleted: listSkillBackups(HOME).map((b) => ({ id: b.backupId, origin: b.origin, deletedAt: b.deletedAt })),
     connectors: Object.entries(p.connectors).map(([name, c]) => ({
       name, title: c.title, description: c.description, question: c.question, on: cfg.connected.includes(name), source: cardSource(p, name, c.source),
     })),
@@ -304,6 +307,7 @@ const OWNERS: SkillRow["owner"]["kind"][] = ["category", "connector", "plugin", 
 
 /** Every skill any agent can see, in HOME and the configured project folders (read-only). */
 function cmdSkills(rest: string[]) {
+  if (rest[0] === "show") return cmdSkillShow(rest[1], rest.includes("--json"));
   const flag = (f: string) => { const i = rest.indexOf(f); return i < 0 ? undefined : rest[i + 1] ?? ""; };
   const agent = flag("--agent");
   const owner = flag("--owner");
@@ -313,12 +317,13 @@ function cmdSkills(rest: string[]) {
     return;
   }
   const records = claudePlugins.installed();
+  const refusal = (r: SkillRow) => (r.owner.kind === "plugin" ? pluginParkRefusal(HOME, r.owner.plugin, records) : null);
   const rows = skillRows(claudePlugins).filter((r) =>
     (agent === undefined || r.readers.some((x) => x.agent === (agent as AgentId))) &&
     (owner === undefined || r.owner.kind === owner) &&
     (!rest.includes("--parked") || r.state === "parked") &&
     (!rest.includes("--dupes") || r.duplicates.length > 0 || r.near.length > 0));
-  if (rest.includes("--json")) return console.log(JSON.stringify(rows, null, 2));
+  if (rest.includes("--json")) return console.log(JSON.stringify(rows.map((r) => { const why = refusal(r); return why ? { ...r, parkRefused: why } : r; }), null, 2));
   if (!rows.length) return console.log("no skills found");
   for (const r of rows) {
     const owned = r.owner.kind === "category" ? `category ${r.owner.category}` : r.owner.kind === "plugin" ? `plugin ${r.owner.plugin}` : r.owner.kind === "connector" ? `connector ${r.owner.connector}` : r.owner.kind;
@@ -326,8 +331,41 @@ function cmdSkills(rest: string[]) {
     console.log(`${String(r.tokens).padStart(6)}  ${r.name}${flags ? `  [${flags}]` : ""}`);
     console.log(`        ${owned} · ${tilde(HOME, r.where.path)}${r.where.link ? ` -> ${tilde(HOME, r.where.link)}` : ""}`);
     console.log(`        read by: ${r.readers.map((x) => (x.confidence === "documented" ? x.agent : `${x.agent} (${x.confidence})`)).join(", ") || "no agent"}`);
-    const owner = r.owner;
-    if (owner.kind === "plugin" && records.find((p) => p.id === owner.plugin)?.readFromFolder) console.log(`        ${NOT_PARKABLE} (hashstack plugin off ${owner.plugin})`);
+    const why = refusal(r);
+    if (why && r.owner.kind === "plugin") console.log(`        ${why}${why === NOT_PARKABLE ? ` (hashstack plugin off ${r.owner.plugin})` : ""}`);
+  }
+}
+
+/** The most of a SKILL.md that `skills show` prints, and the panel's reader shows. */
+const SHOW_LIMIT = 256 * 1024;
+
+/** `skills show <id>`: one live skill's SKILL.md, looked up by id in a fresh scan, read up to SHOW_LIMIT bytes. */
+function cmdSkillShow(id: string | undefined, json: boolean) {
+  try {
+    if (!id || !PARK_ID.test(id)) throw new Error("usage: hashstack skills show <id>   (an id from hashstack skills)");
+    const row = skillRows(claudePlugins).find((r) => r.id === id);
+    if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
+    if (row.state === "parked") throw new Error(`${row.name} is parked; unpark it to read it`);
+    if (row.state === "missing") throw new Error(`${row.name} is a broken link`);
+    const fd = openSync(join(row.where.path, "SKILL.md"), "r");
+    let buf: Buffer;
+    let bytes: number;
+    try {
+      bytes = fstatSync(fd).size;
+      buf = Buffer.alloc(Math.min(bytes, SHOW_LIMIT));
+      buf = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0));
+    } finally {
+      closeSync(fd);
+    }
+    const truncated = bytes > buf.length;
+    // A cut can split a multibyte character; drop the half character it leaves.
+    const text = truncated ? buf.toString("utf8").replace(/\uFFFD$/, "") : buf.toString("utf8");
+    if (json) return console.log(JSON.stringify({ id, text, bytes, truncated }));
+    process.stdout.write(text);
+    if (truncated) console.error(`\n(cut at ${SHOW_LIMIT / 1024} KB of ${bytes} bytes)`);
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
   }
 }
 
@@ -462,12 +500,33 @@ function listSkillStore() {
   for (const b of deleted) console.log(`  ${b.backupId}  ${b.origin}`);
 }
 
+/** The row a `hashstack skills` id, or a `<root>:<folder>` address, names now, from a fresh scan. */
+function rowOf(id: string) {
+  const want = PARK_ID.test(id) ? id : idOf(parseAddress(id));
+  return skillRows(claudePlugins).find((r) => r.id === want);
+}
+
 /** A skill named by its `hashstack skills` id (which is also its park id) or by `<root>:<folder>`. */
 function keyFor(id: string): ParkKey {
   if (!PARK_ID.test(id)) return parseAddress(id);
-  const row = skillRows(claudePlugins).find((r) => r.id === id);
+  const row = rowOf(id);
   if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
   return keyOf(row);
+}
+
+/**
+ * Ticks or unticks one skill in a category, through the same preview, confirm
+ * and apply as `stack pick`. Ticking also forgets an explicit park of it
+ * (`parkId`), which would otherwise win over the pick.
+ */
+async function pickOne(category: string, ref: SkillRef, on: boolean, command: string, assumeYes: boolean, parkId?: string) {
+  const manifest = loadManifest(ROOT);
+  const cfg = loadStack(HOME);
+  const choice = toggle(cfg.categories[category] ?? "off", manifest.categories[category], ref, on);
+  const title = manifest.categories[category].title;
+  console.log(on ? `note     unparking ${ref} ticks it again in ${title}` : `note     ${ref} is picked in ${title}: parking it unticks it there, so ${title} becomes Custom`);
+  const parked = cfg.parked.filter((k) => idOf(k) !== parkId);
+  await changeStack(command, { ...cfg, parked, categories: { ...cfg.categories, [category]: choice } }, { assumeYes, dryRun: false, json: false });
 }
 const parkedId = (id: string) => (PARK_ID.test(id) ? id : idOf(parseAddress(id)));
 
@@ -480,6 +539,24 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
     return;
   }
   try {
+    // Explorer actions agree with apply: a category's pick is unticked or ticked rather than parked behind its back.
+    // Picks and connectors are global; a project row is only ever parked or deleted itself.
+    if (cmd === "park" || cmd === "delete") {
+      const row = rowOf(id);
+      const owner = row?.where.scope === "global" ? row.owner : undefined;
+      if (cmd === "park" && owner?.kind === "category") return await pickOne(owner.category, owner.ref, false, `park ${id}`, assumeYes);
+      if (cmd === "delete" && owner?.kind === "category") throw new Error(`${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`);
+      if (cmd === "delete" && owner?.kind === "connector") throw new Error(`this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`);
+    }
+    const ref = cmd === "unpark" ? listParked(HOME).find((m) => m.parkId === parkedId(id))?.managed : undefined;
+    let unpicked = false;
+    if (ref) {
+      const { selected, connected } = owners(loadStack(HOME));
+      unpicked = !selected[ref] && !connected[ref];
+      const manifest = loadManifest(ROOT);
+      const offering = Object.entries(manifest.categories).filter(([, c]) => !c.comingSoon && sourcesOf(c).has(splitRef(ref).source));
+      if (unpicked && offering.length === 1) return await pickOne(offering[0][0], ref, true, `unpark ${id}`, assumeYes, parkedId(id));
+    }
     const prompt = {
       park: () => (keyFor(id), `Park ${id}? Its folder moves to ${parkStore(HOME)}; agents stop loading it from their next session.`),
       unpark: () => `Put parked skill ${parkedId(id)} back where it was?`,
@@ -503,6 +580,7 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
         const meta = unpark(HOME, parkedId(id), process.env, { plugins: claudePlugins });
         remember(meta.parkId);
         console.log(meta.dropped ? `ok      ${meta.origin} is back in ${meta.plugin?.id}'s current version; dropped the parked copy` : `unparked ${meta.origin}`);
+        if (unpicked) console.log(`note     no category picks ${ref}, so the next stack apply parks it again; tick it in a category to keep it`);
       } else if (cmd === "delete") {
         const b = remove(HOME, PARK_ID.test(id) && listParked(HOME).some((m) => m.parkId === id) ? id : keyFor(id), process.env, { plugins: claudePlugins });
         remember(b.parkId);
@@ -520,11 +598,19 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
   }
 }
 
-/** `plugin on|off <id>`: Claude's own switch, `claude plugin enable|disable`, checked before and after. */
+/** `plugin list`: every installed plugin, on or off; `plugin on|off <id>`: Claude's own switch, `claude plugin enable|disable`, checked before and after. */
 async function cmdPlugin(rest: string[], assumeYes: boolean) {
   const [verb, id] = rest.filter((a) => !a.startsWith("-"));
+  if (verb === "list") {
+    const records = claudePlugins.installed();
+    const listed = records.map((r) => { const why = pluginParkRefusal(HOME, r.id, records); return { id: r.id, version: r.version, enabled: r.enabled, ...(why ? { parkRefused: why } : {}) }; });
+    if (rest.includes("--json")) return console.log(JSON.stringify(listed, null, 2));
+    if (!listed.length) return console.log("no Claude plugins installed");
+    for (const p of listed) console.log(`  ${p.id}  ${p.version}  ${p.enabled === true ? "on" : p.enabled === false ? "off" : "unknown"}`);
+    return;
+  }
   if ((verb !== "on" && verb !== "off") || !id) {
-    console.error("usage: hashstack plugin on|off <plugin>@<marketplace>");
+    console.error("usage: hashstack plugin list [--json] | on|off <plugin>@<marketplace>");
     process.exitCode = 1;
     return;
   }
@@ -539,6 +625,34 @@ async function cmdPlugin(rest: string[], assumeYes: boolean) {
     } finally {
       release();
     }
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
+  }
+}
+
+/** `projects`: the project folders whose skills are listed too; `projects add <folder>` adds one, checked by checkProjectDir. */
+async function cmdProjects(rest: string[], assumeYes: boolean) {
+  const [sub, dir] = rest.filter((a) => !a.startsWith("-"));
+  try {
+    if (!sub) {
+      const cfg = loadStack(HOME);
+      if (!cfg.projects.length) return console.log("no project folders (hashstack projects add <folder>)");
+      for (const p of cfg.projects) console.log(`  ${p}`);
+      return;
+    }
+    if (sub !== "add" || !dir) throw new Error("usage: hashstack projects [add <folder>]");
+    const real = checkProjectDir(HOME, dir);
+    if (loadStack(HOME).projects.includes(real)) return console.log(`ok      ${real} is already listed`);
+    if (!(await confirm(`List the skills in ${real} too?`, assumeYes))) return;
+    const release = acquireLock(HOME, `projects add ${real}`);
+    try {
+      const cfg = loadStack(HOME);
+      saveStack(HOME, { ...cfg, projects: [...cfg.projects, real] });
+    } finally {
+      release();
+    }
+    console.log(`added   ${real}`);
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;
@@ -573,7 +687,7 @@ function owners(cfg: StackConfig) {
  * The desired stack against the disk. `plugins` is asked only by the stack
  * commands: `status` doesn't start `claude`, so it plans no plugin steps.
  */
-function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want["manual"] } = {}) {
+function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want["manual"]; released?: ParkKey[] } = {}) {
   const manifest = loadManifest(ROOT);
   const records = opts.plugins?.installed();
   const pluginsOn = records && Object.fromEntries(records.flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
@@ -584,7 +698,7 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
   const projects = projectDirs(HOME, cfg);
   const rows = scan(HOME, { projects: projects.dirs, installRecord: ownersRecord(installRecord), selected, connected, parked: store.parked.map((m) => m.key), plugins: opts.plugins ?? NO_PLUGINS });
   const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(HOME, m, process.env) }));
-  const { ops, warnings } = plan({ skills: [...resolved.desired, ...fixed], parked: cfg.parked, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
+  const { ops, warnings } = plan({ skills: [...resolved.desired, ...fixed], parked: cfg.parked, released: opts.released, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
   const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const parkedBy = new Map(store.parked.map((m) => [m.parkId, m.managed]));
@@ -644,14 +758,16 @@ function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[] = [])
   };
 }
 
+/** The sources a category offers: those its presets use, then its extra sources. */
+const sourcesOf = (c: Category) => new Set([...Object.values(c.presets).flatMap((x) => [...x.picks.map((r) => splitRef(r).source), ...(x.manual ?? [])]), ...(c.sources ?? [])]);
+
 /** `status --json`'s `stack`, and `stack --json`: everything a category card shows. Shapes: specs/stack/data.md. */
 function stackState(p: StackPlan) {
   return {
     categories: Object.entries(p.manifest.categories).map(([id, c]) => {
       const picks = picksOf(p.cfg.categories[id], c);
-      const presets = Object.values(c.presets);
-      // The sources its presets use, then its extra sources, then any a Custom pick reaches into.
-      const ids = [...new Set([...presets.flatMap((x) => [...x.picks.map((r) => splitRef(r).source), ...(x.manual ?? [])]), ...(c.sources ?? []), ...picks.map((r) => splitRef(r).source)])];
+      // Its sources, then any a Custom pick reaches into.
+      const ids = [...new Set([...sourcesOf(c), ...picks.map((r) => splitRef(r).source)])];
       const sources = ids.flatMap((sid) => (p.manifest.sources[sid] ? [cardSource(p, sid, p.manifest.sources[sid], picks)] : []));
       const offered = sources.flatMap((src) => ("skills" in src ? src.skills.map((sk) => ({ ref: sk.ref, name: sk.name, repo: src.repo, pin: src.ref })) : []));
       return {
@@ -673,7 +789,6 @@ function stackState(p: StackPlan) {
     conflicts: p.resolved.warnings,
     plan: preview(p),
     notices: p.notices,
-    projects: p.cfg.projects,
   };
 }
 
@@ -723,13 +838,18 @@ function manualChanges(before: StackConfig, after: StackConfig): Want["manual"] 
 
 const stackAdapters = () => adapters(HOME, process.env, spawnRunner, claudePlugins, { stream: true });
 
-/** Runs the steps; a failure leaves the saved choice in place and names what is left, and how to finish. */
-function runSteps(ops: Op[], origin: StackPlan["origin"], again = "hashstack stack apply") {
-  const r = apply(ops, stackAdapters(), { stream: (op) => console.log(describe(op, origin)) });
+/**
+ * Runs the steps; a failure leaves the saved choice in place and names what
+ * is left. `held`: the caller already holds the writer lock. `rerun`: the
+ * command that finishes the job.
+ */
+function runSteps(p: Pick<StackPlan, "ops" | "origin">, opts: { held?: boolean; rerun?: string } = {}) {
+  const run = opts.held ? { ...stackAdapters(), lock: () => () => {} } : stackAdapters();
+  const r = apply(p.ops, run, { stream: (op) => console.log(describe(op, p.origin)) });
   if (!r.failed) return console.log(`applied  ${r.done.length} step${r.done.length === 1 ? "" : "s"}`);
-  console.error(`failed   ${describe(r.failed.op, origin)}: ${r.failed.error}`);
-  if (r.remaining.length) console.error(`not done:\n${r.remaining.map((op) => `  ${describe(op, origin)}`).join("\n")}`);
-  console.error(`your choices are saved; \`${again}\` finishes the job once the problem is fixed`);
+  console.error(`failed   ${describe(r.failed.op, p.origin)}: ${r.failed.error}`);
+  if (r.remaining.length) console.error(`not done:\n${r.remaining.map((op) => `  ${describe(op, p.origin)}`).join("\n")}`);
+  console.error(`your choices are saved; \`${opts.rerun ?? "hashstack stack apply"}\` finishes the job once the problem is fixed`);
   process.exitCode = 1;
 }
 
@@ -750,7 +870,7 @@ async function changeStack(command: string, next: StackConfig, mode: Mode) {
     const release = acquireLock(HOME, command);
     try { saveStack(HOME, next); } finally { release(); }
   }
-  if (p.ops.length) runSteps(p.ops, p.origin);
+  if (p.ops.length) runSteps(p);
 }
 
 async function cmdStackApply(dryRun: boolean, assumeYes: boolean, json: boolean) {
@@ -759,7 +879,7 @@ async function cmdStackApply(dryRun: boolean, assumeYes: boolean, json: boolean)
   printPlan(p);
   if (!p.ops.length) return;
   if (dryRun) return console.log(`dry run: ${apply(p.ops, stackAdapters(), { dryRun: true }).remaining.length} steps not run`);
-  if (await confirm("Apply?", assumeYes)) runSteps(p.ops, p.origin);
+  if (await confirm("Apply?", assumeYes)) runSteps(p);
 }
 
 /** A skill that is present but not managed becomes hashstack's: its skills lockfile entry says which offer it is. */
@@ -1010,7 +1130,7 @@ async function cmdTry(rest: string[], mode: Mode) {
       const release = acquireLock(HOME, `try ${cat}`);
       try { saveStack(HOME, { ...cfg, projects: [...cfg.projects, project] }); } finally { release(); }
     }
-    runSteps(ops, origin, `hashstack try ${[cat, ...values].join(" ")} --project ${project}`);
+    runSteps({ ops, origin }, { rerun: `hashstack try ${[cat, ...values].join(" ")} --project ${project}` });
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;
@@ -1022,10 +1142,11 @@ async function cmdProfileSplit(assumeYes: boolean) {
   if (!(await confirm("Save your rule files as a profile and give hashstack's rules a profile of their own?", assumeYes))) return;
   ensureBackup(true);
   const mine = profiles(PROFILES_DIR).active ?? freeName(PROFILES_DIR, "my-setup");
-  saveProfile(HOME, PROFILES_DIR, mine);
+  const stack = stackSnapshot();
+  saveProfile(HOME, PROFILES_DIR, mine, stack);
   const ours = freeName(PROFILES_DIR, "hashstack");
-  newProfile(HOME, PROFILES_DIR, ours, true);
-  useProfile(HOME, PROFILES_DIR, ours);
+  newProfile(HOME, PROFILES_DIR, ours, { rules: false, stack: null });
+  useProfile(HOME, PROFILES_DIR, ours, stack);
   // After the switch, which saved the live files into it: your profile holds
   // only your rules, even if an earlier run merged hashstack's in.
   for (const rel of Object.values(RULE_FILES)) {
@@ -1036,12 +1157,110 @@ async function cmdProfileSplit(assumeYes: boolean) {
     else rmSync(kept);
   }
   await wireRules(true, true);
-  saveProfile(HOME, PROFILES_DIR, ours);
+  saveProfile(HOME, PROFILES_DIR, ours, stack);
   console.log(`\nprofiles: your rules are in "${mine}", hashstack's in "${ours}" (active).`);
   console.log(`switch back any time: hashstack profile use ${mine}`);
 }
 
-function cmdProfile(rest: string[]) {
+/** Saved profiles, and the shipped examples not created yet (`profile use` creates one on first use). */
+function profileList() {
+  const p = profiles(PROFILES_DIR);
+  return { ...p, examples: exampleNames(ROOT).filter((n) => !p.list.some((x) => x.name === n)) };
+}
+
+/**
+ * The stack choices a profile saves: config's (the desired state), each
+ * preset with the picks it resolves to, and every installed Claude plugin's
+ * switch, config's first, else its live state.
+ */
+function stackSnapshot(): StackProfile {
+  const cfg = loadStack(HOME);
+  const manifest = loadManifest(ROOT);
+  const categories: StackProfile["categories"] = {};
+  for (const [id, c] of Object.entries(cfg.categories)) {
+    categories[id] = c !== "off" && "preset" in c ? { preset: c.preset, picks: manifest.categories[id]?.presets[c.preset]?.picks ?? [] } : c;
+  }
+  const plugins: Record<string, boolean> = {};
+  for (const r of claudePlugins.installed()) {
+    const on = cfg.plugins[r.id] ?? r.enabled;
+    if (typeof on === "boolean") plugins[r.id] = on;
+  }
+  return { categories, connected: cfg.connected, parked: cfg.parked, plugins, showAll: cfg.showAll };
+}
+
+/**
+ * Config after switching to a profile's choices. Setup and project folders
+ * stay. A preset that no longer exists becomes Custom with its saved picks;
+ * only plugins still installed are switched, and the others are named.
+ */
+function profileConfig(cfg: StackConfig, prof: StackProfile) {
+  const manifest = loadManifest(ROOT);
+  const warnings: string[] = [];
+  const categories: Record<string, Choice> = {};
+  for (const [id, c] of Object.entries(prof.categories)) {
+    if (c === "off" || !("preset" in c)) categories[id] = c;
+    else if (manifest.categories[id]?.presets[c.preset]) categories[id] = { preset: c.preset };
+    else {
+      categories[id] = { custom: "picks" in c ? c.picks : [] };
+      warnings.push(`${id}: the preset ${c.preset} no longer exists, so its saved skills are kept as Custom`);
+    }
+  }
+  const installed = claudePlugins.installed();
+  const plugins = Object.fromEntries(Object.entries(prof.plugins).filter(([id]) => installed.some((r) => r.id === id)));
+  const later = installed.filter((r) => !(r.id in prof.plugins)).map((r) => r.id);
+  const notices = later.length ? [`not in this profile, so left as they are: ${later.join(", ")}`] : [];
+  const next: StackConfig = { ...cfg, categories, connected: prof.connected, parked: prof.parked, plugins, showAll: prof.showAll };
+  return { next, warnings, notices };
+}
+
+/**
+ * `profile use <name>`: under the writer lock, back up, save the outgoing
+ * profile, swap the rule files, write config, then make the disk match. A
+ * failure leaves config pointing at the target; using it again finishes the
+ * job. A shipped example is created on first use, like `profile split`
+ * makes hashstack's profile. A dry run only previews, and creates nothing.
+ */
+async function cmdProfileUse(name: string, mode: Mode) {
+  const saved = existsSync(join(PROFILES_DIR, name));
+  const shipped = saved ? null : example(ROOT, name);
+  if (!saved && !shipped) throw new Error(`no profile ${name}`);
+  const prof = saved ? readStack(PROFILES_DIR, name) : shipped;
+  const before = loadStack(HOME);
+  const target = prof && profileConfig(before, prof);
+  const planFor = (t: NonNullable<typeof target>) =>
+    stackPlan(t.next, { plugins: claudePlugins, manual: manualChanges(before, t.next), released: before.parked.filter((k) => !t.next.parked.some((x) => idOf(x) === idOf(k))) });
+  const p = target && planFor(target);
+  if (mode.json) {
+    const v = p ? preview(p) : { ops: [], lines: [], warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] };
+    return console.log(JSON.stringify({ ...v, warnings: [...(target?.warnings ?? []), ...v.warnings], notices: [...(target?.notices ?? []), ...v.notices] }, null, 2));
+  }
+  console.log(`rules    switch the rule files to ${name}`);
+  for (const w of target?.warnings ?? []) console.log(`warning  ${w}`);
+  for (const n of target?.notices ?? []) console.log(`note     ${n}`);
+  if (p) printPlan(p);
+  else console.log("this profile holds rule files only; your skills stay as they are");
+  if (mode.dryRun) return console.log("dry run: nothing saved or changed");
+  const release = acquireLock(HOME, `profile use ${name}`);
+  try {
+    ensureBackup();
+    if (shipped) newProfile(HOME, PROFILES_DIR, name, { rules: false, stack: shipped });
+    const savedAs = useProfile(HOME, PROFILES_DIR, name, stackSnapshot());
+    if (target) saveStack(HOME, target.next);
+    if (shipped) {
+      await wireRules(true, true);
+      saveProfile(HOME, PROFILES_DIR, name, shipped);
+    }
+    if (savedAs !== name) console.log(`saved current setup as "${savedAs}"`);
+    console.log(`active: ${name} (agents read it from their next session)`);
+    // Planned again under the lock, against the disk as it is now.
+    const now = target && planFor(target);
+    if (now?.ops.length) runSteps(now, { held: true, rerun: `hashstack profile use ${name}` });
+  } finally {
+    release();
+  }
+}
+
+async function cmdProfile(rest: string[], assumeYes: boolean) {
   const [sub, name] = [rest[0], rest.slice(1).find((a) => !a.startsWith("-"))];
   const fail = (msg: string) => {
     console.error(msg);
@@ -1049,26 +1268,33 @@ function cmdProfile(rest: string[]) {
   };
   try {
     if (!sub || sub === "list") {
-      const { active, list } = profiles(PROFILES_DIR);
-      if (!list.length) return console.log("no profiles yet. hashstack profile save <name> stores your current rule files.");
+      const { active, list, examples } = profileList();
+      if (!list.length) console.log("no profiles yet. hashstack profile save <name> stores your current rule files and stack.");
       for (const p of list) console.log(`  ${p.name === active ? "*" : " "} ${p.name.padEnd(20)} ${p.agents.join(", ") || "no rule files"}`);
+      for (const n of examples) console.log(`    ${n.padEnd(20)} example (hashstack profile use ${n} creates it)`);
       return;
     }
     if (!name) return fail(`usage: hashstack profile ${sub} <name>`);
     if (!PROFILE_NAME.test(name)) return fail(`profile names are lowercase letters, digits and dashes, like work or my-setup`);
-    if (sub === "use") {
-      const savedAs = useProfile(HOME, PROFILES_DIR, name);
-      console.log(`saved current rule files as "${savedAs}"\nactive: ${name} (agents read it from their next session)`);
-    } else if (sub === "save") {
-      saveProfile(HOME, PROFILES_DIR, name);
-      console.log(`saved current rule files as "${name}" (active)`);
-    } else if (sub === "new") {
-      newProfile(HOME, PROFILES_DIR, name, rest.includes("--empty"));
-      console.log(`created ${name}${rest.includes("--empty") ? " (empty)" : " from your current rule files"}. hashstack profile use ${name} switches to it.`);
-    } else if (sub === "remove") {
-      removeProfile(PROFILES_DIR, name);
-      console.log(`removed ${name}`);
-    } else fail("usage: hashstack profile list|use|save|new|remove <name>");
+    const dryRun = rest.includes("--dry-run");
+    if (sub === "use") return await cmdProfileUse(name, { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
+    if (sub !== "save" && sub !== "new" && sub !== "remove") return fail("usage: hashstack profile list|use|save|new|remove <name>");
+    const release = acquireLock(HOME, `profile ${sub} ${name}`);
+    try {
+      if (sub === "save") {
+        saveProfile(HOME, PROFILES_DIR, name, stackSnapshot());
+        console.log(`saved current rule files and stack as "${name}" (active)`);
+      } else if (sub === "new") {
+        const empty = rest.includes("--empty");
+        newProfile(HOME, PROFILES_DIR, name, empty ? { rules: false, stack: null } : { rules: true, stack: stackSnapshot() });
+        console.log(`created ${name}${empty ? " (empty)" : " from your current rule files and stack"}. hashstack profile use ${name} switches to it.`);
+      } else {
+        removeProfile(PROFILES_DIR, name);
+        console.log(`removed ${name}`);
+      }
+    } finally {
+      release();
+    }
   } catch (err) {
     fail((err as Error).message);
   }
@@ -1176,6 +1402,8 @@ const USAGE = `usage: hashstack <command> [--yes]
   status [--json] | doctor categories, context bill, health (read-only)
   skills [--json] [--agent a] [--owner o] [--parked] [--dupes]
                            every skill any agent can see (read-only)
+  skills show <id>         print one skill's SKILL.md (read-only)
+  projects [add <folder>]  project folders whose skills are listed too
   stack [--json]           categories: each one's preset, Custom picks or off
   stack set <c> <preset|off> | stack pick <c> <skill>… --add [<skill>… --drop]
                            choose, preview, then make the disk match
@@ -1196,8 +1424,9 @@ const USAGE = `usage: hashstack <command> [--yes]
   backup [list] | restore <id>   agents' rule and settings files
   park | unpark <id>       turn a skill off without deleting it, or back on
   delete <id>              delete a skill, keeping a backup (restore <id> puts it back)
-  plugin on|off <id>       turn a Claude plugin on or off, through claude plugin
-  profile list|use|save|new|remove <name>   switch between sets of rule files
+  plugin list | on|off <id>  Claude plugins; turn one on or off, through claude plugin
+  profile list|use|save|new|remove <name>   save and switch whole setups: rule files,
+                           categories, parked skills, plugins (use --dry-run [--json])
   ui [--port N] [--no-open] local control panel in your browser
     [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
   secrets                  where secrets go`;
@@ -1233,7 +1462,7 @@ async function main() {
     case "restore": await cmdRestore(arg, yes); break;
     case "profile":
       if (rest[0] === "split") await cmdProfileSplit(yes);
-      else cmdProfile(rest);
+      else await cmdProfile(rest, yes);
       break;
     case "secrets": cmdSecrets(); break;
     case "ui": {
@@ -1254,6 +1483,7 @@ async function main() {
     case "unpark":
     case "delete": await cmdSkill(cmd, arg, yes); break;
     case "plugin": await cmdPlugin(rest, yes); break;
+    case "projects": await cmdProjects(rest, yes); break;
     case "stack": await cmdStack(rest, yes); break;
     case "sources": cmdSources(rest); break;
     case "compare": cmdCompare(rest); break;

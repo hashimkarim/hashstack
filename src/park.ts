@@ -412,15 +412,23 @@ export function restore(home: string, backupId: string, env: NodeJS.ProcessEnv, 
 
 // ---------------------------------------------------------------- skills inside Claude plugins
 
-/** The plugin's current record, if a skill in it can be parked: Claude must have said where it reads the plugin from. */
+/** Why a skill in this plugin can't be parked, or null. Claude must have said where it reads the plugin from. */
+export function pluginParkRefusal(home: string, plugin: string, records: PluginRecord[]): string | null {
+  const rec = records.find((p) => p.id === plugin);
+  if (!rec) return `${plugin} isn't an installed Claude plugin (claude plugin list)`;
+  if (rec.readFromFolder) return NOT_PARKABLE;
+  if (rec.enabled === "unknown") return `\`claude plugin list\` didn't answer, so hashstack can't tell where Claude reads ${plugin} from; parking a plugin skill needs \`claude\` on your PATH`;
+  if (inside(join(home, ".claude", "plugins", "marketplaces"), rec.installPath)) return NOT_PARKABLE;
+  return null;
+}
+
+/** The plugin's current record, if a skill in it can be parked. */
 function parkablePlugin(home: string, key: PluginKey, io: Io): PluginRecord {
   if (!PLUGIN.test(key.plugin) || !FOLDER.test(key.skill)) throw new Error(`not a skill address: ${JSON.stringify(key)}`);
-  const rec = (io.plugins ?? NO_PLUGINS).installed().find((p) => p.id === key.plugin);
-  if (!rec) throw new Error(`${key.plugin} isn't an installed Claude plugin (claude plugin list)`);
-  if (rec.readFromFolder) throw new Error(NOT_PARKABLE);
-  if (rec.enabled === "unknown") throw new Error(`\`claude plugin list\` didn't answer, so hashstack can't tell where Claude reads ${key.plugin} from; parking a plugin skill needs \`claude\` on your PATH`);
-  if (inside(join(home, ".claude", "plugins", "marketplaces"), rec.installPath)) throw new Error(NOT_PARKABLE);
-  return rec;
+  const records = (io.plugins ?? NO_PLUGINS).installed();
+  const why = pluginParkRefusal(home, key.plugin, records);
+  if (why) throw new Error(why);
+  return records.find((p) => p.id === key.plugin)!;
 }
 
 /**

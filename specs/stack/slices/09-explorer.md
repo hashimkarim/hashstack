@@ -67,3 +67,97 @@ The Stack tab. Every action goes through the same lock and confirm.
 ## Feedback that would change this
 The user wants bulk actions (park all Figma skills), which would be a
 follow-up slice.
+
+## Outcome
+
+The Skills tab ships as `web/src/components/explorer.tsx`. It is a table
+(name, owner, the agents that read it, tokens, state) with search, filters
+for agent, owner, state and duplicates, a folder scope, and "Add project
+folder". A row opens a Sheet that shows SKILL.md in a `<pre>` as a React
+text node. Below the table are Claude's plugins, each with a switch, and the
+deleted skills, each with Restore. A drift banner appears per plugin.
+
+New CLI surface:
+- `skills show <id> [--json]`: a bounded read of 256 KB; a cut is reported
+  out of band. On the API it becomes the `x-hashstack-truncated` header.
+- `plugin list [--json]`: lists plugins that are off too.
+- `projects [add <folder>]`.
+- `skills --json` rows carry `parkRefused`, which comes from `pluginParkRefusal`
+  in `src/park.ts`, the same check park runs.
+- `status --json` gains `home` (for `~/…` display), `projects` and
+  `deleted`.
+
+`runCli` in `src/ui.ts` now decodes child output as a stream, so a multibyte
+character split across chunks stays whole. The oversized-SKILL.md test
+covers it.
+
+Explorer actions agree with apply. After each one, `stack apply --dry-run`
+is empty (tests/explorer.test.ts):
+- Parking a category's pick unticks it, and the category becomes Custom.
+- Unparking a managed, unpicked skill ticks it again when exactly one
+  category offers it; otherwise the CLI notes that the next apply parks it
+  again.
+- Deleting a pick, or a skill a connected connector brings, is refused.
+- Parking a connector's skill stays an explicit park, which wins with a
+  warning.
+
+Both spellings, an id and `<root>:<folder>`, take this route. It applies
+only to global rows; a project row is parked or deleted as itself, which
+slice 10's trial removal needs.
+
+Calls this slice made where the spec was silent:
+- **Column order:** name, owner, read by, tokens, state. Read by and tokens
+  hide below 640 px, where the sheet shows them. Each agent has a fixed slot
+  in Read by, so an agent sits in the same column on every row.
+- **Near-duplicates:** shown inline, as "Similar" in the row and in the
+  sheet's Duplicates list. The "Duplicates only" filter includes them, like
+  `skills --dupes`. Same-name rows say where they live ("Duplicate in
+  .agents").
+- **A parked skill's text isn't shown.** The reader says "unpark it to read
+  it", and the CLI refuses parked rows. Reading from the park store would
+  need a second reader path.
+- **`project-add {dir}` is the one action that takes a path.** The slice asks
+  for the field. The server checks only that it is an absolute string of at
+  most 1024 characters. The CLI runs `checkProjectDir`, which slice 10 is
+  extending.
+- **Plugins get their own list.** Disabled plugins have no rows, so without
+  it a plugin switched off could never be switched on again.
+- **The Sheet closes when an action is confirmed,** the plugin switch
+  included, so the activity panel isn't hidden behind it.
+- **The unpark confirm hedges** ("if exactly one category offers it…"). The
+  panel can't see which sources a category offers the way the CLI does, and
+  the CLI prints what it did.
+- **Pre-existing panel issues, fixed:**
+  - The tab row wraps under 768 px instead of clipping.
+  - `main` gains bottom room while the activity panel is open.
+  - Each category has its own shade in the token bar, keyed by its place in
+    the manifest.
+
+Visual review:
+- **Compare against before-09: accepted.** Only the tab row and the
+  category swatch changed. The narrow Stack body, offset by the wrapped tab
+  row, is pixel-identical.
+- **Two unprimed critiques ran.** Fixed from them:
+  - duplicate rows didn't say where they live;
+  - the clipped "Duplicate" label;
+  - the delete confirm's backup path;
+  - reader icons that shifted column from row to row;
+  - shades that changed with size.
+
+  Left as they are, with the reason:
+  - The sidebar background stops in full-page captures. It is a sticky
+    panel the height of the window, which isn't visible in a real window.
+  - A heading cut under the sticky bar in `stack-activity-end`. That is
+    where the page was scrolled.
+  - Paths break mid-word in the narrow sheet. Paths have no spaces to wrap
+    at.
+  - The narrow table drops Read by and Tokens. This is the column decision
+    above.
+  - The tab row takes two lines at 400 px. This is the chosen fix for the
+    clipping.
+  - Faint unconfirmed-agent icons. This is intentional: they mark readers no
+    doc or probe confirms.
+  - The Skills count updates about a second after an action finishes. It is
+    fetched after the state reload.
+  - Taste notes on the Stack tab (the Recommended chip, Off cards fully
+    expanded, the Listed chip contrast). These predate this slice.

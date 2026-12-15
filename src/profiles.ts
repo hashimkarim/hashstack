@@ -1,5 +1,7 @@
 // Backups of agents' rule and settings files, and profiles: named copies of
-// the three rule files that can be swapped in place.
+// the three rule files that can be swapped in place, each with the stack
+// choices saved beside them (stack.json; specs/stack/data.md, "Stack
+// profile"). Applying those choices is cli.ts's job; this module only stores them.
 //
 // Paths are a fixed allowlist relative to HOME, so a backup can never pick up
 // sign-in tokens (.claude/.credentials.json, .codex/auth.json,
@@ -7,6 +9,7 @@
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { stackFields, type SavedChoice, type StackFields } from "./stack-config.ts";
 
 export const RULE_FILES = { claude: ".claude/CLAUDE.md", codex: ".codex/AGENTS.md", gemini: ".gemini/GEMINI.md" } as const;
 export type RuleAgent = keyof typeof RULE_FILES;
@@ -90,19 +93,53 @@ function snapshot(home: string, dir: string, name: string) {
   }
 }
 
-/** Saves the current rule files under a name, which becomes the active profile. */
-export function saveProfile(home: string, dir: string, name: string) {
+// ---------------------------------------------------------------- stack choices
+export type StackProfile = StackFields<SavedChoice>;
+const stackPath = (dir: string, name: string) => join(dir, name, "stack.json");
+
+/** A stack profile's JSON, checked; `where` names it in errors. */
+export function parseStack(json: unknown, where: string): StackProfile {
+  if (typeof json !== "object" || json === null || Array.isArray(json) || (json as { version?: unknown }).version !== 1) throw new Error(`${where}: not a stack profile ("version": 1)`);
+  return stackFields<SavedChoice>(json as Record<string, unknown>, where, true);
+}
+
+/** A profile's saved stack choices, or null when it holds rule files only. */
+export function readStack(dir: string, name: string): StackProfile | null {
+  const p = stackPath(dir, name);
+  return existsSync(p) ? parseStack(JSON.parse(readFileSync(p, "utf8")), p) : null;
+}
+
+function writeStack(dir: string, name: string, stack: StackProfile) {
+  const p = stackPath(dir, name);
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, JSON.stringify({ version: 1, ...stack }, null, 2) + "\n");
+}
+
+/** The shipped example profiles (stack/profiles/<name>.json), by name. */
+const examplesDir = (root: string) => join(root, "stack", "profiles");
+export const exampleNames = (root: string): string[] =>
+  existsSync(examplesDir(root)) ? readdirSync(examplesDir(root)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).filter((n) => PROFILE_NAME.test(n)).sort() : [];
+export function example(root: string, name: string): StackProfile | null {
+  if (!exampleNames(root).includes(name)) return null;
+  const p = join(examplesDir(root), `${name}.json`);
+  return parseStack(JSON.parse(readFileSync(p, "utf8")), p);
+}
+
+/** Saves the current rule files and `stack` under a name, which becomes the active profile. */
+export function saveProfile(home: string, dir: string, name: string, stack: StackProfile) {
   checkName(name);
   snapshot(home, dir, name);
+  writeStack(dir, name, stack);
   writeMeta(dir, { active: name });
 }
 
-/** A new profile from the current files, or empty. It doesn't become active. */
-export function newProfile(home: string, dir: string, name: string, empty: boolean) {
+/** A new profile, holding the current rule files if `rules`, and `stack` unless it is null. It doesn't become active. */
+export function newProfile(home: string, dir: string, name: string, from: { rules: boolean; stack: StackProfile | null }) {
   checkName(name);
   if (existsSync(join(dir, name))) throw new Error(`profile ${name} already exists`);
-  if (empty) mkdirSync(join(dir, name), { recursive: true });
-  else snapshot(home, dir, name);
+  mkdirSync(join(dir, name), { recursive: true });
+  if (from.rules) snapshot(home, dir, name);
+  if (from.stack) writeStack(dir, name, from.stack);
 }
 
 /** A free name: `base`, else `base-2`, `base-3`… */
@@ -112,13 +149,20 @@ export function freeName(dir: string, base: string): string {
   return name;
 }
 
-/** Switches the live rule files to a profile, saving the current ones first. Returns where they were saved. */
-export function useProfile(home: string, dir: string, name: string): string {
+/**
+ * Switches the live rule files to a profile, saving the current ones and
+ * `outgoing` (the stack choices now) into the active profile first. Using the
+ * active profile again doesn't overwrite its stack choices: re-applying them
+ * is how an interrupted switch is finished. Returns where the current files
+ * were saved.
+ */
+export function useProfile(home: string, dir: string, name: string, outgoing: StackProfile): string {
   checkName(name);
   if (!existsSync(join(dir, name))) throw new Error(`no profile ${name}`);
   const { active } = profiles(dir);
   const savedAs = active ?? freeName(dir, "my-setup");
   snapshot(home, dir, savedAs);
+  if (savedAs !== name) writeStack(dir, savedAs, outgoing);
   for (const rel of Object.values(RULE_FILES)) {
     const kept = join(dir, name, rel);
     const live = join(home, rel);

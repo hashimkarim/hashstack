@@ -108,7 +108,8 @@ write to rule files by hand, and put no secrets in the chat (see
 |---|---|
 | `init` | Detect agents, wire core rules, interview, set categories to their recommended presets |
 | `status` / `doctor` | Agents, each category's choice, your context bill, health (read-only) |
-| `skills [--json] [--agent a] [--owner o] [--parked] [--dupes]` | Every skill any agent can see: who reads it, who owns it, what it costs, and its duplicates (read-only) |
+| `skills [--json] [--agent a] [--owner o] [--parked] [--dupes]`, `skills show <id>` | Every skill any agent can see: who reads it, who owns it, what it costs, and its duplicates; `show` prints one skill's `SKILL.md` (read-only) |
+| `projects`, `projects add <folder>` | The project folders whose skills are listed too |
 | `stack [--json]`, `stack set <category> <preset\|off>`, `stack pick <category> <skill>… --add [<skill>… --drop]`, `stack apply`, `stack adopt <id>` | Choose skills by category, then make the disk match; `--dry-run` shows the steps and changes nothing ([below](#categories-and-presets)) |
 | `sources [<id>] [--all] [--json]` | Each source's curated skills; `--all` lists every skill it has at its pin ([below](#everything-upstream-compare-and-try)) |
 | `compare <category> [presets…] [--json]` | Presets side by side: skills, cost, needs, licence, check notes and conflicts with your picks (read-only) |
@@ -119,9 +120,9 @@ write to rule files by hand, and put no secrets in the chat (see
 | `rewire [--all] [--backup]` | Refresh rule files after editing your overlay; `--all` also writes them for Claude Code, Codex and Gemini/Antigravity before they're installed; `--backup` backs up first |
 | `backup [list]`, `restore <id>` | Back up your agents' rule and settings files, list backups, put one back |
 | `park` / `unpark <id>`, `delete <id>`, `restore <backup>` | Turn a skill off without losing it, bring it back, or delete it with a backup first ([below](#parking-and-deleting-skills)) |
-| `plugin on\|off <id>` | Turn a Claude plugin on or off, through Claude's own `claude plugin` ([below](#skills-inside-claude-plugins)) |
-| `profile list\|use\|save\|new\|remove <name>` | Switch between named sets of rule files |
-| `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, categories, connectors, deploy targets |
+| `plugin list [--json]`, `plugin on\|off <id>` | List Claude's plugins, on and off; turn one on or off through Claude's own `claude plugin` ([below](#skills-inside-claude-plugins)) |
+| `profile list\|use\|save\|new\|remove <name>` | Save and switch whole setups: rule files, categories, parked skills, plugin switches ([below](#backups-and-profiles)); `use --dry-run` shows the steps |
+| `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, categories, every skill, connectors, deploy targets |
 | `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
 
@@ -137,7 +138,13 @@ same name are flagged as duplicates; rows with very similar descriptions are
 flagged as near-duplicates, as a hint only. Where agents read skills is a
 table with a confidence mark per agent: documented, confirmed by probe, or
 unconfirmed. The command only reads; it never looks inside the park folder,
-and `status` counts the same rows.
+and `status` counts the same rows. A plugin skill that can't be parked says
+why, in the list and as `parkRefused` in `--json`.
+
+`hashstack skills show <id>` prints a skill's `SKILL.md`, up to its first
+256 KB. Project folders are added with `hashstack projects add <folder>`: an
+absolute path to an existing folder that isn't your home folder. hashstack
+never searches for projects on its own.
 
 ### Categories and presets
 
@@ -213,13 +220,35 @@ combine them with hashstack's. **Merge** puts the core at the top and keeps
 yours below. **Profiles** keeps them apart: your files become the profile
 `my-setup`, and hashstack's rules get a profile of their own, `hashstack`.
 
-A profile is a named copy of the three rule files. Switching to one rewrites
-the files in place; agents pick it up in their next session. Switching saves
-the active profile first, so edits made since are kept. Add as many as you
-like: `profile new <name>` copies your current files (`--empty` starts
-blank), `profile save <name>` stores the current files under a name, and
-`profile remove <name>` deletes one that isn't active. The control panel
-lists them and switches with one click.
+A profile is a saved setup: the three rule files, each category's choice,
+connected connectors, skills you parked by hand, and whether each Claude
+plugin is on. Switching to one rewrites the rule files in place, saves the
+profile's choices as yours, and makes the disk match through the same steps
+as `stack apply`; agents pick it up in their next session. Switching saves
+the active profile first, so edits made since are kept. Skills you leave are
+parked, so switching back is instant and works offline; only a skill that
+was never installed is downloaded, at its pinned commit. `profile use
+<name> --dry-run` prints the steps first.
+
+- If a step fails, your choices already point at the new profile and the
+  output names what's left; `profile use <name>` again finishes it. Using
+  the active profile again puts its saved choices back (that's how it
+  finishes), so run `profile save <name>` first to keep changes made since.
+- Plugins switch only if the profile names them and they're still
+  installed. A plugin installed after the profile was saved is left as it is
+  and listed as "not in this profile".
+- A preset that no longer exists becomes Custom with the skills it picked
+  when the profile was saved, with a warning.
+- A profile made with `--empty` holds no choices: switching to it swaps the
+  rule files and leaves your skills as they are.
+
+One example ships: **minimal**, core rules only and every category off.
+`profile use minimal` creates it the first time. Add as many as you like:
+`profile new <name>` copies your current setup (`--empty` starts blank),
+`profile save <name>` stores the current setup under a name, and `profile
+remove <name>` deletes one that isn't active. The control panel lists them,
+with minimal, and shows what a switch will park, unpark, download and
+switch before it runs.
 
 ### Parking and deleting skills
 
@@ -240,10 +269,16 @@ session.
   as the link. What it points to is never touched.
 - hashstack never parks over something. If the original place is taken
   again when you unpark, it stops and shows you both copies.
+- Parking a skill a category picks unticks it there, so that category
+  becomes Custom; the plan is shown before anything changes. Unparking a
+  skill hashstack installed ticks it again, when exactly one category offers
+  it. Otherwise no category picks it, and the next apply parks it again.
 
 **Deleting** is a separate, explicit step. It parks the skill and then moves
 it to `~/.config/hashstack/backups/skills/`. `hashstack restore <backup>`
-puts it back where it was, links and lockfile entry included.
+puts it back where it was, links and lockfile entry included. A skill that a
+category picks or a connector brings can't be deleted while it does, because
+the next apply would install it again: park it or disconnect first.
 
 Each of these asks before it changes anything (`--yes` skips the question).
 They run one at a time: if one is already running, the next reports that
@@ -257,7 +292,9 @@ Claude's settings, its list of installed plugins or its marketplaces.
 
 - **`plugin off` is the switch Claude supports.** `hashstack plugin off <id>`
   runs `claude plugin disable <id>` and then checks that the plugin really is
-  off; `plugin on` does the reverse.
+  off; `plugin on` does the reverse. `plugin list` shows every installed
+  plugin, including the ones that are off (their skills aren't listed,
+  because no agent loads them).
 - **You can park a single skill inside a plugin.** Only that skill's folder
   moves; the plugin's other skills, commands, hooks and manifest stay.
   hashstack needs `claude` on your PATH for this, to see where Claude reads
@@ -285,8 +322,8 @@ images from [provider-icons](https://github.com/agenticdriver/provider-icons)
 on jsDelivr, at the latest 1.x release so new marks appear without a
 hashstack update. They load as images, which can't run code; without a
 connection the page shows lettered tiles instead. A sidebar holds the
-token count, grouped by category, with your rule profiles pinned to its
-foot; agents, the stack, connectors and deploy targets each get a tab. The
+token count, grouped by category, with your profiles pinned to its
+foot; agents, the stack, every skill, connectors and deploy targets each get a tab. The
 Stack tab has one card per category: a select with its presets (the
 recommended one is marked), Custom when your ticks match no preset, and
 Off; under it, the category's skills grouped by source, with credit,
@@ -299,10 +336,25 @@ cached), to tick like the curated ones. **Compare** opens the category's
 presets side by side, each with **Use this** and **Try in a project…**; the
 latter takes a typed folder path (or one of your recent project folders) and
 shows the steps before installing. Connectors turn on and off
-with a switch that moves once the command has finished. Its token count
+with a switch that moves once the command has finished.
+
+The **Skills** tab is the `hashstack skills` list as a table: name, owner,
+the agents that read it, its token cost and its state. You can search names
+and descriptions, filter by agent, owner, state and duplicates, and narrow
+it to your home folder or one project folder (add one there by typing its
+path; the CLI checks it). Opening a row shows its `SKILL.md` as plain text,
+never rendered, beside where it lives, who owns it, its source, licence and
+duplicates. From there you can park or unpark it, delete it (the confirm
+names where the backup goes) or turn its Claude plugin off. Deleted skills
+are listed with **Restore**, and Claude's plugins, including the ones that
+are off, each have a switch. When a parked skill has come back, a banner
+says so, with **Park again** and **Keep it**. Every one of these runs the
+CLI command for it, with the same confirm and the same one-at-a-time lock.
+
+The sidebar's token count
 covers the core, your overlay and installed skill descriptions; plugin
-skills and MCP servers aren't counted. You can add, edit
-and remove deploy targets there too. The form takes secret *references* only
+skills and MCP servers aren't counted. The Deploy targets tab adds, edits
+and removes deploy targets. The form takes secret *references* only
 (an environment variable, GitHub secret, keychain entry or key file path, in
 separate fields), checks them in the page with the same rules as the CLI, and
 the server checks again before anything is saved. A value in a recognisable

@@ -257,7 +257,23 @@ type SkillRow = {
   near: { id: string; score: number }[];   // similar descriptions (shingles), advisory
   behind?: { have: string; pin: string };  // slice 12
 };
+// `skills --json` adds, per row, why park would refuse it (park.ts decides; set only for plugin skills):
+type ListedRow = SkillRow & { parkRefused?: string };
+// `skills show <id> --json`: the row's SKILL.md, read up to 256 KB. Live rows only; a parked or missing row is refused.
+type SkillText = { id: string; text: string; bytes: number; truncated: boolean };
+// `plugin list --json`: every installed plugin, on or off (disabled plugins have no rows).
+type PluginListed = { id: string; version: string; enabled: boolean | "unknown"; parkRefused?: string };
 ```
+
+Explorer actions agree with apply: after any of them, `stack apply --dry-run`
+has nothing to do.
+- Parking a skill a category picks unticks it there (`stack pick … --drop`),
+  so the category becomes Custom; nothing is added to config `parked`.
+- Unparking a managed skill that no category picks ticks it again when
+  exactly one released category offers it; otherwise it is a plain unpark,
+  and the next apply parks it again (the CLI says so).
+- Deleting a skill a category picks, or a connected connector brings, is
+  refused: apply would install it again.
 
 `status --json` carries `stack` (categories with mode, resolved picks, conflicts
 and the plan preview) and a token count computed from active rows. Parked rows
@@ -280,7 +296,10 @@ type CategoryState = {
   pairs: { refs: SkillRef[]; why: string }[];   // skills in this card that install into one folder: ticking one unticks the other
 };
 type Status = {
-  stack: { categories: CategoryState[]; conflicts: Warning[]; plan: Preview; notices: string[]; projects: string[] };   // projects: config `projects`, for Try's recent folders
+  stack: { categories: CategoryState[]; conflicts: Warning[]; plan: Preview; notices: string[] };
+  home: string;                // for showing paths as ~/…
+  projects: string[];          // config.projects that pass checkProjectDir; also Try's recent folders
+  deleted: { id: string; origin: string; deletedAt: string }[];   // skill backups, for Restore
   connectors: { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }[];
   // …agents, rules, core, skills (token bill), deploy, deployRules, setup: unchanged
 };
@@ -354,12 +373,12 @@ type Op =
   | { op: "swap"; parkId: string; out: SkillRef }   // two managed picks that share a folder: `out` (in place) takes the park slot, the parked one comes back
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: "global" | { project: string } }   // refs[i] names names[i], so the install record is keyed without the manifest
   | { op: "plugin"; id: string; enabled: boolean }
-  | { op: "rules"; profile: string }
   | { op: "manual"; source: string; note: string };   // printed, never run
 ```
 
-- **Order:** rules, unpark, park, swap, install (one `npx` per repo, ref and
-  scope), plugin, manual.
+- **Order:** unpark, park, swap, install (one `npx` per repo, ref and
+  scope), plugin, manual. A profile switch swaps the rule files before these
+  steps, not as one (see "Stack profile").
 - **Two picks for one folder** (a radio pair) swap through apply. A folder
   has one park slot (the park id hashes the folder's key), so:
   - The first switch parks the old pick and installs the new one; the old
@@ -389,11 +408,14 @@ type Op =
 - **The executor** stops at the first failure and returns
   `{ done, failed?, remaining }`. Running it again converges.
 
-## Stack profile: `~/.config/hashstack/profiles/<name>/stack.json` (I/O `src/profiles.ts`, apply `src/apply.ts`)
+## Stack profile: `~/.config/hashstack/profiles/<name>/stack.json` (I/O `src/profiles.ts`, apply `src/cli.ts` through `src/apply.ts`)
 
 ```jsonc
 { "version": 1,
-  "categories": { /* same shape as config */ },
+  "categories": {                       // config's shape, except a preset also keeps the picks it resolved to
+    "design": { "preset": "frontend-design-unslop", "picks": ["anthropic-skills:frontend-design", "unslop:unslop"] },
+    "coding": { "custom": ["dzhng-skills:review"] },
+    "academic": "off" },
   "connected": ["…"],
   "parked": [ /* ParkKey */ ],
   "plugins": { "frontend-design@claude-plugins-official": true },   // every installed plugin's state when saved
@@ -401,12 +423,27 @@ type Op =
 ```
 
 - The rule files stay beside it, exactly as `profiles.ts` stores them today.
+  A profile without `stack.json` (made with `--empty`) switches the rule
+  files only and leaves the stack as it is.
+- Saving takes config's choices (desired state), and for plugins config's
+  switch first, then each installed plugin's live state; a plugin whose state
+  is unknown is left out.
+- **Switching** (`profile use <name>`), under the writer lock: back up (the
+  first time, as for any rule write), save the outgoing profile's rule files
+  and `stack.json`, swap the rule files and mark the target active, write
+  config (keeping `setupDone` and `projects`), then plan and apply. Using the
+  active profile again doesn't save it first: it re-applies the saved
+  choices, which is how a failed switch is finished.
+- A key that the old config parked by hand and the new one doesn't is
+  unparked, unless something else still parks it (a managed skill nobody
+  selects).
 - The shipped example is `stack/profiles/minimal.json`: everything off, nothing
   connected, no parks, no plugin keys, and core-only rules. `profile use
-  minimal` creates it on first use, so `status` stays read-only.
+  minimal` creates it on first use, so `status` stays read-only; until then
+  `status --json` lists it in `rules.profiles.examples`.
 - **Plugins:** applying a profile toggles only the plugins it names that are
-  still installed. Plugins installed later are left as they are and listed as
-  "not in this profile".
+  still installed; those become config's `plugins`. Plugins installed later
+  are left as they are and listed as "not in this profile".
 - **Unknown preset:** a preset that no longer exists falls back to Custom with
   the saved picks, and a warning is shown.
 
@@ -430,9 +467,21 @@ the CLI runs:
 `--dry-run --json` (which saves and changes nothing) and returns its
 `Preview`. The panel's Apply confirm shows it.
 
+- `project-add {dir}`: the one action that takes a path. The server checks
+  only that it is an absolute string of at most 1024 characters; `projects
+  add` validates it with `checkProjectDir`.
+
+The `skill-*` actions take ids only (a park id, or a skill backup id for
+restore), never a `<root>:<folder>` address or a path; `plugin-set` takes a
+`<plugin>@<marketplace>` id. The CLI looks each id up again in a fresh scan
+and refuses a stale one.
+
 New reads, each running the CLI with the token required:
-- `GET /api/skills`
-- `GET /api/skill?id=` returns SKILL.md as plain text, capped at 256 KB.
+- `GET /api/skills` returns `{ skills: ListedRow[]; plugins: PluginListed[] }`
+  from `skills --json` and `plugin list --json`.
+- `GET /api/skill?id=` returns SKILL.md as plain text, capped at 256 KB
+  (`x-hashstack-truncated: <file bytes>` when cut). Errors are fixed strings,
+  never the CLI's output.
 - `GET /api/upstream?source=` runs `sources <id> --all --json`: the source's
   whole listing, fetched once per pin and cached.
 - `GET /api/compare?category=&presets=` runs `compare <category> [presets…] --json`.

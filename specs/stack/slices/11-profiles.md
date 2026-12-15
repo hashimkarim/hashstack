@@ -67,3 +67,52 @@ Backups, `profile split`, rule ownership tests.
 
 ## Feedback that would change this
 The user wants profiles to skip plugins, or to ship more examples.
+
+## Outcome
+
+Shipped. `profile save|new` store `stack.json` beside the rule files;
+`profile use` switches both under the writer lock, with `--dry-run [--json]`
+as the preview the panel shows. Minimal ships as `stack/profiles/minimal.json`
+and is created on first use. Tests: `tests/profile-cli.test.ts` (round trip,
+plugin keys, unknown preset, injected download failure and rerun, rule-only
+profiles and `profile split`), a planner test for released parks, and a
+panel test for the preview and the example name. Shots:
+`assets/before-11/`, `assets/after-11/` (`profile-menu-*`,
+`profile-preview-*`, `profile-minimal-*`).
+
+Calls the slice left open:
+- **A preset in `stack.json` keeps its resolved picks** (`{preset, picks}`),
+  so the Custom fallback has something to fall back to. data.md updated.
+- **No `rules` op.** The rule swap happens before the steps, at the same
+  point as the config write: if it were a step after the config write, a
+  crash between them would make the rerun save the target's choices into
+  the profile being left. data.md's Op list no longer names it.
+- **Using the active profile again doesn't save its stack first.** It
+  re-applies the saved choices, which is how a failed switch converges
+  without overwriting either profile. Its rule files are still saved first,
+  as before.
+- **A switch unparks hand parks the target doesn't list** (`Want.released`),
+  unless something else still parks them, so "re-applies all of it" holds
+  for extra parks too.
+- **"Back up, as today" = the first-write backup** (`ensureBackup()`); a
+  switch doesn't make a new backup each time.
+- **No confirm on `profile use`,** as before; the panel confirms from the
+  preview. The CLI prints the plan before applying.
+- **A profile without `stack.json` (`--empty`) switches rules only**, so
+  `profile split`'s internal switch leaves the stack alone.
+- **Saving records config's plugin switch first, then the live state; unknown
+  states are left out.** After a switch the profile's still-installed plugin
+  keys become config `plugins`; a plugin no longer installed is skipped
+  without a warning.
+- **Minimal's rules come from `wireRules(true, true)`**, which includes the
+  user's overlay if they have one (rule wiring is a firewall).
+- **`status --json` gains `rules.profiles.examples`** (shipped profiles not
+  created yet); the panel lists them as "Example". A missing source in a
+  Custom pick shows the resolver's existing "not offered" notice.
+- **Preview wording:** "Swaps the rule files, then unparks 2, parks 4,
+  downloads 1, disables 1 plugin." (the order of the step list), and one
+  line for plugins installed later: "not in this profile, so left as they
+  are: …". Pre-existing panel issues the critique raised (the narrow tab row
+  drops "Deploy targets", the confirm dialog focuses Cancel, the backup time
+  is written with dashes, notices share the warning colour) are left alone:
+  they're shared components outside this slice.

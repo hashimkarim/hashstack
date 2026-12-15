@@ -8,13 +8,15 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { Sidebar } from "@/components/sidebar"
 import { AgentsPanel, ConnectorsPanel } from "@/components/panels"
 import { StackPanel } from "@/components/stack"
+import { ExplorerPanel, useSkills, type Skills } from "@/components/explorer"
 import { DeployPanel } from "@/components/deploy"
 import { ActivitySheet, ConfirmDialog } from "@/components/overlays"
 import { Setup } from "@/components/setup"
 import { api, rulesOk, type State } from "@/lib/hashstack"
 import { PanelProvider, usePanel } from "@/lib/panel"
+import { cn } from "@/lib/utils"
 
-const TABS = ["agents", "stack", "connectors", "deploy"] as const
+const TABS = ["agents", "stack", "skills", "connectors", "deploy"] as const
 type Tab = (typeof TABS)[number]
 const savedTab = (): Tab => {
   try {
@@ -25,20 +27,22 @@ const savedTab = (): Tab => {
   }
 }
 
-function counts(s: State): Record<Tab, string> {
+function counts(s: State, skills: Skills): Record<Tab, string> {
   const found = s.agents.filter((a) => a.found)
   const released = s.stack.categories.filter((c) => !c.comingSoon)
   return {
     agents: `${found.filter((a) => rulesOk(a.rules)).length}/${found.length}`,
     stack: `${released.filter((c) => c.mode !== "off").length}/${released.length}`,
+    skills: String(skills.skills.length),
     connectors: `${s.connectors.filter((c) => c.on).length}/${s.connectors.length}`,
     deploy: String(s.deploy.length),
   }
 }
-const LABELS: Record<Tab, string> = { agents: "Agents", stack: "Stack", connectors: "Connectors", deploy: "Deploy targets" }
+const LABELS: Record<Tab, string> = { agents: "Agents", stack: "Stack", skills: "Skills", connectors: "Connectors", deploy: "Deploy targets" }
 
 function Panel() {
-  const { state: s, error, run, confirm, reload, running } = usePanel()
+  const { state: s, error, run, confirm, reload, running, activity } = usePanel()
+  const skills = useSkills(s)
   const [tab, setTab] = useState<Tab>(savedTab)
   const [setupOpen, setSetupOpen] = useState(false)
   const booted = useRef(false)
@@ -102,7 +106,7 @@ function Panel() {
     </p>
   )
   if (!s) return fatal
-  const n = counts(s)
+  const n = counts(s, skills)
 
   return (
     <>
@@ -111,9 +115,9 @@ function Panel() {
         <Sidebar s={s} onJump={jump} />
         <Tabs value={tab} onValueChange={(v) => choose(v as Tab)} className="min-w-0 gap-0">
           <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-background/85 px-6 pt-3 backdrop-blur-md max-md:static">
-            <TabsList variant="line" aria-label="Sections" id="tabs" className="h-10 flex-1 justify-start gap-1 overflow-x-auto [scrollbar-width:none] max-md:order-2 max-md:basis-full">
+            <TabsList variant="line" aria-label="Sections" id="tabs" className="h-10 flex-1 justify-start gap-1 overflow-x-auto [scrollbar-width:none] max-md:order-2 max-md:h-auto max-md:basis-full max-md:flex-wrap max-md:overflow-visible">
               {TABS.map((t) => (
-                <TabsTrigger key={t} value={t} id={`tab-${t}`} aria-controls={`panel-${t}`} className="flex-none px-2.5 pb-2">
+                <TabsTrigger key={t} value={t} id={`tab-${t}`} aria-controls={`panel-${t}`} className="flex-none px-2.5 pb-2 max-md:h-9">
                   {LABELS[t]}
                   <span id={`count-${t}`} className="rounded-full bg-muted px-1.5 text-xs font-normal text-muted-foreground tabular-nums">
                     {n[t]}
@@ -131,13 +135,17 @@ function Panel() {
             </div>
           </header>
           {fatal}
-          <main className="w-full max-w-4xl px-6 pt-6 pb-24">
+          {/* Room below the last card for the activity panel, which floats over the page's foot. */}
+          <main className={cn("w-full max-w-4xl px-6 pt-6", activity ? "pb-[calc(45svh+2rem)]" : "pb-24")}>
             {/* Mounted while hidden, so state (and the e2e's #stack) exists before the tab is opened. */}
             <TabsContent value="agents" id="panel-agents" aria-labelledby="tab-agents" forceMount className="data-[state=inactive]:hidden">
               <AgentsPanel s={s} onRewire={rewire} />
             </TabsContent>
             <TabsContent value="stack" id="panel-stack" aria-labelledby="tab-stack" forceMount className="data-[state=inactive]:hidden">
               <StackPanel s={s} />
+            </TabsContent>
+            <TabsContent value="skills" id="panel-skills" aria-labelledby="tab-skills" forceMount className="data-[state=inactive]:hidden">
+              <ExplorerPanel s={s} data={skills} />
             </TabsContent>
             <TabsContent value="connectors" id="panel-connectors" aria-labelledby="tab-connectors" forceMount className="data-[state=inactive]:hidden">
               <ConnectorsPanel connectors={s.connectors} />

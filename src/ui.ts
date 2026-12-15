@@ -3,8 +3,9 @@
  *
  * The page never changes anything itself. Every action runs the same CLI
  * command a person would type, in a child process, one at a time, and the
- * page shows its output. State comes only from `hashstack status --json`
- * and `hashstack agents --json`.
+ * page shows its output. State comes only from `hashstack status --json`,
+ * `agents --json`, `skills --json`, `plugin list --json` and
+ * `skills show <id> --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
@@ -21,7 +22,8 @@ import { dirname, extname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalog } from "./agents.ts";
 import { checkProfile, type Profile } from "./deploy.ts";
-import { SKILL_NAME, splitRef } from "./manifest.ts";
+import { PLUGIN, SKILL_NAME, splitRef } from "./manifest.ts";
+import { PARK_ID, SKILL_BACKUP_ID } from "./park.ts";
 import { PROFILE_NAME } from "./profiles.ts";
 import { cached } from "./upstream.ts";
 
@@ -42,7 +44,8 @@ const SECURITY_HEADERS = {
   "cache-control": "no-store",
 };
 
-type Running = { out: string; code: number };
+/** `out` is stdout and stderr as they came; `stdout` is stdout alone. */
+type Running = { out: string; stdout: string; code: number };
 
 function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Running> {
   return new Promise((resolve) => {
@@ -50,14 +53,18 @@ function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Runnin
     // nothing here is ever interpreted by a shell either way.
     const child = spawn(process.execPath, ["--no-warnings", CLI, ...args], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
-    const take = (b: Buffer) => {
-      const s = b.toString();
+    let stdout = "";
+    const take = (s: string) => {
       out += s;
       onOut?.(s);
     };
-    child.stdout.on("data", take);
-    child.stderr.on("data", take);
-    child.on("close", (code) => resolve({ out, code: code ?? 1 }));
+    // Decoded as streams, so a character split across two chunks stays whole.
+    child.stdout.setEncoding("utf8").on("data", (s: string) => {
+      stdout += s;
+      take(s);
+    });
+    child.stderr.setEncoding("utf8").on("data", take);
+    child.on("close", (code) => resolve({ out, stdout, code: code ?? 1 }));
   });
 }
 
@@ -65,7 +72,7 @@ type CategoryState = { id: string; comingSoon: boolean; picks: string[]; presets
 async function readState(): Promise<{
   connectors: { name: string }[];
   deploy: { name: string }[];
-  rules: { profiles: { list: { name: string }[] } };
+  rules: { profiles: { list: { name: string }[]; examples: string[] } };
   stack: { categories: CategoryState[] };
 }> {
   const { out, code } = await runCli(["status", "--json"]);
@@ -116,10 +123,12 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
   if (action === "rules-merge") return { args: ["rewire", "--all", "--backup", "--yes"], shown: "rewire --all --backup --yes" };
   if (action === "rules-profiles") return { args: ["profile", "split", "--yes"], shown: "profile split --yes" };
   if (action === "profile-use" || action === "profile-remove") {
-    const names = (await readState()).rules.profiles.list.map((p) => p.name);
+    const { list, examples } = (await readState()).rules.profiles;
+    // A shipped example can be switched to (that creates it), not removed.
+    const names = [...list.map((p) => p.name), ...(action === "profile-use" ? examples : [])];
     if (typeof name !== "string" || !names.includes(name)) return { error: "unknown profile" };
-    const sub = action === "profile-use" ? "use" : "remove";
-    return { args: ["profile", sub, name], shown: `profile ${sub} ${name}` };
+    if (action === "profile-remove") return { args: ["profile", "remove", name], shown: `profile remove ${name}` };
+    return { args: ["profile", "use", name], shown: `profile use ${name}`, preview: ["profile", "use", name, "--dry-run", "--json"] };
   }
   if (action === "profile-new" || action === "profile-save") {
     if (typeof name !== "string" || !PROFILE_NAME.test(name)) return { error: "profile names are lowercase letters, digits and dashes" };
@@ -170,6 +179,27 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
     const names = (await readState()).connectors.map((e) => e.name);
     if (typeof name !== "string" || !names.includes(name)) return { error: "unknown connector" };
     return { args: [action, name, "--yes"], shown: `${action} ${name} --yes`, preview: [action, name, "--dry-run", "--json"] };
+  }
+  // The explorer: ids only, never a <root>:<folder> address or a path. The CLI looks each up again in a fresh scan.
+  if (action === "skill-park" || action === "skill-unpark" || action === "skill-delete") {
+    if (typeof body.id !== "string" || !PARK_ID.test(body.id)) return { error: "unknown skill" };
+    const cmd = action.slice("skill-".length);
+    return { args: [cmd, body.id, "--yes"], shown: `${cmd} ${body.id} --yes` };
+  }
+  if (action === "skill-restore") {
+    if (typeof body.backup !== "string" || !SKILL_BACKUP_ID.test(body.backup)) return { error: "unknown backup" };
+    return { args: ["restore", body.backup, "--yes"], shown: `restore ${body.backup} --yes` };
+  }
+  if (action === "plugin-set") {
+    if (typeof body.id !== "string" || !PLUGIN.test(body.id) || typeof body.enabled !== "boolean") return { error: "unknown plugin" };
+    const verb = body.enabled ? "on" : "off";
+    return { args: ["plugin", verb, body.id, "--yes"], shown: `plugin ${verb} ${body.id} --yes` };
+  }
+  // The one action that takes a path: its shape here, the rest by checkProjectDir in the CLI.
+  if (action === "project-add") {
+    const dir = body.dir;
+    if (typeof dir !== "string" || dir.length > 1024 || !isAbsolute(dir) || dir.includes("\0")) return { error: "a project folder is an absolute path" };
+    return { args: ["projects", "add", dir, "--yes"], shown: `projects add ${dir} --yes` };
   }
   if (action === "deploy-remove") {
     const names = (await readState()).deploy.map((e) => e.name);
@@ -249,8 +279,23 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
           if (!c || c.comingSoon || !presets.every((p) => c.presets.some((x) => x.id === p))) return send(res, 400, "unknown category or preset\n");
           args = ["compare", c.id, ...presets, "--json"];
         }
-        const { out, code } = await runCli(args);
-        return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
+        const { out, stdout, code } = await runCli(args);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, out);
+      }
+      if (req.method === "GET" && path === "/api/skills") {
+        const [skills, plugins] = await Promise.all([runCli(["skills", "--json"]), runCli(["plugin", "list", "--json"])]);
+        if (skills.code !== 0 || plugins.code !== 0) return send(res, 500, "couldn't list skills\n");
+        return send(res, 200, JSON.stringify({ skills: JSON.parse(skills.stdout), plugins: JSON.parse(plugins.stdout) }), "application/json");
+      }
+      if (req.method === "GET" && path === "/api/skill") {
+        // Plain text, never HTML; errors are fixed strings, so nothing read from disk leaks through them.
+        const id = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("id") ?? "";
+        if (!PARK_ID.test(id)) return send(res, 400, "unknown skill\n");
+        const { stdout, code } = await runCli(["skills", "show", id, "--json"]);
+        if (code !== 0) return send(res, 404, "no readable SKILL.md for that id\n");
+        const shown = JSON.parse(stdout) as { text: string; bytes: number; truncated: boolean };
+        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/plain; charset=utf-8", ...(shown.truncated ? { "x-hashstack-truncated": String(shown.bytes) } : {}) });
+        return res.end(shown.text);
       }
       if (req.method === "GET" && path === "/api/agents") {
         const { out, code } = await runCli(["agents", "--json"]);

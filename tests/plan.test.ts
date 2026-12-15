@@ -176,3 +176,17 @@ test("a park made outside categories wins over a selection: the skill stays park
   assert.match(warnings[0], /a:x is selected, and also parked outside categories; it stays parked/);
 });
 
+test("a profile switch releases parks the new choices don't make, unless something else still parks them", () => {
+  const mine = agents("mine");
+  const old = agents("old");
+  const kept = agents("kept");
+  const { ops, warnings } = plan(
+    want({ parked: [kept], released: [mine, old, kept] }),
+    [],
+    [parkedAs(mine), parkedAs(old, "parked", "a:old"), parkedAs(kept)],
+    { "a:old": rec("old") }, // managed, and nobody selects it: it stays parked
+  );
+  assert.deepEqual(ops, [{ op: "unpark", parkId: idOf(mine) }]);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(plan(want({ parked: [kept] }), [], [parkedAs(mine), parkedAs(kept)], {}).ops, [], "without a release, a park in the store stays");
+});
