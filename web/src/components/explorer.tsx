@@ -218,7 +218,7 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
         body: (
           <>
             <p>
-              It's kept as a backup first, in <code>~/.config/hashstack/backups/skills/…-{r.id}</code>.
+              It's kept as a backup first: a folder named after the time and <code>{r.id}</code>, in <code>~/.config/hashstack/backups/skills/</code>.
             </p>
             <p>Restore, under Deleted skills, puts it back where it was.</p>
           </>
@@ -531,7 +531,8 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
                     </button>
                     <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground">
                       {r.where.scope !== "global" && <span className="shrink-0">In {tilde(s.home, r.where.scope.project)}</span>}
-                      {r.duplicates.length > 0 && <span className="shrink-0 text-warn">Duplicate</span>}
+                      {/* Same-name rows differ only by where they live, so say where. */}
+                      {r.duplicates.length > 0 && <span className="shrink-0 text-warn">Duplicate in {r.where.path ? tilde(s.home, r.where.path.slice(0, r.where.path.lastIndexOf("/"))) : "the park store"}</span>}
                       {r.near.length > 0 && <span className="shrink-0">Similar</span>}
                       <span className="truncate">{r.description}</span>
                     </span>
