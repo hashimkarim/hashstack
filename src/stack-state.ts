@@ -1,0 +1,300 @@
+/**
+ * The stack read model: one command's view of the manifest, connectors,
+ * config, install record, park store and disk, and everything derived from
+ * it for printing and for `--json`: skill rows, the plan, category cards,
+ * previews, compare and source listings. Read-only: nothing here writes or
+ * runs a step. A command builds one read (`readState`) and derives from it;
+ * a command that writes reads again afterwards. Shapes: specs/stack/data.md.
+ */
+import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
+import { loadConnectors, loadManifest } from "./stack-files.ts";
+import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
+import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
+import { idOf, NO_PLUGINS, scan, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
+import { managed, type InstalledSkill } from "./install-record.ts";
+import { inPlace, parkStatus, pluginParkRefusal, readParkStore } from "./park.ts";
+import { describe, live, plan, slotKey, type Want } from "./plan.ts";
+import { lockOf, lockSources } from "./skills-cli.ts";
+import { cached, cachedAvailable, inListing, isPickable, type UpstreamSkill } from "./upstream.ts";
+import type { Runner } from "./run.ts";
+
+/** Where hashstack runs: the user's home, the package root (for `stack/`), and the environment. */
+export type Place = { home: string; root: string; env: NodeJS.ProcessEnv };
+export type StackRead = ReturnType<typeof readState>;
+export type StackPlan = ReturnType<typeof planOf>;
+type SkillState = "installed" | "parked" | "unmanaged" | "absent";
+
+/**
+ * Everything one command reads, once, for config `cfg`. `plugins` is Claude's
+ * plugin port when the command asks it; `status` doesn't start `claude`, so
+ * it plans no plugin steps and lists no plugin skills. The disk scan runs on
+ * first use of `rows()`.
+ */
+export function readState(place: Place, cfg: StackConfig = loadConfig(place.home), plugins?: PluginPort) {
+  const { home, root, env } = place;
+  const manifest = loadManifest(root);
+  const connectors = loadConnectors(root, manifest);
+  const installRecord = managed(home);
+  const records = plugins?.installed();
+  const pluginsOn = records && Object.fromEntries(records.flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
+  const resolved = resolve(manifest, cfg.categories, { plugins: pluginsOn, listed: listedIn(home, manifest, installRecord), connectors, connected: cfg.connected });
+  const store = readParkStore(home);
+  const projects = projectDirs(home, cfg);
+  let rows: SkillRow[] | undefined;
+  const read = {
+    place, cfg, manifest, connectors, installRecord, records, pluginsOn, resolved, store, projects,
+    /** Every skill any agent can see, in HOME and the configured project folders. */
+    rows: (): SkillRow[] => (rows ??= scan(home, {
+      projects: projects.dirs,
+      installRecord: ownersRecord(place, installRecord),
+      ...ownersOf(resolved.by),
+      parked: store.parked.map((m) => m.key),
+      plugins: plugins ?? NO_PLUGINS,
+      pins: Object.fromEntries(Object.entries(pinsOf(read, Object.keys(installRecord))).map(([ref, o]) => [ref, o.pin])),
+      tracked: lockSources(lockOf(home, "global", env)),
+    })),
+  };
+  return read;
+}
+
+/**
+ * Whether a show-all ref counts: its name is in the source's cached listing
+ * at the pin. One hashstack already installed counts without the cache, since
+ * its record vouches for it; reading never fetches.
+ */
+const listedIn = (home: string, manifest: Manifest, installRecord: Record<SkillRef, unknown>) => (ref: SkillRef): boolean =>
+  Object.hasOwn(installRecord, ref) || inListing(home, manifest, ref);
+
+/** Refuses a ref a person may not pick (isPickable), saying why. */
+export function checkPick(home: string, manifest: Manifest, ref: string) {
+  if (!offerOf(manifest.sources, ref)) throw new Error(`${ref} isn't offered (refs look like anthropic-skills:frontend-design)`);
+  const { source } = splitRef(ref);
+  if (!isPickable(home, manifest, ref)) throw new Error(`${ref} isn't offered, and isn't in ${source}'s listing at its pin (\`hashstack sources ${source} --all\` fetches it)`);
+}
+
+/** The install record as a scan sees it: of two picks that share a folder, only the one in place owns it. */
+export const ownersRecord = (place: Place, all: Record<SkillRef, InstalledSkill> = managed(place.home)) => Object.fromEntries(Object.entries(all).filter(([ref, s]) => {
+  if (Object.values(all).filter((o) => o.dir === s.dir).length < 2) return true;
+  const here = inPlace(place.home, s.dir, place.env);
+  return here === undefined || here === ref;
+}));
+
+/** A row's owner for the inventory: the first category that selects its ref, else the first connector. */
+function ownersOf(by: Resolved["by"]) {
+  const selected: Record<SkillRef, string> = {};
+  const connected: Record<SkillRef, string> = {};
+  for (const [ref, who] of Object.entries(by)) {
+    const [category] = who.flatMap((w) => ("category" in w ? [w.category] : []));
+    const [connector] = who.flatMap((w) => ("connector" in w ? [w.connector] : []));
+    if (category) selected[ref] = category;
+    if (connector) connected[ref] = connector;
+  }
+  return { selected, connected };
+}
+
+/**
+ * The repo and commit each ref's source (manifest or connector) is pinned at
+ * now, and the skill's name. A show-all pick has its source's pin like an
+ * offer; a ref whose source is gone, or is manual, has none.
+ */
+export function pinsOf(read: Pick<StackRead, "manifest" | "connectors">, refs: SkillRef[]): Record<SkillRef, { repo: string; pin: string; name: string }> {
+  const sources = allSources(read.manifest, read.connectors);
+  const out: Record<SkillRef, { repo: string; pin: string; name: string }> = {};
+  for (const ref of refs) {
+    const hit = offerOf(sources, ref);
+    if (hit) out[ref] = { repo: hit.source.repo, pin: hit.source.ref, name: hit.name };
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- the skill list
+
+/** Why delete refuses a row: apply would install it again. Picks and connectors are global, so a project row is never refused. */
+export function deleteRefusal(row: SkillRow): string | null {
+  const owner = row.where.scope === "global" ? row.owner : undefined;
+  if (owner?.kind === "category") return `${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`;
+  if (owner?.kind === "connector") return `this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`;
+  return null;
+}
+
+/**
+ * What `skill update` would run for a row, when it would change something:
+ * a hashstack skill behind its pin is installed at the pin, your own
+ * lock-tracked skill goes through `skills update`, and a plugin's skill
+ * through `claude plugin update` once Claude has said the plugin's state.
+ */
+function updateOf(row: SkillRow, records: PluginRecord[]): "pin" | "unpinned" | "plugin" | null {
+  if (row.behind) return "pin";
+  if (row.tracked) return "unpinned";
+  const plugin = row.owner.kind === "plugin" ? records.find((p) => p.id === (row.owner as { plugin: string }).plugin) : undefined;
+  return plugin && plugin.enabled !== "unknown" ? "plugin" : null;
+}
+
+/** Why park would refuse a row; set only for plugin skills. */
+export const parkRefusal = (home: string, row: SkillRow, records: PluginRecord[]) => (row.owner.kind === "plugin" ? pluginParkRefusal(home, row.owner.plugin, records) : null);
+
+/** A row as `skills --json` lists it: with what each explorer action would do, decided here so the panel doesn't re-derive it. */
+export function listedRow(home: string, row: SkillRow, records: PluginRecord[]) {
+  const park = parkRefusal(home, row, records);
+  const del = deleteRefusal(row);
+  return { ...row, ...(park ? { parkRefused: park } : {}), ...(del ? { deleteRefused: del } : {}), update: updateOf(row, records) };
+}
+
+// ---------------------------------------------------------------- the plan and the category cards
+
+/** The desired stack against the disk. `manual`: what to print for manual sources whose selection changed. */
+export function planOf(read: StackRead, manual: Want["manual"] = []) {
+  const { place, cfg, manifest, connectors, installRecord, resolved, store, projects, records } = read;
+  const rows = read.rows();
+  const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(place.home, m, place.env) }));
+  const { ops, warnings } = plan({ skills: resolved.desired, parked: cfg.parked, released: cfg.releasing, plugins: cfg.plugins, manual }, rows, parked, installRecord, records);
+  const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const parkedBy = new Map(store.parked.map((m) => [m.parkId, m.managed]));
+  /** Where one card skill stands on disk, for the panel's checklist. Of two picks that share a folder, the park says which one is parked. */
+  const skillState = (ref: SkillRef, name: string): SkillState => {
+    const rec = installRecord[ref];
+    const id = idOf(slotKey(rec, name));
+    const row = byId.get(id);
+    if (rec) {
+      const by = parkedBy.get(id);
+      if (parkedBy.has(id) && (by === ref || (by === undefined && !live(row)))) return "parked";
+      return live(row) ? "installed" : "absent";
+    }
+    return live(row) && row.owner.kind === "yours" ? "unmanaged" : "absent";
+  };
+  const old = configNotice(place.home);
+  const notices = [...(old ? [old] : []), ...store.broken, ...projects.notices, ...resolved.ignored];
+  return { manifest, connectors, cfg, resolved, ops, warnings, notices, origin: (id: string) => origins.get(id), skillState };
+}
+
+/** What to print for manual sources whose selection changed: never run, only shown. */
+export function manualChanges(read: Pick<StackRead, "manifest" | "connectors">, before: StackConfig, after: StackConfig): Want["manual"] {
+  const { manifest, connectors } = read;
+  // Manual sources of the chosen presets, and connected manual connectors, by name.
+  const of = (cfg: StackConfig) => {
+    const out = new Map<string, Source>();
+    for (const m of resolve(manifest, cfg.categories).manual) out.set(m.source, manifest.sources[m.source]);
+    for (const id of cfg.connected) if (Object.hasOwn(connectors, id)) out.set(id, connectors[id].source);
+    return out;
+  };
+  const [was, now] = [of(before), of(after)];
+  const out: Want["manual"] = [];
+  for (const [source, s] of now) if (!was.has(source) && s.kind === "manual") out.push({ source, note: `${s.note} (${s.url})` });
+  for (const [source, s] of was) if (!now.has(source) && s.kind === "manual") out.push({ source, note: `no longer selected; remove it the way you installed it (${s.url})` });
+  return out;
+}
+
+/**
+ * A source as the panel shows it: credit, licence and needs, and each offered
+ * skill with where it stands. Current picks from it that aren't offered (show
+ * all) follow, `curated: false`, so they can always be unticked.
+ */
+export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[] = []) {
+  if (s.kind === "manual") return { id, kind: s.kind, url: s.url, note: s.note, credit: s.credit, licence: s.licence ?? null, requires: s.requires ?? [] };
+  const extra = picks.map(splitRef).filter((r) => r.source === id && !s.offer.some((o) => o.name === r.name)).map((r) => ({ name: r.name }));
+  const skill = (o: { name: string; licence?: string; credit?: string }, curated: boolean) =>
+    ({ ref: refOf(id, o.name), name: o.name, dir: folderOf(o.name), licence: o.licence ?? s.licence, credit: o.credit ?? s.credit, state: p.skillState(refOf(id, o.name), o.name), curated });
+  return {
+    id, kind: s.kind, repo: s.repo, ref: s.ref, licence: s.licence, credit: s.credit, requires: s.requires ?? [],
+    skills: [...s.offer.map((o) => skill(o, true)), ...extra.map((o) => skill(o, false))],
+  };
+}
+
+/** The sources a category offers: those its presets use, then its extra sources. */
+export const sourcesOf = (c: Category) => new Set([...Object.values(c.presets).flatMap((x) => [...x.picks.map((r) => splitRef(r).source), ...(x.manual ?? [])]), ...(c.sources ?? [])]);
+
+/** `status --json`'s `stack`, and `stack --json`: everything a category card shows. */
+export function stackState(p: StackPlan) {
+  return {
+    categories: Object.entries(p.manifest.categories).map(([id, c]) => {
+      const picks = picksOf(p.cfg.categories[id], c);
+      // Its sources, then any a Custom pick reaches into.
+      const ids = [...new Set([...sourcesOf(c), ...picks.map((r) => splitRef(r).source)])];
+      const sources = ids.flatMap((sid) => (p.manifest.sources[sid] ? [cardSource(p, sid, p.manifest.sources[sid], picks)] : []));
+      const offered = sources.flatMap((src) => ("skills" in src ? src.skills.map((sk) => ({ ref: sk.ref, name: sk.name, repo: src.repo, pin: src.ref })) : []));
+      return {
+        id,
+        title: c.title,
+        description: c.description,
+        question: c.question,
+        comingSoon: Boolean(c.comingSoon),
+        choice: p.cfg.categories[id] ?? "off",
+        mode: p.resolved.modes[id],
+        picks,
+        manual: p.resolved.manual.filter((m) => m.category === id).map((m) => m.source),
+        presets: Object.entries(c.presets).map(([preset, x]) => ({ id: preset, title: x.title, recommended: Boolean(x.recommended), picks: x.picks, manual: x.manual ?? [], check: x.check ?? null })),
+        sources,
+        listed: c.listed ?? [],
+        pairs: sameName(offered).map(({ refs, why }) => ({ refs, why })),
+      };
+    }),
+    conflicts: p.resolved.warnings,
+    plan: preview(p),
+    notices: p.notices,
+  };
+}
+
+/** The steps as data: what `--dry-run --json` prints and the panel's Apply confirm shows. */
+export const preview = (p: Pick<StackPlan, "ops" | "origin" | "resolved" | "warnings" | "notices">) =>
+  ({ ops: p.ops, lines: p.ops.map((op) => describe(op, p.origin)), warnings: [...p.resolved.warnings.map((w) => `${w.refs.join(" + ")}: ${w.why}`), ...p.warnings], notices: p.notices });
+
+// ---------------------------------------------------------------- compare and sources
+
+/**
+ * A category's presets side by side. A skill's cost is known only when it is
+ * on disk (an inventory row); conflicts are what the selection resolver
+ * would warn about with that preset next to your other categories' picks.
+ */
+export function compareState(read: StackRead, cat: string, wanted: string[]) {
+  const { manifest, cfg, installRecord, pluginsOn, place } = read;
+  const c = Object.hasOwn(manifest.categories, cat) ? manifest.categories[cat] : undefined;
+  if (!c || c.comingSoon) throw new Error(`unknown category: ${cat}. Categories: ${Object.keys(manifest.categories).filter((k) => !manifest.categories[k].comingSoon).join(", ")}`);
+  for (const id of wanted) if (!Object.hasOwn(c.presets, id)) throw new Error(`no preset ${id} in ${cat}: ${Object.keys(c.presets).join(", ")}`);
+  const byId = new Map(read.rows().map((r) => [r.id, r]));
+  const tokensOf = (ref: SkillRef, name: string): number | null => {
+    const rec = installRecord[ref];
+    const row = byId.get(idOf(slotKey(rec, name)));
+    // The folder's live copy may be a same-folder partner's, with this pick parked; an unrecorded one counts only under the pick's own name.
+    const owner = row && "ref" in row.owner ? row.owner.ref : undefined;
+    return live(row) && (rec || row.name === name) && (owner === undefined || owner === ref) ? row.tokens : null;
+  };
+  const presets = Object.entries(c.presets).filter(([id]) => !wanted.length || wanted.includes(id)).map(([id, p]) => {
+    const skills = p.picks.map((ref) => {
+      const { source, name, offer } = offerOf(manifest.sources, ref)!; // a preset picks offers only
+      return { ref, name, licence: offer?.licence ?? source.licence, credit: offer?.credit ?? source.credit, tokens: tokensOf(ref, name) };
+    });
+    const requires = new Map<string, Requirement>();
+    for (const sid of [...p.picks.map((r) => splitRef(r).source), ...(p.manual ?? [])]) for (const r of manifest.sources[sid]?.requires ?? []) requires.set(r.label, r);
+    const hypothetical = resolve(manifest, { ...cfg.categories, [cat]: { preset: id } }, { plugins: pluginsOn, listed: listedIn(place.home, manifest, installRecord) });
+    return {
+      id, title: p.title, recommended: Boolean(p.recommended), skills, count: skills.length,
+      tokens: { known: skills.reduce((n, x) => n + (x.tokens ?? 0), 0), unknown: skills.filter((x) => x.tokens === null).length },
+      requires: [...requires.values()], manual: p.manual ?? [], check: p.check ?? null,
+      conflicts: hypothetical.warnings.filter((w) => w.refs.some((r) => p.picks.includes(r))),
+    };
+  });
+  return { category: cat, current: displayMode(cfg.categories[cat], c), presets, listed: c.listed ?? [] };
+}
+
+export type SourceListing = { id: string; repo: string; ref: string; state: "curated" | "cached" | "failed" | "empty"; error?: string; skills: UpstreamSkill[] };
+
+/**
+ * Each skills-cli source's curated skills, or with `run` (`--all`) every
+ * skill the pinned skills CLI finds in it at the pin, fetched once and
+ * cached. A source that can't be listed says why, and keeps its curated skills.
+ */
+export function sourceListings(home: string, manifest: Manifest, ids: string[], run?: Runner): SourceListing[] {
+  return ids.map((sid): SourceListing => {
+    const s = manifest.sources[sid] as Extract<Source, { kind: "skills-cli" }>;
+    const base = { id: sid, repo: s.repo, ref: s.ref };
+    const offers = s.offer.map((o) => ({ name: o.name, dir: folderOf(o.name), description: "", curated: true }));
+    try {
+      const listed = run ? cachedAvailable(home, s.repo, s.ref, run) : cached(home, s.repo, s.ref);
+      if (!listed) return { ...base, state: "curated", skills: offers };
+      return { ...base, state: listed.length ? "cached" : "empty", skills: listed.map((l) => ({ ...l, dir: folderOf(l.name), curated: s.offer.some((o) => o.name === l.name) })) };
+    } catch (e) {
+      return { ...base, state: "failed", error: (e as Error).message, skills: offers };
+    }
+  });
+}

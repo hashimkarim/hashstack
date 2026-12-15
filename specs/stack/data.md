@@ -327,7 +327,7 @@ Updating (slice 12), `hashstack skill update <id>`, and the panel's `skill-updat
 and the plan preview) and a token count computed from active rows. Parked rows
 count zero. There is no `bundles` key.
 
-## `status --json` (owner `src/cli.ts`; the panel and the gpui app read only this)
+## `status --json` (owner `src/stack-state.ts` for `stack` and `connectors`, assembled by `src/cli.ts`; the panel and the gpui app read only this)
 
 ```ts
 type SkillState = "installed" | "parked" | "unmanaged" | "absent";   // unmanaged: a same-folder skill in ~/.agents/skills that hashstack didn't install
@@ -458,7 +458,7 @@ type Op =
 - **The executor** stops at the first failure and returns
   `{ done, failed?, remaining }`. Running it again converges.
 
-## Stack profile: `~/.config/hashstack/profiles/<name>/stack.json` (I/O `src/profiles.ts`, apply `src/cli.ts` through `src/apply.ts`)
+## Stack profile: `~/.config/hashstack/profiles/<name>/stack.json` (I/O, snapshot and switch config `src/profiles.ts`; apply `src/cli.ts` through `src/apply.ts`)
 
 ```jsonc
 { "version": 1,
@@ -552,7 +552,7 @@ Failures never carry file contents to the browser:
   that took the one-at-a-time slot frees it, so a request that fails while
   an action runs doesn't let a second one start.
 
-## Compare: `hashstack compare <category> [presets…] --json` (owner `src/cli.ts`)
+## Compare: `hashstack compare <category> [presets…] --json` (owner `src/stack-state.ts`)
 
 ```ts
 type Compared = {

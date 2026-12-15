@@ -158,16 +158,17 @@ categories bolted on.
 | Park, unpark, delete with backup, restore | `src/park.ts` | Never follows a link it doesn't own |
 | What hashstack installed | `src/install-record.ts` | The managed set; apply never parks anything outside it unless asked |
 | Claude plugins | `src/plugins.ts` | On/off only through `claude plugin`; reads plugin records; never writes Claude's settings |
+| The stack read model: one command's read of manifest, connectors, config, install record, park store and disk, and every view derived from it (skill rows, the plan, category cards, previews, compare, source listings, what each explorer action would do) | `src/stack-state.ts` | Read-only. A command builds one read and derives from it; `cli.ts` parses, confirms and prints |
 | Desired-state config | `src/stack-config.ts` | One file, `version: 2` |
 | Project folders and `checkProjectDir` | `src/stack-config.ts` | The only place a project path is accepted; the path reaches the skills CLI only as `cwd` |
 | Writer lock | `src/lock.ts` | Every command that writes skills, config or profiles holds it; the panel reports "busy" |
 | Desired vs actual → steps; the folder a skill fills on disk (`recordKey`, `slotKey`) | `src/plan.ts` | Pure |
 | Running steps | `src/apply.ts` | Effects only through the adapters above; holds the writer lock |
-| Profiles | `src/profiles.ts` (extended) | Rule files stay as today, plus `stack.json` |
+| Profiles | `src/profiles.ts` (extended) | Rule files stay as today, plus `stack.json`; config to profile (`stackSnapshot`) and back (`profileConfig`) |
 | Panel API | `src/ui.ts` | Still only runs the CLI; new actions are additions under the same token, Host check and CSP. It checks a request's shape; whether a pick is allowed is the CLI's dry run |
 
 The dependency direction is fixed:
-`cli.ts → apply → {plan, adapters} → {selection, inventory} → {manifest, readers}`.
+`cli.ts → {apply, stack-state} → {plan, adapters} → {selection, inventory} → {manifest, readers}`.
 
 Modules stay flat in `src/`, because `scripts/build.ts` rewrites only
 `./name.ts` imports.

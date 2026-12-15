@@ -1,7 +1,9 @@
 // Backups of agents' rule and settings files, and profiles: named copies of
 // the three rule files that can be swapped in place, each with the stack
 // choices saved beside them (stack.json; specs/stack/data.md, "Stack
-// profile"). Applying those choices is cli.ts's job; this module only stores them.
+// profile"). This module stores those choices, takes them from config
+// (stackSnapshot) and turns them back into config (profileConfig); planning
+// and applying the result is cli.ts's job, through apply.ts.
 //
 // Paths are a fixed allowlist relative to HOME, so a backup can never pick up
 // sign-in tokens (.claude/.credentials.json, .codex/auth.json,
@@ -10,7 +12,10 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseJson } from "./json-file.ts";
-import { stackFields, type SavedChoice, type StackFields } from "./stack-config.ts";
+import { stackFields, type SavedChoice, type StackConfig, type StackFields } from "./stack-config.ts";
+import type { Manifest } from "./manifest.ts";
+import type { Choice } from "./selection.ts";
+import { idOf, type PluginRecord } from "./inventory.ts";
 
 export const RULE_FILES = { claude: ".claude/CLAUDE.md", codex: ".codex/AGENTS.md", gemini: ".gemini/GEMINI.md" } as const;
 export type RuleAgent = keyof typeof RULE_FILES;
@@ -24,25 +29,25 @@ const BACKED_UP = [
 export const PROFILE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 
-type Manifest = { id: string; created: string; present: string[]; absent: string[] };
+type BackupManifest = { id: string; created: string; present: string[]; absent: string[] };
 const copy = (from: string, to: string) => {
   mkdirSync(dirname(to), { recursive: true });
   cpSync(from, to, { recursive: true, force: true, verbatimSymlinks: true });
 };
 
 // ---------------------------------------------------------------- backups
-export function backup(home: string, dir: string): Manifest {
+export function backup(home: string, dir: string): BackupManifest {
   let id = new Date().toISOString().replace(/[:.]/g, "-");
   while (existsSync(join(dir, id))) id = new Date(Date.now() + 1).toISOString().replace(/[:.]/g, "-");
   const present = BACKED_UP.filter((p) => existsSync(join(home, p)));
   for (const p of present) copy(join(home, p), join(dir, id, "files", p));
-  const m: Manifest = { id, created: new Date().toISOString(), present, absent: BACKED_UP.filter((p) => !present.includes(p)) };
+  const m: BackupManifest = { id, created: new Date().toISOString(), present, absent: BACKED_UP.filter((p) => !present.includes(p)) };
   mkdirSync(join(dir, id), { recursive: true });
   writeFileSync(join(dir, id, "manifest.json"), JSON.stringify(m, null, 2) + "\n");
   return m;
 }
 
-export function backups(dir: string): Manifest[] {
+export function backups(dir: string): BackupManifest[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((id) => BACKUP_ID.test(id) && existsSync(join(dir, id, "manifest.json")))
@@ -53,7 +58,7 @@ export function backups(dir: string): Manifest[] {
 /** Puts a backup back. Rule files absent at backup time are removed; folders are copied over, never emptied. */
 export function restore(home: string, dir: string, id: string): void {
   if (!BACKUP_ID.test(id) || !existsSync(join(dir, id, "manifest.json"))) throw new Error(`no backup ${id}`);
-  const m: Manifest = parseJson(readFileSync(join(dir, id, "manifest.json"), "utf8"), join(dir, id, "manifest.json"));
+  const m: BackupManifest = parseJson(readFileSync(join(dir, id, "manifest.json"), "utf8"), join(dir, id, "manifest.json"));
   for (const p of m.present) {
     if (!BACKED_UP.includes(p)) continue; // only paths this code would have written
     copy(join(dir, id, "files", p), join(home, p));
@@ -124,6 +129,49 @@ export function example(root: string, name: string): StackProfile | null {
   if (!exampleNames(root).includes(name)) return null;
   const p = join(examplesDir(root), `${name}.json`);
   return parseStack(JSON.parse(readFileSync(p, "utf8")), p);
+}
+
+/**
+ * The stack choices a profile saves: config's (the desired state), each
+ * preset with the picks it resolves to, and every installed Claude plugin's
+ * switch, config's first, else its live state.
+ */
+export function stackSnapshot(cfg: StackConfig, manifest: Manifest, installed: PluginRecord[]): StackProfile {
+  const categories: StackProfile["categories"] = {};
+  for (const [id, c] of Object.entries(cfg.categories)) {
+    categories[id] = c !== "off" && "preset" in c ? { preset: c.preset, picks: manifest.categories[id]?.presets[c.preset]?.picks ?? [] } : c;
+  }
+  const plugins: Record<string, boolean> = {};
+  for (const r of installed) {
+    const on = cfg.plugins[r.id] ?? r.enabled;
+    if (typeof on === "boolean") plugins[r.id] = on;
+  }
+  return { categories, connected: cfg.connected, parked: cfg.parked, plugins, showAll: cfg.showAll };
+}
+
+/**
+ * Config after switching to a profile's choices. Setup and project folders
+ * stay. A preset that no longer exists becomes Custom with its saved picks;
+ * only plugins still installed are switched, and the others are named.
+ */
+export function profileConfig(cfg: StackConfig, prof: StackProfile, manifest: Manifest, installed: PluginRecord[]) {
+  const warnings: string[] = [];
+  const categories: Record<string, Choice> = {};
+  for (const [id, c] of Object.entries(prof.categories)) {
+    if (c === "off" || !("preset" in c)) categories[id] = c;
+    else if (manifest.categories[id]?.presets[c.preset]) categories[id] = { preset: c.preset };
+    else {
+      categories[id] = { custom: "picks" in c ? c.picks : [] };
+      warnings.push(`${id}: the preset ${c.preset} no longer exists, so its saved skills are kept as Custom`);
+    }
+  }
+  const plugins = Object.fromEntries(Object.entries(prof.plugins).filter(([id]) => installed.some((r) => r.id === id)));
+  const later = installed.filter((r) => !(r.id in prof.plugins)).map((r) => r.id);
+  const notices = later.length ? [`not in this profile, so left as they are: ${later.join(", ")}`] : [];
+  // Hand parks this switch lets go of, and any an earlier switch couldn't unpark yet: apply unparks them, and cli.ts's settleReleasing forgets each once it is gone.
+  const releasing = [...cfg.releasing, ...cfg.parked].filter((k, i, all) => !prof.parked.some((x) => idOf(x) === idOf(k)) && all.findIndex((x) => idOf(x) === idOf(k)) === i);
+  const next: StackConfig = { ...cfg, categories, connected: prof.connected, parked: prof.parked, releasing, plugins, showAll: prof.showAll };
+  return { next, warnings, notices };
 }
 
 /** Saves the current rule files and `stack` under a name, which becomes the active profile. */
