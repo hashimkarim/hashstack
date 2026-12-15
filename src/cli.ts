@@ -869,7 +869,8 @@ function profileConfig(cfg: StackConfig, prof: StackProfile) {
   }
   const installed = claudePlugins.installed();
   const plugins = Object.fromEntries(Object.entries(prof.plugins).filter(([id]) => installed.some((r) => r.id === id)));
-  const notices = installed.filter((r) => !(r.id in prof.plugins)).map((r) => `${r.id} is not in this profile; it is left as it is`);
+  const later = installed.filter((r) => !(r.id in prof.plugins)).map((r) => r.id);
+  const notices = later.length ? [`not in this profile, so left as they are: ${later.join(", ")}`] : [];
   const next: StackConfig = { ...cfg, categories, connected: prof.connected, parked: prof.parked, plugins, showAll: prof.showAll };
   return { next, warnings, notices };
 }

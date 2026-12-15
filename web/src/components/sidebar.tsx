@@ -85,14 +85,14 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
   )
 }
 
-/** What a switch does besides the rule files, in one line: "parks 4, unparks 2, downloads 1, disables 1 plugin". */
+/** What a switch does besides the rule files, in one line: "unparks 2, parks 4, downloads 1, disables 1 plugin", in the order the steps are listed. */
 function switchSummary(p: Preview): string {
   const { ops } = p
   const count = (op: string) => ops.filter((o) => o.op === op).length
   const plugins = (on: boolean) => ops.filter((o) => o.op === "plugin" && o.enabled === on).length
   const parts = [
-    count("park") && `parks ${count("park")}`,
     count("unpark") && `unparks ${count("unpark")}`,
+    count("park") && `parks ${count("park")}`,
     count("install") && `downloads ${ops.reduce((n, o) => n + (o.op === "install" ? (o.names?.length ?? 0) : 0), 0)}`,
     plugins(true) && `enables ${plural(plugins(true), "plugin")}`,
     plugins(false) && `disables ${plural(plugins(false), "plugin")}`,

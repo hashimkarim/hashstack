@@ -66,7 +66,7 @@ test("save work, switch to Minimal (created only then), and switch back offline:
   const shown = preview(h, "minimal");
   assert.ok(!existsSync(PROFILES(h, "minimal")), "neither status nor a preview creates Minimal");
   assert.deepEqual(shown.ops.map((o: { op: string }) => o.op), ["unpark", "park", "park", "park"]);
-  assert.deepEqual(shown.notices.filter((n: string) => /not in this profile/.test(n)).length, 2, "Minimal names no plugins");
+  assert.ok(shown.notices.includes(`not in this profile, so left as they are: ${FIXTURE_PLUGIN}, ${INLINE_PLUGIN}`), "Minimal names no plugins");
 
   const npx = npxCalls(h);
   const out = ok(cli(h, ["profile", "use", "minimal"]));
@@ -106,7 +106,7 @@ test("a profile switches only the plugins it names that are still installed; one
 
   const shown = preview(h, "work");
   assert.deepEqual(shown.ops, [{ op: "plugin", id: FIXTURE_PLUGIN, enabled: false }]);
-  assert.deepEqual(shown.notices, [`${INLINE_PLUGIN} is not in this profile; it is left as it is`]);
+  assert.deepEqual(shown.notices, [`not in this profile, so left as they are: ${INLINE_PLUGIN}`]);
   assert.deepEqual(shown.warnings, [], "a plugin no longer installed is skipped quietly");
   ok(cli(h, ["profile", "use", "work"]));
   assert.equal(pluginOn(h, FIXTURE_PLUGIN), false);

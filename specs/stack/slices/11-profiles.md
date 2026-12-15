@@ -109,5 +109,10 @@ Calls the slice left open:
 - **`status --json` gains `rules.profiles.examples`** (shipped profiles not
   created yet); the panel lists them as "Example". A missing source in a
   Custom pick shows the resolver's existing "not offered" notice.
-- **Preview wording:** "Swaps the rule files, then parks 4, unparks 2,
-  downloads 1, disables 1 plugin."
+- **Preview wording:** "Swaps the rule files, then unparks 2, parks 4,
+  downloads 1, disables 1 plugin." (the order of the step list), and one
+  line for plugins installed later: "not in this profile, so left as they
+  are: …". Pre-existing panel issues the critique raised (the narrow tab row
+  drops "Deploy targets", the confirm dialog focuses Cancel, the backup time
+  is written with dashes, notices share the warning colour) are left alone:
+  they're shared components outside this slice.
