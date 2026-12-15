@@ -418,7 +418,9 @@ type Op =
   - Switching back is a `swap`: the pick in place moves into the slot and the
     parked one comes back, offline, links and lockfile entries included. An
     interrupted swap leaves `incoming.json` in the slot, and the next apply
-    finishes it.
+    finishes it whatever is selected now: it plans that `swap` and nothing
+    else for the folder (no install into it, no park or unpark of it), and
+    warns to apply again when the selection has changed since.
   - Turning the pair off while the slot already holds the other pick's park
     can't park a second copy: the planner warns and names the park to delete.
 - **Unselecting** always gives `park`. Removal happens only through an explicit

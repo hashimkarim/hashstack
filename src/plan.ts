@@ -68,6 +68,15 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     const p = parks.get(id);
     return !live(byId.get(id)) || !p || p.status === "unfinished" || p.status === "back";
   };
+  // An interrupted swap is finished before anything else touches its folder, whatever is selected now: park and unpark refuse a slot mid-swap.
+  const swapping = new Set<string>();
+  for (const p of parked) {
+    if (p.status !== "swapping" || !p.managed) continue;
+    swapping.add(p.parkId);
+    const out = Object.entries(record).find(([ref, rec]) => ref !== p.managed && idOf(recordKey(rec)) === p.parkId)?.[0] ?? p.managed;
+    ops.push({ op: "swap", parkId: p.parkId, out });
+    if (!want.skills.some((d) => d.ref === p.managed)) warnings.add(`${label(p.key)}: finishing an interrupted swap that brings back ${p.managed} (park ${p.parkId}); apply again afterwards to match your choices.`);
+  }
 
   for (const d of want.skills) {
     const rec = record[d.ref];
@@ -76,6 +85,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     claimed.add(dir);
     const key: ParkKey = rec ? recordKey(rec) : { root: "agents", name: dir };
     const id = idOf(key);
+    if (swapping.has(id)) continue;
     if (parkedByHand.has(id)) { warnings.add(`${d.ref} is selected, and also parked outside categories; it stays parked.`); continue; }
     const p = parks.get(id);
     if (rec) wanted.add(id);
@@ -111,7 +121,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
   const toPark = new Map<string, ParkKey>();
   for (const [ref, rec] of Object.entries(record)) if (!want.skills.some((d) => d.ref === ref)) toPark.set(idOf(recordKey(rec)), recordKey(rec));
   for (const key of want.parked) toPark.set(idOf(key), key);
-  const released = new Set((want.released ?? []).map(idOf).filter((id) => !toPark.has(id) && !wanted.has(id) && parks.has(id)));
+  const released = new Set((want.released ?? []).map(idOf).filter((id) => !toPark.has(id) && !wanted.has(id) && parks.has(id) && !swapping.has(id)));
   for (const p of parked) if (!released.has(p.parkId)) toPark.set(p.parkId, p.key);
   for (const id of released) {
     const p = parks.get(id)!;
@@ -120,7 +130,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     else ops.push({ op: "unpark", parkId: id });
   }
   for (const [id, key] of toPark) {
-    if (wanted.has(id)) continue;
+    if (wanted.has(id) || swapping.has(id)) continue;
     const p = parks.get(id);
     const row = byId.get(id);
     if (!p) { if (live(row)) ops.push({ op: "park", key }); continue; }

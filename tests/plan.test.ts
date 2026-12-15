@@ -194,3 +194,17 @@ test("a profile switch releases parks the new choices don't make, unless somethi
   assert.deepEqual(warnings, []);
   assert.deepEqual(plan(want({ parked: [kept] }), [], [parkedAs(mine), parkedAs(kept)], {}).ops, [], "without a release, a park in the store stays");
 });
+
+test("an interrupted swap is finished first whatever is selected now, and nothing else is planned for its folder", () => {
+  // b:x was in place and a:x parked in the slot when a swap to a:x started; it stopped before (b:x still live) or after the move (slot holds b:x, a:x aside).
+  const record = { "a:x": rec("x"), "b:x": rec("x") };
+  const swapping = [parkedAs(agents("x"), "swapping", "a:x")];
+  const finish = [{ op: "swap", parkId: idOf(agents("x")), out: "b:x" }];
+  for (const state of ["active", "parked"] as const) {
+    for (const skills of [[skill("a", "x")], [skill("b", "x", "org/beta", PIN_B)], []]) {
+      const { ops, warnings } = plan(want({ skills }), [row(agents("x"), state)], swapping, record);
+      assert.deepEqual(ops, finish, `${state}, selected ${skills.map((s) => s.ref).join(",") || "nothing"}: ${JSON.stringify(ops)}`);
+      if (skills[0]?.ref !== "a:x") assert.ok(warnings.some((w) => /apply again/.test(w)), warnings.join("\n"));
+    }
+  }
+});
