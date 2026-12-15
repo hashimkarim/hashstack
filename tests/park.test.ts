@@ -425,3 +425,26 @@ test("park and delete take a skill folder only: a folder without SKILL.md, or a 
   assert.match(r.stderr, /isn't a skill folder/);
   assert.ok(exists(join(home, ".claude", "skills", "synced")));
 });
+
+test("deleting a parked skill that came back: an identical copy goes too; a different one is refused with both copies kept", () => {
+  const home = tempHome();
+  const env = isolatedEnv(home);
+  const live = join(home, ".claude", "skills", "mine");
+  const put = (v: string) => { mkdirSync(live, { recursive: true }); writeFileSync(join(live, "SKILL.md"), `---\nname: mine\ndescription: ${v}\n---\n`); };
+  put("v1");
+  const { meta } = park(home, { root: "claude", name: "mine" }, env);
+  put("v2");
+  assert.throws(() => remove(home, meta.parkId, env), /is taken, and the parked copy is at/);
+  assert.match(read(join(live, "SKILL.md")), /v2/);
+  assert.match(read(join(parkStore(home), meta.parkId, "files", "mine", "SKILL.md")), /v1/);
+  assert.deepEqual(listSkillBackups(home), []);
+  const r = cli(home, ["delete", meta.parkId, "--yes"]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /deleted/);
+
+  put("v1");
+  remove(home, meta.parkId, env);
+  assert.ok(!exists(live), "the live copy is still there after delete");
+  assert.deepEqual(listParked(home), []);
+  assert.equal(listSkillBackups(home).length, 1);
+});

@@ -233,6 +233,8 @@ type BackupMeta = ParkMeta & { backupId: string; deletedAt: string; record?: Ins
   they are one skill, so park and unpark drop the parked copy and carry on.
   If they differ, both refuse and show both copies; the planner shows that
   as a warning instead of a step, so the rest of an apply still runs.
+  Delete parks such a folder again first, so an identical live copy goes
+  into the backup with it and a different one refuses the delete.
 - Plugin keys differ, because Claude Code rewrites plugin folders: parking a
   parked key whose skill came back (drifted) re-parks it, replacing the
   stored copy with the new version's. Unpark targets the plugin's current
