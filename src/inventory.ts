@@ -18,7 +18,7 @@ export type ParkKey =
   | { plugin: string; skill: string };
 export type InstallRecordView = Record<SkillRef, { dir: string; scope: Scope; ref?: string }>;
 /** Where a park in the store stands; park.ts parkStatus() says which. */
-export type ParkStatus = "parked" | "unfinished" | "back" | "both" | "empty";
+export type ParkStatus = "parked" | "unfinished" | "back" | "both" | "empty" | "swapping";
 /**
  * A record from `claude plugin list --json` (tests/fixtures/stack/plugin-list.json).
  * `enabled` is "unknown" when it was read from installed_plugins.json because `claude` couldn't answer.

@@ -17,6 +17,8 @@ import { idOf, type InstallRecordView, type ParkKey, type ParkStatus, type Plugi
 export type Op =
   | { op: "unpark"; parkId: string }
   | { op: "park"; key: ParkKey }
+  /** Two managed picks that share a folder: `out`, in place, takes the folder's park slot and the parked one comes back. */
+  | { op: "swap"; parkId: string; out: SkillRef }
   /** `refs[i]` is the SkillRef of `names[i]`, so the install record is keyed without the manifest. */
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
   | { op: "plugin"; id: string; enabled: boolean }
@@ -36,7 +38,7 @@ export type Want = {
 /** A park in the store, with where it stands (park.ts parkStatus). */
 export type Parked = { parkId: string; key: ParkKey; managed?: SkillRef; status: ParkStatus };
 
-const ORDER: Op["op"][] = ["unpark", "park", "install", "plugin", "manual"];
+const ORDER: Op["op"][] = ["unpark", "park", "swap", "install", "plugin", "manual"];
 const label = (key: ParkKey) => ("plugin" in key ? `${key.plugin} ${key.skill}` : "project" in key ? `${key.project} ${key.root}:${key.name}` : `${key.root}:${key.name}`);
 /** Where an install-record entry lives on disk, as a park key. */
 export const recordKey = (rec: InstallRecordView[string]): ParkKey => (rec.scope === "global" ? { root: "agents", name: rec.dir } : { project: rec.scope.project, root: "agents", name: rec.dir });
@@ -57,6 +59,15 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
   const installs = new Map<string, Extract<Op, { op: "install" }>>();
   const claimed = new Set<string>();
   const parkedByHand = new Set(want.parked.map(idOf));
+  // Managed skills nobody selects, by folder id: this plan parks them, so they don't block a pick for the same folder.
+  const leaving = new Map<string, SkillRef[]>();
+  for (const [ref, rec] of Object.entries(record)) if (!want.skills.some((d) => d.ref === ref)) leaving.set(idOf(recordKey(rec)), [...(leaving.get(idOf(recordKey(rec))) ?? []), ref]);
+  // A leaving pick frees its folder only when nothing of it is live there, or this plan parks the live copy (see the park loop below).
+  const freed = (id: string) => {
+    if (!leaving.has(id)) return false;
+    const p = parks.get(id);
+    return !live(byId.get(id)) || !p || p.status === "unfinished" || p.status === "back";
+  };
 
   for (const d of want.skills) {
     const rec = record[d.ref];
@@ -69,15 +80,18 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     const p = parks.get(id);
     if (rec) wanted.add(id);
     if (p && rec && (!p.managed || p.managed === d.ref)) {
-      if (p.status === "both") both(p);
+      const out = leaving.get(id)?.[0];
+      if (out && p.managed && (p.status === "both" || p.status === "swapping")) ops.push({ op: "swap", parkId: id, out });
+      else if (p.status === "both") both(p);
       else if (p.status === "empty") warnings.add(`${d.ref} is parked as ${p.parkId}, but the park has no files.`);
       else ops.push({ op: "unpark", parkId: id });
       continue;
     }
     if (rec && live(byId.get(id))) continue;
-    if (p) { warnings.add(`${d.ref}: the folder ${dir} belongs to the parked skill ${label(p.key)} (park ${p.parkId}); delete or unpark that first.`); continue; }
+    // A slot holding another managed pick's park doesn't block: the folder is free, and that pick can come back by a swap.
+    if (p && !(p.managed && p.managed !== d.ref && leaving.get(id)?.includes(p.managed))) { warnings.add(`${d.ref}: the folder ${dir} belongs to the parked skill ${label(p.key)} (park ${p.parkId}); delete or unpark that first.`); continue; }
     // Nothing is installed over another skill, in any root: the skills CLI writes links into agents' folders too.
-    const blocker = rows.find((r) => live(r) && r.where.scope === "global" && r.where.root !== "plugin" && r.dir === dir && !(rec && r.id === id));
+    const blocker = rows.find((r) => live(r) && r.where.scope === "global" && r.where.root !== "plugin" && r.dir === dir && !(rec && r.id === id) && !freed(r.id));
     if (blocker) {
       const unmanaged = blocker.where.root === "agents" && !blocker.where.link && blocker.owner.kind === "yours";
       warnings.add(unmanaged
@@ -112,7 +126,9 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     if (!p) { if (live(row)) ops.push({ op: "park", key }); continue; }
     if ("plugin" in key) { if (row?.state === "drifted") ops.push({ op: "park", key }); continue; } // a plugin update brought it back
     if (p.status === "unfinished" || p.status === "back") ops.push({ op: "park", key });
-    else if (p.status === "both") both(p);
+    else if (p.status === "both" && p.managed && leaving.get(id)?.some((r) => r !== p.managed)) {
+      warnings.add(`${leaving.get(id)!.find((r) => r !== p.managed)} can't be parked: the folder's park slot holds the parked copy of ${p.managed} (park ${p.parkId}). \`hashstack delete ${p.parkId}\` deletes that copy, keeping a backup; then apply again.`);
+    } else if (p.status === "both") both(p);
   }
 
   ops.push(...installs.values());
@@ -136,6 +152,7 @@ export function describe(op: Op, origin: (parkId: string) => string | undefined 
   switch (op.op) {
     case "unpark": return `unpark   ${origin(op.parkId) ?? op.parkId}`;
     case "park": return `park     ${label(op.key)}`;
+    case "swap": return `swap     ${origin(op.parkId) ?? op.parkId}: park ${op.out}, bring back its parked partner`;
     case "install": return `install  ${op.names.join(", ")} from ${op.repo}@${op.ref.slice(0, 12)}${op.scope === "global" ? "" : ` into ${op.scope.project}`}`;
     case "plugin": return `plugin   ${op.id} ${op.enabled ? "on" : "off"}`;
     case "manual": return `by hand  ${op.source}: ${op.note}`;

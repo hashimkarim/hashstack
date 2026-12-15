@@ -116,10 +116,44 @@ test("a parked skill and a different copy in its place give a warning, not a ste
   assert.deepEqual(again.ops, [{ op: "unpark", parkId: idOf(agents("x")) }]);
 });
 
-test("a folder held by another parked skill isn't installed into", () => {
-  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"), "parked")], [parkedAs(agents("x"), "parked", "a:x")], { "a:x": rec("x") });
+test("a folder held by a park that isn't another managed pick's isn't installed into", () => {
+  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"), "parked")], [parkedAs(agents("x"), "parked")], {});
   assert.deepEqual(ops, []);
   assert.match(warnings[0], /b:x: the folder x belongs to the parked skill agents:x/);
+});
+
+test("two picks for one folder swap: the first switch parks the old pick and installs the new, switching back swaps them", () => {
+  // a:x is in place; b:x, its same-folder partner, is picked instead.
+  const theirs = { ...row(agents("x")), owner: { kind: "managed-unselected" as const, ref: "a:x" } };
+  const first = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [theirs], [], { "a:x": rec("x") });
+  assert.deepEqual(kinds(first.ops), ["park", "install"]);
+  assert.deepEqual(first.warnings, []);
+  // a:x was parked earlier (say, the category was off); its slot doesn't block b:x either.
+  const later = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"), "parked")], [parkedAs(agents("x"), "parked", "a:x")], { "a:x": rec("x") });
+  assert.deepEqual(kinds(later.ops), ["install"]);
+  // b:x is in place, a:x parked in the folder's one slot: nothing to do while b:x is picked...
+  const both = [parkedAs(agents("x"), "both", "a:x")];
+  const record = { "a:x": rec("x"), "b:x": rec("x") };
+  assert.deepEqual(plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"))], both, record), { ops: [], warnings: [] });
+  // ...and picking a:x again swaps them; an interrupted swap is finished the same way.
+  assert.deepEqual(plan(want({ skills: [skill("a", "x")] }), [row(agents("x"))], both, record).ops, [{ op: "swap", parkId: idOf(agents("x")), out: "b:x" }]);
+  assert.deepEqual(plan(want({ skills: [skill("a", "x")] }), [row(agents("x"))], [parkedAs(agents("x"), "swapping", "a:x")], record).ops, [{ op: "swap", parkId: idOf(agents("x")), out: "b:x" }]);
+  // Turning both off can't park a second copy into the slot: a warning names the park to delete.
+  const off = plan(want({}), [row(agents("x"))], both, record);
+  assert.deepEqual(off.ops, []);
+  assert.match(off.warnings[0], /b:x can't be parked: the folder's park slot holds the parked copy of a:x/);
+  // The same whichever order the record lists the pair in.
+  const reversed = plan(want({}), [row(agents("x"))], both, { "b:x": rec("x"), "a:x": rec("x") });
+  assert.deepEqual(reversed.ops, []);
+  assert.match(reversed.warnings[0], /b:x can't be parked: the folder's park slot holds the parked copy of a:x/);
+});
+
+test("a folder hashstack installed for another pick isn't installed over while the planner can't park it", () => {
+  // a:x is live, and the slot already holds a different parked copy of a:x: nothing parks the live one, so b:x stays out.
+  const theirs = { ...row(agents("x")), owner: { kind: "managed-unselected" as const, ref: "a:x" } };
+  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [theirs], [parkedAs(agents("x"), "both", "a:x")], { "a:x": rec("x") });
+  assert.deepEqual(ops, []);
+  assert.ok(warnings.some((w) => /b:x: \/home\/x\/x already holds a skill named x; not installing over it/.test(w)), warnings.join("\n"));
 });
 
 test("a park made outside categories (config parked) parks that skill, managed or not", () => {
@@ -144,13 +178,6 @@ test("a park made outside categories wins over a selection: the skill stays park
   assert.deepEqual(ops, [{ op: "park", key: agents("y") }]);
   assert.equal(warnings.length, 2);
   assert.match(warnings[0], /a:x is selected, and also parked outside categories; it stays parked/);
-});
-
-test("a folder hashstack installed for another pick isn't offered for adoption", () => {
-  const theirs = { ...row(agents("x")), owner: { kind: "managed-unselected" as const, ref: "a:x" } };
-  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [theirs], [], { "a:x": rec("x") });
-  assert.deepEqual(ops, [{ op: "park", key: agents("x") }], "the unselected one is parked; the other isn't installed into its folder");
-  assert.match(warnings[0], /b:x: \/home\/x\/x already holds a skill named x; not installing over it/);
 });
 
 test("a profile switch releases parks the new choices don't make, unless something else still parks them", () => {

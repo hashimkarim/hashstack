@@ -139,7 +139,7 @@ test("stack --json carries each card: presets with checks, sources with credit, 
   const skill = (id: string, name: string) => design().sources.find((x: { id: string }) => x.id === id).skills.find((x: { name: string }) => x.name === name);
   assert.deepEqual(skill("anthropic-skills", "frontend-design"), {
     ref: "anthropic-skills:frontend-design", name: "frontend-design", dir: "frontend-design",
-    licence: "Apache-2.0 (per skill)", credit: "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills", state: "installed",
+    licence: "Apache-2.0 (per skill)", credit: "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills", state: "installed", curated: true,
   });
   assert.equal(skill("stitch", "stitch::generate-design").dir, "stitch-generate-design");
   assert.equal(skill("open-design", "design-brief").state, "absent");

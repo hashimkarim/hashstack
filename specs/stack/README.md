@@ -16,13 +16,12 @@ and plugin on/off. Switching a profile re-applies all of it.
 
 ## Next Agent Prompt
 
-*Last updated 2026-12-15. Status: slices 01–09 and 11 done. 10 is in progress; 12 (needs 09) is next.*
+*Last updated 2026-12-15. Status: slices 01–11 done. 12 is in progress; then the whole-spec review and close.*
 
 You are implementing this feature in this repo. Read this README, then
 [data.md](data.md) (every data shape), [research.md](research.md) and
 [assets/probes.md](assets/probes.md) (what the real tools were recorded
-doing). Then pick up at [slice 12](slices/12-update.md) (slice
-[10](slices/10-upstream-compare-try.md) runs beside it), and do one slice per pass:
+doing). Then pick up at [slice 12](slices/12-update.md), the last slice, and do one slice per pass:
 
 1. Change the docs that slice names first.
 2. Write the slice's code and tests. Tests run the CLI under `isolatedEnv()`
@@ -55,7 +54,7 @@ first (write-spec: reslice when the work says so).
 - [x] 07 Planner, executor and `stack` commands, added beside the old model ([slice](slices/07-plan-apply-cli.md))
 - [x] 08 Cutover: the bundle model is deleted; Stack tab, setup, gpui, e2e ([slice](slices/08-cutover.md))
 - [x] 09 Explorer in the panel ([slice](slices/09-explorer.md))
-- [ ] 10 Show everything upstream, Compare, Try in one project ([slice](slices/10-upstream-compare-try.md))
+- [x] 10 Show everything upstream, Compare, Try in one project ([slice](slices/10-upstream-compare-try.md))
 - [x] 11 Stack profiles and the Minimal example ([slice](slices/11-profiles.md))
 - [ ] 12 Update when behind ([slice](slices/12-update.md))
 
