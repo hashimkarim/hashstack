@@ -96,8 +96,11 @@ function Readers({ r }: { r: SkillRow }) {
   if (!r.readers.length) return <span className="text-muted-foreground">No agent</span>
   return (
     <span className="flex items-center gap-1">
-      {r.readers.map((x) => {
-        const [name, logo] = READERS[x.agent] ?? [x.agent, x.agent]
+      {/* One fixed slot per agent, so an agent sits in the same column on every row. */}
+      {Object.keys(READERS).map((agent) => {
+        const x = r.readers.find((y) => y.agent === agent)
+        if (!x) return <span key={agent} className="size-5 shrink-0" />
+        const [name, logo] = READERS[agent]
         return (
           // Unconfirmed readers are faded: no docs or probe says the agent reads this folder.
           <span key={x.agent} title={`${name} (${x.confidence})`} className={cn("inline-flex", x.confidence === "unconfirmed" && "opacity-40")}>
@@ -217,7 +220,7 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
         body: (
           <>
             <p>
-              It's kept as a backup first: a folder named after the time and <code>{r.id}</code>, in <code>~/.config/hashstack/backups/skills/</code>.
+              It's moved to a backup first: <code className="break-all">~/.config/hashstack/backups/skills/&lt;date&gt;-{r.id}/</code>
             </p>
             <p>Restore, under Deleted skills, puts it back where it was.</p>
           </>
@@ -534,7 +537,7 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
                     <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground">
                       {r.where.scope !== "global" && <span className="shrink-0">In {tilde(s.home, r.where.scope.project)}</span>}
                       {/* Same-name rows differ only by where they live, so say where. */}
-                      {r.duplicates.length > 0 && <span className="shrink-0 text-warn">Duplicate in {home(s, r)}</span>}
+                      {r.duplicates.length > 0 && <span className="min-w-0 shrink-0 truncate text-warn max-sm:shrink">Duplicate in {home(s, r)}</span>}
                       {r.near.length > 0 && <span className="shrink-0">Similar</span>}
                       <span className="truncate">{r.description}</span>
                     </span>
