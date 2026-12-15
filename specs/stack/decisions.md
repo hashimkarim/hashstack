@@ -193,3 +193,42 @@ stands until they answer).
 - **Minimum Claude Code version: 2.1.346**, the probed one. *Sound.*
 - Open for later: a drifted *folder* key still throws "occupied" (slice 07's
   apply); `skills --json` has no "not parkable" marker (slice 09).
+
+## Slice 07
+
+- **The kill test passed; no journal.** *Sound.* A process killed between a
+  move and its record update (install, park or unpark) is finished by the
+  next `stack apply`, one copy of every skill. Two gaps were closed to get
+  there: an install is recorded before the skills CLI runs, and the planner
+  reads each park's status so a half-finished park is completed.
+- **A killed process leaves `writer.lock`; the next run reports it and the
+  user deletes it.** *Sound.* Matches slice 05's "never steal a lock".
+- **A skill both in place and parked: identical copies drop the parked one;
+  different copies refuse, and the planner warns and carries on.** *Sound.*
+  Settles slice 06's open "occupied" item.
+- **No install over another skill: a live same-folder skill in any global
+  agent folder, or another pick's park, blocks it.** *Sound.*
+- **`stack adopt <id>` requires a skills-lockfile entry naming the source repo
+  and commit.** *Sound.*
+- **Explicit parks win over selection, with a warning.** *Sound.*
+- **`hashstack park|unpark|delete` record the key in config `parked`.**
+  *Sound, fixed at integration:* without it, the next apply undid a CLI park
+  of a selected skill.
+- **Plugin toggles are recorded in config `plugins`, and apply switches a
+  drifted plugin back.** *Sound.* `status` doesn't start `claude`, so its plan
+  preview has no plugin steps.
+- **The install op carries `refs`; `plan` takes the current plugin records.**
+  *Sound.* Without them a rerun can never show an empty plan. data.md updated.
+- **Manual steps print only when their selection changes.** *Sound.*
+- **Declining a confirm exits 0.** *Sound.* Matches `park`.
+- **Tests run against the shipped manifest, with synthetic stand-ins for the
+  sources it names; the fake `npx` gained `HASHSTACK_FAKE_FAIL_REPO` and
+  `HASHSTACK_FAKE_KILL_PARENT`.** *Sound.* No test hooks in `src/`.
+- **`stack/` ships now (package.json `files`, Tauri and gpui resources),
+  pulled forward from slice 08.** *Sound.* `status --json` reads the
+  manifest. Desktop builds verified in slice 08.
+- **The package-layout test copies package.json `files` instead of a fixed
+  list.** *Sound.* It follows the real layout; not weakened.
+- Open for later: two picks for the same folder can't be swapped by apply
+  (the old one's park blocks the new one) — slice 10. A moved pin doesn't
+  reinstall a managed skill — slice 12.

@@ -595,14 +595,23 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
     if (!(await confirm(prompt, assumeYes))) return;
     const release = acquireLock(HOME, `${cmd} ${id}`);
     try {
+      // An explicit park is kept in config, so the next `stack apply` doesn't undo it.
+      const remember = (parkId: string, key?: ParkKey) => {
+        const cfg = loadStack(HOME);
+        cfg.parked = [...cfg.parked.filter((k) => idOf(k) !== parkId), ...(key ? [key] : [])];
+        saveStack(HOME, cfg);
+      };
       if (cmd === "park") {
         const { meta, changed } = park(HOME, keyFor(id), process.env, { plugins: claudePlugins });
+        remember(meta.parkId, meta.key);
         console.log(changed ? `parked  ${meta.origin} as ${meta.parkId}${meta.links.length ? `, with ${meta.links.length} link${meta.links.length === 1 ? "" : "s"}` : ""}${meta.lockEntry ? "; its skills lockfile entry is kept with it" : ""}` : `ok      ${meta.origin} is already parked (${meta.parkId})`);
       } else if (cmd === "unpark") {
         const meta = unpark(HOME, parkedId(id), process.env, { plugins: claudePlugins });
+        remember(meta.parkId);
         console.log(meta.dropped ? `ok      ${meta.origin} is back in ${meta.plugin?.id}'s current version; dropped the parked copy` : `unparked ${meta.origin}`);
       } else if (cmd === "delete") {
         const b = remove(HOME, PARK_ID.test(id) && listParked(HOME).some((m) => m.parkId === id) ? id : keyFor(id), process.env, { plugins: claudePlugins });
+        remember(b.parkId);
         console.log(`deleted ${b.origin}; backup ${b.backupId} (hashstack restore ${b.backupId})`);
       } else {
         const b = restoreSkill(HOME, id, process.env, { plugins: claudePlugins });

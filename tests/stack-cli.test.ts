@@ -334,3 +334,13 @@ test("a project folder in config is listed by skills, and its skills park and un
   ok(cli(h, ["unpark", local!.id, "--yes"]));
   assert.ok(existsSync(join(project, ".agents", "skills", "local", "SKILL.md")));
 });
+
+test("an explicit park is kept in config, so stack apply doesn't undo it; unpark forgets it", () => {
+  const home = tempHome("installed");
+  const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home) });
+  assert.equal(cli("park", "agents:alpha-one", "--yes").status, 0);
+  const parked = () => JSON.parse(readFileSync(join(home, ".config", "hashstack", "config.json"), "utf8")).parked;
+  assert.deepEqual(parked(), [{ root: "agents", name: "alpha-one" }]);
+  assert.equal(cli("unpark", "agents:alpha-one", "--yes").status, 0);
+  assert.deepEqual(parked(), []);
+});
