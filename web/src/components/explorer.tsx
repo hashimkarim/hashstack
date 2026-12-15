@@ -322,15 +322,14 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
             <Fact label="Version">
               Update available
               <span className="block text-xs text-muted-foreground">
-                Installed <span title={r.behind.have}>{short(r.behind.have)}</span>; the manifest pins <span title={r.behind.pin}>{short(r.behind.pin)}</span>
+                Installed <span title={r.behind.have}>{short(r.behind.have)}</span>
+                {src?.kind === "skills-cli" ? ", behind the pin below" : <>; the manifest pins <span title={r.behind.pin}>{short(r.behind.pin)}</span></>}
               </span>
             </Fact>
-          ) : o.kind === "plugin" ? (
-            <Fact label="Version">{plugin ? `${plugin.version}, as Claude Code reports it` : "Unknown"}</Fact>
           ) : r.tracked ? (
             <Fact label="Upstream">
               <code className="font-mono text-xs">{r.tracked.source}</code>
-              <span className="block text-xs text-muted-foreground">Not pinned by hashstack: Update moves it to whatever its skills lockfile entry names.</span>
+              <span className="block text-xs text-muted-foreground">Not pinned by hashstack. Update runs skills update, which follows its skills lockfile entry.</span>
             </Fact>
           ) : (
             o.kind === "yours" && <Fact label="Upstream">Upstream unknown</Fact>
