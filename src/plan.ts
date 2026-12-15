@@ -51,6 +51,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
   const both = (p: Parked) => warnings.add(`${label(p.key)} is in place and parked, and the two copies differ (park ${p.parkId}). Compare them, remove the one you don't want, then apply again.`);
   const installs = new Map<string, Extract<Op, { op: "install" }>>();
   const claimed = new Set<string>();
+  const parkedByHand = new Set(want.parked.map(idOf));
 
   for (const d of want.skills) {
     const rec = record[d.ref];
@@ -59,6 +60,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     claimed.add(dir);
     const key: ParkKey = rec ? recordKey(rec) : { root: "agents", name: dir };
     const id = idOf(key);
+    if (parkedByHand.has(id)) { warnings.add(`${d.ref} is selected, and also parked outside categories; it stays parked.`); continue; }
     const p = parks.get(id);
     if (rec) wanted.add(id);
     if (p && rec && (!p.managed || p.managed === d.ref)) {
@@ -72,7 +74,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     // Nothing is installed over another skill, in any root: the skills CLI writes links into agents' folders too.
     const blocker = rows.find((r) => live(r) && r.where.scope === "global" && r.where.root !== "plugin" && r.dir === dir && !(rec && r.id === id));
     if (blocker) {
-      const unmanaged = blocker.where.root === "agents" && !blocker.where.link;
+      const unmanaged = blocker.where.root === "agents" && !blocker.where.link && blocker.owner.kind === "yours";
       warnings.add(unmanaged
         ? `${d.ref} is present, not managed (${blocker.where.path}): hashstack leaves it alone. \`hashstack stack adopt ${blocker.id}\` hands it to hashstack.`
         : `${d.ref}: ${blocker.where.path} already holds a skill named ${dir}; not installing over it.`);

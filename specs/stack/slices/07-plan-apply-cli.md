@@ -108,8 +108,18 @@ Calls where the slice was silent (for decisions.md):
   repo picks the offer, and its commit is recorded. Without an entry, adopt
   refuses.
 - **What may be parked:** managed skills nobody selects, config `parked`,
-  and every park already in the store. The CLI's `park` doesn't write config
-  `parked`; the explorer and profiles own that (slices 09 and 11).
+  and every park already in the store.
+- **A key in config `parked` wins over a selection**, with a warning. The
+  CLI's `park` doesn't write config `parked` (the explorer and profiles own
+  that, slices 09 and 11), so a `hashstack park` of a selected skill is
+  undone by the next `stack apply`.
+- **Same-folder swap:** two refs that share a folder can't be swapped by
+  apply. The unselected one is parked, and its park then blocks the other's
+  install until it is deleted. Slice 10 should keep this in mind.
+- **A moved pin doesn't reinstall a live managed skill.** That is slice 12.
+- **`hashstack skills` and `park <id>` now see the configured project
+  folders** (checked by `checkProjectDir`), so project keys work from the
+  CLI.
 - **`plugin on|off` records into config `plugins`.** `stack apply` switches a
   plugin back when Claude's state drifts. Plugin steps are planned only where
   Claude's list was asked for: `status` doesn't start `claude`, so its plan
@@ -121,7 +131,7 @@ Calls where the slice was silent (for decisions.md):
 - **`stack/` ships** in `package.json` `files` and the Tauri and gpui
   resources, because `status --json` now reads the manifest. The cli test's
   package-layout copy follows `package.json` `files`.
-- **An unreadable park `meta.json`** is reported by `status`, `stack` and
+- **An unreadable park `meta.json`, or one whose key has the wrong shape,** is reported by `status`, `stack` and
   `status --json` (`stack.notices`) and otherwise ignored.
 - **Config projects that fail `checkProjectDir`** are skipped with a notice.
   No command adds projects yet (Try, slice 10).

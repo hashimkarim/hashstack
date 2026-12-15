@@ -136,3 +136,19 @@ test("plugin switches: none without Claude's list, a warning when Claude can't a
   assert.equal(unknown.warnings.length, 2);
   assert.deepEqual(plan(w, [], [], {}, [{ id: "p@m", version: "1", enabled: false, installPath: "/x" }]).ops, []);
 });
+
+test("a park made outside categories wins over a selection: the skill stays parked, or is parked, with a warning", () => {
+  const record = { "a:x": rec("x"), "a:y": rec("y") };
+  const w = want({ skills: [skill("a", "x"), skill("a", "y")], parked: [agents("x"), agents("y")] });
+  const { ops, warnings } = plan(w, [row(agents("y"))], [parkedAs(agents("x"), "parked", "a:x")], record);
+  assert.deepEqual(ops, [{ op: "park", key: agents("y") }]);
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[0], /a:x is selected, and also parked outside categories; it stays parked/);
+});
+
+test("a folder hashstack installed for another pick isn't offered for adoption", () => {
+  const theirs = { ...row(agents("x")), owner: { kind: "managed-unselected" as const, ref: "a:x" } };
+  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [theirs], [], { "a:x": rec("x") });
+  assert.deepEqual(ops, [{ op: "park", key: agents("x") }], "the unselected one is parked; the other isn't installed into its folder");
+  assert.match(warnings[0], /b:x: \/home\/x\/x already holds a skill named x; not installing over it/);
+});

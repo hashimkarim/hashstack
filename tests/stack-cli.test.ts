@@ -256,6 +256,8 @@ test("status --json carries stack next to bundles, reports an unreadable park in
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   mkdirSync(join(parkStore(h), "0123456789ab"), { recursive: true });
   writeFileSync(join(parkStore(h), "0123456789ab", "meta.json"), "{ not json");
+  mkdirSync(join(parkStore(h), "ba9876543210"), { recursive: true });
+  writeFileSync(join(parkStore(h), "ba9876543210", "meta.json"), JSON.stringify({ parkId: "ba9876543210", key: {} }));
   const s = JSON.parse(ok(cli(h, ["status", "--json"])));
   assert.ok(Array.isArray(s.bundles));
   const design = s.stack.categories.find((c: { id: string }) => c.id === "design");
@@ -263,6 +265,7 @@ test("status --json carries stack next to bundles, reports an unreadable park in
   assert.deepEqual(design.picks, ["anthropic-skills:frontend-design", "unslop:unslop"]);
   assert.deepEqual(s.stack.plan.ops, []);
   assert.match(s.stack.notices[0], /0123456789ab\/meta\.json can't be read/);
+  assert.match(s.stack.notices[1], /ba9876543210\/meta\.json can't be read \(not a park record\)/);
   assert.match(ok(cli(h, ["status"])), /note: .*0123456789ab\/meta\.json can't be read/);
 
   ok(cli(h, ["init", "--done"]));
@@ -315,4 +318,19 @@ test("checkProjectDir accepts only an absolute path to a real folder that isn't 
   const s = JSON.parse(ok(cli(h, ["stack", "--json"])));
   assert.equal(s.notices.length, 1);
   assert.match(s.notices[0], /missing isn't a folder; skipped/);
+});
+
+test("a project folder in config is listed by skills, and its skills park and unpark by id", () => {
+  const h = tempHome();
+  const project = mkdtempSync(join(tmpdir(), "hs-project-"));
+  mkdirSync(join(project, ".agents", "skills", "local"), { recursive: true });
+  writeFileSync(join(project, ".agents", "skills", "local", "SKILL.md"), "---\nname: local\ndescription: a project skill\n---\n");
+  save(h, { ...load(h), projects: [project] });
+  const rows = JSON.parse(ok(cli(h, ["skills", "--json"]))) as { id: string; name: string; where: { scope: unknown } }[];
+  const local = rows.find((r) => r.name === "local");
+  assert.deepEqual(local?.where.scope, { project });
+  ok(cli(h, ["park", local!.id, "--yes"]));
+  assert.ok(!existsSync(join(project, ".agents", "skills", "local")));
+  ok(cli(h, ["unpark", local!.id, "--yes"]));
+  assert.ok(existsSync(join(project, ".agents", "skills", "local", "SKILL.md")));
 });

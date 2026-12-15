@@ -4,7 +4,7 @@
  *
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
  * Commands: init, status, skills, enable, disable, connectors, connect, disconnect,
- * deploy, doctor, update, rewire, secrets, park, unpark, delete, plugin.
+ * deploy, doctor, update, rewire, secrets, park, unpark, delete, plugin, stack.
  * Nothing is changed without confirmation; status, skills and doctor are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -263,7 +263,7 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
  */
 let pluginRecords: PluginRecord[] | undefined;
 const claudePlugins: PluginPort = { installed: () => (pluginRecords ??= installedPlugins(HOME, spawnRunner)) };
-const skillRows = (plugins: PluginPort = NO_PLUGINS) => scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key) });
+const skillRows = (plugins: PluginPort = NO_PLUGINS) => scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, loadStack(HOME)).dirs });
 
 // ---------------------------------------------------------------- state (machine-readable)
 /** A rule file's text without hashstack's own lines: the marked block and the core and overlay imports. */
@@ -366,7 +366,7 @@ function cmdStatus() {
 
 const OWNERS: SkillRow["owner"]["kind"][] = ["category", "connector", "plugin", "managed-unselected", "yours"];
 
-/** Every skill any agent can see (read-only). Project folders arrive with config v2. */
+/** Every skill any agent can see, in HOME and the configured project folders (read-only). */
 function cmdSkills(rest: string[]) {
   const flag = (f: string) => { const i = rest.indexOf(f); return i < 0 ? undefined : rest[i + 1] ?? ""; };
   const agent = flag("--agent");
@@ -721,9 +721,11 @@ function manualChanges(before: StackConfig, after: StackConfig): Want["manual"] 
   return out;
 }
 
+const stackAdapters = () => adapters(HOME, process.env, spawnRunner, claudePlugins, { stream: true });
+
 /** Runs the steps; a failure leaves the saved choice in place and names what is left. */
 function runSteps(p: StackPlan) {
-  const r = apply(p.ops, adapters(HOME, process.env, spawnRunner, claudePlugins, { stream: true }), { stream: (op) => console.log(describe(op, p.origin)) });
+  const r = apply(p.ops, stackAdapters(), { stream: (op) => console.log(describe(op, p.origin)) });
   if (!r.failed) return console.log(`applied  ${r.done.length} step${r.done.length === 1 ? "" : "s"}`);
   console.error(`failed   ${describe(r.failed.op, p.origin)}: ${r.failed.error}`);
   if (r.remaining.length) console.error(`not done:\n${r.remaining.map((op) => `  ${describe(op, p.origin)}`).join("\n")}`);
@@ -749,7 +751,8 @@ async function changeStack(command: string, next: StackConfig, assumeYes: boolea
 async function cmdStackApply(dryRun: boolean, assumeYes: boolean) {
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
   printPlan(p);
-  if (!p.ops.length || dryRun) return;
+  if (!p.ops.length) return;
+  if (dryRun) return console.log(`dry run: ${apply(p.ops, stackAdapters(), { dryRun: true }).remaining.length} steps not run`);
   if (await confirm("Apply?", assumeYes)) runSteps(p);
 }
 

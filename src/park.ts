@@ -405,6 +405,13 @@ function unparkPluginSkill(home: string, meta: ParkMeta, dir: string, io: Io): P
   return { ...meta, origin: labelOf(home, target) };
 }
 
+const isParkKey = (k: unknown): k is ParkKey => {
+  if (typeof k !== "object" || k === null) return false;
+  const o = k as Record<string, unknown>;
+  if ("plugin" in o) return typeof o.plugin === "string" && PLUGIN.test(o.plugin) && typeof o.skill === "string" && FOLDER.test(o.skill);
+  return READER_ROOTS.includes(o.root as ReaderRoot) && typeof o.name === "string" && FOLDER.test(o.name) && (o.project === undefined || (typeof o.project === "string" && isAbsolute(o.project)));
+};
+
 /** Every park, and each park whose meta.json can't be read, reported rather than thrown so read-only commands keep working. */
 export function readParkStore(home: string): { parked: ParkMeta[]; broken: string[] } {
   const parked: ParkMeta[] = [];
@@ -414,7 +421,7 @@ export function readParkStore(home: string): { parked: ParkMeta[]; broken: strin
     try {
       const m = readMeta(p);
       if (!m) continue;
-      if (m.parkId !== id || typeof m.key !== "object" || m.key === null) throw new Error("not a park record");
+      if (m.parkId !== id || !isParkKey(m.key)) throw new Error("not a park record");
       parked.push(m);
     } catch (e) {
       broken.push(`${p} can't be read (${(e as Error).message}); that park is ignored until it is fixed or removed`);
