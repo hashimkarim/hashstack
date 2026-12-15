@@ -483,3 +483,14 @@ test("two picks that share a folder, both turned off: deleting the slot's parked
   assert.ok(exists(join(AGENTS(h, "frontend-design"), "SKILL.md")), "the pick in place went with the delete");
   assert.equal(json(LOCK(h)).skills["frontend-design"].source, "nexu-io/open-design");
 });
+
+test("parking a category pick that a connected connector also selects is refused, since unticking it wouldn't park it", () => {
+  const h = home();
+  ok(cli(h, ["connect", "android-agent-lab", "--yes"]));
+  save(h, { ...load(h), categories: { coding: { custom: ["android-agent-lab:adb-coordination"] } } }); // written by hand: the pick is ignored, but it still names the skill
+  const r = cli(h, ["park", "agents:adb-coordination", "--yes"]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /comes with the connector android-agent-lab.*disconnect android-agent-lab first/);
+  assert.ok(exists(join(AGENTS(h, "adb-coordination"), "SKILL.md")));
+  assert.deepEqual(load(h).categories, { coding: { custom: ["android-agent-lab:adb-coordination"] } }, "config changed");
+});

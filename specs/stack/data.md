@@ -284,7 +284,8 @@ Explorer actions agree with apply: after any of them, `stack apply --dry-run`
 has nothing to do.
 - Parking a skill a category picks unticks it in every category that picks
   it (`stack pick … --drop`), so each becomes Custom; nothing is added to
-  config `parked`.
+  config `parked`. One that a connected connector selects too is refused:
+  disconnect it first.
 - Unparking a managed skill that no category picks ticks it again when
   exactly one released category offers it; otherwise it is a plain unpark,
   and the next apply parks it again (the CLI says so). Picks are global, so

@@ -417,7 +417,7 @@ stands until they answer).
   syntax error by its path only, through one helper (`src/json-file.ts`). *Sound:*
   the preview's refusal is the reason a person needs (and a test pins the
   folder check's), while the parser's message was what quoted a file.
-- **Parking a skill picked in several categories unticks it in each.**
-  *Sound.* The review also asked to refuse a category pick that a connector
-  selects too; refs are `<source>:<name>` and connector ids are apart from
-  manifest source ids, so one ref can't be both, and no such guard is added.
+- **Parking a skill picked in several categories unticks it in each; one a
+  connected connector selects too is refused.** *Sound.* Connector ids are
+  apart from manifest source ids, so only a hand-written Custom list (an
+  ignored pick, which still counts as an owner) reaches the second case.

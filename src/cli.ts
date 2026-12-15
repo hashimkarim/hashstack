@@ -584,7 +584,11 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
     if (cmd === "park" || cmd === "delete") {
       const row = rowOf(id);
       const owner = row?.where.scope === "global" ? row.owner : undefined;
-      if (cmd === "park" && owner?.kind === "category") return await pickOne(owner.category, owner.ref, false, `park ${id}`, assumeYes);
+      if (cmd === "park" && owner?.kind === "category") {
+        const connector = owners(loadStack(HOME)).connected[owner.ref];
+        if (connector) throw new Error(`this skill comes with the connector ${connector} too, so unticking it wouldn't park it; disconnect ${connector} first`);
+        return await pickOne(owner.category, owner.ref, false, `park ${id}`, assumeYes);
+      }
       if (cmd === "delete" && owner?.kind === "category") throw new Error(`${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`);
       if (cmd === "delete" && owner?.kind === "connector") throw new Error(`this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`);
     }
