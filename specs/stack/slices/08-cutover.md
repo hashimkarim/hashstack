@@ -90,7 +90,8 @@ select only, with the checklist behind "Customise".
 Built as specified. The bundle model is gone from the CLI, the server, the
 packaging (npm `files`, Tauri resources, gpui resources), the web panel, the
 gpui window and both e2e suites. Bundle tests were rewritten as category tests
-with the same intent; none were deleted or weakened. Connectors live in
+with the same intent; none were weakened. The old "every skills-cli install
+is pinned" test is folded into the shipped-connectors test. Connectors live in
 `stack/connectors.json` and install through the plan.
 
 **Gates** (run in the slice worktree on Linux):
@@ -98,7 +99,8 @@ with the same intent; none were deleted or weakened. Connectors live in
 - `cd web && npm ci && npm run build && git diff --exit-code -- ../src/ui`:
   clean after the build was committed.
 - `node --no-warnings scripts/build.ts`: ok.
-- `desktop/tauri`: `cargo build` ok, `cargo test --locked` 4 pass, and
+- `desktop/tauri` (cargo run with the same `LIBRARY_PATH` as gpui below):
+  `cargo build` ok, `cargo test --locked` 4 pass, and
   `node --no-warnings test/e2e.ts` ok (WebKitGTK, CSP check included, one
   install through the fake skills CLI).
 - `desktop/gpui`: `cargo test --locked --lib --test model --test cli --test ui`
@@ -123,10 +125,12 @@ with the fake skills CLI.
   - Fixed: a hover state, a checkbox mid-transition and a tab focus ring. All
     three were capture artifacts.
   - Fixed: the preset select truncated "(recommended)", so it is wider.
-  - Predate this slice: the narrow tab row clips "Deploy targets", the
-    activity panel overlaps the last card, and every category shares one
-    token-bar colour.
-  - Open: the confirm dialog wraps long skill lists at hyphens.
+  - Fixed: the confirm plan split skill names at hyphens; plan lines now
+    wrap at spaces only.
+  - Fixed: a stray gap before a manual source's licence.
+  - Predate this slice (checked against `main`): the narrow tab row clips
+    "Deploy targets", the activity panel overlaps the last card, and every
+    category shares one token-bar colour.
 - Human review of the shots is pending.
 
 Calls where the slice was silent (for decisions.md):
@@ -146,8 +150,10 @@ Calls where the slice was silent (for decisions.md):
 - **Saving the config writes exactly the v2 fields**, so keys from an old
   config are dropped on the first save.
 - **`init` asks per category,** then shows one preview and runs one apply.
-- **Confirm prompts word the verb through `switchVerb`.** The behaviour is
-  unchanged, and the `"enable"` grep gate holds.
+- **The plugin confirm prompt builds its verb with `switchVerb`.** Its
+  `"enable"` literal is about Claude plugins, not bundles; it was split only
+  so the grep gate stays empty. Behaviour is unchanged. Keeping one known
+  grep hit instead is an equally valid call.
 - **The categories badge counts manifest categories**, coming soon included.
 - **The checklist is always visible** (delegated density). Cards are keyed by
   the saved choice, so a successful apply resets the draft.

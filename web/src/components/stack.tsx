@@ -78,7 +78,8 @@ export function PlanBody({ p, empty }: { p: Preview; empty: string }) {
             <ul className="list-disc pl-5">
               {lines.map((l) => (
                 <li key={l} className="break-words">
-                  {l}
+                  {/* Wrap at spaces only, so a hyphenated skill name never splits across lines. */}
+                  {l.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i} className="whitespace-nowrap">{w}</span> : w))}
                 </li>
               ))}
             </ul>
@@ -164,8 +165,10 @@ function ManualSource({ src, selected }: { src: Extract<CardSource, { kind: "man
   return (
     <section className="flex flex-col gap-1.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <CreditLink credit={src.credit} />
-        {src.licence && <span>· {src.licence}</span>}
+        <span>
+          <CreditLink credit={src.credit} />
+          {src.licence && ` · ${src.licence}`}
+        </span>
         <Badge variant="outline" className="font-normal text-muted-foreground">
           {selected ? "By hand, in this preset" : "By hand"}
         </Badge>
