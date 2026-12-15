@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { test } from "node:test";
 import { managed, record } from "../src/install-record.ts";
-import { lockPath } from "../src/lock.ts";
+import { acquireLock, lockPath } from "../src/lock.ts";
 import { idOf } from "../src/inventory.ts";
 import { listParked, listSkillBackups, park, parkStore, READER_ROOTS, remove, restore, rootDir, skillBackups, treeHash, unpark, type ParkKey } from "../src/park.ts";
 import { install, lockOf } from "../src/skills-cli.ts";
@@ -447,4 +447,19 @@ test("deleting a parked skill that came back: an identical copy goes too; a diff
   assert.ok(!exists(live), "the live copy is still there after delete");
   assert.deepEqual(listParked(home), []);
   assert.equal(listSkillBackups(home).length, 1);
+});
+
+test("a writer lock still being written (empty or half written) is busy, not left behind", () => {
+  const home = tempHome();
+  mkdirSync(join(home, ".config", "hashstack"), { recursive: true });
+  for (const body of ["", '{"pid": 12']) {
+    writeFileSync(lockPath(home), body);
+    assert.throws(() => acquireLock(home, "park agents:x"), (e: Error) => /^busy: /.test(e.message) && /delete .*writer\.lock/.test(e.message) && !/no longer running/.test(e.message), JSON.stringify(body));
+    assert.equal(read(lockPath(home)), body, "the lock was taken over");
+  }
+  rmSync(lockPath(home));
+  const release = acquireLock(home, "park agents:x");
+  assert.equal(JSON.parse(read(lockPath(home))).pid, process.pid);
+  release();
+  assert.ok(!existsSync(lockPath(home)));
 });

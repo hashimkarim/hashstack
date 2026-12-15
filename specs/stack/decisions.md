@@ -397,3 +397,11 @@ stands until they answer).
 - **Visual review (non-blocking):** shots in `assets/before-12/`,
   `assets/after-12/` (incl. `explorer-update`); three unprimed critiques,
   fixes landed. Accepted on the evidence.
+
+## Whole-spec review: correctness fixes
+
+- **A writer lock that names no holder (empty or half written) is busy, not
+  left behind,** with the path to delete if nothing runs. *Sound:* a lock is
+  created before its holder writes its pid, so that window looked abandoned;
+  of the two fixes (link a complete temp file into place, or read an
+  unnamed lock as busy) this is the one a test can pin.

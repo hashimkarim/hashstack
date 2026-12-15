@@ -1,7 +1,8 @@
 /**
  * The writer lock: one hashstack process at a time changes skills, config or
  * profiles, whether it was started from a terminal or the panel. A lock left
- * by a process that died is reported, never taken over silently.
+ * by a process that died is reported, never taken over silently; one that
+ * names no holder yet is busy, since its holder may be writing it.
  */
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +24,12 @@ export function acquireLock(home: string, command: string): () => void {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     let h: Partial<Holder> = {};
-    try { h = JSON.parse(readFileSync(path, "utf8")); } catch {}
+    try {
+      h = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      // The holder writes its pid just after creating the file, so a lock without one is most likely being written now.
+      throw new Error(`busy: another hashstack is starting to write (${path} names no holder yet). If no hashstack is running, delete ${path} and retry.`);
+    }
     const who = `${h.command ?? "unknown command"} (pid ${h.pid ?? "?"}, since ${h.startedAt ?? "?"})`;
     if (typeof h.pid === "number" && alive(h.pid)) throw new Error(`busy: another hashstack is writing: ${who}`);
     throw new Error(`a hashstack writer lock was left behind by ${who}, which is no longer running. If no hashstack is running, delete ${path} and retry.`);
