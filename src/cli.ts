@@ -3,18 +3,20 @@
  * hashstack — a curated agent stack you can keep or customize.
  *
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
- * Commands: init, status, enable, disable, connectors, connect, disconnect,
+ * Commands: init, status, skills, enable, disable, connectors, connect, disconnect,
  * deploy, doctor, update, rewire, secrets.
- * Nothing is changed without confirmation; status and doctor are read-only.
+ * Nothing is changed without confirmation; status, skills and doctor are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
+import { NO_PLUGINS, scan, tilde, tokenBill, type SkillRow } from "./inventory.ts";
+import { READERS, type AgentId } from "./readers.ts";
 import { SKILLS_CLI } from "./skills-cli.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
@@ -254,22 +256,8 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
   return true; // informational
 }
 
-// ---------------------------------------------------------------- context bill
-function contextBill(): Array<[number, string]> {
-  const rows: Array<[number, string]> = [];
-  const seen = new Set<string>();
-  for (const dir of [join(HOME, ".claude", "skills"), join(HOME, ".agents", "skills")]) {
-    if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir).sort()) {
-      const f = join(dir, name, "SKILL.md");
-      if (seen.has(name) || !existsSync(f)) continue;
-      seen.add(name);
-      const m = read(f).match(/^---\r?\n([\s\S]*?)\r?\n---/); // skills checked out on Windows have CRLF
-      rows.push([m ? m[1].length : 0, name]);
-    }
-  }
-  return rows.sort((a, b) => b[0] - a[0]);
-}
+// ---------------------------------------------------------------- skills on disk
+const skillRows = () => scan(HOME, { plugins: NO_PLUGINS });
 
 // ---------------------------------------------------------------- state (machine-readable)
 /** A rule file's text without hashstack's own lines: the marked block and the core and overlay imports. */
@@ -325,7 +313,7 @@ function state() {
       backups: backups(BACKUP_DIR).map((b) => ({ id: b.id, files: b.present.length })),
     },
     core: { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
-    skills: contextBill().map(([bytes, name]) => ({ name, bytes })),
+    skills: tokenBill(skillRows()),
     bundles: entries(bundles(), cfg.enabled),
     connectors: entries(connectors(), cfg.connected),
     // References, never values: profiles can only hold references (deploy.ts).
@@ -361,11 +349,39 @@ function cmdStatus() {
     const state = cfg.enabled.includes(name) ? "ENABLED" : b.coming_soon ? "coming soon" : "off";
     console.log(`  ${name.padEnd(10)} ${state.padEnd(12)} ${b.title}`);
   }
-  const rows = contextBill();
-  const total = rows.reduce((s, [n]) => s + n, 0);
+  const rows = tokenBill(skillRows());
+  const total = rows.reduce((s, r) => s + r.bytes, 0);
   console.log(`\ncontext bill: ~${total} bytes (~${Math.floor(total / 4)} tokens) of always-on skill descriptions`);
-  for (const [n, name] of rows.slice(0, 5)) console.log(`  ${String(n).padStart(6)}  ${name}`);
+  for (const r of rows.slice(0, 5)) console.log(`  ${String(r.bytes).padStart(6)}  ${r.name}`);
   if (rows.length > 5) console.log(`  ...and ${rows.length - 5} more (hashstack doctor shows all)`);
+}
+
+const OWNERS: SkillRow["owner"]["kind"][] = ["category", "connector", "plugin", "managed-unselected", "yours"];
+
+/** Every skill any agent can see (read-only). Plugins arrive in slice 06, project folders with config v2. */
+function cmdSkills(rest: string[]) {
+  const flag = (f: string) => { const i = rest.indexOf(f); return i < 0 ? undefined : rest[i + 1] ?? ""; };
+  const agent = flag("--agent");
+  const owner = flag("--owner");
+  if ((agent !== undefined && !(agent in READERS)) || (owner !== undefined && !OWNERS.includes(owner as SkillRow["owner"]["kind"]))) {
+    console.error(`usage: hashstack skills [--json] [--agent ${Object.keys(READERS).join("|")}] [--owner ${OWNERS.join("|")}] [--parked] [--dupes]`);
+    process.exitCode = 1;
+    return;
+  }
+  const rows = skillRows().filter((r) =>
+    (agent === undefined || r.readers.some((x) => x.agent === (agent as AgentId))) &&
+    (owner === undefined || r.owner.kind === owner) &&
+    (!rest.includes("--parked") || r.state === "parked") &&
+    (!rest.includes("--dupes") || r.duplicates.length > 0 || r.near.length > 0));
+  if (rest.includes("--json")) return console.log(JSON.stringify(rows, null, 2));
+  if (!rows.length) return console.log("no skills found");
+  for (const r of rows) {
+    const owned = r.owner.kind === "category" ? `category ${r.owner.category}` : r.owner.kind === "plugin" ? `plugin ${r.owner.plugin}` : r.owner.kind === "connector" ? `connector ${r.owner.connector}` : r.owner.kind;
+    const flags = [r.state === "active" ? "" : r.state, r.duplicates.length ? "duplicate" : "", r.near.length ? "near-duplicate" : ""].filter(Boolean).join(", ");
+    console.log(`${String(r.tokens).padStart(6)}  ${r.name}${flags ? `  [${flags}]` : ""}`);
+    console.log(`        ${owned} · ${tilde(HOME, r.where.path)}${r.where.link ? ` -> ${tilde(HOME, r.where.link)}` : ""}`);
+    console.log(`        read by: ${r.readers.map((x) => (x.confidence === "documented" ? x.agent : `${x.agent} (${x.confidence})`)).join(", ") || "no agent"}`);
+  }
 }
 
 type Kind = { label: string; key: "enabled" | "connected"; all: () => Record<string, Bundle> };
@@ -473,7 +489,7 @@ function cmdDoctor() {
   const lock = join(HOME, ".agents", ".skill-lock.json");
   console.log(`  skills lockfile ${existsSync(lock) ? "present" : "absent"} (${lock})`);
   console.log(`  overlay         ${existsSync(OVERLAY_RULES) ? OVERLAY_RULES : "none (optional)"}`);
-  for (const [n, name] of contextBill()) console.log(`  ${String(n).padStart(6)}  ${name}`);
+  for (const r of tokenBill(skillRows())) console.log(`  ${String(r.bytes).padStart(6)}  ${r.name}`);
 }
 
 async function cmdUpdate(assumeYes: boolean) {
@@ -684,6 +700,8 @@ const USAGE = `usage: hashstack <command> [--yes]
   agents [--json]          coding agents: installed, signed in, rules wired
   agents install <a>       install claude, codex or agy with its official installer
   status [--json] | doctor what's enabled, context bill, health (read-only)
+  skills [--json] [--agent a] [--owner o] [--parked] [--dupes]
+                           every skill any agent can see (read-only)
   enable | disable <b>     opt-in skill bundles
   connectors               optional apps that plug into your agents
   connect | disconnect <c>
@@ -715,6 +733,7 @@ async function main() {
     case "agents": await cmdAgents(rest, yes); break;
     case "status": rest.includes("--json") ? console.log(JSON.stringify(state(), null, 2)) : cmdStatus(); break;
     case "doctor": cmdDoctor(); break;
+    case "skills": cmdSkills(rest); break;
     case "update": await cmdUpdate(yes); break;
     case "rewire": await wireRules(yes, rest.includes("--all"), rest.includes("--backup")); break;
     case "backup":

@@ -103,6 +103,7 @@ write to rule files by hand, and put no secrets in the chat (see
 |---|---|
 | `init` | Detect agents, wire core rules, interview, enable bundles |
 | `status` / `doctor` | Agents, what's enabled, your context bill, health (read-only) |
+| `skills [--json] [--agent a] [--owner o] [--parked] [--dupes]` | Every skill any agent can see: who reads it, who owns it, what it costs, and its duplicates (read-only) |
 | `enable` / `disable <bundle>` | Noise control; disable tells you how to remove the skills too |
 | `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents |
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
@@ -113,6 +114,20 @@ write to rule files by hand, and put no secrets in the chat (see
 | `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, bundles, connectors, deploy targets |
 | `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
+
+### The skill list
+
+`hashstack skills` lists every skill your agents can load, from every
+agent's skills folder, from Claude plugins, and from the project folders
+you've added. A skill linked into several folders is one row, with every
+agent that reads it. Each row shows its owner (a category, a Claude plugin,
+or yours), its always-on token cost, and its state: active, parked, missing
+(a broken link) or drifted (a parked skill that came back). Rows with the
+same name are flagged as duplicates; rows with very similar descriptions are
+flagged as near-duplicates, as a hint only. Where agents read skills is a
+table with a confidence mark per agent: documented, confirmed by probe, or
+unconfirmed. The command only reads; it never looks inside the park folder,
+and `status` counts the same rows.
 
 ### Backups and profiles
 

@@ -1,0 +1,260 @@
+/**
+ * What is on disk: every skill any agent can see, with its owner, readers,
+ * token cost, duplicates and state. Read-only: no writes, no spawns, and the
+ * park store is never scanned (parked skills arrive as keys). Shapes:
+ * specs/stack/data.md.
+ */
+import { createHash } from "node:crypto";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+import type { SkillRef } from "./manifest.ts";
+import { READERS, ROOTS, type AgentId, type Confidence, type ReaderRoot } from "./readers.ts";
+
+export type Scope = "global" | { project: string };
+// ParkKey and the install record are owned by park.ts and install-record.ts (slice 05); these are the shapes scan reads.
+export type ParkKey =
+  | { root: ReaderRoot; name: string }
+  | { project: string; root: ReaderRoot; name: string }
+  | { plugin: string; skill: string };
+export type InstallRecordView = Record<SkillRef, { dir: string; scope: Scope }>;
+/** A record from `claude plugin list --json` (tests/fixtures/stack/plugin-list.json). */
+export type PluginRecord = { id: string; version: string; enabled: boolean; installPath: string; readFromFolder?: string };
+/** Read-only view of Claude's installed plugins. Slice 06 implements it in plugins.ts. */
+export interface PluginPort {
+  installed(): PluginRecord[];
+}
+export const NO_PLUGINS: PluginPort = { installed: () => [] };
+
+export type Owner =
+  | { kind: "category"; category: string; ref: SkillRef }
+  | { kind: "connector"; connector: string }
+  | { kind: "plugin"; plugin: string }
+  | { kind: "managed-unselected"; ref: SkillRef }
+  | { kind: "yours" };
+export type SkillRow = {
+  id: string;
+  name: string; dir: string; description: string;
+  bytes: number;
+  tokens: number;
+  where: { scope: Scope; root: ReaderRoot | "plugin"; path: string; link?: string };
+  owner: Owner;
+  readers: { agent: AgentId; confidence: Confidence }[];
+  state: "active" | "parked" | "drifted" | "modified" | "missing";
+  duplicates: string[];
+  near: { id: string; score: number }[];
+};
+export type ScanOptions = {
+  /** Project folders to scan (config.projects); nothing is crawled. */
+  projects?: string[];
+  installRecord?: InstallRecordView;
+  /** Refs some category selects now, mapped to that category. */
+  selected?: Record<SkillRef, string>;
+  parked?: ParkKey[];
+  plugins?: PluginPort;
+};
+
+/** Same formula as ParkMeta.parkId, so a row's id is its park id. */
+export function idOf(key: ParkKey): string {
+  return createHash("sha256").update(JSON.stringify(key, Object.keys(key).sort())).digest("hex").slice(0, 12);
+}
+
+/** The key that parks this row. */
+export function keyOf(row: Pick<SkillRow, "where" | "owner" | "dir">): ParkKey {
+  if (row.where.root === "plugin") return { plugin: row.owner.kind === "plugin" ? row.owner.plugin : "", skill: row.dir };
+  const { scope, root } = row.where;
+  return scope === "global" ? { root, name: row.dir } : { project: scope.project, root, name: row.dir };
+}
+
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/; // skills checked out on Windows have CRLF
+
+/** name and description from YAML frontmatter: plain, quoted or block (`>`, `|`) values. */
+function frontmatter(text: string): { block: string; name?: string; description?: string } {
+  const m = text.match(FRONTMATTER);
+  if (!m) return { block: "" };
+  const lines = m[1].split(/\r?\n/);
+  const out: Record<string, string> = {};
+  for (let i = 0; i < lines.length; i++) {
+    const kv = lines[i].match(/^(name|description):\s*(.*)$/);
+    if (!kv) continue;
+    let value = kv[2].trim();
+    if (/^[>|][+-]?$/.test(value)) {
+      const body: string[] = [];
+      while (i + 1 < lines.length && (/^\s/.test(lines[i + 1]) || lines[i + 1] === "")) body.push(lines[++i].trim());
+      value = body.join(value.startsWith("|") ? "\n" : " ").trim();
+    } else if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1);
+    out[kv[1]] = value;
+  }
+  return { block: m[1], name: out.name, description: out.description };
+}
+
+type Entry = { scope: Scope; root: ReaderRoot | "plugin"; path: string; link?: string };
+type Group = { file?: string; entries: Entry[]; plugin?: string };
+
+const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+const isFile = (p: string) => { try { return statSync(p).isFile(); } catch { return false; } };
+const list = (dir: string) => { try { return readdirSync(dir).sort(); } catch { return []; } };
+const STRENGTH: Record<Confidence, number> = { probed: 3, documented: 2, unconfirmed: 1 };
+
+function readersOf(entries: Entry[]): SkillRow["readers"] {
+  const best = new Map<AgentId, Confidence>();
+  for (const e of entries) {
+    for (const [agent, reads] of Object.entries(READERS) as [AgentId, (typeof READERS)[AgentId]][]) {
+      const c = e.root === "plugin" ? reads.plugins : (e.scope === "global" ? reads.user : reads.project)[e.root];
+      if (c && (!best.has(agent) || STRENGTH[c] > STRENGTH[best.get(agent)!])) best.set(agent, c);
+    }
+  }
+  return (Object.keys(READERS) as AgentId[]).filter((a) => best.has(a)).map((agent) => ({ agent, confidence: best.get(agent)! }));
+}
+
+const sameScope = (a: Scope, b: Scope) => (a === "global" || b === "global" ? a === b : a.project === b.project);
+
+/** Every skill any agent can see under `home`, plus thin rows for parked keys. */
+export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
+  const groups = new Map<string, Group>();
+  const add = (identity: string, file: string | undefined, entry: Entry, plugin?: string) => {
+    const g = groups.get(identity) ?? { file, entries: [], plugin };
+    g.entries.push(entry);
+    groups.set(identity, g);
+  };
+  const pluginSkills = (folder: string, plugin: string) => {
+    for (const dir of list(join(folder, "skills"))) {
+      const path = join(folder, "skills", dir);
+      if (!isFile(join(path, "SKILL.md"))) continue;
+      add(realpathSync(path), join(path, "SKILL.md"), { scope: "global", root: "plugin", path }, plugin);
+    }
+  };
+  const walk = (base: string, scope: Scope, roots: ReaderRoot[]) => {
+    for (const root of roots) {
+      const folder = join(base, ROOTS[root]);
+      for (const dir of list(folder)) {
+        const path = join(folder, dir);
+        let real: string;
+        try {
+          real = realpathSync(path); // also when HOME or a root folder sits behind a link
+        } catch {
+          if (lstatSync(path).isSymbolicLink()) add(path, undefined, { scope, root, path, link: readlinkSync(path) }); // a dangling link
+          continue;
+        }
+        const link = lstatSync(path).isSymbolicLink() ? real : undefined;
+        const manifest = join(real, ".claude-plugin", "plugin.json");
+        if (root === "claude" && scope === "global" && isFile(manifest)) {
+          // A skills-dir plugin: Claude loads it as a plugin, not as one skill.
+          let name = dir;
+          try { name = JSON.parse(readFileSync(manifest, "utf8")).name || dir; } catch {}
+          pluginSkills(real, name);
+          continue;
+        }
+        if (!isDir(real) || !isFile(join(real, "SKILL.md"))) continue;
+        add(real, join(real, "SKILL.md"), { scope, root, path, ...(link ? { link } : {}) });
+      }
+    }
+  };
+
+  const keys = <T extends "user" | "project">(k: T) => [...new Set(Object.values(READERS).flatMap((r) => Object.keys(r[k])))] as ReaderRoot[];
+  const userRoots = (Object.keys(ROOTS) as ReaderRoot[]).filter((r) => keys("user").includes(r));
+  const projectRoots = (Object.keys(ROOTS) as ReaderRoot[]).filter((r) => keys("project").includes(r));
+  walk(home, "global", userRoots);
+  for (const project of opts.projects ?? []) walk(project, { project }, projectRoots);
+  for (const p of (opts.plugins ?? NO_PLUGINS).installed()) if (p.enabled) pluginSkills(p.readFromFolder ?? p.installPath, p.id);
+
+  const ownerOf = (dir: string, where: Entry, plugin?: string): Owner => {
+    if (plugin) return { kind: "plugin", plugin };
+    // The skills CLI installs a real folder in .agents; a link there, or a same-name folder elsewhere, is the user's own.
+    if (where.root === "agents" && !where.link) {
+      for (const [ref, rec] of Object.entries(opts.installRecord ?? {})) {
+        if (rec.dir !== dir || !sameScope(rec.scope, where.scope)) continue;
+        const category = opts.selected?.[ref];
+        return category ? { kind: "category", category, ref } : { kind: "managed-unselected", ref };
+      }
+    }
+    return { kind: "yours" };
+  };
+
+  const rows: SkillRow[] = [];
+  const byKey = new Map<string, SkillRow>(); // every entry's key, so a parked key matches a link to the skill too
+  for (const g of groups.values()) {
+    const where = g.entries.find((e) => !e.link) ?? g.entries[0];
+    const dir = basename(where.path);
+    const fm = g.file ? frontmatter(readFileSync(g.file, "utf8")) : { block: "" };
+    const bytes = Buffer.byteLength(fm.block, "utf8");
+    const row: SkillRow = {
+      id: "", name: fm.name || dir, dir, description: fm.description ?? "",
+      bytes, tokens: Math.round(bytes / 4),
+      where, owner: ownerOf(dir, where, g.plugin),
+      readers: g.file ? readersOf(g.entries) : [],
+      state: g.file ? "active" : "missing",
+      duplicates: [], near: [],
+    };
+    row.id = idOf(keyOf(row));
+    rows.push(row);
+    for (const e of g.entries) byKey.set(idOf(keyOf({ where: e, owner: row.owner, dir: basename(e.path) })), row);
+  }
+
+  for (const key of opts.parked ?? []) {
+    const id = idOf(key);
+    const back = byKey.get(id);
+    if (back) { back.state = "drifted"; continue; } // it came back (a plugin update, `skills update`); apply re-parks it
+    const plugin = "plugin" in key;
+    const dir = plugin ? key.skill : key.name;
+    const scope: Scope = "project" in key ? { project: key.project } : "global";
+    const path = plugin ? "" : join(scope === "global" ? home : scope.project, ROOTS[key.root], dir);
+    const where: Entry = plugin ? { scope, root: "plugin", path } : { scope, root: key.root, path };
+    rows.push({
+      id, name: dir, dir, description: "", bytes: 0, tokens: 0,
+      where, owner: ownerOf(dir, where, plugin ? key.plugin : undefined),
+      readers: [], state: "parked", duplicates: [], near: [],
+    });
+  }
+
+  for (const r of rows) r.duplicates = rows.filter((o) => o !== r && o.name === r.name).map((o) => o.id);
+  for (const [a, b, score] of nearPairs(rows)) {
+    a.near.push({ id: b.id, score });
+    b.near.push({ id: a.id, score });
+  }
+  return rows;
+}
+
+/** Word shingles: pairs of words, or single words for a one-word text. */
+function shingles(text: string): Set<string> {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (words.length < 2) return new Set(words);
+  return new Set(words.slice(1).map((w, i) => `${words[i]} ${w}`));
+}
+
+/** Jaccard similarity of description shingles at or above this flags a near-duplicate. */
+const NEAR = 0.5;
+
+/** Differently named rows whose descriptions say nearly the same thing. Advisory only. */
+function nearPairs(rows: SkillRow[]): [SkillRow, SkillRow, number][] {
+  const sets = rows.map((r) => shingles(r.description));
+  const out: [SkillRow, SkillRow, number][] = [];
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      if (rows[i].name === rows[j].name || !sets[i].size || !sets[j].size) continue;
+      let shared = 0;
+      for (const s of sets[i]) if (sets[j].has(s)) shared++;
+      const score = shared / (sets[i].size + sets[j].size - shared);
+      if (score >= NEAR) out.push([rows[i], rows[j], Math.round(score * 100) / 100]);
+    }
+  }
+  return out;
+}
+
+/**
+ * What loads into every session: one entry per skill folder name, first in
+ * scan order (Claude's folder before .agents), active rows only. Parked and
+ * missing rows cost nothing.
+ */
+export function tokenBill(rows: SkillRow[]): { name: string; bytes: number }[] {
+  const seen = new Set<string>();
+  const bill: { name: string; bytes: number }[] = [];
+  for (const r of rows) {
+    if ((r.state !== "active" && r.state !== "drifted") || seen.has(r.dir)) continue;
+    seen.add(r.dir);
+    bill.push({ name: r.dir, bytes: r.bytes });
+  }
+  return bill.sort((a, b) => b.bytes - a.bytes);
+}
+
+/** `~/…` for paths under home, for display. */
+export const tilde = (home: string, p: string) => (p === home || p.startsWith(home + "/") || p.startsWith(home + "\\") ? "~" + p.slice(home.length) : p);

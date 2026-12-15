@@ -196,9 +196,9 @@ type ParkMeta = {
 
 ```ts
 type SkillRow = {
-  id: string;                     // stable id derived from physical identity; the API accepts ids only, never paths
+  id: string;                     // idOf(the row's ParkKey), using parkId's formula, so stable across temp HOMEs; the API accepts ids only, never paths
   name: string; dir: string; description: string;
-  bytes: number;                  // UTF-8 bytes of name + description
+  bytes: number;                  // UTF-8 bytes of the frontmatter block (slice 04: what `status` always counted, so its totals hold)
   tokens: number;                 // bytes / 4, rounded
   where: { scope: "global" | { project: string }; root: ReaderRoot | "plugin"; path: string; link?: string };
   owner: { kind: "category"; category: string; ref: SkillRef }
