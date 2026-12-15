@@ -17,11 +17,11 @@ import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
 import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { READERS, type AgentId } from "./readers.ts";
-import { folderOf, picksOf, resolve as resolveStack, toggle, type Choice } from "./selection.ts";
-import { COMMIT, loadManifest, refOf, splitRef } from "./manifest.ts";
+import { folderOf, picksOf, resolve as resolveStack, sameName, toggle, type Choice } from "./selection.ts";
+import { COMMIT, loadManifest, refOf, splitRef, type SkillRef, type Source } from "./manifest.ts";
 import { findLockEntry, lockOf, SKILLS_CLI } from "./skills-cli.ts";
 import { load as loadStack, projectDirs, save as saveStack, type StackConfig } from "./stack-config.ts";
-import { describe, plan, type Want } from "./plan.ts";
+import { describe, live, plan, recordKey, type Want } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, record } from "./install-record.ts";
 import { spawnRunner, viaShell, withOwnNodeFirst } from "./run.ts";
@@ -670,28 +670,64 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
   const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(HOME, m, process.env) }));
   const { ops, warnings } = plan({ skills: resolved.desired, parked: cfg.parked, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
   const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
-  return { manifest, cfg, resolved, ops, warnings, notices: [...store.broken, ...projects.notices, ...resolved.ignored], origin: (id: string) => origins.get(id) };
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const parkedIds = new Set(store.parked.map((m) => m.parkId));
+  /** Where one offered skill stands on disk, for the panel's checklist. */
+  const skillState = (ref: SkillRef, name: string): SkillState => {
+    const rec = installRecord[ref];
+    const id = idOf(rec ? recordKey(rec) : { root: "agents", name: folderOf(name) });
+    const row = byId.get(id);
+    if (rec) return live(row) ? "installed" : parkedIds.has(id) ? "parked" : "absent";
+    return live(row) && row.owner.kind === "yours" ? "unmanaged" : "absent";
+  };
+  return { manifest, cfg, resolved, ops, warnings, notices: [...store.broken, ...projects.notices, ...resolved.ignored], origin: (id: string) => origins.get(id), skillState };
 }
 type StackPlan = ReturnType<typeof stackPlan>;
+type SkillState = "installed" | "parked" | "unmanaged" | "absent";
 
-/** `status --json`'s `stack`, and `stack --json`. */
+/** A source as the panel shows it: credit, licence and needs, and each offered skill with where it stands. */
+function cardSource(p: StackPlan, id: string, s: Source) {
+  if (s.kind === "manual") return { id, kind: s.kind, url: s.url, note: s.note, credit: s.credit, licence: s.licence ?? null, requires: s.requires ?? [] };
+  return {
+    id, kind: s.kind, repo: s.repo, ref: s.ref, licence: s.licence, credit: s.credit, requires: s.requires ?? [],
+    skills: s.offer.map((o) => ({ ref: refOf(id, o.name), name: o.name, dir: folderOf(o.name), licence: o.licence ?? s.licence, credit: o.credit ?? s.credit, state: p.skillState(refOf(id, o.name), o.name) })),
+  };
+}
+
+/** `status --json`'s `stack`, and `stack --json`: everything a category card shows. Shapes: specs/stack/data.md. */
 function stackState(p: StackPlan) {
   return {
-    categories: Object.entries(p.manifest.categories).map(([id, c]) => ({
-      id,
-      title: c.title,
-      comingSoon: Boolean(c.comingSoon),
-      choice: p.cfg.categories[id] ?? "off",
-      mode: p.resolved.modes[id],
-      picks: picksOf(p.cfg.categories[id], c),
-      manual: p.resolved.manual.filter((m) => m.category === id).map((m) => m.source),
-      presets: Object.entries(c.presets).map(([preset, x]) => ({ id: preset, title: x.title, recommended: Boolean(x.recommended), picks: x.picks })),
-    })),
+    categories: Object.entries(p.manifest.categories).map(([id, c]) => {
+      const picks = picksOf(p.cfg.categories[id], c);
+      const presets = Object.values(c.presets);
+      // The sources its presets use, then its extra sources, then any a Custom pick reaches into.
+      const ids = [...new Set([...presets.flatMap((x) => [...x.picks.map((r) => splitRef(r).source), ...(x.manual ?? [])]), ...(c.sources ?? []), ...picks.map((r) => splitRef(r).source)])];
+      const sources = ids.flatMap((sid) => (p.manifest.sources[sid] ? [cardSource(p, sid, p.manifest.sources[sid])] : []));
+      const offered = sources.flatMap((src) => ("skills" in src ? src.skills.map((sk) => ({ ref: sk.ref, name: sk.name, repo: src.repo, pin: src.ref })) : []));
+      return {
+        id,
+        title: c.title,
+        description: c.description,
+        question: c.question,
+        comingSoon: Boolean(c.comingSoon),
+        choice: p.cfg.categories[id] ?? "off",
+        mode: p.resolved.modes[id],
+        picks,
+        manual: p.resolved.manual.filter((m) => m.category === id).map((m) => m.source),
+        presets: Object.entries(c.presets).map(([preset, x]) => ({ id: preset, title: x.title, recommended: Boolean(x.recommended), picks: x.picks, manual: x.manual ?? [], check: x.check ?? null })),
+        sources,
+        listed: c.listed ?? [],
+        pairs: sameName(offered).map(({ refs, why }) => ({ refs, why })),
+      };
+    }),
     conflicts: p.resolved.warnings,
-    plan: { ops: p.ops, warnings: p.warnings },
+    plan: preview(p),
     notices: p.notices,
   };
 }
+
+/** The steps as data: what `--dry-run --json` prints and the panel's Apply confirm shows. */
+const preview = (p: StackPlan) => ({ ops: p.ops, lines: p.ops.map((op) => describe(op, p.origin)), warnings: [...p.resolved.warnings.map((w) => `${w.refs.join(" + ")}: ${w.why}`), ...p.warnings], notices: p.notices });
 
 function printPlan(p: StackPlan) {
   for (const w of p.resolved.warnings) console.log(`warning  ${w.refs.join(" + ")}: ${w.why}`);
@@ -742,11 +778,16 @@ function runSteps(p: StackPlan) {
   process.exitCode = 1;
 }
 
-/** set and pick: preview, ask, save the choice, then apply. Declined, nothing changes. */
-async function changeStack(command: string, next: StackConfig, assumeYes: boolean) {
+type Mode = { assumeYes: boolean; dryRun: boolean; json: boolean };
+
+/** set and pick: preview, ask, save the choice, then apply. Declined, or a dry run, and nothing changes. */
+async function changeStack(command: string, next: StackConfig, mode: Mode) {
   const before = loadStack(HOME);
   const p = stackPlan(next, { plugins: claudePlugins, manual: manualChanges(before, next) });
+  if (mode.json) return console.log(JSON.stringify(preview(p), null, 2));
   printPlan(p);
+  if (mode.dryRun) return console.log("dry run: nothing saved or changed");
+  const assumeYes = mode.assumeYes;
   const changed = JSON.stringify(next) !== JSON.stringify(before);
   if (!changed && !p.ops.length) return;
   if (!(await confirm(changed ? "Save this choice and apply it?" : "Apply?", assumeYes))) return;
@@ -757,8 +798,9 @@ async function changeStack(command: string, next: StackConfig, assumeYes: boolea
   if (p.ops.length) runSteps(p);
 }
 
-async function cmdStackApply(dryRun: boolean, assumeYes: boolean) {
+async function cmdStackApply(dryRun: boolean, assumeYes: boolean, json: boolean) {
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
+  if (json) return console.log(JSON.stringify(preview(p), null, 2));
   printPlan(p);
   if (!p.ops.length) return;
   if (dryRun) return console.log(`dry run: ${apply(p.ops, stackAdapters(), { dryRun: true }).remaining.length} steps not run`);
@@ -791,13 +833,14 @@ async function cmdStackAdopt(id: string | undefined, assumeYes: boolean) {
   console.log(`adopted ${tilde(HOME, path)} as ${refs[0]}`);
 }
 
-const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | pick <category> <skill>… --add|--drop | apply [--dry-run] | adopt <id>   [--yes]";
+const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | pick <category> <skill>… --add [<skill>… --drop] | apply | adopt <id>   [--dry-run [--json]] [--yes]";
 
 async function cmdStack(rest: string[], assumeYes: boolean) {
   const [sub, ...args] = rest.filter((a) => !a.startsWith("-"));
   try {
     if (!sub) return cmdStackShow(rest.includes("--json"));
-    if (sub === "apply") return await cmdStackApply(rest.includes("--dry-run"), assumeYes);
+    const mode: Mode = { assumeYes, dryRun: rest.includes("--dry-run"), json: rest.includes("--dry-run") && rest.includes("--json") };
+    if (sub === "apply") return await cmdStackApply(mode.dryRun, assumeYes, mode.json);
     if (sub === "adopt") return await cmdStackAdopt(args[0], assumeYes);
     if (sub !== "set" && sub !== "pick") throw new Error(STACK_USAGE);
     const manifest = loadManifest(ROOT);
@@ -812,16 +855,25 @@ async function cmdStack(rest: string[], assumeYes: boolean) {
       if (values.length !== 1 || (value !== "off" && !Object.hasOwn(category.presets, value))) throw new Error(`usage: hashstack stack set ${cat} <${[...Object.keys(category.presets), "off"].join("|")}>`);
       choice = value === "off" ? "off" : { preset: value };
     } else {
-      const add = rest.includes("--add");
-      if (add === rest.includes("--drop") || !values.length) throw new Error(`usage: hashstack stack pick ${cat} <source:skill>… --add|--drop`);
-      for (const ref of values) {
+      // Each flag takes the skills named before it: `a b --add c --drop`.
+      const add: string[] = [];
+      const drop: string[] = [];
+      let pending: string[] = [];
+      for (const a of rest.slice(rest.indexOf(cat) + 1)) {
+        if (a === "--add" || a === "--drop") { (a === "--add" ? add : drop).push(...pending); pending = []; }
+        else if (!a.startsWith("-")) pending.push(a);
+      }
+      if (pending.length || !(add.length || drop.length)) throw new Error(`usage: hashstack stack pick ${cat} <source:skill>… --add [<source:skill>… --drop]`);
+      for (const ref of [...add, ...drop]) {
         const { source, name } = splitRef(ref);
         const s = manifest.sources[source];
         if (s?.kind !== "skills-cli" || !s.offer.some((o) => o.name === name)) throw new Error(`${ref} isn't offered (refs look like anthropic-skills:frontend-design)`);
       }
-      choice = values.reduce<Choice>((c, ref) => toggle(c, category, ref, add), cfg.categories[cat] ?? "off");
+      // Drops first, then adds, so an added skill's same-folder partner is unticked last.
+      const dropped = drop.reduce<Choice>((c, ref) => toggle(c, category, ref, false), cfg.categories[cat] ?? "off");
+      choice = add.reduce<Choice>((c, ref) => toggle(c, category, ref, true), dropped);
     }
-    await changeStack(`stack ${sub} ${cat}`, { ...cfg, categories: { ...cfg.categories, [cat]: choice } }, assumeYes);
+    await changeStack(`stack ${sub} ${cat}`, { ...cfg, categories: { ...cfg.categories, [cat]: choice } }, mode);
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;

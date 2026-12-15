@@ -35,8 +35,10 @@ export type Parked = { parkId: string; key: ParkKey; managed?: SkillRef; status:
 
 const ORDER: Op["op"][] = ["unpark", "park", "install", "plugin", "manual"];
 const label = (key: ParkKey) => ("plugin" in key ? `${key.plugin} ${key.skill}` : "project" in key ? `${key.project} ${key.root}:${key.name}` : `${key.root}:${key.name}`);
-const recordKey = (rec: InstallRecordView[string]): ParkKey => (rec.scope === "global" ? { root: "agents", name: rec.dir } : { project: rec.scope.project, root: "agents", name: rec.dir });
-const live = (row: SkillRow | undefined) => row !== undefined && row.state !== "parked" && row.state !== "missing";
+/** Where an install-record entry lives on disk, as a park key. */
+export const recordKey = (rec: InstallRecordView[string]): ParkKey => (rec.scope === "global" ? { root: "agents", name: rec.dir } : { project: rec.scope.project, root: "agents", name: rec.dir });
+/** A row an agent reads now: not parked away, not a broken link. */
+export const live = (row: SkillRow | undefined): row is SkillRow => row !== undefined && row.state !== "parked" && row.state !== "missing";
 
 /**
  * `plugins`: Claude's installed plugins, or undefined when they weren't

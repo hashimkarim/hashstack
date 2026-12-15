@@ -102,6 +102,16 @@ test("actions accept only known actions and manifest names", async () => {
     { action: "profile-remove", name: "../x" },
     { action: "profile-new", name: "Bad Name" },
     { action: "profile-save", name: "a;rm -rf ~" },
+    { action: "stack-set", category: "nope", preset: "off" },
+    { action: "stack-set", category: "release", preset: "off" }, // coming soon
+    { action: "stack-set", category: "design", preset: "nope" },
+    { action: "stack-set", category: "design", preset: "--yes" },
+    { action: "stack-set", category: "constructor", preset: "off" },
+    { action: "stack-pick", category: "design", add: ["nope:x"] },
+    { action: "stack-pick", category: "design", add: ["--dry-run"] },
+    { action: "stack-pick", category: "design", add: "anthropic-skills:frontend-design" },
+    { action: "stack-pick", category: "design", add: [], drop: [] },
+    { action: "stack-pick", category: "design", add: Array(65).fill("anthropic-skills:frontend-design") },
   ];
   for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
 });
@@ -118,6 +128,26 @@ test("turning a bundle on and off runs the CLI and streams its result", async ()
   const off = await call("/api/action", { method: "POST", body: { action: "disable", name: "academic" } });
   assert.equal(JSON.parse(off.body.trim().split("\n").at(-1)!).exit, 0);
   assert.ok(!config().enabled.includes("academic"));
+});
+
+test("a stack change is previewed by the CLI without saving, then runs as one command", async () => {
+  const preview = await call("/api/preview", { method: "POST", body: { action: "stack-pick", category: "design", add: ["anthropic-skills:frontend-design", "unslop:unslop"], drop: ["open-design:design-brief"] } });
+  assert.equal(preview.status, 200, preview.body);
+  const p = JSON.parse(preview.body);
+  assert.deepEqual(p.ops.map((o: { op: string }) => o.op), ["install", "install"]);
+  assert.match(p.lines[0], /^install {2}frontend-design from anthropics\/skills@/);
+  assert.equal(config().categories, undefined, "a preview saves nothing");
+  assert.equal((await call("/api/preview", { method: "POST", body: { action: "rewire" } })).status, 400, "only stack changes preview");
+  assert.equal((await call("/api/preview", { method: "POST", body: { action: "stack-set", category: "nope", preset: "off" } })).status, 400);
+
+  // Off has nothing to install, so this never reaches npx.
+  const set = await call("/api/action", { method: "POST", body: { action: "stack-set", category: "academic", preset: "off" } });
+  const lines = set.body.trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines[0].command, "hashstack stack set academic off --yes");
+  assert.equal(lines.at(-1).exit, 0);
+  assert.equal(config().categories.academic, "off");
+  const apply = await call("/api/action", { method: "POST", body: { action: "stack-apply" } });
+  assert.equal(JSON.parse(apply.body.trim().split("\n")[0]).command, "hashstack stack apply --yes");
 });
 
 const SECRET = "ghp_" + "A".repeat(36); // shaped like a GitHub token

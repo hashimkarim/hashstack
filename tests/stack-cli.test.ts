@@ -102,6 +102,58 @@ test("set a preset, pick a skill to make it Custom, set Off to park everything, 
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
 });
 
+test("pick takes adds and drops in one call, and --dry-run --json previews a draft without saving or touching anything", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  const before = snapshot(h);
+  const calls = npxCalls(h);
+  const draft = ["stack", "pick", "design", "open-design:design-brief", "--add", "unslop:unslop", "--drop"];
+  const preview = JSON.parse(ok(cli(h, [...draft, "--dry-run", "--json"])));
+  assert.deepEqual(preview.ops.map((o: { op: string }) => o.op), ["park", "install"]);
+  assert.deepEqual(preview.ops[1].names, ["design-brief"]);
+  assert.match(preview.lines[0], /^park {5}agents:unslop$/);
+  assert.match(preview.lines[1], /^install {2}design-brief from nexu-io\/open-design@/);
+  assert.deepEqual(preview.warnings, []);
+  assert.match(ok(cli(h, [...draft, "--dry-run"])), /dry run: nothing saved or changed/);
+  assert.equal(snapshot(h), before, "a dry run saves and changes nothing");
+  assert.equal(npxCalls(h), calls);
+
+  ok(cli(h, [...draft, "--yes"]));
+  assert.deepEqual(load(h).categories.design, { custom: ["anthropic-skills:frontend-design", "open-design:design-brief"] });
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["design-brief", "frontend-design"]);
+  assert.deepEqual(JSON.parse(ok(cli(h, ["stack", "apply", "--dry-run", "--json"]))).ops, []);
+});
+
+test("stack --json carries each card: presets with checks, sources with credit, licence and needs, and where each skill stands", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  const design = () => JSON.parse(ok(cli(h, ["stack", "--json"]))).categories.find((c: { id: string }) => c.id === "design");
+  const d = design();
+  assert.equal(d.question, "Do you build user interfaces?");
+  assert.deepEqual(d.presets.filter((x: { recommended: boolean }) => x.recommended).map((x: { id: string }) => x.id), ["frontend-design-unslop"]);
+  assert.ok(d.presets.filter((x: { recommended: boolean }) => !x.recommended).every((x: { check: { note: string } | null }) => x.check?.note), "every other preset has its check note");
+  assert.deepEqual(d.sources.slice(0, 2).map((x: { id: string }) => x.id), ["anthropic-skills", "unslop"], "sources in preset order");
+  const stitch = d.sources.find((x: { id: string }) => x.id === "stitch");
+  assert.match(stitch.requires[0].label, /Stitch MCP server/);
+  assert.equal(stitch.requires[0].value, undefined);
+  const skill = (id: string, name: string) => design().sources.find((x: { id: string }) => x.id === id).skills.find((x: { name: string }) => x.name === name);
+  assert.deepEqual(skill("anthropic-skills", "frontend-design"), {
+    ref: "anthropic-skills:frontend-design", name: "frontend-design", dir: "frontend-design",
+    licence: "Apache-2.0 (per skill)", credit: "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills", state: "installed",
+  });
+  assert.equal(skill("stitch", "stitch::generate-design").dir, "stitch-generate-design");
+  assert.equal(skill("open-design", "design-brief").state, "absent");
+  assert.equal(d.listed[0].title, "Open Design app");
+  assert.deepEqual(d.pairs, [], "no two design skills share a folder");
+  ok(cli(h, ["stack", "set", "design", "off", "--yes"]));
+  assert.equal(skill("anthropic-skills", "frontend-design").state, "parked");
+  const hardware = JSON.parse(ok(cli(h, ["stack", "--json"]))).categories.find((c: { id: string }) => c.id === "hardware");
+  const manual = hardware.sources.find((x: { kind: string }) => x.kind === "manual");
+  assert.equal(manual.id, "embedded-debugger-mcp");
+  assert.match(manual.url, /^https:\/\//);
+  assert.ok(manual.note);
+});
+
 test("without a terminal and without --yes, set, pick, apply and adopt change nothing", () => {
   const h = home();
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
@@ -222,6 +274,8 @@ test("a skill already on disk is present, not managed: never installed over or p
   const id = idOf({ root: "agents", name: "frontend-design" });
   assert.match(set, new RegExp(`anthropic-skills:frontend-design is present, not managed .*hashstack stack adopt ${id}`));
   assert.doesNotMatch(set, /install {2}frontend-design/);
+  const card = (s: string) => JSON.parse(s).categories.find((c: { id: string }) => c.id === "design").sources.find((x: { id: string }) => x.id === "anthropic-skills").skills[0];
+  assert.equal(card(ok(cli(h, ["stack", "--json"]))).state, "unmanaged", "the panel shows it as someone else's");
   assert.match(ok(cli(h, ["stack", "set", "design", "off", "--yes"])), /park {5}agents:unslop\n/);
   assert.equal(snapshot(AGENTS(h, "frontend-design")), theirs, "off parks only what hashstack installed");
 
@@ -293,7 +347,7 @@ test("unknown categories, presets and refs are refused before anything is saved"
     [["stack", "set", "design", "nope"], /usage: hashstack stack set design <frontend-design-unslop\|/],
     [["stack", "set", "release", "off"], /not released yet/],
     [["stack", "pick", "design", "nope:x", "--add"], /nope:x isn't offered/],
-    [["stack", "pick", "design", "open-design:design-brief"], /--add\|--drop/],
+    [["stack", "pick", "design", "open-design:design-brief"], /--add \[<source:skill>… --drop\]/],
     [["stack", "frobnicate"], /usage: hashstack stack/],
   ] as const) {
     const r = cli(h, [...args, "--yes"]);

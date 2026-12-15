@@ -1,12 +1,15 @@
 // A stand-in for `npx -y skills@<pin> …`, matching the behaviour slice 01
 // recorded from the real skills CLI (specs/stack/assets/probes.md). Sources
 // are synthetic skills under tests/fixtures/stack/sources/<owner>__<repo>/;
-// `-l` prints a recorded listing when one exists for the repo and commit.
+// a repo without a fixture folder gets a synthetic skill for each name asked
+// for, so any manifest source installs offline (the desktop e2e and gpui
+// tests rely on this). `-l` prints a recorded listing when one exists for the
+// repo and commit.
 // Every call is appended to $HASHSTACK_FAKE_LOG as one JSON line.
 // $HASHSTACK_FAKE_FAIL_REPO and $HASHSTACK_FAKE_KILL_PARENT inject failures.
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,9 +37,23 @@ function parseSource(src) {
   return { repo: m[1], ref: m[2] ?? null };
 }
 
-function skillsIn(repo) {
-  const root = join(FIXTURES, "sources", repo.replace("/", "__"));
-  if (!existsSync(root)) fail(`fake npx: no fixture source for ${repo}`);
+/** A synthetic skill per name, in a throwaway folder: no fixture, no network, no third-party text. */
+function synthesise(repo, names) {
+  const root = join(tmpdir(), `hs-fake-source-${process.pid}`, repo.replace("/", "__"));
+  for (const name of names) {
+    const dir = join(root, folderFor(name));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: Synthetic stand-in for ${name} from ${repo}.\n---\n\n# ${name}\n`);
+  }
+  return root;
+}
+
+function skillsIn(repo, names = []) {
+  let root = join(FIXTURES, "sources", repo.replace("/", "__"));
+  if (!existsSync(root)) {
+    if (!names.length) fail(`fake npx: no fixture source for ${repo}`);
+    root = synthesise(repo, names);
+  }
   const found = [];
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -114,7 +131,7 @@ switch (cmd) {
     // Test levers: fail an install from one repo, or kill the caller right after an install lands.
     if (process.env.HASHSTACK_FAKE_FAIL_REPO === repo) fail(`fake npx: failing ${repo} as asked`);
     const wanted = values("-s");
-    const all = skillsIn(repo);
+    const all = skillsIn(repo, wanted);
     for (const name of wanted) {
       const skill = all.find((s) => s.name === name);
       if (skill) install(skill, repo, ref, flag("-g"));
@@ -140,7 +157,7 @@ switch (cmd) {
     const lock = readJson(globalLock(), { skills: {} });
     for (const [name, e] of Object.entries(lock.skills)) {
       if (existsSync(join(HOME, ".agents", "skills", folderFor(name)))) continue;
-      const skill = skillsIn(e.source).find((s) => s.name === name);
+      const skill = skillsIn(e.source, [name]).find((s) => s.name === name);
       if (skill) { install(skill, e.source, e.ref, true); console.log(`✓ Updated ${name}`); }
     }
     break;

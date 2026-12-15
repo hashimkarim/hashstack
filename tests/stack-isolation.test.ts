@@ -77,6 +77,19 @@ test("fake npx installs by frontmatter name, sanitising :: into the folder name,
   assert.deepEqual(lines(r.log)[0].argv.slice(0, 4), ["-y", "skills@1.11.0", "add", ALPHA]);
 });
 
+test("fake npx synthesises a skill per name for a repo with no fixture source, so any manifest source installs offline", () => {
+  const home = tempHome();
+  const repo = `https://github.com/no-fixture-org/no-fixture-repo/tree/${SHA}`;
+  const r = fake(home, ["add", repo, "-g", "-s", "first-skill", "-s", "ns::second", "-y"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(join(home, ".agents", "skills", "ns-second", "SKILL.md"), "utf8"), /^---\nname: ns::second\ndescription: Synthetic stand-in/);
+  const lock = JSON.parse(readFileSync(join(home, ".agents", ".skill-lock.json"), "utf8"));
+  assert.deepEqual(Object.keys(lock.skills).sort(), ["first-skill", "ns::second"]);
+  assert.equal(lock.skills["first-skill"].source, "no-fixture-org/no-fixture-repo");
+  const listed = fake(home, ["add", repo, "-l"]);
+  assert.equal(listed.status, 1, "a listing has no names to synthesise, so it still fails loudly");
+});
+
 test("fake npx add -p writes only inside the project, with a v2 project lock", () => {
   const home = tempHome();
   const project = mkdtempSync(join(tmpdir(), "hs-proj-"));

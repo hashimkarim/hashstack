@@ -64,7 +64,14 @@ function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Runnin
   });
 }
 
-async function readState(): Promise<{ bundles: { name: string }[]; connectors: { name: string }[]; deploy: { name: string }[]; rules: { profiles: { list: { name: string }[] } } }> {
+type CategoryState = { id: string; comingSoon: boolean; presets: { id: string }[]; sources: { skills?: { ref: string }[] }[] };
+async function readState(): Promise<{
+  bundles: { name: string }[];
+  connectors: { name: string }[];
+  deploy: { name: string }[];
+  rules: { profiles: { list: { name: string }[] } };
+  stack: { categories: CategoryState[] };
+}> {
   const { out, code } = await runCli(["status", "--json"]);
   if (code !== 0) throw new Error(out);
   return JSON.parse(out);
@@ -82,7 +89,8 @@ function readBody(req: IncomingMessage, limit = 16384): Promise<string> {
   });
 }
 
-type Plan = { args: string[]; shown: string } | { error: string };
+/** `preview`: the same command with `--dry-run --json`, for the Apply confirm (POST /api/preview). */
+type Plan = { args: string[]; shown: string; preview?: string[] } | { error: string };
 const str = (v: unknown, max: number): string | undefined | null =>
   v == null || v === "" ? undefined : typeof v === "string" && v.length <= max ? v : null;
 
@@ -106,6 +114,27 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
     return { args, shown: args.join(" ") };
   }
   if (action === "setup-done") return { args: ["init", "--done"], shown: "init --done" };
+  if (action === "stack-apply") return { args: ["stack", "apply", "--yes"], shown: "stack apply --yes", preview: ["stack", "apply", "--dry-run", "--json"] };
+  if (action === "stack-set" || action === "stack-pick") {
+    // Checked against the manifest as status --json serves it; refs come from offers only.
+    const categories = (await readState()).stack.categories;
+    const c = categories.find((x) => x.id === body.category);
+    if (!c || c.comingSoon) return { error: "unknown category" };
+    let tail: string[];
+    if (action === "stack-set") {
+      const preset = body.preset;
+      if (typeof preset !== "string" || (preset !== "off" && !c.presets.some((x) => x.id === preset))) return { error: "unknown preset" };
+      tail = ["set", c.id, preset];
+    } else {
+      const offered = new Set(categories.flatMap((x) => x.sources.flatMap((src) => (src.skills ?? []).map((sk) => sk.ref))));
+      const refs = (v: unknown) => (Array.isArray(v) && v.length <= 64 && v.every((r) => typeof r === "string" && offered.has(r)) ? (v as string[]) : null);
+      const add = refs(body.add ?? []);
+      const drop = refs(body.drop ?? []);
+      if (!add || !drop || !(add.length + drop.length)) return { error: "unknown skill" };
+      tail = ["pick", c.id, ...(add.length ? [...add, "--add"] : []), ...(drop.length ? [...drop, "--drop"] : [])];
+    }
+    return { args: ["stack", ...tail, "--yes"], shown: `stack ${tail.join(" ")} --yes`, preview: ["stack", ...tail, "--dry-run", "--json"] };
+  }
   if (action === "agent-install") {
     // Only catalog ids with an official installer; the command itself comes from the catalog, never the request.
     const installable = Object.entries(catalog("", "")).filter(([, s]) => s.install).map(([id]) => id);
@@ -185,7 +214,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         const { out, code } = await runCli(["agents", "--json"]);
         return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
       }
-      if (req.method === "POST" && path === "/api/action") {
+      if (req.method === "POST" && (path === "/api/action" || path === "/api/preview")) {
         if (!String(req.headers["content-type"]).startsWith("application/json")) return send(res, 415, "expected JSON\n");
         let body: Record<string, unknown>;
         try {
@@ -195,6 +224,13 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         }
         const plan = await planAction(body);
         if ("error" in plan) return send(res, 400, `${plan.error}\n`);
+        if (path === "/api/preview") {
+          // Read-only: the CLI prints the steps and saves nothing. Not while an action writes.
+          if (!plan.preview) return send(res, 400, "nothing to preview\n");
+          if (busy) return send(res, 409, "another action is running\n");
+          const { out, code } = await runCli(plan.preview);
+          return code === 0 ? send(res, 200, out, "application/json") : send(res, 400, out);
+        }
         // One at a time: the skills lockfile and rule files are not safe to write concurrently.
         if (busy) return send(res, 409, "another action is running\n");
         busy = true;
