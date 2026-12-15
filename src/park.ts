@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { forget, managed, record, type InstalledSkill } from "./install-record.ts";
+import { forget, managedIn, record, type InstalledSkill } from "./install-record.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
 import { idOf, NO_PLUGINS, skillDirs, type ParkKey, type ParkStatus, type PluginPort, type PluginRecord, type Scope } from "./inventory.ts";
 import { ROOTS, type ReaderRoot } from "./readers.ts";
@@ -168,9 +168,24 @@ const writeMeta = (p: string, m: unknown) => {
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
 };
-const sameScope = (a: Scope, b: Scope) => (a === "global" ? b === "global" : b !== "global" && a.project === b.project);
 /** Where a park keeps its files: `files/<the moved folder, link or file>`. */
 const storedOf = (dir: string, meta: ParkMeta) => join(dir, "files", "plugin" in meta.key ? basename(meta.origin) : meta.key.name);
+/** A swap in progress keeps the incoming park beside the outgoing one until it is finished. */
+const incomingOf = (slot: string) => join(slot, "incoming.json");
+const notMidSwap = (slot: string) => {
+  if (existsSync(incomingOf(slot))) throw new Error(`a swap of two skills in ${slot} is unfinished; \`hashstack stack apply\` finishes it`);
+};
+/**
+ * Which recorded skill a folder in a skills-CLI root is. Two picks that share
+ * a folder can both be recorded; the lockfile entry's source says which one
+ * is in place.
+ */
+function ownerOf(home: string, k: FolderKey, scope: Scope, hit: { entry: unknown } | undefined): SkillRef | undefined {
+  if (k.root !== CANONICAL) return undefined;
+  const mine = Object.entries(managedIn(home, scope)).filter(([, s]) => s.dir === k.name);
+  const source = (hit?.entry as { source?: unknown } | undefined)?.source;
+  return (mine.length > 1 ? mine.find(([, s]) => s.repo === source) : mine[0])?.[0];
+}
 const occupied = (origin: string, copy: string) => new Error(`${origin} is taken, and the parked copy is at ${copy}. Compare the two, remove the one you don't want, then retry.`);
 /**
  * The skill is in place and parked at once (an interrupted move, or a
@@ -197,6 +212,7 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
   checkStore(home, at.base);
   noLinkedParents(at.base, at.dir);
 
+  notMidSwap(dirname(metaPath));
   let meta = readMeta(metaPath);
   let changed = false;
   if (!meta) {
@@ -207,7 +223,7 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
     // Only the CLI's own folder has a lockfile entry; this reads and checks it before anything moves.
     const lock = entry === "folder" && k.root === CANONICAL ? lockOf(home, at.scope, env) : null;
     const hit = lock ? findLockEntry(lock, k.name) : undefined;
-    const owner = k.root === CANONICAL ? Object.entries(managed(home)).find(([, s]) => s.dir === k.name && sameScope(s.scope, at.scope))?.[0] : undefined;
+    const owner = ownerOf(home, k, at.scope, hit);
     meta = {
       parkId, key: k, origin: at.label, entry,
       links: entry === "folder" ? linksTo(at.base, at.origin) : [],
@@ -265,6 +281,7 @@ export function unpark(home: string, parkId: string, env: NodeJS.ProcessEnv, io:
   const dir = join(parkStore(home), parkId);
   const meta = readMeta(join(dir, "meta.json"));
   if (!meta) throw new Error(`nothing is parked as ${parkId}`);
+  notMidSwap(dir);
   if ("plugin" in meta.key) return unparkPluginSkill(home, meta, dir, io);
   const stored = storedOf(dir, meta);
   const at = checkUnpark(home, meta, stored, env);
@@ -291,6 +308,7 @@ export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEn
   const from = join(parkStore(home), parkId);
   let meta = readMeta(join(from, "meta.json"));
   if (!meta) throw new Error(`nothing is parked as ${parkId}`);
+  notMidSwap(from);
   // A plugin update may have brought the skill back since it was parked: park it again, so the live copy goes too.
   const key = meta.key;
   if (typeof id === "string" && "plugin" in key && (io.plugins ?? NO_PLUGINS).installed().some((p) => p.id === key.plugin)) meta = park(home, key, env, io).meta;
@@ -298,12 +316,73 @@ export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEn
   checkStore(home, home);
   let backupId = `${new Date().toISOString().replace(/[:.]/g, "-")}-${parkId}`;
   while (existsSync(join(skillBackups(home), backupId))) backupId = `${new Date(Date.now() + 1).toISOString().replace(/[:.]/g, "-")}-${parkId}`;
-  const rec = meta.managed ? managed(home)[meta.managed] : undefined;
+  const scope: Scope = "project" in key ? { project: key.project } : "global";
+  const rec = meta.managed ? managedIn(home, scope)[meta.managed] : undefined;
   const backup: BackupMeta = { ...meta, backupId, deletedAt: new Date().toISOString(), ...(rec ? { record: rec } : {}) };
   writeMeta(join(from, "meta.json"), backup);
   move(from, join(skillBackups(home), backupId), io);
-  if (meta.managed) forget(home, meta.managed);
+  if (meta.managed) forget(home, meta.managed, scope);
   return backup;
+}
+
+/**
+ * Two managed skills that install into one folder trade places, offline: the
+ * one in place (`out`) is parked into the folder's park slot, and the one
+ * parked there comes back, links and lockfile entries included. A folder has
+ * one slot, so the incoming park is written beside the outgoing one
+ * (`incoming.json`) and moves in last; every step checks before it moves, so
+ * running it again after an interruption finishes the job.
+ */
+export function swap(home: string, parkId: string, out: SkillRef, env: NodeJS.ProcessEnv, io: Io = {}): ParkMeta {
+  if (!PARK_ID.test(parkId)) throw new Error(`not a park id: ${JSON.stringify(parkId)}`);
+  const slot = join(parkStore(home), parkId);
+  const back = readMeta(join(slot, "meta.json"));
+  if (!back || "plugin" in back.key || back.key.root !== CANONICAL || !back.managed) throw new Error(`park ${parkId} isn't a parked skill hashstack installed`);
+  const k = checkKey(back.key);
+  const at = locate(home, k);
+  checkStore(home, at.base);
+  noLinkedParents(at.base, at.dir);
+  const lock = lockOf(home, at.scope, env);
+  const stored = storedOf(slot, back);
+  const aside = join(slot, "outgoing", k.name);
+
+  let next = readMeta<ParkMeta & { moved?: true }>(incomingOf(slot));
+  if (!next) {
+    const rec = managedIn(home, at.scope)[out];
+    if (!rec || rec.dir !== k.name || out === back.managed) throw new Error(`${out} isn't the skill hashstack installed in ${at.label}`);
+    if (!lexists(at.origin) || isLink(at.origin)) throw new Error(`nothing to swap out at ${at.label}`);
+    const hit = findLockEntry(lock, k.name);
+    next = {
+      parkId, key: k, origin: at.label, entry: "folder", links: linksTo(at.base, at.origin), managed: out,
+      ...(hit ? { lockEntry: { lock: lock.kind, ...hit } } : {}),
+      folderHash: treeHash(at.origin), parkedAt: new Date().toISOString(),
+    };
+    writeMeta(incomingOf(slot), next);
+  }
+  if (!next.moved) {
+    // The parked copy steps aside, the one in place takes its files/ folder, then its links and lockfile entry go.
+    if (lexists(stored) && !lexists(aside)) move(stored, aside, io);
+    if (!lexists(stored)) move(at.origin, stored, io);
+    for (const l of next.links) if (isLink(l.path) && readlinkSync(l.path) === l.target) unlinkSync(l.path);
+    if (next.lockEntry) takeLockEntry(lock, next.lockEntry.name);
+    next = { ...next, moved: true };
+    writeMeta(incomingOf(slot), next);
+  }
+  if (lexists(aside)) {
+    if (lexists(at.origin)) throw occupied(at.origin, aside);
+    move(aside, at.origin, io);
+  }
+  for (const l of back.links) {
+    if (lexists(l.path)) continue;
+    mkdirSync(dirname(l.path), { recursive: true });
+    symlinkSync(l.target, l.path);
+  }
+  if (back.lockEntry) putLockEntry(lock, back.lockEntry.name, back.lockEntry.entry, back.lockEntry.index);
+  const { moved: _moved, ...meta } = next;
+  writeMeta(join(slot, "meta.json"), meta); // the slot now holds the outgoing skill; the marker goes last
+  rmSync(join(slot, "outgoing"), { recursive: true, force: true });
+  rmSync(incomingOf(slot));
+  return back;
 }
 
 /**
@@ -441,6 +520,7 @@ export const listParked = (home: string): ParkMeta[] => readParkStore(home).park
  */
 export function parkStatus(home: string, meta: ParkMeta, env: NodeJS.ProcessEnv): ParkStatus {
   if ("plugin" in meta.key) return "parked";
+  if (existsSync(incomingOf(join(parkStore(home), meta.parkId)))) return "swapping";
   const at = locate(home, meta.key);
   const stored = storedOf(join(parkStore(home), meta.parkId), meta);
   const here = lexists(at.origin);

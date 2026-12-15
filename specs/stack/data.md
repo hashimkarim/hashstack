@@ -131,7 +131,14 @@ Rules, checked by `validateManifest()` and its tests:
 - `plugins` lists only the plugins the user toggled through hashstack. A
   plugin that isn't listed is left as Claude has it.
 - `projects` lists the project folders the explorer scans, and Try adds to it.
-  hashstack never crawls for projects.
+  hashstack never crawls for projects. The panel shows the last five as recent
+  folders; nothing is ever dropped from the list by that.
+- A project path is accepted only by `checkProjectDir` (`src/stack-config.ts`):
+  absolute, at most 1024 characters, no NUL, an existing folder (its real
+  path is used), not a filesystem root, not HOME, and not inside an agent's
+  config folder (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.cursor`,
+  `~/.agents`) or `~/.config/hashstack`. It reaches the skills CLI only as the
+  working directory.
 
 ## Install record: `~/.config/hashstack/installed.json` (owner `src/install-record.ts`)
 
@@ -139,12 +146,23 @@ What hashstack itself installed. It defines the managed set and keeps
 provenance after a park drops the lockfile entry.
 
 ```jsonc
-{ "version": 1, "skills": {
-  "dzhng-skills:review": { "repo": "dzhng/skills", "ref": "<sha>", "dir": "review", "scope": "global", "installedAt": "…" },
-  "open-design:design-brief": { "repo": "nexu-io/open-design", "ref": "<sha>", "dir": "design-brief",
-                                 "scope": { "project": "/home/me/Git/site" }, "installedAt": "…" }
-} }
+{ "version": 1,
+  "skills": {
+    "dzhng-skills:review": { "repo": "dzhng/skills", "ref": "<sha>", "dir": "review", "scope": "global", "installedAt": "…" }
+  },
+  "projects": {
+    "/home/me/Git/site": {
+      "open-design:design-brief": { "repo": "nexu-io/open-design", "ref": "<sha>", "dir": "design-brief",
+                                     "scope": { "project": "/home/me/Git/site" }, "installedAt": "…" }
+    }
+  } }
 ```
+
+- `skills` holds the global installs, keyed by ref: the managed set that
+  `stack apply` plans against. `projects` holds what Try installed, by project
+  folder and then by ref, so one skill can be in HOME and in any number of
+  projects at once. Apply never plans, installs or parks project entries;
+  removing a trial is a park or delete of its project row.
 
 - `dir` is the folder that appeared: the install diffs the root before and
   after. If more than one folder appears, the install fails loudly.
@@ -249,7 +267,7 @@ count zero. There is no `bundles` key.
 
 ```ts
 type SkillState = "installed" | "parked" | "unmanaged" | "absent";   // unmanaged: a same-folder skill in ~/.agents/skills that hashstack didn't install
-type CardSkill = { ref: SkillRef; name: string; dir: string; licence: string; credit: string; state: SkillState };
+type CardSkill = { ref: SkillRef; name: string; dir: string; licence: string; credit: string; state: SkillState; curated: boolean };
 type CardSource =
   | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[] }
   | { id: string; kind: "manual"; url: string; note: string; credit: string; licence: string | null; requires: Requirement[] };
@@ -262,7 +280,7 @@ type CategoryState = {
   pairs: { refs: SkillRef[]; why: string }[];   // skills in this card that install into one folder: ticking one unticks the other
 };
 type Status = {
-  stack: { categories: CategoryState[]; conflicts: Warning[]; plan: Preview; notices: string[] };
+  stack: { categories: CategoryState[]; conflicts: Warning[]; plan: Preview; notices: string[]; projects: string[] };   // projects: config `projects`, for Try's recent folders
   connectors: { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }[];
   // …agents, rules, core, skills (token bill), deploy, deployRules, setup: unchanged
 };
@@ -306,7 +324,26 @@ same type the manifest's sources use, and is never part of a category.
 ```ts
 type UpstreamSkill = { name: string; description: string; curated: boolean };
 // cache: ~/.cache/hashstack/upstream/<owner>__<repo>@<sha>.json, never expires (the key is a commit)
+// The file holds the parsed listing ({ name, description }[]); `curated` is added when served, from the manifest's offers.
 ```
+
+- **Reading never fetches.** `status`, `stack`, `stack apply` and the
+  accept-time checks read the cache only. Only `hashstack sources <id> --all`
+  (the panel's `GET /api/upstream`) runs `add <url> -l`, and it writes the
+  cache only when the listing parsed and its count matched.
+- **States** a source's listing can be in: `curated` (not fetched; only the
+  offers are known), `cached`, `failed` (the curated pool still works),
+  `empty`. Across several sources the result can be partial.
+- **A show-all pick** is a Custom ref whose name passes `SKILL_NAME` and is in
+  that source's cached listing at the pinned commit. Without the cache (it was
+  cleared, or the pin moved), a show-all pick hashstack already installed
+  still counts, because its install record vouches for it, so apply never
+  parks it for a missing cache; one not yet installed counts for nothing, and
+  `status` names it, until the listing is fetched again. Dropping a pick is
+  always accepted.
+- **Card skills:** `status --json` lists each source's offers, plus any current
+  pick from that source that isn't offered, with `curated: false`, so a
+  show-all pick can always be unticked.
 
 ## Plan steps (owner `src/plan.ts`)
 
@@ -314,14 +351,26 @@ type UpstreamSkill = { name: string; description: string; curated: boolean };
 type Op =
   | { op: "unpark"; parkId: string }
   | { op: "park"; key: ParkKey }
+  | { op: "swap"; parkId: string; out: SkillRef }   // two managed picks that share a folder: `out` (in place) takes the park slot, the parked one comes back
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: "global" | { project: string } }   // refs[i] names names[i], so the install record is keyed without the manifest
   | { op: "plugin"; id: string; enabled: boolean }
   | { op: "rules"; profile: string }
   | { op: "manual"; source: string; note: string };   // printed, never run
 ```
 
-- **Order:** rules, unpark, park, install (one `npx` per repo, ref and scope),
-  plugin, manual.
+- **Order:** rules, unpark, park, swap, install (one `npx` per repo, ref and
+  scope), plugin, manual.
+- **Two picks for one folder** (a radio pair) swap through apply. A folder
+  has one park slot (the park id hashes the folder's key), so:
+  - The first switch parks the old pick and installs the new one; the old
+    pick's live folder doesn't block an install when the same plan parks it,
+    and a slot holding another *managed* pick's park doesn't either.
+  - Switching back is a `swap`: the pick in place moves into the slot and the
+    parked one comes back, offline, links and lockfile entries included. An
+    interrupted swap leaves `incoming.json` in the slot, and the next apply
+    finishes it.
+  - Turning the pair off while the slot already holds the other pick's park
+    can't park a second copy: the planner warns and names the park to delete.
 - **Unselecting** always gives `park`. Removal happens only through an explicit
   Delete, which isn't a plan step.
 - **What may be parked:** managed skills nobody selects, the keys in config
@@ -335,7 +384,8 @@ type Op =
 - Whether a skill is parked comes from the park store, never from a row's
   state: an interrupted move looks like drift. Each park's status is
   `parked`, `unfinished` (moved, but a link or lockfile entry is left),
-  `back` (in place again), `both` (two different copies) or `empty`.
+  `back` (in place again), `both` (two different copies), `empty`, or
+  `swapping` (a swap was interrupted).
 - **The executor** stops at the first failure and returns
   `{ done, failed?, remaining }`. Running it again converges.
 
@@ -370,7 +420,9 @@ the CLI runs:
 - `stack-apply`
 - `skill-park {id}`, `skill-unpark {id}`, `skill-delete {id}`, `skill-restore {backup}`, `skill-update {id}`
 - `plugin-set {id, enabled}`
-- `try {category, preset | picks, project}`
+- `try {category, preset | picks, project}`: the project path goes through
+  `checkProjectDir` in the CLI; the server only checks it is a string of at
+  most 1024 characters
 - `profile-*`, which keeps today's names
 
 `POST /api/preview` takes the same body as `stack-set`, `stack-pick`,
@@ -381,5 +433,29 @@ the CLI runs:
 New reads, each running the CLI with the token required:
 - `GET /api/skills`
 - `GET /api/skill?id=` returns SKILL.md as plain text, capped at 256 KB.
-- `GET /api/upstream?source=`
-- `GET /api/compare?category=&presets=`
+- `GET /api/upstream?source=` runs `sources <id> --all --json`: the source's
+  whole listing, fetched once per pin and cached.
+- `GET /api/compare?category=&presets=` runs `compare <category> [presets…] --json`.
+
+## Compare: `hashstack compare <category> [presets…] --json` (owner `src/cli.ts`)
+
+```ts
+type Compared = {
+  category: string;
+  current: Mode;
+  presets: {
+    id: string; title: string; recommended: boolean;
+    skills: { ref: SkillRef; name: string; licence: string; credit: string; tokens: number | null }[];   // null: not on disk, cost unknown
+    count: number;
+    tokens: { known: number; unknown: number };   // sum of the known costs, and how many are unknown
+    requires: Requirement[];
+    manual: string[];
+    check: Check | null;                          // date, commits and note
+    conflicts: Warning[];                         // what this preset would warn about next to your other categories' picks
+  }[];
+  listed: Listing[];                              // apps that aren't skills, shown greyed
+};
+```
+
+A skill's cost is known only when it is on disk (an inventory row); nothing
+is fetched to estimate it.

@@ -16,11 +16,14 @@ import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname, extname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, extname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalog } from "./agents.ts";
 import { checkProfile, type Profile } from "./deploy.ts";
+import { SKILL_NAME, splitRef } from "./manifest.ts";
 import { PROFILE_NAME } from "./profiles.ts";
+import { cached } from "./upstream.ts";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
@@ -58,7 +61,7 @@ function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Runnin
   });
 }
 
-type CategoryState = { id: string; comingSoon: boolean; presets: { id: string }[]; sources: { skills?: { ref: string }[] }[] };
+type CategoryState = { id: string; comingSoon: boolean; picks: string[]; presets: { id: string }[]; sources: { id: string; repo?: string; ref?: string; skills?: { ref: string }[] }[] };
 async function readState(): Promise<{
   connectors: { name: string }[];
   deploy: { name: string }[];
@@ -86,6 +89,23 @@ function readBody(req: IncomingMessage, limit = 16384): Promise<string> {
 type Plan = { args: string[]; shown: string; preview?: string[] } | { error: string };
 const str = (v: unknown, max: number): string | undefined | null =>
   v == null || v === "" ? undefined : typeof v === "string" && v.length <= max ? v : null;
+
+/**
+ * The refs a request may pick: offered ones, and names in a source's cached
+ * listing at its pin (show everything upstream). `also` adds refs that are
+ * fine as they are, such as drops of current picks. Null when any isn't.
+ */
+function pickable(categories: CategoryState[], v: unknown, also: string[] = []): string[] | null {
+  const offered = new Set(categories.flatMap((x) => x.sources.flatMap((src) => (src.skills ?? []).map((sk) => sk.ref))));
+  const sources = new Map(categories.flatMap((x) => x.sources.flatMap((src) => (src.repo && src.ref ? [[src.id, { repo: src.repo, ref: src.ref }] as const] : []))));
+  const listed = (r: string) => {
+    const { source, name } = splitRef(r);
+    const s = sources.get(source);
+    return SKILL_NAME.test(name) && s !== undefined && (cached(homedir(), s.repo, s.ref)?.some((l) => l.name === name) ?? false);
+  };
+  const ok = Array.isArray(v) && v.length <= 64 && v.every((r) => typeof r === "string" && (offered.has(r) || also.includes(r) || listed(r)));
+  return ok ? (v as string[]) : null;
+}
 
 /** Turns a request into CLI arguments, or refuses it. Nothing runs until this passes. */
 async function planAction(body: Record<string, unknown>): Promise<Plan> {
@@ -119,14 +139,26 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
       if (typeof preset !== "string" || (preset !== "off" && !c.presets.some((x) => x.id === preset))) return { error: "unknown preset" };
       tail = ["set", c.id, preset];
     } else {
-      const offered = new Set(categories.flatMap((x) => x.sources.flatMap((src) => (src.skills ?? []).map((sk) => sk.ref))));
-      const refs = (v: unknown) => (Array.isArray(v) && v.length <= 64 && v.every((r) => typeof r === "string" && offered.has(r)) ? (v as string[]) : null);
-      const add = refs(body.add ?? []);
-      const drop = refs(body.drop ?? []);
+      const add = pickable(categories, body.add ?? []);
+      const drop = pickable(categories, body.drop ?? [], c.picks);
       if (!add || !drop || !(add.length + drop.length)) return { error: "unknown skill" };
       tail = ["pick", c.id, ...(add.length ? [...add, "--add"] : []), ...(drop.length ? [...drop, "--drop"] : [])];
     }
     return { args: ["stack", ...tail, "--yes"], shown: `stack ${tail.join(" ")} --yes`, preview: ["stack", ...tail, "--dry-run", "--json"] };
+  }
+  if (action === "try") {
+    // The project path is checked by the CLI's checkProjectDir and reaches the skills CLI only as its working directory.
+    const categories = (await readState()).stack.categories;
+    const c = categories.find((x) => x.id === body.category);
+    if (!c || c.comingSoon) return { error: "unknown category" };
+    const project = body.project;
+    if (typeof project !== "string" || project.length > 1024 || project.includes("\0") || !isAbsolute(project)) return { error: "a project folder is an absolute path" };
+    const preset = body.preset;
+    const picks = preset === undefined ? pickable(categories, body.picks) : null;
+    if (preset !== undefined && (typeof preset !== "string" || !c.presets.some((x) => x.id === preset))) return { error: "unknown preset" };
+    if (preset === undefined && !picks?.length) return { error: "unknown skill" };
+    const tail = ["try", c.id, ...(picks ?? [preset as string]), "--project", project];
+    return { args: [...tail, "--yes"], shown: `${tail.join(" ")} --yes`, preview: [...tail, "--dry-run", "--json"] };
   }
   if (action === "agent-install") {
     // Only catalog ids with an official installer; the command itself comes from the catalog, never the request.
@@ -200,6 +232,24 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
     try {
       if (req.method === "GET" && path === "/api/state") {
         const { out, code } = await runCli(["status", "--json"]);
+        return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
+      }
+      if (req.method === "GET" && (path === "/api/upstream" || path === "/api/compare")) {
+        // Ids only, checked against status --json before the CLI runs.
+        const q = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
+        const categories = (await readState()).stack.categories;
+        let args: string[];
+        if (path === "/api/upstream") {
+          const source = q.get("source");
+          if (!categories.some((c) => c.sources.some((s) => s.id === source && s.repo))) return send(res, 400, "unknown source\n");
+          args = ["sources", source!, "--all", "--json"];
+        } else {
+          const c = categories.find((x) => x.id === q.get("category"));
+          const presets = (q.get("presets") ?? "").split(",").filter(Boolean);
+          if (!c || c.comingSoon || !presets.every((p) => c.presets.some((x) => x.id === p))) return send(res, 400, "unknown category or preset\n");
+          args = ["compare", c.id, ...presets, "--json"];
+        }
+        const { out, code } = await runCli(args);
         return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
       }
       if (req.method === "GET" && path === "/api/agents") {

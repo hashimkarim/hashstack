@@ -9,7 +9,7 @@
  * (there is no migration), and a save writes exactly these fields.
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { PLUGIN } from "./manifest.ts";
 import type { Choice } from "./selection.ts";
 import type { ParkKey } from "./inventory.ts";
@@ -93,18 +93,27 @@ export function save(home: string, cfg: StackConfig): void {
   renameSync(`${p}.part`, p);
 }
 
+/** Folders in HOME that agents or hashstack own: a project can't be one of them or inside one. */
+const OWNED = [".claude", ".codex", ".gemini", ".cursor", ".agents", join(".config", "hashstack")];
+
 /**
- * The only way a project path is accepted: an absolute path to an existing
- * folder, which isn't HOME (its skill folders are the global ones) or a
- * filesystem root. Returns the real path, which reaches the skills CLI only
- * as its working directory.
+ * The only way a project path is accepted: an absolute path of at most 1024
+ * characters to an existing folder, which isn't a filesystem root, HOME (its
+ * skill folders are the global ones), or inside an agent's config folder or
+ * hashstack's own. The checks run on the real path, which is returned; it
+ * reaches the skills CLI only as its working directory.
  */
 export function checkProjectDir(home: string, dir: string): string {
-  if (typeof dir !== "string" || !isAbsolute(dir) || dir.includes("\0")) throw new Error(`not a project folder: ${JSON.stringify(dir)} (an absolute path is needed)`);
+  if (typeof dir !== "string" || !isAbsolute(dir) || dir.includes("\0") || dir.length > 1024) throw new Error(`not a project folder: ${JSON.stringify(typeof dir === "string" ? dir.slice(0, 200) : dir)} (an absolute path of at most 1024 characters is needed)`);
   if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`not a project folder: ${dir} isn't a folder`);
   const real = realpathSync(dir);
   if (dirname(real) === real) throw new Error(`not a project folder: ${dir} is a filesystem root`);
-  if (real === realpathSync(home)) throw new Error(`not a project folder: ${dir} is your home folder`);
+  const h = realpathSync(home);
+  if (real === h) throw new Error(`not a project folder: ${dir} is your home folder`);
+  for (const owned of OWNED) {
+    const rel = relative(join(h, owned), real);
+    if (rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))) throw new Error(`not a project folder: ${dir} is inside ~/${owned.split(sep).join("/")}, a folder your agents or hashstack keep for themselves`);
+  }
   return real;
 }
 

@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { CompareDialog } from "@/components/compare"
 import { CopyButton, CreditLink, PanelHead } from "@/components/panels"
-import { plural, previewAction, short, type CardSkill, type CardSource, type Category, type Preview, type State } from "@/lib/hashstack"
+import { UpstreamList, UpstreamProvider, useUpstream } from "@/components/upstream"
+import { folderOf, nameOf, plural, previewAction, short, type CardSkill, type CardSource, type Category, type Preview, type State } from "@/lib/hashstack"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -40,12 +42,12 @@ function shown(c: Category, d: Draft): string {
 
 const same = (c: Category, a: Draft, b: Draft) => shown(c, a) === shown(c, b) && (shown(c, a) !== "custom" || sameSet(picksOf(c, a), picksOf(c, b)))
 
-/** Any tick makes the draft Custom; ticking a skill unticks the one it shares a folder with. */
+/** Any tick makes the draft Custom; ticking a skill unticks any pick that installs into the same folder. */
 function tick(c: Category, d: Draft, ref: string, on: boolean): Draft {
   const now = picksOf(c, d)
   if (!on) return { kind: "custom", picks: now.filter((r) => r !== ref) }
-  const partners = c.pairs.filter((p) => p.refs.includes(ref)).flatMap((p) => p.refs)
-  return { kind: "custom", picks: [...now.filter((r) => r !== ref && !partners.includes(r)), ref] }
+  const dir = folderOf(nameOf(ref))
+  return { kind: "custom", picks: [...now.filter((r) => r !== ref && folderOf(nameOf(r)) !== dir), ref] }
 }
 
 /** The one CLI command for a draft: `stack set` for a preset or Off, else `stack pick` with what changed. */
@@ -59,6 +61,7 @@ function actionFor(c: Category, d: Draft): { action: string; extra: Record<strin
 const STEP_NAMES: [string, string][] = [
   ["unpark", "Unpark"],
   ["park", "Park"],
+  ["swap", "Swap"],
   ["install", "Install"],
   ["plugin", "Claude plugin"],
   ["manual", "By hand"],
@@ -79,7 +82,10 @@ export function PlanBody({ p, empty }: { p: Preview; empty: string }) {
               {lines.map((l) => (
                 <li key={l} className="break-words">
                   {/* Wrap at spaces only, so a hyphenated skill name never splits across lines. */}
-                  {l.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i} className="whitespace-nowrap">{w}</span> : w))}
+                  {/* A long path or repo@commit breaks after a slash (anywhere, as a last resort) rather than overflow. */}
+                  {l.split(/(\s+)/).map((w, i) =>
+                    !w.trim() ? w : w.length > 40 ? <span key={i} className="wrap-anywhere">{w.split(/(?<=\/)/).map((part, j) => <span key={j}>{j > 0 && <wbr />}{part}</span>)}</span> : <span key={i} className="whitespace-nowrap">{w}</span>,
+                  )}
                 </li>
               ))}
             </ul>
@@ -136,13 +142,27 @@ function Needs({ src }: { src: CardSource }) {
 
 function SourceGroup({ c, src, picks, onTick }: { c: Category; src: Extract<CardSource, { kind: "skills-cli" }>; picks: string[]; onTick: (ref: string, on: boolean) => void }) {
   const { running } = usePanel()
+  const upstream = useUpstream()
+  const key = `${c.id}:${src.id}`
+  const all = upstream.open(key)
   return (
     <section className="flex flex-col gap-1.5">
-      <p className="text-xs text-muted-foreground">
-        <CreditLink credit={src.credit} /> · {src.licence} ·{" "}
-        <span title={src.ref} className="font-mono">
-          {short(src.ref)}
+      <p className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+        <span>
+          <CreditLink credit={src.credit} /> · {src.licence} ·{" "}
+          <span title={src.ref} className="font-mono">
+            {short(src.ref)}
+          </span>
         </span>
+        <button
+          type="button"
+          id={`show-all-${c.id}-${src.id}`}
+          aria-expanded={all}
+          onClick={() => upstream.toggle(key, src.id)}
+          className="underline underline-offset-3 hover:text-foreground max-sm:basis-full max-sm:text-left sm:ml-auto"
+        >
+          {all ? "Show curated only" : "Show everything upstream"}
+        </button>
       </p>
       <Needs src={src} />
       <ul className="grid gap-x-6 sm:grid-cols-2">
@@ -152,11 +172,17 @@ function SourceGroup({ c, src, picks, onTick }: { c: Category; src: Extract<Card
               <Checkbox checked={picks.includes(sk.ref)} disabled={running} onCheckedChange={(v) => onTick(sk.ref, v === true)} aria-label={`${sk.name} from ${src.id}`} />
               <span className="min-w-0 truncate font-mono text-[13px]">{sk.name}</span>
               {sk.licence !== src.licence && <span className="text-xs text-muted-foreground">{sk.licence}</span>}
+              {!sk.curated && (
+                <Badge variant="outline" className="font-normal text-muted-foreground" title="Not in the curated set: picked from everything the source has at its pin">
+                  Upstream
+                </Badge>
+              )}
               <StateChip state={sk.state} />
             </label>
           </li>
         ))}
       </ul>
+      {all && <UpstreamList category={c.id} src={src} picks={picks} onTick={onTick} />}
     </section>
   )
 }
@@ -198,6 +224,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
   const { run, confirm, running, fail } = usePanel()
   const saved = savedDraft(c)
   const [draft, setDraft] = useState<Draft>(saved)
+  const [comparing, setComparing] = useState(false)
 
   if (c.comingSoon)
     return (
@@ -218,8 +245,10 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
   const warnings = s.stack.conflicts.filter((w) => w.refs.some((r) => refs.has(r)))
   const manualNow = new Set(preset?.manual ?? [])
 
-  async function apply() {
-    const { action, extra } = actionFor(c, draft)
+  /** Previews a choice with the CLI's dry run, asks, then applies it: the draft's, or a preset picked in Compare. */
+  async function apply(d: Draft = draft) {
+    const { action, extra } = actionFor(c, d)
+    const v = shown(c, d)
     let plan: Preview
     try {
       plan = await previewAction({ action, ...extra })
@@ -227,7 +256,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
       return fail(`Couldn't preview the change: ${(err as Error).message}`)
     }
     const ok = await confirm({
-      title: `Apply ${c.title}: ${value === "custom" ? "Custom" : value === "off" ? "Off" : preset?.title}?`,
+      title: `Apply ${c.title}: ${v === "custom" ? "Custom" : v === "off" ? "Off" : c.presets.find((p) => p.id === v)?.title}?`,
       body: <PlanBody p={plan} empty="Nothing to install or park; only your choice is saved." />,
       ok: "Apply",
     })
@@ -267,6 +296,11 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {preset?.recommended && <Badge variant="secondary">Recommended</Badge>}
             {value === "custom" ? `Custom: ${plural(picks.length, "skill")}` : value === "off" ? "Nothing installed from here" : plural(picks.length, "skill")}
+            {c.presets.length > 1 && (
+              <button type="button" id={`compare-${c.id}`} onClick={() => setComparing(true)} className="ml-auto underline underline-offset-3 hover:text-foreground">
+                Compare presets
+              </button>
+            )}
           </p>
         </div>
       </div>
@@ -320,11 +354,12 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
           <Button variant="ghost" size="sm" onClick={() => setDraft(saved)} disabled={running}>
             Reset
           </Button>
-          <Button id={`apply-${c.id}`} size="sm" onClick={apply} disabled={running}>
+          <Button id={`apply-${c.id}`} size="sm" onClick={() => apply()} disabled={running}>
             Apply
           </Button>
         </div>
       )}
+      {comparing && <CompareDialog c={c} projects={s.stack.projects} onUse={(id) => apply({ kind: "preset", id })} onClose={() => setComparing(false)} />}
     </article>
   )
 }
@@ -344,7 +379,7 @@ export function StackPanel({ s }: { s: State }) {
   }
 
   return (
-    <>
+    <UpstreamProvider>
       <PanelHead
         title="Stack"
         hint="Skills by kind of work. Pick a preset, tick single skills, or leave a category off. A skill you turn off is parked, so turning it on again is instant."
@@ -374,6 +409,6 @@ export function StackPanel({ s }: { s: State }) {
           <CategoryCard key={`${c.id}:${JSON.stringify([c.mode, c.picks])}`} c={c} s={s} />
         ))}
       </div>
-    </>
+    </UpstreamProvider>
   )
 }

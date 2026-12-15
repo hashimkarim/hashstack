@@ -4,7 +4,8 @@
 
 export type Requirement = { label: string; docs?: string }
 export type SkillState = "installed" | "parked" | "unmanaged" | "absent"
-export type CardSkill = { ref: string; name: string; dir: string; licence: string; credit: string; state: SkillState }
+/** `curated: false`: a current pick from the source's whole listing (show everything upstream). */
+export type CardSkill = { ref: string; name: string; dir: string; licence: string; credit: string; state: SkillState; curated: boolean }
 /** A source as `status --json` serves it: credit, licence, needs, and each offered skill with where it stands. */
 export type CardSource =
   | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[] }
@@ -35,7 +36,7 @@ export type Category = {
   /** Skills in this card that install into one folder: ticking one unticks the other. */
   pairs: { refs: string[]; why: string }[]
 }
-export type Op = { op: "install" | "park" | "unpark" | "plugin" | "manual" }
+export type Op = { op: "install" | "park" | "unpark" | "swap" | "plugin" | "manual" }
 /** What `--dry-run --json` prints: the steps, each described, and what to know first. */
 export type Preview = { ops: Op[]; lines: string[]; warnings: string[]; notices: string[] }
 export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }
@@ -56,7 +57,7 @@ export type State = {
     profiles: { active: string | null; list: { name: string; agents: string[] }[] }
     backups: { id: string; files: number }[]
   }
-  stack: { categories: Category[]; conflicts: { refs: string[]; why: string }[]; plan: Preview; notices: string[] }
+  stack: { categories: Category[]; conflicts: { refs: string[]; why: string }[]; plan: Preview; notices: string[]; projects: string[] }
   connectors: Connector[]
   skills: { name: string; bytes: number }[]
   core: { bytes: number; overlayBytes: number }
@@ -139,6 +140,42 @@ export async function previewAction(body: Record<string, unknown>): Promise<Prev
   const res = await api("/api/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   return (await res.json()) as Preview
 }
+
+/** A source's whole listing at its pin (`sources <id> --all --json`). */
+export type Listing = {
+  id: string
+  repo: string
+  ref: string
+  state: "curated" | "cached" | "failed" | "empty"
+  error?: string
+  skills: { name: string; description: string; curated: boolean }[]
+}
+export const upstream = async (source: string) => (await (await api(`/api/upstream?source=${encodeURIComponent(source)}`)).json()) as Listing
+
+/** A category's presets side by side (`compare <category> --json`). */
+export type Compared = {
+  category: string
+  current: Mode
+  presets: {
+    id: string
+    title: string
+    recommended: boolean
+    skills: { ref: string; name: string; licence: string; credit: string; tokens: number | null }[]
+    count: number
+    tokens: { known: number; unknown: number }
+    requires: Requirement[]
+    manual: string[]
+    check: { date: string; commits: Record<string, string>; note: string } | null
+    conflicts: { refs: string[]; why: string }[]
+  }[]
+  listed: { title: string; note: string; url: string }[]
+}
+export const compare = async (category: string) => (await (await api(`/api/compare?category=${encodeURIComponent(category)}`)).json()) as Compared
+
+/** The folder the skills CLI installs a skill into; the same rule as src/selection.ts `folderOf`. */
+export const folderOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9._]+/g, "-").replace(/^-+|-+$/g, "")
+/** A ref's skill name: everything after the first colon. */
+export const nameOf = (ref: string) => ref.slice(ref.indexOf(":") + 1)
 
 export const tokens = (bytes: number) => Math.round(bytes / 4)
 export const fmt = (n: number) => n.toLocaleString("en")

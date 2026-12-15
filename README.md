@@ -110,6 +110,9 @@ write to rule files by hand, and put no secrets in the chat (see
 | `status` / `doctor` | Agents, each category's choice, your context bill, health (read-only) |
 | `skills [--json] [--agent a] [--owner o] [--parked] [--dupes]` | Every skill any agent can see: who reads it, who owns it, what it costs, and its duplicates (read-only) |
 | `stack [--json]`, `stack set <category> <preset\|off>`, `stack pick <category> <skill>… --add [<skill>… --drop]`, `stack apply`, `stack adopt <id>` | Choose skills by category, then make the disk match; `--dry-run` shows the steps and changes nothing ([below](#categories-and-presets)) |
+| `sources [<id>] [--all] [--json]` | Each source's curated skills; `--all` lists every skill it has at its pin ([below](#everything-upstream-compare-and-try)) |
+| `compare <category> [presets…] [--json]` | Presets side by side: skills, cost, needs, licence, check notes and conflicts with your picks (read-only) |
+| `try <category> <preset\|skill…> --project <dir>` | Install a preset or a mix into one project only; your global setup is untouched |
 | `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents; connecting installs their skills through the same steps |
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
 | `update` | Pull hashstack, refresh rule files, apply your categories and connectors |
@@ -167,6 +170,32 @@ Every category starts off.
   If something brings a parked skill back, the next apply parks it again.
   A skill folder that came back different from its parked copy is shown to
   you with that copy instead.
+
+### Everything upstream, Compare and Try
+
+- **Everything upstream.** Each source offers a curated few of its skills.
+  `hashstack sources <id> --all` lists every skill the pinned skills CLI
+  would install from it at the pinned commit (`add <url> -l`), and Custom
+  accepts any of them: `stack pick design open-design:<name> --add`. The
+  listing is fetched once per pinned commit and cached in
+  `~/.cache/hashstack/upstream/`; nothing else fetches it, so `status` and
+  apply stay offline. A name is accepted only if it is in that cached listing.
+  If the listing can't be fetched, the curated skills still work.
+- **Compare.** `hashstack compare design` puts a category's presets side by
+  side: their skills, their always-on token cost (known only for skills
+  already on disk; the rest are counted as unknown), what they need, licence
+  and credit, when and at which commit they were checked, and what each would
+  warn about next to your other picks. Apps that aren't skills are listed
+  greyed out.
+- **Try in one project.** `hashstack try design stitch --project ~/Git/site`
+  installs a preset, or any skills you name, into that project only (the
+  skills CLI's `-p`, run in the project folder). Your global choice and
+  global skills are untouched. The folder is added to the projects the skill
+  list scans, and the install is recorded under that project. A project
+  folder must be an existing folder that isn't your home folder, a
+  filesystem root, or inside an agent's config folder or hashstack's own.
+  hashstack never installs over a skill already in the project. To remove a
+  trial, park or delete its rows in the skill list.
 
 ### Backups and profiles
 
@@ -264,7 +293,12 @@ Off; under it, the category's skills grouped by source, with credit,
 licence, what each needs and whether it's installed or parked. Skills that
 install into the same folder act as a pair: ticking one unticks the other.
 Changes are drafts until you press **Apply**, which shows the steps it will
-take (install, park, unpark) and asks first. Connectors turn on and off
+take (install, park, unpark) and asks first. **Show everything upstream**
+under a source lists every skill it has at its pin (fetched once, then
+cached), to tick like the curated ones. **Compare** opens the category's
+presets side by side, each with **Use this** and **Try in a project…**; the
+latter takes a typed folder path (or one of your recent project folders) and
+shows the steps before installing. Connectors turn on and off
 with a switch that moves once the command has finished. Its token count
 covers the core, your overlay and installed skill descriptions; plugin
 skills and MCP servers aren't counted. You can add, edit

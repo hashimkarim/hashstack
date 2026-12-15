@@ -7,8 +7,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { forget, record } from "./install-record.ts";
 import type { ParkKey, PluginPort } from "./inventory.ts";
+import type { SkillRef } from "./manifest.ts";
 import { acquireLock } from "./lock.ts";
-import { park, unpark } from "./park.ts";
+import { park, swap, unpark } from "./park.ts";
 import type { Op } from "./plan.ts";
 import { setEnabled } from "./plugins.ts";
 import type { Runner } from "./run.ts";
@@ -21,6 +22,7 @@ export type Adapters = {
   lock(command: string): () => void;
   unpark(parkId: string): void;
   park(key: ParkKey): void;
+  swap(parkId: string, out: SkillRef): void;
   install(op: InstallOp): void;
   plugin(id: string, enabled: boolean): void;
 };
@@ -37,6 +39,7 @@ export function apply(ops: Op[], adapters: Adapters, opts: { dryRun?: boolean; s
       try {
         if (op.op === "unpark") adapters.unpark(op.parkId);
         else if (op.op === "park") adapters.park(op.key);
+        else if (op.op === "swap") adapters.swap(op.parkId, op.out);
         else if (op.op === "install") adapters.install(op);
         else if (op.op === "plugin") adapters.plugin(op.id, op.enabled);
         // A manual step is only printed.
@@ -62,6 +65,7 @@ export function adapters(home: string, env: NodeJS.ProcessEnv, run: Runner, plug
     lock: (command) => acquireLock(home, command),
     unpark: (parkId) => { unpark(home, parkId, env, { plugins }); },
     park: (key) => { park(home, key, env, { plugins }); },
+    swap: (parkId, out) => { swap(home, parkId, out, env, { plugins }); },
     install: (op) => {
       const at = new Date().toISOString();
       const entry = (dir: string) => ({ repo: op.repo, ref: op.ref, dir, scope: op.scope, installedAt: at });
@@ -70,7 +74,7 @@ export function adapters(home: string, env: NodeJS.ProcessEnv, run: Runner, plug
       try {
         landed = install(home, { repo: op.repo, ref: op.ref, names: op.names, scope: op.scope }, run, env, opts);
       } catch (e) {
-        op.refs.forEach((ref, i) => { if (!existsSync(join(skillsRoot(home, op.scope), folderOf(op.names[i]), "SKILL.md"))) forget(home, ref); });
+        op.refs.forEach((ref, i) => { if (!existsSync(join(skillsRoot(home, op.scope), folderOf(op.names[i]), "SKILL.md"))) forget(home, ref, op.scope); });
         throw e;
       }
       for (const l of landed) record(home, op.refs[op.names.indexOf(l.name)], entry(l.dir));
