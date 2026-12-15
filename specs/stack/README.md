@@ -16,14 +16,13 @@ and plugin on/off. Switching a profile re-applies all of it.
 
 ## Next Agent Prompt
 
-*Last updated 2026-12-15. Status: slices 01–08 done; the bundle model is gone. 09, 10 and 11 are next and can run in parallel; 12 follows 09.*
+*Last updated 2026-12-15. Status: slices 01–08 and 11 done; the bundle model is gone. 09 and 10 are next and can run in parallel; 12 follows 09.*
 
 You are implementing this feature in this repo. Read this README, then
 [data.md](data.md) (every data shape), [research.md](research.md) and
 [assets/probes.md](assets/probes.md) (what the real tools were recorded
-doing). Then pick up at [slice 09](slices/09-explorer.md),
-[10](slices/10-upstream-compare-try.md) and [11](slices/11-profiles.md),
-which don't depend on each other, and do one slice per pass:
+doing). Then pick up at [slice 09](slices/09-explorer.md) and
+[10](slices/10-upstream-compare-try.md), which don't depend on each other, and do one slice per pass:
 
 1. Change the docs that slice names first.
 2. Write the slice's code and tests. Tests run the CLI under `isolatedEnv()`
@@ -57,7 +56,7 @@ first (write-spec: reslice when the work says so).
 - [x] 08 Cutover: the bundle model is deleted; Stack tab, setup, gpui, e2e ([slice](slices/08-cutover.md))
 - [ ] 09 Explorer in the panel ([slice](slices/09-explorer.md))
 - [ ] 10 Show everything upstream, Compare, Try in one project ([slice](slices/10-upstream-compare-try.md))
-- [ ] 11 Stack profiles and the Minimal example ([slice](slices/11-profiles.md))
+- [x] 11 Stack profiles and the Minimal example ([slice](slices/11-profiles.md))
 - [ ] 12 Update when behind ([slice](slices/12-update.md))
 
 ## Decisions (from the 2026-12-15 interview)
