@@ -455,3 +455,16 @@ test("unparking a project skill only puts it back in the project: no category is
   assert.ok(!exists(AGENTS(h, "scrapling-official")), "the skill was installed globally");
   assert.deepEqual(parks(h), []);
 });
+
+test("parking a skill picked in two categories unticks it in both, so it is parked", () => {
+  const h = home();
+  ok(cli(h, ["stack", "pick", "design", "anthropic-skills:frontend-design", "--add", "--yes"]));
+  save(h, { ...load(h), categories: { ...load(h).categories, coding: { custom: ["anthropic-skills:frontend-design"] } } });
+  assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /nothing to do/);
+  const out = ok(cli(h, ["park", "agents:frontend-design", "--yes"]));
+  assert.match(out, /unticks it there, so Design becomes Custom/);
+  assert.match(out, /unticks it there, so .*Coding.* becomes Custom/);
+  assert.deepEqual(load(h).categories, { design: { custom: [] }, coding: { custom: [] } });
+  assert.ok(!exists(AGENTS(h, "frontend-design")), "the skill is still in place");
+  assert.equal(parks(h).length, 1);
+});

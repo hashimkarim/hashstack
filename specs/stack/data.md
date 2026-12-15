@@ -268,11 +268,14 @@ type PluginListed = { id: string; version: string; enabled: boolean | "unknown";
 
 Explorer actions agree with apply: after any of them, `stack apply --dry-run`
 has nothing to do.
-- Parking a skill a category picks unticks it there (`stack pick … --drop`),
-  so the category becomes Custom; nothing is added to config `parked`.
+- Parking a skill a category picks unticks it in every category that picks
+  it (`stack pick … --drop`), so each becomes Custom; nothing is added to
+  config `parked`.
 - Unparking a managed skill that no category picks ticks it again when
   exactly one released category offers it; otherwise it is a plain unpark,
-  and the next apply parks it again (the CLI says so).
+  and the next apply parks it again (the CLI says so). Picks are global, so
+  this applies only to a global folder park: a project's skill, or a
+  plugin's, just unparks.
 - Deleting a skill a category picks, or a connected connector brings, is
   refused: apply would install it again.
 

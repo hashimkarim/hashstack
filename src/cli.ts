@@ -551,19 +551,22 @@ function keyFor(id: string): ParkKey {
 }
 
 /**
- * Ticks or unticks one skill in a category, through the same preview, confirm
- * and apply as `stack pick`. Ticking also forgets an explicit park of it
- * (`parkId`), which would otherwise win over the pick.
+ * Ticks one skill in a category, or unticks it in every category that picks
+ * it, through the same preview, confirm and apply as `stack pick`. Ticking
+ * also forgets an explicit park of it (`parkId`), which would otherwise win
+ * over the pick.
  */
 async function pickOne(category: string, ref: SkillRef, on: boolean, command: string, assumeYes: boolean, parkId?: string) {
   const manifest = loadManifest(ROOT);
-  const title = manifest.categories[category].title;
-  console.log(on ? `note     unparking ${ref} ticks it again in ${title}` : `note     ${ref} is picked in ${title}: parking it unticks it there, so ${title} becomes Custom`);
-  await changeStack(command, (cfg) => ({
-    ...cfg,
-    parked: cfg.parked.filter((k) => idOf(k) !== parkId),
-    categories: { ...cfg.categories, [category]: toggle(cfg.categories[category] ?? "off", manifest.categories[category], ref, on) },
-  }), { assumeYes, dryRun: false, json: false });
+  const picking = (cfg: StackConfig) => Object.keys(manifest.categories).filter((id) => picksOf(cfg.categories[id], manifest.categories[id]).includes(ref));
+  const title = (id: string) => manifest.categories[id].title;
+  if (on) console.log(`note     unparking ${ref} ticks it again in ${title(category)}`);
+  else for (const id of picking(loadStack(HOME))) console.log(`note     ${ref} is picked in ${title(id)}: parking it unticks it there, so ${title(id)} becomes Custom`);
+  await changeStack(command, (cfg) => {
+    const categories = { ...cfg.categories };
+    for (const id of on ? [category] : picking(cfg)) categories[id] = toggle(cfg.categories[id] ?? "off", manifest.categories[id], ref, on);
+    return { ...cfg, parked: cfg.parked.filter((k) => idOf(k) !== parkId), categories };
+  }, { assumeYes, dryRun: false, json: false });
 }
 const parkedId = (id: string) => (PARK_ID.test(id) ? id : idOf(parseAddress(id)));
 
