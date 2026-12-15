@@ -373,3 +373,27 @@ stands until they answer).
   Leftovers (repeated "Show everything upstream" link, "Your choice" reads
   as disabled, the shared confirm groups installs in one bullet, no scroll
   hint) are left for the whole-spec review. Accepted on the evidence.
+
+## Slice 12: update when behind (integration)
+
+- **A managed skill updates by `add <tree URL at the manifest pin> -s
+  <name>`, never `skills update`;** a failed install keeps the old commit so
+  it still shows behind. *Sound;* argv asserted.
+- **A parked managed skill is unparked, reinstalled and parked again under
+  one writer lock.** *Sound.*
+- **Your own skill updates with `skills update -g <name> -y` only when the
+  lockfile names a source; otherwise "upstream unknown".** *Sound.*
+- **A plugin updates with `claude plugin update <id>` without `-y`,** and
+  parked skills that come back are parked again. *Sound:* `-y` accepts a
+  marketplace-declared command, which is the person's call.
+- **`hashstack update` prints a count only** (delegated; slice default). *Sound.*
+- **"Update available" counts managed skills behind their pin; plugins always
+  offer Update** (no offline way to tell). *Sound.*
+- **Project (Try) installs are never offered or shown as behind.** *Sound.*
+- **Pins come from the ref's source (manifest or connector),** so show-all
+  picks show behind too (bug caught by the shared-folder test). *Sound.*
+- **The `modified` state slice 04 deferred is not built;** no slice names it.
+  *Provisional:* left out of v1.
+- **Visual review (non-blocking):** shots in `assets/before-12/`,
+  `assets/after-12/` (incl. `explorer-update`); three unprimed critiques,
+  fixes landed. Accepted on the evidence.
