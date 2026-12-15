@@ -84,3 +84,59 @@ behaviour is unchanged.
 
 ## Feedback that would change this
 The user wants parked skills stored per agent rather than in one store.
+
+## Outcome
+
+Built as specified, with these calls where the slice was silent. Each needs
+an entry in decisions.md from the integrator.
+
+- **Ids.** `park` takes `<root>:<folder>`, for example `agents:write-docs`.
+  `unpark` and `delete` also take a park id, and `restore` takes a skill
+  backup id (`<stamp>-<parkId>`). `parkIdOf` gives the same 12-hex id as
+  slice 04's `idOf`. When the two slices meet, `park <id>` should resolve a
+  `hashstack skills` id through `scan()` and `keyOf(row)`. Project skills can
+  be parked through the module, but the CLI doesn't take project ids until
+  `stack-config.ts` and its `checkProjectDir` exist.
+- **Reader roots.** `park.ts` holds a five-root copy of slice 04's `ROOTS`
+  table, in the same shape. It is replaced by an import from `readers.ts`.
+- **Delete is park plus a move.** The whole park folder moves into
+  `backups/skills/<stamp>-<parkId>/`, and the install record entry goes with
+  it. Restore moves it back and unparks, so a restore lands where the skill
+  was, with its links and lockfile entry, as an active skill.
+- **Lockfile position.** `lockEntry.index` keeps the entry's place, so park
+  then unpark leaves the lockfile byte-identical (data.md).
+- **Only the CLI's own folder has a lockfile entry.** Only a real folder in
+  root `agents` (global or project) is matched against the lockfile, by
+  `folderOf(name) === dir`. A same-name folder in `~/.gemini/skills` never
+  takes the CLI's entry.
+- **Linked roots refuse.** If a skill root, or any folder between HOME and
+  the park store, is a link, park refuses, because files there belong to
+  whatever the link points at.
+- **`restore` is shared.** An id of the form `<stamp>-<12 hex>` restores a
+  skill. Any other id goes to the existing rule-file restore, unchanged.
+- **`enable` keeps its own spawn.** The existing enable test asserts
+  `add -g <url>` from its own fake, while `install()` emits
+  `add <url> -g|-p` (the fixture fake reads the source first). Moving
+  `enable` to `install()` would have changed that test, and slice 08 deletes
+  `enable` anyway. The two share `run.ts`'s `withOwnNodeFirst`.
+- **Writer lock.** The lock is `~/.config/hashstack/writer.lock` holding
+  `{pid, command, startedAt}`, taken with `O_EXCL`. A live holder gives
+  "busy". A dead holder's lock is reported along with the path to delete,
+  and is never taken over. Only the new commands take it here; slice 07's
+  executor takes it for `stack` commands.
+- **`-p` works with the real CLI.** The network e2e installs into a project
+  through `install()` with `-p` and the project as cwd, and HOME stays
+  byte-identical.
+- **A folder that was already there needs proof.** After an install, a
+  folder that existed beforehand counts only if the lockfile now records this
+  repo and commit for that name. The CLI skips unknown names and still exits
+  0, so without this check a user's own folder would be recorded as
+  installed.
+- **A park that fails before its move leaves no record.** The `meta.json`
+  that the call wrote is removed, so the skill isn't listed as parked.
+- **An unknown lockfile version refuses every `agents`-root park,** even of
+  a skill the lockfile doesn't track, because a lockfile hashstack can't read
+  can't be shown to be safe to leave alone.
+- **Plugin keys are refused** with a clear message until slice 06.
+- `park` with no id lists parked skills and skill backups and exits 0.
+  `unpark`, `delete` and `restore` with no id print the same list and exit 1.

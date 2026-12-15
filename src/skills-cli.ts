@@ -3,6 +3,12 @@
  * every reading of its output lives here.
  */
 
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
+import { COMMIT, REPO, SKILL_NAME } from "./manifest.ts";
+import type { Runner } from "./run.ts";
+import { folderOf } from "./selection.ts";
+
 // Pinned like the skills themselves. Unpinned, npm quietly picks an older
 // release on an older Node (22.18 got 1.5.18, which can't clone a pinned
 // commit). 1.11.0 needs Node 22.20, hence the CLI's floor.
@@ -32,4 +38,171 @@ export function parseListing(text: string): Listed[] {
   if (!found) throw new Error("skills listing: no \"Found N skills\" line; has the output format changed?");
   if (Number(found[1]) !== out.length) throw new Error(`skills listing: the CLI found ${found[1]} skills but ${out.length} were parsed`);
   return out;
+}
+
+// ---------------------------------------------------------------- install
+
+/** Where a skill is installed: user-wide, or into one project folder. */
+export type Scope = "global" | { project: string };
+export type InstallSpec = { repo: string; ref: string; names: string[]; scope: Scope };
+/** A skill as it landed: its frontmatter name and the folder that appeared. */
+export type Installed = { name: string; dir: string };
+
+/** The folder the skills CLI installs real skill folders into (other agents get links). */
+export const skillsRoot = (home: string, scope: Scope) => join(scope === "global" ? home : scope.project, ".agents", "skills");
+
+const folders = (root: string) => (existsSync(root) ? readdirSync(root) : []);
+const frontmatterName = (file: string): string | undefined => {
+  if (!existsSync(file)) return undefined;
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, "utf8"))?.[1] ?? "";
+  return /^name:\s*["']?(.+?)["']?\s*$/m.exec(fm)?.[1];
+};
+
+/** Checked before anything is spawned: these values reach a shell on Windows. */
+function checkSource(repo: string, ref: string, names: string[]) {
+  if (!REPO.test(repo)) throw new Error(`not a GitHub repo: ${JSON.stringify(repo)}`);
+  if (!COMMIT.test(ref)) throw new Error(`not a 40-hex commit: ${JSON.stringify(ref)}`);
+  for (const n of names) if (!SKILL_NAME.test(n)) throw new Error(`refusing skill name ${JSON.stringify(n)}: not a name the skills CLI accepts`);
+}
+
+/**
+ * Installs exact skills at a pin, `-g` for the user or `-p` with the project
+ * as the working directory. The CLI sanitises names into folders, so the
+ * folder is learned from the disk, never assumed; a skill that didn't land,
+ * or a folder nobody asked for, fails loudly.
+ */
+export function install(home: string, spec: InstallSpec, run: Runner, env: NodeJS.ProcessEnv, opts: { stream?: boolean } = {}): Installed[] {
+  const { repo, ref, names, scope } = spec;
+  if (!names.length) throw new Error("install needs skill names: an unfiltered add pulls the whole repo");
+  checkSource(repo, ref, names);
+  const project = scope === "global" ? null : scope.project;
+  if (project !== null && (!isAbsolute(project) || !statSync(project, { throwIfNoEntry: false })?.isDirectory())) throw new Error(`not a project folder: ${project}`);
+  const root = skillsRoot(home, scope);
+  const before = new Set(folders(root));
+  const args = ["-y", SKILLS_CLI, "add", treeUrl(repo, ref), project ? "-p" : "-g", ...names.flatMap((n) => ["-s", n]), ...(project ? ["--no-gitignore"] : []), "-y"];
+  const r = run("npx", args, { cwd: project ?? undefined, stream: opts.stream });
+  if (r.code !== 0) throw new Error(`skills add exited ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
+
+  const fresh = folders(root).filter((d) => !before.has(d));
+  const lock = lockOf(home, scope, env);
+  const out: Installed[] = [];
+  const missing: string[] = [];
+  for (const name of names) {
+    // The CLI's own folder rule first, then a new folder whose SKILL.md names it. A folder that was
+    // already there counts only if the lockfile now says this repo and commit installed it (a reinstall).
+    const predicted = folderOf(name);
+    const locked = readLockEntry(lock, name) as { source?: string; ref?: string } | undefined;
+    const reinstalled = before.has(predicted) && locked?.source === repo && locked.ref === ref;
+    const byName = fresh.filter((d) => frontmatterName(join(root, d, "SKILL.md")) === name);
+    const dir = existsSync(join(root, predicted, "SKILL.md")) && (fresh.includes(predicted) || reinstalled) ? predicted : byName.length === 1 ? byName[0] : undefined;
+    if (dir) out.push({ name, dir });
+    else missing.push(name);
+  }
+  if (missing.length) throw new Error(`missing after install (renamed upstream?): ${missing.join(", ")}`);
+  const extra = fresh.filter((d) => !out.some((o) => o.dir === d));
+  if (extra.length) throw new Error(`unexpected folders appeared in ${root}: ${extra.join(", ")}`);
+  return out;
+}
+
+/** Every skill the CLI would install from a repo at a commit (`add <url> -l`). */
+export function listAvailable(repo: string, ref: string, run: Runner): Listed[] {
+  checkSource(repo, ref, []);
+  const r = run("npx", ["-y", SKILLS_CLI, "add", treeUrl(repo, ref), "-l"]);
+  if (r.code !== 0) throw new Error(`skills add -l exited ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
+  return parseListing(r.stdout);
+}
+
+// ---------------------------------------------------------------- lockfiles
+
+/**
+ * One of the skills CLI's lockfiles. Only the functions below read or write
+ * them, and only in the format slice 01 recorded: without its entry, `skills
+ * update` leaves a parked skill parked; `skills remove` is never called,
+ * because it deletes same-name folders in other agents' roots.
+ */
+export type Lock = { kind: "global" | "project"; path: string };
+/** An entry exactly as the lockfile held it, and its position among the lock's skills. */
+export type LockHit = { name: string; entry: unknown; index: number };
+
+const SHAPE = {
+  global: { version: 3, keys: ["source", "sourceType", "sourceUrl", "ref", "commit", "skillPath", "skillFolderHash", "installedAt", "updatedAt"] },
+  project: { version: 2, keys: ["source", "sourceType", "ref", "commit", "skillPath", "computedHash"] },
+} as const;
+const REQUIRED = ["source", "sourceType", "skillPath"];
+
+/** The global lock sits under $XDG_STATE_HOME/skills/ when that is set, as the real CLI does. */
+export function lockOf(home: string, scope: Scope, env: NodeJS.ProcessEnv): Lock {
+  if (scope !== "global") return { kind: "project", path: join(scope.project, "skills-lock.json") };
+  return { kind: "global", path: env.XDG_STATE_HOME ? join(env.XDG_STATE_HOME, "skills", ".skill-lock.json") : join(home, ".agents", ".skill-lock.json") };
+}
+
+type LockFile = { json: { version: unknown; skills: Record<string, unknown> } & Record<string, unknown>; text: string };
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function readLock(lock: Lock): LockFile | null {
+  if (!existsSync(lock.path)) return null;
+  const text = readFileSync(lock.path, "utf8");
+  const json = JSON.parse(text);
+  const want = SHAPE[lock.kind].version;
+  if (!isObj(json) || json.version !== want || !isObj(json.skills)) {
+    throw new Error(`${lock.path}: expected a version ${want} skills lockfile, found ${isObj(json) ? `version ${JSON.stringify(json.version)}` : "something else"}; hashstack won't edit a format it hasn't seen`);
+  }
+  return { json: json as LockFile["json"], text };
+}
+
+function checkEntry(lock: Lock, name: string, entry: unknown) {
+  const keys: readonly string[] = SHAPE[lock.kind].keys;
+  const ok = isObj(entry) && REQUIRED.every((k) => typeof entry[k] === "string") && Object.keys(entry).every((k) => keys.includes(k));
+  if (!ok) throw new Error(`${lock.path}: the entry for ${name} isn't in the recorded format; hashstack won't edit it`);
+}
+
+function writeLock(lock: Lock, file: LockFile | null, skills: [string, unknown][]) {
+  const json = file?.json ?? { version: SHAPE[lock.kind].version, skills: {} };
+  // Keep the file's own indent and final newline, so a park and unpark round-trip it byte for byte.
+  const indent = file ? (/^\{\r?\n([ \t]+)"/.exec(file.text)?.[1] ?? 2) : 2;
+  const text = JSON.stringify({ ...json, skills: Object.fromEntries(skills) }, null, indent) + (!file || file.text.endsWith("\n") ? "\n" : "");
+  mkdirSync(dirname(lock.path), { recursive: true });
+  writeFileSync(`${lock.path}.hashstack-part`, text);
+  renameSync(`${lock.path}.hashstack-part`, lock.path);
+}
+
+/** The entry for the skill installed into folder `dir`, checked against the recorded format. Refuses if two names share the folder. */
+export function findLockEntry(lock: Lock, dir: string): LockHit | undefined {
+  const file = readLock(lock);
+  if (!file) return undefined;
+  const entries = Object.entries(file.json.skills);
+  const hits = entries.flatMap(([name, entry], index) => (folderOf(name) === dir ? [{ name, entry, index }] : []));
+  if (hits.length > 1) throw new Error(`${lock.path}: ${hits.map((h) => h.name).join(" and ")} both install into ${dir}`);
+  if (hits[0]) checkEntry(lock, hits[0].name, hits[0].entry);
+  return hits[0];
+}
+
+/** The entry for `name`, if the lock has one. */
+export function readLockEntry(lock: Lock, name: string): unknown {
+  return readLock(lock)?.json.skills[name];
+}
+
+/** Takes `name`'s entry out of the lockfile and returns it as it was; undefined if it wasn't there. */
+export function takeLockEntry(lock: Lock, name: string): LockHit | undefined {
+  const file = readLock(lock);
+  if (!file || !Object.hasOwn(file.json.skills, name)) return undefined;
+  const entries = Object.entries(file.json.skills);
+  const index = entries.findIndex(([n]) => n === name);
+  checkEntry(lock, name, entries[index][1]);
+  writeLock(lock, file, entries.filter(([n]) => n !== name));
+  return { name, entry: entries[index][1], index };
+}
+
+/** Puts an entry back verbatim at its old position. A different entry under the same name is refused. */
+export function putLockEntry(lock: Lock, name: string, entry: unknown, index: number): void {
+  checkEntry(lock, name, entry);
+  const file = readLock(lock);
+  const entries = Object.entries(file?.json.skills ?? {});
+  const have = entries.find(([n]) => n === name);
+  if (have) {
+    if (JSON.stringify(have[1]) === JSON.stringify(entry)) return;
+    throw new Error(`${lock.path}: ${name} has a different entry now; not replacing it`);
+  }
+  entries.splice(Math.min(index, entries.length), 0, [name, entry]);
+  writeLock(lock, file, entries);
 }

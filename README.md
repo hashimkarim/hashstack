@@ -110,6 +110,7 @@ write to rule files by hand, and put no secrets in the chat (see
 | `update` | Pull hashstack, refresh rule files, reinstall at the pinned versions |
 | `rewire [--all] [--backup]` | Refresh rule files after editing your overlay; `--all` also writes them for Claude Code, Codex and Gemini/Antigravity before they're installed; `--backup` backs up first |
 | `backup [list]`, `restore <id>` | Back up your agents' rule and settings files, list backups, put one back |
+| `park` / `unpark <id>`, `delete <id>`, `restore <backup>` | Turn a skill off without losing it, bring it back, or delete it with a backup first ([below](#parking-and-deleting-skills)) |
 | `profile list\|use\|save\|new\|remove <name>` | Switch between named sets of rule files |
 | `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, bundles, connectors, deploy targets |
 | `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
@@ -152,6 +153,35 @@ like: `profile new <name>` copies your current files (`--empty` starts
 blank), `profile save <name>` stores the current files under a name, and
 `profile remove <name>` deletes one that isn't active. The control panel
 lists them and switches with one click.
+
+### Parking and deleting skills
+
+**Parking** turns a skill off without deleting it. hashstack moves the
+skill's folder to `~/.config/hashstack/parked/`, where no agent looks, so
+switching back is instant and works offline. Agents notice from their next
+session.
+
+- Other agents' links to the skill are noted, removed, and put back when you
+  unpark.
+- A skill the skills CLI installed is also taken out of that CLI's lockfile,
+  so `npx skills update` doesn't reinstall it. Unparking puts the entry back
+  exactly as it was. If the lockfile is in a format hashstack hasn't seen,
+  it refuses before it moves anything.
+- hashstack never runs `skills remove`. That command also deletes folders
+  with the same name that belong to other agents.
+- A link into a folder you keep elsewhere, such as a git checkout, is parked
+  as the link. What it points to is never touched.
+- hashstack never parks over something. If the original place is taken
+  again when you unpark, it stops and shows you both copies.
+
+**Deleting** is a separate, explicit step. It parks the skill and then moves
+it to `~/.config/hashstack/backups/skills/`. `hashstack restore <backup>`
+puts it back where it was, links and lockfile entry included.
+
+Each of these asks before it changes anything (`--yes` skips the question).
+They run one at a time: if one is already running, the next reports that
+hashstack is busy. A lock left behind by a process that died is reported
+for you to clear, never taken over.
 
 ### The control panel
 

@@ -1,15 +1,18 @@
 // Opt-in: HASHSTACK_E2E_NETWORK=1 node --test tests/stack-network.e2e.ts
 // Runs the real pinned skills CLI against GitHub under a temp HOME, to keep
-// the behaviour the fakes and the park recipe rely on true as the pin moves.
+// the behaviour the fakes and the park recipe rely on true as the pin moves,
+// through hashstack's own install and park modules.
 // The weekly CI run executes it; normal test runs skip it.
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
-import { SKILLS_CLI } from "../src/skills-cli.ts";
+import { park, remove, restore, treeHash, unpark } from "../src/park.ts";
+import { spawnRunner, type Runner } from "../src/run.ts";
+import { install, SKILLS_CLI } from "../src/skills-cli.ts";
 import { isolatedEnv, tempHome } from "./helpers.ts";
 
 const skip = process.env.HASHSTACK_E2E_NETWORK !== "1" && "set HASHSTACK_E2E_NETWORK=1 to run";
@@ -21,6 +24,8 @@ function skills(home: string, args: string[], cwd = home) {
   assert.equal(r.status, 0, `skills ${args.join(" ")}\n${r.stdout}\n${r.stderr}`);
   return r.stdout;
 }
+/** The real npx beside this Node, under the temp HOME. */
+const real = (home: string): Runner => (cmd, args, opts = {}) => spawnRunner(cmd, args, { ...opts, env: isolatedEnv(home) });
 const lockPath = (home: string) => join(home, ".agents", ".skill-lock.json");
 const readLock = (home: string) => JSON.parse(readFileSync(lockPath(home), "utf8"));
 
@@ -42,48 +47,46 @@ function snapshot(dir: string): string[] {
   return out;
 }
 
-test("park recipe: a parked skill survives update, same-name folders survive, unpark tracks it again", { skip }, () => {
+test("park: a parked skill survives update, same-name folders survive, unpark tracks it again; delete and restore", { skip }, () => {
   const home = tempHome();
+  const env = isolatedEnv(home);
   mkdirSync(join(home, ".claude"));
-  skills(home, ["add", "-g", SOURCE, "-s", "write-docs", "-s", "write-tests", "-y"]);
+  const got = install(home, { repo: "dzhng/skills", ref: PIN, names: ["write-docs", "write-tests"], scope: "global" }, real(home), isolatedEnv(home));
+  assert.deepEqual(got.map((s) => s.dir), ["write-docs", "write-tests"]);
   const mine = join(home, ".gemini", "skills", "write-docs");
   mkdirSync(mine, { recursive: true });
   writeFileSync(join(mine, "SKILL.md"), "---\nname: write-docs\ndescription: the user's own copy\n---\n");
+  const lockBefore = readFileSync(lockPath(home), "utf8");
+  const folder = treeHash(join(home, ".agents", "skills", "write-docs"));
 
-  // Park: move the folder and take its lock entry out (never `skills remove`).
-  const park = mkdtempSync(join(tmpdir(), "hs-park-"));
-  renameSync(join(home, ".agents", "skills", "write-docs"), join(park, "write-docs"));
-  const lock = readLock(home);
-  const entry = lock.skills["write-docs"];
-  assert.equal(lock.version, 3);
-  delete lock.skills["write-docs"];
-  writeFileSync(lockPath(home), JSON.stringify(lock, null, 2));
+  // Park moves the folder and takes its lock entry out (never `skills remove`).
+  const { meta } = park(home, { root: "agents", name: "write-docs" }, env);
+  assert.equal(meta.lockEntry?.lock, "global");
+  assert.ok(meta.links.some((l) => l.path === join(home, ".claude", "skills", "write-docs")), "Claude's link was recorded");
 
   skills(home, ["update", "-g", "-y"]);
   assert.ok(!existsSync(join(home, ".agents", "skills", "write-docs")), "update brought the parked skill back");
   assert.ok(existsSync(join(mine, "SKILL.md")), "the user's same-name folder was touched");
   assert.equal(readLock(home).skills["write-tests"].commit, PIN, "update moved past the pin");
 
-  // Unpark: folder and entry back; the CLI tracks it again.
-  renameSync(join(park, "write-docs"), join(home, ".agents", "skills", "write-docs"));
-  const back = readLock(home);
-  back.skills["write-docs"] = entry;
-  writeFileSync(lockPath(home), JSON.stringify(back, null, 2));
+  // Unpark: folder, link and entry back; the CLI tracks it again.
+  unpark(home, meta.parkId, env);
+  assert.equal(treeHash(join(home, ".agents", "skills", "write-docs")), folder);
+  assert.equal(readLock(home).skills["write-docs"].commit, PIN);
+  assert.equal(JSON.stringify(readLock(home).skills["write-docs"]), JSON.stringify(JSON.parse(lockBefore).skills["write-docs"]));
   const listed = JSON.parse(skills(home, ["list", "-g", "--json"])) as { name: string; status?: string }[];
   const row = listed.find((s) => s.name === "write-docs");
   assert.ok(row, "unparked skill is listed");
   if (row.status !== undefined) assert.equal(row.status, "tracked");
 
-  // Delete: a backup first, then the folder and its entry; update leaves it gone.
-  const backup = mkdtempSync(join(tmpdir(), "hs-backup-"));
-  cpSync(join(home, ".agents", "skills", "write-docs"), join(backup, "write-docs"), { recursive: true });
-  rmSync(join(home, ".agents", "skills", "write-docs"), { recursive: true });
-  const gone = readLock(home);
-  delete gone.skills["write-docs"];
-  writeFileSync(lockPath(home), JSON.stringify(gone, null, 2));
+  // Delete keeps a backup; update leaves it gone; restore brings it back tracked.
+  const b = remove(home, { root: "agents", name: "write-docs" }, env);
   skills(home, ["update", "-g", "-y"]);
   assert.ok(!existsSync(join(home, ".agents", "skills", "write-docs")));
-  assert.ok(existsSync(join(backup, "write-docs", "SKILL.md")));
+  assert.ok(existsSync(join(mine, "SKILL.md")));
+  restore(home, b.backupId, env);
+  assert.equal(treeHash(join(home, ".agents", "skills", "write-docs")), folder);
+  assert.ok(JSON.parse(skills(home, ["list", "-g", "--json"])).some((s: { name: string }) => s.name === "write-docs"));
 });
 
 test("add -p writes into the project and leaves HOME as it was", { skip }, () => {
@@ -92,7 +95,8 @@ test("add -p writes into the project and leaves HOME as it was", { skip }, () =>
   const project = mkdtempSync(join(tmpdir(), "hs-proj-"));
   skills(home, ["add", SOURCE, "-l"]); // warms npm's cache and gh's state, which the snapshot ignores
   const before = snapshot(home);
-  skills(home, ["add", SOURCE, "-s", "write-tests", "--no-gitignore", "-y"], project);
+  const got = install(home, { repo: "dzhng/skills", ref: PIN, names: ["write-tests"], scope: { project } }, real(home), isolatedEnv(home));
+  assert.deepEqual(got, [{ name: "write-tests", dir: "write-tests" }]);
   assert.deepEqual(snapshot(home), before);
   assert.ok(existsSync(join(project, "skills-lock.json")));
   assert.equal(JSON.parse(readFileSync(join(project, "skills-lock.json"), "utf8")).version, 2);

@@ -4,13 +4,13 @@
  *
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
  * Commands: init, status, skills, enable, disable, connectors, connect, disconnect,
- * deploy, doctor, update, rewire, secrets.
+ * deploy, doctor, update, rewire, secrets, park, unpark, delete.
  * Nothing is changed without confirmation; status, skills and doctor are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
@@ -18,6 +18,9 @@ import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removePr
 import { NO_PLUGINS, scan, tilde, tokenBill, type SkillRow } from "./inventory.ts";
 import { READERS, type AgentId } from "./readers.ts";
 import { SKILLS_CLI } from "./skills-cli.ts";
+import { viaShell, withOwnNodeFirst } from "./run.ts";
+import { acquireLock } from "./lock.ts";
+import { keyOf, listParked, listSkillBackups, park, PARK_ID, parkIdOf, parkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -67,19 +70,6 @@ const loadConfig = (): Config => {
 function saveConfig(cfg: Config) {
   mkdirSync(CONFIG_DIR, { recursive: true });
   writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + "\n");
-}
-
-// npx (and an npm-installed claude) are .cmd shims on Windows, which Node
-// starts only through a shell. Every argument passed this way comes from the
-// curated manifest (repo names, commit URLs, skill names), never from input.
-const viaShell = process.platform === "win32";
-
-// npx from the Node running this CLI, not whichever is first on PATH: an app
-// may run the CLI on a newer Node than the system one, and npx would
-// otherwise start the skills CLI on the old one.
-function withOwnNodeFirst(): NodeJS.ProcessEnv {
-  const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-  return { ...process.env, [key]: dirname(process.execPath) + delimiter + (process.env[key] ?? "") };
 }
 
 /** The program's path on PATH, or null. */
@@ -527,6 +517,7 @@ is planned; it ships only after an independent security review.`);
 
 // ---------------------------------------------------------------- backups and profiles
 async function cmdRestore(id: string | undefined, assumeYes: boolean) {
+  if (id && SKILL_BACKUP_ID.test(id)) return cmdSkill("restore", id, assumeYes);
   if (!id) {
     console.error("usage: hashstack restore <id>   (hashstack backup list shows ids)");
     process.exitCode = 1;
@@ -541,6 +532,57 @@ async function cmdRestore(id: string | undefined, assumeYes: boolean) {
   ensureBackup(true);
   restore(HOME, BACKUP_DIR, id);
   console.log(`restored ${id}`);
+}
+
+// ---------------------------------------------------------------- parked and deleted skills
+/** Parked skills and skill backups, with the ids the commands take. */
+function listSkillStore() {
+  const parked = listParked(HOME);
+  const deleted = listSkillBackups(HOME);
+  console.log(parked.length ? "parked (hashstack unpark <id>):" : `nothing parked (${parkStore(HOME)})`);
+  for (const m of parked) console.log(`  ${m.parkId}  ${m.origin}${m.entry === "link" ? "  (link)" : ""}`);
+  if (deleted.length) console.log("\ndeleted, with a backup (hashstack restore <id>):");
+  for (const b of deleted) console.log(`  ${b.backupId}  ${b.origin}`);
+}
+
+/** park|unpark|delete take `<root>:<folder>` (e.g. agents:write-docs); unpark and delete also take a park id, restore a skill backup id. */
+async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: string | undefined, assumeYes: boolean) {
+  if (!id) {
+    console.log(`usage: hashstack ${cmd} <id>   (<root>:<folder>, e.g. agents:write-docs${cmd === "park" ? "" : ", or an id listed below"})\n`);
+    listSkillStore();
+    if (cmd !== "park") process.exitCode = 1;
+    return;
+  }
+  try {
+    const prompt = {
+      park: () => (keyOf(id), `Park ${id}? Its folder moves to ${parkStore(HOME)}; agents stop loading it from their next session.`),
+      unpark: () => `Put parked skill ${PARK_ID.test(id) ? id : parkIdOf(keyOf(id))} back where it was?`,
+      delete: () => `Delete ${id}? It is kept as a backup in ${skillBackups(HOME)} first.`,
+      restore: () => `Put deleted skill ${id} back where it was?`,
+    }[cmd]();
+    if (!(await confirm(prompt, assumeYes))) return;
+    const release = acquireLock(HOME, `${cmd} ${id}`);
+    try {
+      if (cmd === "park") {
+        const { meta, changed } = park(HOME, keyOf(id), process.env);
+        console.log(changed ? `parked  ${meta.origin} as ${meta.parkId}${meta.links.length ? `, with ${meta.links.length} link${meta.links.length === 1 ? "" : "s"}` : ""}${meta.lockEntry ? "; its skills lockfile entry is kept with it" : ""}` : `ok      ${meta.origin} is already parked (${meta.parkId})`);
+      } else if (cmd === "unpark") {
+        const meta = unpark(HOME, PARK_ID.test(id) ? id : parkIdOf(keyOf(id)), process.env);
+        console.log(`unparked ${meta.origin}`);
+      } else if (cmd === "delete") {
+        const b = remove(HOME, PARK_ID.test(id) ? id : keyOf(id), process.env);
+        console.log(`deleted ${b.origin}; backup ${b.backupId} (hashstack restore ${b.backupId})`);
+      } else {
+        const b = restoreSkill(HOME, id, process.env);
+        console.log(`restored ${b.origin}`);
+      }
+    } finally {
+      release();
+    }
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
+  }
 }
 
 /** Your rule files become one profile, hashstack's rules another (the setup's "profiles" choice). */
@@ -710,6 +752,8 @@ const USAGE = `usage: hashstack <command> [--yes]
   rewire [--all] [--backup] refresh rule files after editing your overlay;
                            --all also writes them for agents not installed yet
   backup [list] | restore <id>   agents' rule and settings files
+  park | unpark <id>       turn a skill off without deleting it, or back on
+  delete <id>              delete a skill, keeping a backup (restore <id> puts it back)
   profile list|use|save|new|remove <name>   switch between sets of rule files
   ui [--port N] [--no-open] local control panel in your browser
     [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
@@ -763,6 +807,9 @@ async function main() {
       if (rest.includes("--exit-with-stdin")) process.stdin.on("end", () => process.exit(0)).on("close", () => process.exit(0)).resume();
       break;
     }
+    case "park":
+    case "unpark":
+    case "delete": await cmdSkill(cmd, arg, yes); break;
     case "connectors": cmdConnectors(); break;
     case "deploy": await deploy(rest, yes); break;
     case "enable": arg ? await cmdEnable(arg, yes) : need("bundle"); break;

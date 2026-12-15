@@ -156,7 +156,8 @@ provenance after a park drops the lockfile entry.
 ```
 parked/<parkId>/meta.json
 parked/<parkId>/files/<dir>/          the moved folder, or the moved link
-backups/skills/<stamp>-<parkId>/      a copy taken before a delete, plus meta.json
+backups/skills/<stamp>-<parkId>/      a deleted skill: its whole park folder, moved here, with meta.json as a BackupMeta
+writer.lock                           {pid, command, startedAt} while a command writes (src/lock.ts)
 ```
 
 ```ts
@@ -172,11 +173,14 @@ type ParkMeta = {
   entry: "folder" | "link";  // a link into, say, a git checkout is parked as the link only; its target is never touched
   links: { path: string; target: string }[];   // other agents' links to it, removed on park and recreated on unpark
   managed?: SkillRef;        // set if installed.json owns it
-  lockEntry?: { lock: "global" | "project"; name: string; entry: unknown };  // taken out of the skills lockfile on park, put back verbatim on unpark
+  lockEntry?: { lock: "global" | "project"; name: string; entry: unknown; index: number };  // taken out of the skills lockfile on park, put back verbatim at `index` on unpark
   plugin?: { id: string; version: string; installPath: string };
   folderHash: string;
   parkedAt: string;
 };
+
+// Delete = park, then move the park folder whole into backups/skills/; restore reverses it and unparks.
+type BackupMeta = ParkMeta & { backupId: string; deletedAt: string; record?: InstalledSkill };   // record: the install-record entry, put back on restore
 ```
 
 - The park folder is asserted to sit outside every reader root, and its parents
@@ -185,10 +189,15 @@ type ParkMeta = {
   the hash, then removes, so one complete copy always exists.
 - A skill with a skills-lockfile entry has that entry taken out on park and
   put back on unpark; otherwise `skills update` reinstalls it. The global lock
-  is `~/.agents/.skill-lock.json` (`version: 3`), a project's is
+  is `~/.agents/.skill-lock.json` (`version: 3`; `$XDG_STATE_HOME/skills/.skill-lock.json`
+  when that is set, as the real CLI does), a project's is
   `./skills-lock.json` (`version: 2`). Park refuses if the version or the
   entry's shape isn't the probed one. Never `skills remove`: it deletes
   same-name folders in other agents' roots ([probes](assets/probes.md)).
+  `index` keeps the entry's position, so park then unpark leaves the lockfile
+  byte-identical (indent and final newline are kept too). Only the skills
+  CLI's own folder (root `agents`) has an entry; a link-only park leaves the
+  lockfile alone.
 - Parking an already parked key does nothing. Unparking onto an occupied path
   refuses and shows both copies.
 

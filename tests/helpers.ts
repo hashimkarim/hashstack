@@ -5,6 +5,7 @@ import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, ren
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnRunner, type Runner } from "../src/run.ts";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const CLI = join(ROOT, "src", "cli.ts");
@@ -72,4 +73,14 @@ export function fakeBin(names: string[] = ["npx", "claude"]): { dir: string; nod
     else writeFileSync(join(dir, name), `#!/bin/sh\nexec "$(dirname "$0")/${basename(node)}" "${script}" "$@"\n`, { mode: 0o755 });
   }
   return { dir, node };
+}
+
+/**
+ * A Runner for in-process tests: the fake npx from fakeBin(), run under a
+ * temp HOME. `log` collects every call (HASHSTACK_FAKE_LOG).
+ */
+export function fakeRunner(home: string, log = join(home, "fake.log")): Runner {
+  const { dir } = fakeBin(["npx"]);
+  const npx = join(dir, process.platform === "win32" ? "npx.cmd" : "npx");
+  return (cmd, args, opts = {}) => spawnRunner(cmd === "npx" ? npx : cmd, args, { ...opts, env: { ...isolatedEnv(home), HASHSTACK_FAKE_LOG: log } });
 }
