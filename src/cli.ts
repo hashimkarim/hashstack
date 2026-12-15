@@ -1070,7 +1070,7 @@ async function cmdStackAdopt(id: string | undefined, assumeYes: boolean) {
   console.log(`adopted ${tilde(HOME, path)} as ${refs[0]}`);
 }
 
-const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | pick <category> <skill>… --add [<skill>… --drop] | apply | adopt <id>   [--dry-run [--json]] [--yes]";
+const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | pick <category> <skill>… --add [<skill>… --drop] | apply   [--dry-run [--json]] [--yes]\n       hashstack stack adopt <id> [--yes]";
 
 async function cmdStack(rest: string[], assumeYes: boolean) {
   const [sub, ...args] = rest.filter((a) => !a.startsWith("-"));
