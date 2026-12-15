@@ -105,6 +105,7 @@ write to rule files by hand, and put no secrets in the chat (see
 | `status` / `doctor` | Agents, what's enabled, your context bill, health (read-only) |
 | `skills [--json] [--agent a] [--owner o] [--parked] [--dupes]` | Every skill any agent can see: who reads it, who owns it, what it costs, and its duplicates (read-only) |
 | `enable` / `disable <bundle>` | Noise control; disable tells you how to remove the skills too |
+| `stack [--json]`, `stack set <category> <preset\|off>`, `stack pick <category> <skill>… --add\|--drop`, `stack apply [--dry-run]`, `stack adopt <id>` | Choose skills by category, then make the disk match ([below](#categories-and-presets)) |
 | `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents |
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
 | `update` | Pull hashstack, refresh rule files, reinstall at the pinned versions |
@@ -130,6 +131,30 @@ flagged as near-duplicates, as a hint only. Where agents read skills is a
 table with a confidence mark per agent: documented, confirmed by probe, or
 unconfirmed. The command only reads; it never looks inside the park folder,
 and `status` counts the same rows.
+
+### Categories and presets
+
+The skills you want are grouped into categories. In each one you pick a
+curated preset with `stack set`, turn it `off`, or tick and untick single
+skills with `stack pick`, which makes it Custom. `hashstack stack` shows each
+category's choice and the steps that would make the disk match.
+
+- **Your choice is saved first, then applied.** Each command shows the steps
+  and asks before it saves or changes anything (`--yes` skips the question;
+  without a terminal and without `--yes`, nothing changes). If a step fails,
+  the choice stays saved, the report names the steps not done, and
+  `stack apply` finishes the job.
+- **Turning a skill off parks it**, so switching back is instant and works
+  offline. Nothing is deleted by a change of choice; `delete` is the only way
+  to remove a skill.
+- **hashstack only touches the skills it installed.** A skill that is already
+  on disk but wasn't installed by hashstack is shown as "present, not
+  managed" and left alone; `stack adopt <id>` hands it to hashstack, and
+  hashstack never installs over it.
+- `update` also applies your categories, and `plugin on|off` is remembered.
+  If something brings a parked skill back, the next apply parks it again.
+  A skill folder that came back different from its parked copy is shown to
+  you with that copy instead.
 
 ### Backups and profiles
 

@@ -69,3 +69,59 @@ The panel, gpui and e2e still use `bundles`; nothing user-visible changes yet.
 
 ## Feedback that would change this
 None expected; this is plumbing.
+
+## Outcome
+
+Built as specified, beside the bundle model. Tests run against the shipped
+`stack/manifest.json`; synthetic stand-ins for `anthropics/skills`,
+`heydamir/unslop` and `nexu-io/open-design` sit in
+`tests/fixtures/stack/sources/`, so the "Human can run" steps are the
+end-to-end test.
+
+**Kill test:** the simple model holds. A process killed between a move and
+its record update is finished by the next apply, with one copy of every
+skill. Two gaps had to close for it, and both closed within the simple model:
+- An install is recorded before the skills CLI runs (see data.md, "Install
+  record"). Without that, a kill after the folder landed left it "present,
+  not managed" forever.
+- The planner reads each park's status from the park store (`parkStatus`),
+  so a park that stopped after its move (with a link and a lockfile entry
+  left behind) is parked again.
+
+The dead process's `writer.lock` is reported, as designed. The rerun works
+once it is deleted.
+
+Calls where the slice was silent (for decisions.md):
+- **The install op carries `refs`** next to `names`. The record is keyed by
+  SkillRef, and the adapter shouldn't re-read the manifest. data.md is
+  updated.
+- **A drifted folder key:** park and unpark drop the parked copy when the two
+  copies are identical, and refuse when they differ. The planner turns
+  "differ" into a warning, so the rest of the apply runs. data.md is updated.
+- **Nothing is installed over a live skill of the same folder name in any
+  global root**, not only `~/.agents/skills`. The skills CLI writes links
+  into agents' folders too.
+- **A folder held by a different ref's park blocks the install.** So does
+  the second of two picks that install into one folder. Each gives a warning.
+- **`stack adopt <id>`** takes the id `hashstack skills` prints (or
+  `agents:<folder>`). It needs the skill's skills-lockfile entry: the entry's
+  repo picks the offer, and its commit is recorded. Without an entry, adopt
+  refuses.
+- **What may be parked:** managed skills nobody selects, config `parked`,
+  and every park already in the store. The CLI's `park` doesn't write config
+  `parked`; the explorer and profiles own that (slices 09 and 11).
+- **`plugin on|off` records into config `plugins`.** `stack apply` switches a
+  plugin back when Claude's state drifts. Plugin steps are planned only where
+  Claude's list was asked for: `status` doesn't start `claude`, so its plan
+  preview has no plugin steps.
+- **Manual sources:** set and pick print a manual step only when a manual
+  source's selection changes, so `stack apply` doesn't repeat it.
+- **`rules` isn't in the `Op` type yet.** Profiles add it (slice 11).
+- **Declining isn't an error:** exit code 0, as for `park`.
+- **`stack/` ships** in `package.json` `files` and the Tauri and gpui
+  resources, because `status --json` now reads the manifest. The cli test's
+  package-layout copy follows `package.json` `files`.
+- **An unreadable park `meta.json`** is reported by `status`, `stack` and
+  `status --json` (`stack.notices`) and otherwise ignored.
+- **Config projects that fail `checkProjectDir`** are skipped with a notice.
+  No command adds projects yet (Try, slice 10).

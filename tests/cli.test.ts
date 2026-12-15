@@ -278,8 +278,7 @@ test("rule files keep one hashstack owner: a checkout wins over an installed cop
   const b = spawnSync(process.execPath, ["--no-warnings", join(ROOT, "scripts", "build.ts")], { encoding: "utf8" });
   assert.equal(b.status, 0, b.stderr);
   const pkg = mkdtempSync(join(tmpdir(), "hs-pkg-"));
-  for (const d of ["dist", "core", "bundles"]) cpSync(join(ROOT, d), join(pkg, d), { recursive: true });
-  cpSync(join(ROOT, "package.json"), join(pkg, "package.json"));
+  for (const f of [...JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).files, "package.json"]) cpSync(join(ROOT, f), join(pkg, f), { recursive: true });
   const installed = (args: string[], home: string) =>
     spawnSync(process.execPath, [join(pkg, "dist", "cli.js"), ...args], { encoding: "utf8", env: isolatedEnv(home) });
   const coreImports = (home: string) =>

@@ -12,7 +12,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, re
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { forget, managed, record, type InstalledSkill } from "./install-record.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
-import { idOf, NO_PLUGINS, skillDirs, type ParkKey, type PluginPort, type PluginRecord, type Scope } from "./inventory.ts";
+import { idOf, NO_PLUGINS, skillDirs, type ParkKey, type ParkStatus, type PluginPort, type PluginRecord, type Scope } from "./inventory.ts";
 import { ROOTS, type ReaderRoot } from "./readers.ts";
 import { findLockEntry, lockOf, putLockEntry, readLockEntry, takeLockEntry } from "./skills-cli.ts";
 
@@ -172,6 +172,16 @@ const sameScope = (a: Scope, b: Scope) => (a === "global" ? b === "global" : b !
 /** Where a park keeps its files: `files/<the moved folder, link or file>`. */
 const storedOf = (dir: string, meta: ParkMeta) => join(dir, "files", "plugin" in meta.key ? basename(meta.origin) : meta.key.name);
 const occupied = (origin: string, copy: string) => new Error(`${origin} is taken, and the parked copy is at ${copy}. Compare the two, remove the one you don't want, then retry.`);
+/**
+ * The skill is in place and parked at once (an interrupted move, or a
+ * reinstall while parked). Identical copies are one skill, so the parked one
+ * is dropped and the operation carries on; different copies are refused.
+ */
+function settleTwoCopies(origin: string, stored: string) {
+  if (!lexists(origin) || !lexists(stored)) return;
+  if (treeHash(origin) !== treeHash(stored)) throw occupied(origin, stored);
+  rmSync(stored, { recursive: true });
+}
 
 /**
  * Parks a skill. Every step is checked before the first move, and running it
@@ -209,9 +219,9 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
     writeMeta(metaPath, meta);
     changed = true;
   }
+  settleTwoCopies(at.origin, stored);
   const here = lexists(at.origin);
   const there = lexists(stored);
-  if (here && there) throw occupied(at.origin, stored);
   if (!here && !there) throw new Error(`parked ${parkId} has no files, and ${at.label} is gone`);
   if (here) {
     try {
@@ -233,7 +243,7 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
 function checkUnpark(home: string, meta: ParkMeta, stored: string, env: NodeJS.ProcessEnv) {
   const at = locate(home, checkKey(meta.key as FolderKey));
   noLinkedParents(at.base, at.dir);
-  if (lexists(at.origin) && lexists(stored)) throw occupied(at.origin, stored);
+  if (lexists(at.origin) && lexists(stored) && treeHash(at.origin) !== treeHash(stored)) throw occupied(at.origin, stored);
   for (const l of meta.links) {
     if (lexists(l.path) && !(isLink(l.path) && readlinkSync(l.path) === l.target)) throw new Error(`${l.path} is taken; it was a link to ${l.target}. Move it aside, then retry.`);
   }
@@ -258,6 +268,7 @@ export function unpark(home: string, parkId: string, env: NodeJS.ProcessEnv, io:
   if ("plugin" in meta.key) return unparkPluginSkill(home, meta, dir, io);
   const stored = storedOf(dir, meta);
   const at = checkUnpark(home, meta, stored, env);
+  settleTwoCopies(at.origin, stored);
   if (lexists(stored)) move(stored, at.origin, io);
   else if (!lexists(at.origin)) throw new Error(`parked ${parkId} has no files, and ${at.label} is gone`);
   for (const l of meta.links) {
@@ -394,8 +405,49 @@ function unparkPluginSkill(home: string, meta: ParkMeta, dir: string, io: Io): P
   return { ...meta, origin: labelOf(home, target) };
 }
 
-export const listParked = (home: string): ParkMeta[] =>
-  (existsSync(parkStore(home)) ? readdirSync(parkStore(home)) : []).filter((id) => PARK_ID.test(id)).flatMap((id) => readMeta(join(parkStore(home), id, "meta.json")) ?? []);
+/** Every park, and each park whose meta.json can't be read, reported rather than thrown so read-only commands keep working. */
+export function readParkStore(home: string): { parked: ParkMeta[]; broken: string[] } {
+  const parked: ParkMeta[] = [];
+  const broken: string[] = [];
+  for (const id of (existsSync(parkStore(home)) ? readdirSync(parkStore(home)) : []).filter((id) => PARK_ID.test(id))) {
+    const p = join(parkStore(home), id, "meta.json");
+    try {
+      const m = readMeta(p);
+      if (!m) continue;
+      if (m.parkId !== id || typeof m.key !== "object" || m.key === null) throw new Error("not a park record");
+      parked.push(m);
+    } catch (e) {
+      broken.push(`${p} can't be read (${(e as Error).message}); that park is ignored until it is fixed or removed`);
+    }
+  }
+  return { parked, broken };
+}
+
+export const listParked = (home: string): ParkMeta[] => readParkStore(home).parked;
+
+/**
+ * Where a park stands. "parked": done. "unfinished": moved, but a link or the
+ * lockfile entry is still there. "back": in place again with no parked copy
+ * left, or an identical one (an interrupted move either way). "both": two
+ * different copies. "empty": no copy anywhere. Plugin skills report
+ * "parked": the inventory sees one that came back, and park re-parks it.
+ */
+export function parkStatus(home: string, meta: ParkMeta, env: NodeJS.ProcessEnv): ParkStatus {
+  if ("plugin" in meta.key) return "parked";
+  const at = locate(home, meta.key);
+  const stored = storedOf(join(parkStore(home), meta.parkId), meta);
+  const here = lexists(at.origin);
+  const there = lexists(stored);
+  if (here) return there && treeHash(at.origin) !== treeHash(stored) ? "both" : "back";
+  if (!there) return "empty";
+  if (meta.links.some((l) => isLink(l.path) && readlinkSync(l.path) === l.target)) return "unfinished";
+  if (!meta.lockEntry) return "parked";
+  try {
+    return readLockEntry(lockOf(home, at.scope, env), meta.lockEntry.name) === undefined ? "parked" : "unfinished";
+  } catch {
+    return "unfinished"; // park itself reports what is wrong with the lockfile
+  }
+}
 
 export const listSkillBackups = (home: string): BackupMeta[] =>
   (existsSync(skillBackups(home)) ? readdirSync(skillBackups(home)) : []).filter((id) => SKILL_BACKUP_ID.test(id)).sort().flatMap((id) => readMeta<BackupMeta>(join(skillBackups(home), id, "meta.json")) ?? []);

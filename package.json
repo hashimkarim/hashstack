@@ -22,6 +22,7 @@
     "dist",
     "core",
     "bundles",
+    "stack",
     "README.md",
     "LICENSE"
   ]

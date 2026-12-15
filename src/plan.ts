@@ -1,0 +1,129 @@
+/**
+ * Desired stack vs what is on disk → the steps that make them match. Pure:
+ * no fs, no spawn. Rules: specs/stack/data.md ("Plan steps").
+ * - Only skills hashstack installed, skills listed as parked, and skills
+ *   already in the park store are parked; a skill that is present but not
+ *   managed is left alone, and nothing is installed over another skill.
+ * - Unselecting always parks. Removal is never a step.
+ * - Whether a skill is parked comes from the park store, not from a row's
+ *   state: an interrupted move looks like drift, and park and unpark both
+ *   finish one.
+ */
+import type { SkillRef } from "./manifest.ts";
+import { folderOf, type Desired } from "./selection.ts";
+import { idOf, type InstallRecordView, type ParkKey, type ParkStatus, type PluginRecord, type Scope, type SkillRow } from "./inventory.ts";
+
+export type Op =
+  | { op: "unpark"; parkId: string }
+  | { op: "park"; key: ParkKey }
+  /** `refs[i]` is the SkillRef of `names[i]`, so the install record is keyed without the manifest. */
+  | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
+  | { op: "plugin"; id: string; enabled: boolean }
+  | { op: "manual"; source: string; note: string };
+
+export type Want = {
+  skills: Desired[];
+  /** Parks made outside categories (config `parked`). */
+  parked: ParkKey[];
+  /** Plugins switched through hashstack (config `plugins`). */
+  plugins: Record<string, boolean>;
+  /** Steps to print for manual sources whose selection changed. */
+  manual: { source: string; note: string }[];
+};
+/** A park in the store, with where it stands (park.ts parkStatus). */
+export type Parked = { parkId: string; key: ParkKey; managed?: SkillRef; status: ParkStatus };
+
+const ORDER: Op["op"][] = ["unpark", "park", "install", "plugin", "manual"];
+const label = (key: ParkKey) => ("plugin" in key ? `${key.plugin} ${key.skill}` : "project" in key ? `${key.project} ${key.root}:${key.name}` : `${key.root}:${key.name}`);
+const recordKey = (rec: InstallRecordView[string]): ParkKey => (rec.scope === "global" ? { root: "agents", name: rec.dir } : { project: rec.scope.project, root: "agents", name: rec.dir });
+const live = (row: SkillRow | undefined) => row !== undefined && row.state !== "parked" && row.state !== "missing";
+
+/**
+ * `plugins`: Claude's installed plugins, or undefined when they weren't
+ * asked for; then no plugin steps are planned.
+ */
+export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: InstallRecordView, plugins?: PluginRecord[]): { ops: Op[]; warnings: string[] } {
+  const ops: Op[] = [];
+  const warnings = new Set<string>();
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const parks = new Map(parked.map((p) => [p.parkId, p]));
+  const wanted = new Set<string>();
+  const both = (p: Parked) => warnings.add(`${label(p.key)} is in place and parked, and the two copies differ (park ${p.parkId}). Compare them, remove the one you don't want, then apply again.`);
+  const installs = new Map<string, Extract<Op, { op: "install" }>>();
+  const claimed = new Set<string>();
+
+  for (const d of want.skills) {
+    const rec = record[d.ref];
+    const dir = rec?.dir ?? folderOf(d.name);
+    if (claimed.has(dir)) { warnings.add(`${d.ref} installs into the folder ${dir}, like another pick; only the first is installed.`); continue; }
+    claimed.add(dir);
+    const key: ParkKey = rec ? recordKey(rec) : { root: "agents", name: dir };
+    const id = idOf(key);
+    const p = parks.get(id);
+    if (rec) wanted.add(id);
+    if (p && rec && (!p.managed || p.managed === d.ref)) {
+      if (p.status === "both") both(p);
+      else if (p.status === "empty") warnings.add(`${d.ref} is parked as ${p.parkId}, but the park has no files.`);
+      else ops.push({ op: "unpark", parkId: id });
+      continue;
+    }
+    if (rec && live(byId.get(id))) continue;
+    if (p) { warnings.add(`${d.ref}: the folder ${dir} belongs to the parked skill ${label(p.key)} (park ${p.parkId}); delete or unpark that first.`); continue; }
+    // Nothing is installed over another skill, in any root: the skills CLI writes links into agents' folders too.
+    const blocker = rows.find((r) => live(r) && r.where.scope === "global" && r.where.root !== "plugin" && r.dir === dir && !(rec && r.id === id));
+    if (blocker) {
+      const unmanaged = blocker.where.root === "agents" && !blocker.where.link;
+      warnings.add(unmanaged
+        ? `${d.ref} is present, not managed (${blocker.where.path}): hashstack leaves it alone. \`hashstack stack adopt ${blocker.id}\` hands it to hashstack.`
+        : `${d.ref}: ${blocker.where.path} already holds a skill named ${dir}; not installing over it.`);
+      continue;
+    }
+    const scope = rec?.scope ?? "global";
+    const batch = `${d.repo}\0${d.pin}\0${scope === "global" ? "" : scope.project}`;
+    const op = installs.get(batch) ?? { op: "install", repo: d.repo, ref: d.pin, names: [], refs: [], scope };
+    op.names.push(d.name);
+    op.refs.push(d.ref);
+    installs.set(batch, op);
+  }
+
+  // Everything that should be parked: managed skills nobody selects, parks made outside categories, and every park already in the store.
+  const toPark = new Map<string, ParkKey>();
+  for (const [ref, rec] of Object.entries(record)) if (!want.skills.some((d) => d.ref === ref)) toPark.set(idOf(recordKey(rec)), recordKey(rec));
+  for (const key of want.parked) toPark.set(idOf(key), key);
+  for (const p of parked) toPark.set(p.parkId, p.key);
+  for (const [id, key] of toPark) {
+    if (wanted.has(id)) continue;
+    const p = parks.get(id);
+    const row = byId.get(id);
+    if (!p) { if (live(row)) ops.push({ op: "park", key }); continue; }
+    if ("plugin" in key) { if (row?.state === "drifted") ops.push({ op: "park", key }); continue; } // a plugin update brought it back
+    if (p.status === "unfinished" || p.status === "back") ops.push({ op: "park", key });
+    else if (p.status === "both") both(p);
+  }
+
+  ops.push(...installs.values());
+
+  if (plugins) {
+    for (const [id, on] of Object.entries(want.plugins)) {
+      const rec = plugins.find((p) => p.id === id);
+      if (!rec) warnings.add(`${id} isn't an installed Claude plugin; its switch is skipped.`);
+      else if (rec.enabled === "unknown") warnings.add(`\`claude plugin list\` didn't answer, so ${id} can't be switched ${on ? "on" : "off"} now.`);
+      else if (rec.enabled !== on) ops.push({ op: "plugin", id, enabled: on });
+    }
+  }
+
+  for (const m of want.manual) ops.push({ op: "manual", ...m });
+  ops.sort((a, b) => ORDER.indexOf(a.op) - ORDER.indexOf(b.op));
+  return { ops, warnings: [...warnings] };
+}
+
+/** One line per step, for previews and progress. `origin` names a park by where it came from. */
+export function describe(op: Op, origin: (parkId: string) => string | undefined = () => undefined): string {
+  switch (op.op) {
+    case "unpark": return `unpark   ${origin(op.parkId) ?? op.parkId}`;
+    case "park": return `park     ${label(op.key)}`;
+    case "install": return `install  ${op.names.join(", ")} from ${op.repo}@${op.ref.slice(0, 12)}${op.scope === "global" ? "" : ` into ${op.scope.project}`}`;
+    case "plugin": return `plugin   ${op.id} ${op.enabled ? "on" : "off"}`;
+    case "manual": return `by hand  ${op.source}: ${op.note}`;
+  }
+}

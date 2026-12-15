@@ -392,3 +392,23 @@ test("skills lists plugin skills, marks the unparkable plugin, and shows drift a
   assert.match(u.stdout, /unparked ~\/.claude\/plugins\/cache\/fixture-mkt\/fixture-plugin\/2.0.0\/skills\/alpha/);
   untouched();
 });
+
+test("plugin on|off is remembered in config, and stack apply switches it back and re-parks a plugin skill an update brought back", () => {
+  const { home, bin, run, untouched } = pluginHome();
+  assert.equal(cli(home, bin, ["plugin", "off", ID, "--yes"]).status, 0);
+  assert.deepEqual(JSON.parse(read(join(home, ".config", "hashstack", "config.json"))).plugins, { [ID]: false });
+  setEnabled(ID, true, run); // switched back on outside hashstack
+  const id = idOf({ plugin: ID, skill: "alpha" });
+  assert.equal(cli(home, bin, ["park", id, "--yes"]).status, 0);
+  update(home, "1.0.0", "2.0.0", ["alpha", "beta"]);
+
+  const preview = cli(home, bin, ["stack", "apply", "--dry-run"]);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, new RegExp(`park {5}${ID} alpha\\n {2}plugin {3}${ID} off`));
+  const r = cli(home, bin, ["stack", "apply", "--yes"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(installed(home, run).find((p) => p.id === ID)?.enabled, false);
+  assert.ok(!existsSync(join(cache(home, "2.0.0"), "skills", "alpha")), "the copy the update brought back is parked again");
+  assert.match(cli(home, bin, ["stack", "apply"]).stdout, /nothing to do/);
+  untouched();
+});

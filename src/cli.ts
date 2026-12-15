@@ -17,12 +17,17 @@ import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
 import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { READERS, type AgentId } from "./readers.ts";
-import { folderOf } from "./selection.ts";
-import { SKILLS_CLI } from "./skills-cli.ts";
+import { folderOf, picksOf, resolve as resolveStack, toggle, type Choice } from "./selection.ts";
+import { COMMIT, loadManifest, refOf, splitRef } from "./manifest.ts";
+import { findLockEntry, lockOf, SKILLS_CLI } from "./skills-cli.ts";
+import { load as loadStack, projectDirs, save as saveStack, type StackConfig } from "./stack-config.ts";
+import { describe, plan, type Want } from "./plan.ts";
+import { adapters, apply } from "./apply.ts";
+import { managed, record } from "./install-record.ts";
 import { spawnRunner, viaShell, withOwnNodeFirst } from "./run.ts";
 import { installed as installedPlugins, setEnabled } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
-import { listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, parkStore, parseAddress, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
+import { listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, parkStatus, parkStore, parseAddress, readParkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -69,9 +74,11 @@ const loadConfig = (): Config => {
   const raw = existsSync(CONFIG) ? JSON.parse(read(CONFIG)) : {};
   return { enabled: raw.enabled ?? [], connected: raw.connected ?? [], ...(raw.setupDone ? { setupDone: true } : {}) };
 };
+/** Keeps the keys it doesn't know: the stack fields (src/stack-config.ts) share this file until slice 08. */
 function saveConfig(cfg: Config) {
   mkdirSync(CONFIG_DIR, { recursive: true });
-  writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + "\n");
+  const raw = existsSync(CONFIG) ? JSON.parse(read(CONFIG)) : {};
+  writeFileSync(CONFIG, JSON.stringify({ ...raw, ...cfg }, null, 2) + "\n");
 }
 
 /** The program's path on PATH, or null. */
@@ -314,6 +321,7 @@ function state() {
     core: { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
     skills: tokenBill(skillRows()),
     bundles: entries(bundles(), cfg.enabled),
+    stack: stackState(stackPlan(loadStack(HOME))),
     connectors: entries(connectors(), cfg.connected),
     // References, never values: profiles can only hold references (deploy.ts).
     deploy: Object.entries(loadProfiles(DEPLOY_PROFILES)).map(([name, p]) => ({
@@ -348,6 +356,7 @@ function cmdStatus() {
     const state = cfg.enabled.includes(name) ? "ENABLED" : b.coming_soon ? "coming soon" : "off";
     console.log(`  ${name.padEnd(10)} ${state.padEnd(12)} ${b.title}`);
   }
+  for (const b of readParkStore(HOME).broken) console.log(`note: ${b}`);
   const rows = tokenBill(skillRows());
   const total = rows.reduce((s, r) => s + r.bytes, 0);
   console.log(`\ncontext bill: ~${total} bytes (~${Math.floor(total / 4)} tokens) of always-on skill descriptions`);
@@ -510,6 +519,7 @@ async function cmdUpdate(assumeYes: boolean) {
       for (const e of b.installs ?? []) if (e.kind === "skills-cli") await runInstall(e, assumeYes);
     }
   }
+  if (Object.values(loadStack(HOME).categories).some((c) => c !== "off")) await cmdStack(["apply"], assumeYes);
   console.log("overlay untouched:", OVERLAY);
 }
 
@@ -620,10 +630,186 @@ async function cmdPlugin(rest: string[], assumeYes: boolean) {
     const release = acquireLock(HOME, `plugin ${verb} ${id}`);
     try {
       const { changed } = setEnabled(id, verb === "on", spawnRunner);
+      const cfg = loadStack(HOME);
+      saveStack(HOME, { ...cfg, plugins: { ...cfg.plugins, [id]: verb === "on" } }); // stack apply keeps it so
       console.log(changed ? `plugin  ${id} is ${verb}` : `ok      ${id} is already ${verb}`);
     } finally {
       release();
     }
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
+  }
+}
+
+// ---------------------------------------------------------------- stack: categories, presets, apply
+/**
+ * The desired stack against the disk. `plugins` is asked only by the stack
+ * commands: `status` doesn't start `claude`, so it plans no plugin steps.
+ */
+function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want["manual"] } = {}) {
+  const manifest = loadManifest(ROOT);
+  const records = opts.plugins?.installed();
+  const pluginsOn = records && Object.fromEntries(records.flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
+  const resolved = resolveStack(manifest, cfg.categories, { plugins: pluginsOn });
+  const selected: Record<string, string> = {};
+  for (const [id, c] of Object.entries(manifest.categories)) for (const ref of picksOf(cfg.categories[id], c)) selected[ref] ??= id;
+  const store = readParkStore(HOME);
+  const projects = projectDirs(HOME, cfg);
+  const installRecord = managed(HOME);
+  const rows = scan(HOME, { projects: projects.dirs, installRecord, selected, parked: store.parked.map((m) => m.key), plugins: opts.plugins ?? NO_PLUGINS });
+  const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(HOME, m, process.env) }));
+  const { ops, warnings } = plan({ skills: resolved.desired, parked: cfg.parked, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
+  const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
+  return { manifest, cfg, resolved, ops, warnings, notices: [...store.broken, ...projects.notices, ...resolved.ignored], origin: (id: string) => origins.get(id) };
+}
+type StackPlan = ReturnType<typeof stackPlan>;
+
+/** `status --json`'s `stack`, and `stack --json`. */
+function stackState(p: StackPlan) {
+  return {
+    categories: Object.entries(p.manifest.categories).map(([id, c]) => ({
+      id,
+      title: c.title,
+      comingSoon: Boolean(c.comingSoon),
+      choice: p.cfg.categories[id] ?? "off",
+      mode: p.resolved.modes[id],
+      picks: picksOf(p.cfg.categories[id], c),
+      manual: p.resolved.manual.filter((m) => m.category === id).map((m) => m.source),
+      presets: Object.entries(c.presets).map(([preset, x]) => ({ id: preset, title: x.title, recommended: Boolean(x.recommended), picks: x.picks })),
+    })),
+    conflicts: p.resolved.warnings,
+    plan: { ops: p.ops, warnings: p.warnings },
+    notices: p.notices,
+  };
+}
+
+function printPlan(p: StackPlan) {
+  for (const w of p.resolved.warnings) console.log(`warning  ${w.refs.join(" + ")}: ${w.why}`);
+  for (const w of p.warnings) console.log(`warning  ${w}`);
+  for (const n of p.notices) console.log(`note     ${n}`);
+  if (!p.ops.length) return console.log("the disk matches your choices; nothing to do");
+  console.log(`${p.ops.length} step${p.ops.length === 1 ? "" : "s"}:`);
+  for (const op of p.ops) console.log(`  ${describe(op, p.origin)}`);
+}
+
+function cmdStackShow(json: boolean) {
+  const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
+  if (json) return console.log(JSON.stringify(stackState(p), null, 2));
+  for (const c of stackState(p).categories) {
+    const mode = c.comingSoon ? "coming soon" : c.mode === "off" ? "off" : c.mode === "custom" ? "Custom" : p.manifest.categories[c.id].presets[c.mode.preset].title;
+    console.log(`  ${c.id.padEnd(10)} ${mode}${c.mode === "custom" ? `: ${c.picks.join(", ")}` : ""}${c.manual.length ? `  (+ by hand: ${c.manual.join(", ")})` : ""}`);
+  }
+  console.log("");
+  printPlan(p);
+}
+
+/** What to print for manual sources whose selection changed: never run, only shown. */
+function manualChanges(before: StackConfig, after: StackConfig): Want["manual"] {
+  const manifest = loadManifest(ROOT);
+  const of = (cfg: StackConfig) => new Set(resolveStack(manifest, cfg.categories).manual.map((m) => m.source));
+  const [was, now] = [of(before), of(after)];
+  const out: Want["manual"] = [];
+  for (const source of now) {
+    const s = manifest.sources[source];
+    if (!was.has(source) && s.kind === "manual") out.push({ source, note: `${s.note} (${s.url})` });
+  }
+  for (const source of was) {
+    const s = manifest.sources[source];
+    if (!now.has(source) && s.kind === "manual") out.push({ source, note: `no longer selected; remove it the way you installed it (${s.url})` });
+  }
+  return out;
+}
+
+/** Runs the steps; a failure leaves the saved choice in place and names what is left. */
+function runSteps(p: StackPlan) {
+  const r = apply(p.ops, adapters(HOME, process.env, spawnRunner, claudePlugins, { stream: true }), { stream: (op) => console.log(describe(op, p.origin)) });
+  if (!r.failed) return console.log(`applied  ${r.done.length} step${r.done.length === 1 ? "" : "s"}`);
+  console.error(`failed   ${describe(r.failed.op, p.origin)}: ${r.failed.error}`);
+  if (r.remaining.length) console.error(`not done:\n${r.remaining.map((op) => `  ${describe(op, p.origin)}`).join("\n")}`);
+  console.error("your choices are saved; `hashstack stack apply` finishes the job once the problem is fixed");
+  process.exitCode = 1;
+}
+
+/** set and pick: preview, ask, save the choice, then apply. Declined, nothing changes. */
+async function changeStack(command: string, next: StackConfig, assumeYes: boolean) {
+  const before = loadStack(HOME);
+  const p = stackPlan(next, { plugins: claudePlugins, manual: manualChanges(before, next) });
+  printPlan(p);
+  const changed = JSON.stringify(next) !== JSON.stringify(before);
+  if (!changed && !p.ops.length) return;
+  if (!(await confirm(changed ? "Save this choice and apply it?" : "Apply?", assumeYes))) return;
+  if (changed) {
+    const release = acquireLock(HOME, command);
+    try { saveStack(HOME, next); } finally { release(); }
+  }
+  if (p.ops.length) runSteps(p);
+}
+
+async function cmdStackApply(dryRun: boolean, assumeYes: boolean) {
+  const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
+  printPlan(p);
+  if (!p.ops.length || dryRun) return;
+  if (await confirm("Apply?", assumeYes)) runSteps(p);
+}
+
+/** A skill that is present but not managed becomes hashstack's: its skills lockfile entry says which offer it is. */
+async function cmdStackAdopt(id: string | undefined, assumeYes: boolean) {
+  if (!id) throw new Error("usage: hashstack stack adopt <id>   (an id from hashstack skills, or agents:<folder>)");
+  const key = keyFor(id);
+  if ("plugin" in key || "project" in key || key.root !== "agents") throw new Error("only a skill in ~/.agents/skills, where the skills CLI installs, can be adopted");
+  const path = join(HOME, ".agents", "skills", key.name);
+  if (!existsSync(join(path, "SKILL.md"))) throw new Error(`no skill folder at ${tilde(HOME, path)}`);
+  const owner = Object.entries(managed(HOME)).find(([, s]) => s.dir === key.name && s.scope === "global");
+  if (owner) return console.log(`ok      ${tilde(HOME, path)} is already managed as ${owner[0]}`);
+  const hit = findLockEntry(lockOf(HOME, "global", process.env), key.name);
+  const entry = hit?.entry as { source?: string; ref?: string; commit?: string } | undefined;
+  const commit = [entry?.commit, entry?.ref].find((c) => typeof c === "string" && COMMIT.test(c));
+  if (!hit || !commit) throw new Error(`the skills lockfile doesn't say which commit ${tilde(HOME, path)} came from, so hashstack can't adopt it`);
+  const manifest = loadManifest(ROOT);
+  const refs = Object.entries(manifest.sources).flatMap(([sid, s]) => (s.kind === "skills-cli" && s.repo === entry?.source && s.offer.some((o) => o.name === hit.name) ? [refOf(sid, hit.name)] : []));
+  if (refs.length !== 1) throw new Error(`${hit.name} from ${entry?.source} isn't a skill the manifest offers`);
+  if (!(await confirm(`Adopt ${tilde(HOME, path)} as ${refs[0]}? hashstack will manage it: when no category selects it, apply parks it.`, assumeYes))) return;
+  const release = acquireLock(HOME, `stack adopt ${id}`);
+  try {
+    record(HOME, refs[0], { repo: entry!.source!, ref: commit, dir: key.name, scope: "global", installedAt: new Date().toISOString() });
+  } finally {
+    release();
+  }
+  console.log(`adopted ${tilde(HOME, path)} as ${refs[0]}`);
+}
+
+const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | pick <category> <skill>… --add|--drop | apply [--dry-run] | adopt <id>   [--yes]";
+
+async function cmdStack(rest: string[], assumeYes: boolean) {
+  const [sub, ...args] = rest.filter((a) => !a.startsWith("-"));
+  try {
+    if (!sub) return cmdStackShow(rest.includes("--json"));
+    if (sub === "apply") return await cmdStackApply(rest.includes("--dry-run"), assumeYes);
+    if (sub === "adopt") return await cmdStackAdopt(args[0], assumeYes);
+    if (sub !== "set" && sub !== "pick") throw new Error(STACK_USAGE);
+    const manifest = loadManifest(ROOT);
+    const [cat, ...values] = args;
+    const category = manifest.categories[cat];
+    if (!category) throw new Error(`unknown category: ${cat ?? ""}. Categories: ${Object.keys(manifest.categories).join(", ")}`);
+    if (category.comingSoon) throw new Error(`${cat} is not released yet: ${category.description}`);
+    const cfg = loadStack(HOME);
+    let choice: Choice;
+    if (sub === "set") {
+      const [value] = values;
+      if (values.length !== 1 || (value !== "off" && !Object.hasOwn(category.presets, value))) throw new Error(`usage: hashstack stack set ${cat} <${[...Object.keys(category.presets), "off"].join("|")}>`);
+      choice = value === "off" ? "off" : { preset: value };
+    } else {
+      const add = rest.includes("--add");
+      if (add === rest.includes("--drop") || !values.length) throw new Error(`usage: hashstack stack pick ${cat} <source:skill>… --add|--drop`);
+      for (const ref of values) {
+        const { source, name } = splitRef(ref);
+        const s = manifest.sources[source];
+        if (s?.kind !== "skills-cli" || !s.offer.some((o) => o.name === name)) throw new Error(`${ref} isn't offered (refs look like anthropic-skills:frontend-design)`);
+      }
+      choice = values.reduce<Choice>((c, ref) => toggle(c, category, ref, add), cfg.categories[cat] ?? "off");
+    }
+    await changeStack(`stack ${sub} ${cat}`, { ...cfg, categories: { ...cfg.categories, [cat]: choice } }, assumeYes);
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;
@@ -790,6 +976,10 @@ const USAGE = `usage: hashstack <command> [--yes]
   skills [--json] [--agent a] [--owner o] [--parked] [--dupes]
                            every skill any agent can see (read-only)
   enable | disable <b>     opt-in skill bundles
+  stack [--json]           categories: each one's preset, Custom picks or off
+  stack set <c> <preset|off> | stack pick <c> <skill>… --add|--drop
+                           choose, preview, then make the disk match
+  stack apply [--dry-run]  make the disk match your choices (adopt <id>: manage a skill found on disk)
   connectors               optional apps that plug into your agents
   connect | disconnect <c>
   deploy <list|show|add|remove>   deploy targets + secret references
@@ -857,6 +1047,7 @@ async function main() {
     case "unpark":
     case "delete": await cmdSkill(cmd, arg, yes); break;
     case "plugin": await cmdPlugin(rest, yes); break;
+    case "stack": await cmdStack(rest, yes); break;
     case "connectors": cmdConnectors(); break;
     case "deploy": await deploy(rest, yes); break;
     case "enable": arg ? await cmdEnable(arg, yes) : need("bundle"); break;

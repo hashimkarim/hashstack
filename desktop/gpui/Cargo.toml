@@ -50,6 +50,7 @@ resources = [
   { src = "../../dist", target = "hashstack/dist" },
   { src = "../../core", target = "hashstack/core" },
   { src = "../../bundles", target = "hashstack/bundles" },
+  { src = "../../stack", target = "hashstack/stack" },
   { src = "../../package.json", target = "hashstack/package.json" },
   { src = "../../LICENSE", target = "hashstack/LICENSE" },
 ]

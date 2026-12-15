@@ -147,6 +147,11 @@ provenance after a park drops the lockfile entry.
 
 - `dir` is the folder that appeared: the install diffs the root before and
   after. If more than one folder appears, the install fails loudly.
+- Apply records a skill **before** the skills CLI runs, with the folder the
+  CLI's naming rule predicts, and then records the folder that appeared. A
+  process killed after the folder lands still owns it, so the rerun neither
+  shows it as "present, not managed" nor installs it twice. A failed install
+  forgets the skills that didn't land.
 - A skill on disk that matches an offer but isn't recorded shows as **present,
   not managed**. It offers *Adopt* (record it) or *Park*. Apply never touches
   it on its own.
@@ -201,6 +206,11 @@ type BackupMeta = ParkMeta & { backupId: string; deletedAt: string; record?: Ins
   lockfile alone.
 - Parking an already parked folder key does nothing. Unparking a folder onto
   an occupied path refuses and shows both copies.
+- A folder key can be in place and parked at once: a move was interrupted,
+  or the skill was reinstalled while parked. If the two copies are identical
+  they are one skill, so park and unpark drop the parked copy and carry on.
+  If they differ, both refuse and show both copies; the planner shows that
+  as a warning instead of a step, so the rest of an apply still runs.
 - Plugin keys differ, because Claude Code rewrites plugin folders: parking a
   parked key whose skill came back (drifted) re-parks it, replacing the
   stored copy with the new version's. Unpark targets the plugin's current
@@ -247,7 +257,7 @@ type UpstreamSkill = { name: string; description: string; curated: boolean };
 type Op =
   | { op: "unpark"; parkId: string }
   | { op: "park"; key: ParkKey }
-  | { op: "install"; repo: string; ref: string; names: string[]; scope: "global" | { project: string } }
+  | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: "global" | { project: string } }   // refs[i] names names[i], so the install record is keyed without the manifest
   | { op: "plugin"; id: string; enabled: boolean }
   | { op: "rules"; profile: string }
   | { op: "manual"; source: string; note: string };   // printed, never run
@@ -257,6 +267,18 @@ type Op =
   plugin, manual.
 - **Unselecting** always gives `park`. Removal happens only through an explicit
   Delete, which isn't a plan step.
+- **What may be parked:** managed skills nobody selects, the keys in config
+  `parked`, and parks already in the store (a park that is unfinished, or a
+  skill that came back, is parked again). Nothing else.
+- **Nothing is installed over another skill:** a live skill folder or link
+  with the same folder name in any global root (the skills CLI links into
+  agents' folders too) blocks the install with a warning. One in
+  `~/.agents/skills` is "present, not managed", and `stack adopt <id>`
+  records it from its skills-lockfile entry.
+- Whether a skill is parked comes from the park store, never from a row's
+  state: an interrupted move looks like drift. Each park's status is
+  `parked`, `unfinished` (moved, but a link or lockfile entry is left),
+  `back` (in place again), `both` (two different copies) or `empty`.
 - **The executor** stops at the first failure and returns
   `{ done, failed?, remaining }`. Running it again converges.
 

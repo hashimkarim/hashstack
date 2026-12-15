@@ -3,6 +3,7 @@
 // are synthetic skills under tests/fixtures/stack/sources/<owner>__<repo>/;
 // `-l` prints a recorded listing when one exists for the repo and commit.
 // Every call is appended to $HASHSTACK_FAKE_LOG as one JSON line.
+// $HASHSTACK_FAKE_FAIL_REPO and $HASHSTACK_FAKE_KILL_PARENT inject failures.
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
@@ -110,6 +111,8 @@ switch (cmd) {
       break;
     }
     if (!flag("-y")) fail("fake npx: interactive add is not supported; pass -y");
+    // Test levers: fail an install from one repo, or kill the caller right after an install lands.
+    if (process.env.HASHSTACK_FAKE_FAIL_REPO === repo) fail(`fake npx: failing ${repo} as asked`);
     const wanted = values("-s");
     const all = skillsIn(repo);
     for (const name of wanted) {
@@ -117,6 +120,7 @@ switch (cmd) {
       if (skill) install(skill, repo, ref, flag("-g"));
       else console.log(`skipped: no skill named ${name}`); // the real CLI skips unknown names without failing
     }
+    if (process.env.HASHSTACK_FAKE_KILL_PARENT) process.kill(process.ppid, "SIGKILL");
     break;
   }
   case "remove": {

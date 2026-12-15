@@ -30,6 +30,7 @@
       "../../dist/": "hashstack/dist/",
       "../../core/": "hashstack/core/",
       "../../bundles/": "hashstack/bundles/",
+      "../../stack/": "hashstack/stack/",
       "../../package.json": "hashstack/package.json",
       "../../LICENSE": "hashstack/LICENSE"
     },

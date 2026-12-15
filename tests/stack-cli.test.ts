@@ -1,0 +1,318 @@
+// The stack commands end to end, against the shipped stack/manifest.json, in
+// temp HOMEs, with the fake skills CLI (tests/fixtures/bin/npx.mjs) serving
+// synthetic stand-ins for the three repos the Design presets use.
+import { strict as assert } from "node:assert";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { idOf } from "../src/inventory.ts";
+import { lockPath } from "../src/lock.ts";
+import { parkStore } from "../src/park.ts";
+import { checkProjectDir, configPath, load, save } from "../src/stack-config.ts";
+import { CLI, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
+
+const AGENTS = (home: string, dir = "") => join(home, ".agents", "skills", dir);
+const CLAUDE = (home: string, dir = "") => join(home, ".claude", "skills", dir);
+const LOCK = (home: string) => join(home, ".agents", ".skill-lock.json");
+const read = (p: string) => readFileSync(p, "utf8");
+const exists = (p: string) => lstatSync(p, { throwIfNoEntry: false }) !== undefined;
+const json = (p: string) => JSON.parse(read(p));
+const lockNames = (home: string) => Object.keys(json(LOCK(home)).skills).sort();
+const managedRefs = (home: string) => Object.keys(json(join(home, ".config", "hashstack", "installed.json")).skills).sort();
+const parks = (home: string) => (existsSync(parkStore(home)) ? readdirSync(parkStore(home)) : []);
+
+/** A temp HOME where Claude is present, so the fake skills CLI links skills into ~/.claude/skills too. */
+function home() {
+  const h = tempHome();
+  mkdirSync(join(h, ".claude"));
+  return h;
+}
+function cli(h: string, args: string[], extra: NodeJS.ProcessEnv = {}) {
+  const { node } = fakeBin(["npx"]);
+  return spawnSync(node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(h), HASHSTACK_FAKE_LOG: join(h, "fake.log"), ...extra } });
+}
+const ok = (r: ReturnType<typeof cli>) => { assert.equal(r.status, 0, r.stdout + r.stderr); return r.stdout; };
+const npxCalls = (h: string) => (existsSync(join(h, "fake.log")) ? read(join(h, "fake.log")).trim().split("\n").length : 0);
+
+/** Installs a skill with the skills CLI directly, as a user would: hashstack doesn't manage it. */
+function installByHand(h: string, repo: string, sha: string, name: string) {
+  const { node } = fakeBin(["npx"]);
+  const r = spawnSync(node, [join(ROOT, "tests", "fixtures", "bin", "npx.mjs"), "-y", "skills@1.11.0", "add", `https://github.com/${repo}/tree/${sha}`, "-g", "-s", name, "-y"], { encoding: "utf8", env: isolatedEnv(h) });
+  assert.equal(r.status, 0, r.stderr);
+}
+const ANTHROPIC = ["anthropics/skills", "c82f95bc9d46711013adb11f692bcd915f559ce0"] as const;
+const UNSLOP = ["heydamir/unslop", "896748a3220f50b16070b065941d9abba9e9b4f3"] as const;
+const OPEN_DESIGN = ["nexu-io/open-design", "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b"] as const;
+
+/** Every path, link target and file under a folder, hashed: "changes nothing" means this stays equal. */
+function snapshot(dir: string): string {
+  const h = createHash("sha256");
+  const walk = (p: string, rel: string) => {
+    const st = lstatSync(p);
+    if (st.isSymbolicLink()) h.update(`L ${rel} ${readlinkSync(p)}\0`);
+    else if (st.isDirectory()) for (const n of readdirSync(p).sort()) walk(join(p, n), `${rel}/${n}`);
+    else h.update(`F ${rel}\0`).update(readFileSync(p));
+  };
+  walk(dir, "");
+  return h.digest("hex");
+}
+
+/** Exactly one copy of each skill: in place (with Claude's link) or in the park store, never both, never neither. */
+function oneCopyEach(h: string, dirs: string[]) {
+  for (const dir of dirs) {
+    const here = exists(join(AGENTS(h, dir), "SKILL.md"));
+    const parked = parks(h).filter((id) => exists(join(parkStore(h), id, "files", dir, "SKILL.md"))).length;
+    assert.equal(Number(here) + parked, 1, `${dir}: ${Number(here)} in place, ${parked} parked`);
+  }
+}
+
+test("set a preset, pick a skill to make it Custom, set Off to park everything, set the preset again to unpark offline", () => {
+  const h = home();
+  const set = ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  assert.match(set, /install {2}frontend-design from anthropics\/skills@c82f95bc9d46\n {2}install {2}unslop from heydamir\/unslop/);
+  assert.ok(existsSync(join(AGENTS(h, "frontend-design"), "SKILL.md")));
+  assert.equal(readlinkSync(CLAUDE(h, "unslop")), join("..", "..", ".agents", "skills", "unslop"));
+  assert.deepEqual(managedRefs(h), ["anthropic-skills:frontend-design", "unslop:unslop"]);
+
+  ok(cli(h, ["stack", "pick", "design", "open-design:design-brief", "--add", "--yes"]));
+  const shown = ok(cli(h, ["stack"]));
+  assert.match(shown, /design {5}Custom: anthropic-skills:frontend-design, unslop:unslop, open-design:design-brief/);
+  assert.match(shown, /nothing to do/);
+  const state = JSON.parse(ok(cli(h, ["stack", "--json"])));
+  assert.equal(state.categories.find((c: { id: string }) => c.id === "design").mode, "custom");
+
+  const off = ok(cli(h, ["stack", "set", "design", "off", "--yes"]));
+  assert.match(off, /park {5}agents:frontend-design/);
+  assert.deepEqual(readdirSync(AGENTS(h)), []);
+  assert.deepEqual(readdirSync(CLAUDE(h)), [], "Claude's links go with them");
+  assert.deepEqual(lockNames(h), [], "their skills lockfile entries are kept in the park store");
+  assert.equal(parks(h).length, 3);
+  assert.deepEqual(managedRefs(h), ["anthropic-skills:frontend-design", "open-design:design-brief", "unslop:unslop"], "a park is not a removal");
+
+  const calls = npxCalls(h);
+  const back = ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  assert.match(back, /unpark {3}~\/.agents\/skills\/frontend-design/);
+  assert.equal(npxCalls(h), calls, "unparking runs no skills CLI, so it works offline");
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
+  assert.deepEqual(lockNames(h), ["frontend-design", "unslop"]);
+  assert.equal(parks(h).length, 1, "design-brief stays parked");
+  assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
+});
+
+test("without a terminal and without --yes, set, pick, apply and adopt change nothing", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  writeFileSync(configPath(h), read(configPath(h)).replace("frontend-design-unslop", "open-design")); // so apply has work to do
+  installByHand(h, ...OPEN_DESIGN, "design-brief"); // so adopt has something to adopt
+  const before = snapshot(h);
+  const calls = npxCalls(h);
+  for (const args of [["stack", "set", "design", "off"], ["stack", "pick", "design", "open-design:design-brief", "--drop"], ["stack", "apply"], ["stack", "adopt", "agents:design-brief"]]) {
+    const r = ok(cli(h, args));
+    assert.match(r, /no terminal; rerun with --yes/, args.join(" "));
+  }
+  assert.equal(npxCalls(h), calls);
+  assert.equal(snapshot(h), before);
+});
+
+test("a failure mid-apply keeps the saved choice, names what's left, and a rerun converges", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "open-design", "--yes"]));
+  const r = cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"], { HASHSTACK_FAKE_FAIL_REPO: "anthropics/skills" });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /park {5}agents:design-brief\npark {5}agents:reference-design-contract\ninstall  frontend-design/);
+  assert.match(r.stderr, /failed {3}install {2}frontend-design from anthropics\/skills@c82f95bc9d46: skills add exited 1/);
+  assert.match(r.stderr, /not done:\n {2}install {2}unslop from heydamir\/unslop/);
+  assert.match(r.stderr, /stack apply` finishes the job/);
+  assert.deepEqual(load(h).categories.design, { preset: "frontend-design-unslop" }, "the choice was saved before applying");
+  assert.ok(!managedRefs(h).includes("anthropic-skills:frontend-design"), "a skill that didn't land isn't recorded");
+  assert.ok(!existsSync(lockPath(h)), "the writer lock is released");
+
+  const again = ok(cli(h, ["stack", "apply", "--yes"]));
+  assert.match(again, /install {2}frontend-design[\s\S]*install {2}unslop/);
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
+  assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
+});
+
+test("a second writer is refused by the lock and changes nothing", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  writeFileSync(configPath(h), read(configPath(h)).replace("frontend-design-unslop", "open-design"));
+  writeFileSync(lockPath(h), JSON.stringify({ pid: process.pid, command: "stack apply", startedAt: "now" }));
+  const before = snapshot(h);
+  for (const args of [["stack", "apply", "--yes"], ["stack", "set", "design", "off", "--yes"]]) {
+    const r = cli(h, args);
+    assert.equal(r.status, 1, args.join(" "));
+    assert.match(r.stderr, /busy: another hashstack is writing: stack apply/);
+  }
+  assert.equal(snapshot(h), before);
+});
+
+test("kill test: a process killed after an install lands, before it would be recorded, is finished by a rerun", () => {
+  const h = home();
+  const killed = cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"], { HASHSTACK_FAKE_KILL_PARENT: "1" });
+  assert.equal(killed.signal, "SIGKILL");
+  assert.ok(existsSync(join(AGENTS(h, "frontend-design"), "SKILL.md")), "the first install landed");
+  const stale = cli(h, ["stack", "apply", "--yes"]);
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /no longer running.*delete .*writer\.lock/s, "the dead process's lock is reported, not taken over");
+  rmSync(lockPath(h));
+
+  const rerun = ok(cli(h, ["stack", "apply", "--yes"]));
+  assert.doesNotMatch(rerun, /present, not managed/, "the killed install still belongs to hashstack");
+  assert.doesNotMatch(rerun, /install {2}frontend-design/);
+  assert.match(rerun, /install {2}unslop/);
+  assert.deepEqual(managedRefs(h), ["anthropic-skills:frontend-design", "unslop:unslop"]);
+  oneCopyEach(h, ["frontend-design", "unslop"]);
+  assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
+});
+
+/** Runs park or unpark in a child that SIGKILLs itself the moment the folder has moved, before the rest of the records change. */
+function killAfterMove(h: string, call: string) {
+  const code = `
+    import { renameSync } from "node:fs";
+    import { park, unpark } from ${JSON.stringify(join(ROOT, "src", "park.ts"))};
+    const io = { rename: (a, b) => { renameSync(a, b); process.kill(process.pid, "SIGKILL"); } };
+    const env = process.env;
+    ${call};`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: isolatedEnv(h) });
+  assert.equal(r.signal, "SIGKILL", r.stderr);
+}
+
+test("kill test: killed between a park's move and its link and lockfile updates, or an unpark's move and its record, a rerun converges with one copy of every skill", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  const cfg = load(h);
+  save(h, { ...cfg, categories: { design: "off" } });
+  killAfterMove(h, `park(${JSON.stringify(h)}, { root: "agents", name: "frontend-design" }, env, io)`);
+  assert.ok(exists(CLAUDE(h, "frontend-design")), "Claude's link was still there when the process died");
+  assert.ok(lockNames(h).includes("frontend-design"), "so was the lockfile entry");
+  oneCopyEach(h, ["frontend-design", "unslop"]);
+
+  const parked = ok(cli(h, ["stack", "apply", "--yes"]));
+  assert.match(parked, /park {5}agents:frontend-design\npark {5}agents:unslop/);
+  assert.ok(!exists(CLAUDE(h, "frontend-design")));
+  assert.deepEqual(lockNames(h), []);
+  oneCopyEach(h, ["frontend-design", "unslop"]);
+  assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
+
+  save(h, cfg);
+  killAfterMove(h, `unpark(${JSON.stringify(h)}, ${JSON.stringify(idOf({ root: "agents", name: "unslop" }))}, env, io)`);
+  assert.ok(existsSync(join(AGENTS(h, "unslop"), "SKILL.md")), "the folder was back when the process died");
+  assert.ok(existsSync(join(parkStore(h), idOf({ root: "agents", name: "unslop" }), "meta.json")), "its park record wasn't");
+  oneCopyEach(h, ["frontend-design", "unslop"]);
+
+  const back = ok(cli(h, ["stack", "apply", "--yes"]));
+  assert.match(back, /unpark {3}~\/.agents\/skills\/frontend-design\nunpark {3}~\/.agents\/skills\/unslop/);
+  assert.equal(readlinkSync(CLAUDE(h, "unslop")), join("..", "..", ".agents", "skills", "unslop"));
+  assert.deepEqual(lockNames(h), ["frontend-design", "unslop"]);
+  assert.deepEqual(parks(h), []);
+  oneCopyEach(h, ["frontend-design", "unslop"]);
+  assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
+});
+
+test("a skill already on disk is present, not managed: never installed over or parked, until it is adopted", () => {
+  const h = home();
+  installByHand(h, ...ANTHROPIC, "frontend-design");
+  const theirs = snapshot(AGENTS(h, "frontend-design"));
+
+  const set = ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  const id = idOf({ root: "agents", name: "frontend-design" });
+  assert.match(set, new RegExp(`anthropic-skills:frontend-design is present, not managed .*hashstack stack adopt ${id}`));
+  assert.doesNotMatch(set, /install {2}frontend-design/);
+  assert.match(ok(cli(h, ["stack", "set", "design", "off", "--yes"])), /park {5}agents:unslop\n/);
+  assert.equal(snapshot(AGENTS(h, "frontend-design")), theirs, "off parks only what hashstack installed");
+
+  const adopted = ok(cli(h, ["stack", "adopt", id, "--yes"]));
+  assert.match(adopted, /adopted ~\/.agents\/skills\/frontend-design as anthropic-skills:frontend-design/);
+  assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /park {5}agents:frontend-design/);
+  assert.ok(!exists(AGENTS(h, "frontend-design")));
+  const refused = cli(h, ["stack", "adopt", "agents:nothing-here", "--yes"]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /no skill folder/);
+});
+
+test("a parked skill that comes back is parked again when identical, and shown with its parked copy when not", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  ok(cli(h, ["stack", "set", "design", "off", "--yes"]));
+  installByHand(h, ...ANTHROPIC, "frontend-design");
+  installByHand(h, ...UNSLOP, "unslop");
+  writeFileSync(join(AGENTS(h, "unslop"), "SKILL.md"), "---\nname: unslop\ndescription: edited since\n---\n");
+
+  const r = ok(cli(h, ["stack", "apply", "--yes"]));
+  assert.match(r, /warning {2}agents:unslop is in place and parked, and the two copies differ/);
+  assert.match(r, /park {5}agents:frontend-design/);
+  assert.ok(!exists(AGENTS(h, "frontend-design")));
+  assert.deepEqual(lockNames(h), ["unslop"]);
+  assert.match(read(join(AGENTS(h, "unslop"), "SKILL.md")), /edited since/, "the different copy is left for the user");
+  oneCopyEach(h, ["frontend-design"]);
+});
+
+test("status --json carries stack next to bundles, reports an unreadable park instead of failing, and old writers keep the stack fields", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  mkdirSync(join(parkStore(h), "0123456789ab"), { recursive: true });
+  writeFileSync(join(parkStore(h), "0123456789ab", "meta.json"), "{ not json");
+  const s = JSON.parse(ok(cli(h, ["status", "--json"])));
+  assert.ok(Array.isArray(s.bundles));
+  const design = s.stack.categories.find((c: { id: string }) => c.id === "design");
+  assert.deepEqual(design.mode, { preset: "frontend-design-unslop" });
+  assert.deepEqual(design.picks, ["anthropic-skills:frontend-design", "unslop:unslop"]);
+  assert.deepEqual(s.stack.plan.ops, []);
+  assert.match(s.stack.notices[0], /0123456789ab\/meta\.json can't be read/);
+  assert.match(ok(cli(h, ["status"])), /note: .*0123456789ab\/meta\.json can't be read/);
+
+  ok(cli(h, ["init", "--done"]));
+  ok(cli(h, ["disable", "coding"]));
+  const raw = json(configPath(h));
+  assert.equal(raw.setupDone, true);
+  assert.equal(raw.version, 2);
+  assert.deepEqual(raw.categories, { design: { preset: "frontend-design-unslop" } }, "the bundle model's writer keeps the stack fields");
+  save(h, { ...load(h), projects: [] });
+  assert.equal(json(configPath(h)).setupDone, true, "and the stack's writer keeps the bundle model's");
+});
+
+test("update applies the categories that are set", () => {
+  const h = home();
+  save(h, { categories: { design: { preset: "frontend-design-unslop" } }, showAll: {}, parked: [], plugins: {}, projects: [] });
+  const r = ok(cli(h, ["update", "--yes"]));
+  assert.match(r, /install {2}frontend-design/);
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
+});
+
+test("unknown categories, presets and refs are refused before anything is saved", () => {
+  const h = home();
+  for (const [args, msg] of [
+    [["stack", "set", "nope", "x"], /unknown category: nope/],
+    [["stack", "set", "design", "nope"], /usage: hashstack stack set design <frontend-design-unslop\|/],
+    [["stack", "set", "release", "off"], /not released yet/],
+    [["stack", "pick", "design", "nope:x", "--add"], /nope:x isn't offered/],
+    [["stack", "pick", "design", "open-design:design-brief"], /--add\|--drop/],
+    [["stack", "frobnicate"], /usage: hashstack stack/],
+  ] as const) {
+    const r = cli(h, [...args, "--yes"]);
+    assert.equal(r.status, 1, args.join(" "));
+    assert.match(r.stderr, msg);
+  }
+  assert.ok(!existsSync(configPath(h)));
+});
+
+test("checkProjectDir accepts only an absolute path to a real folder that isn't HOME or a root, and stored projects that fail it are skipped with a notice", () => {
+  const h = tempHome();
+  const project = mkdtempSync(join(tmpdir(), "hs-project-"));
+  const linked = join(h, "linked");
+  symlinkSync(project, linked);
+  assert.equal(checkProjectDir(h, project), project);
+  assert.equal(checkProjectDir(h, linked), project, "the real path is returned");
+  writeFileSync(join(project, "file"), "");
+  for (const [dir, msg] of [["relative/path", /absolute/], [join(project, "missing"), /isn't a folder/], [join(project, "file"), /isn't a folder/], [h, /home folder/], ["/", /filesystem root/]] as const) {
+    assert.throws(() => checkProjectDir(h, dir), msg, dir);
+  }
+  save(h, { ...load(h), projects: [project, join(project, "missing")] });
+  const s = JSON.parse(ok(cli(h, ["stack", "--json"])));
+  assert.equal(s.notices.length, 1);
+  assert.match(s.notices[0], /missing isn't a folder; skipped/);
+});
