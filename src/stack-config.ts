@@ -37,7 +37,8 @@ const isStr = (v: unknown): v is string => typeof v === "string" && v !== "";
 function raw(home: string): Record<string, unknown> {
   const p = configPath(home);
   if (!existsSync(p)) return {};
-  const json = JSON.parse(readFileSync(p, "utf8"));
+  let json: unknown;
+  try { json = JSON.parse(readFileSync(p, "utf8")); } catch { throw new Error(`${p}: not valid JSON`); } // the parser's message quotes the file
   if (!isObj(json)) throw new Error(`${p}: not a JSON object`);
   return json;
 }

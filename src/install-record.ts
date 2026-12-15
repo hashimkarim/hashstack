@@ -19,7 +19,8 @@ const recordPath = (home: string) => join(home, ".config", "hashstack", "install
 function load(home: string): File {
   const p = recordPath(home);
   if (!existsSync(p)) return { version: 1, skills: {} };
-  const f = JSON.parse(readFileSync(p, "utf8"));
+  let f;
+  try { f = JSON.parse(readFileSync(p, "utf8")); } catch { throw new Error(`${p}: not valid JSON`); } // the parser's message quotes the file
   if (f?.version !== 1 || typeof f.skills !== "object" || (f.projects !== undefined && typeof f.projects !== "object")) throw new Error(`${p}: not a version 1 install record`);
   return f;
 }

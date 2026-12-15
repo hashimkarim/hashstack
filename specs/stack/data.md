@@ -528,7 +528,12 @@ New reads, each running the CLI with the token required:
   whole listing, fetched once per pin and cached.
 - `GET /api/compare?category=&presets=` runs `compare <category> [presets…] --json`.
 
-Failures:
+Failures never carry file contents to the browser:
+- A failed read (`state`, `agents`, `upstream`, `compare`, `skills`, `skill`)
+  answers with a fixed string, never the CLI's output.
+- A failed preview returns the CLI's refusal (a folder it won't use, say),
+  which is why config, install-record, lockfile and park-record parse errors
+  name only the file's path: the parser's own message quotes the file.
 - An action body that isn't a JSON object is refused (400). Only the action
   that took the one-at-a-time slot frees it, so a request that fails while
   an action runs doesn't let a second one start.

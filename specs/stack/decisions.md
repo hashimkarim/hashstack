@@ -412,3 +412,12 @@ stands until they answer).
   other fix, unparking any store park that isn't in `parked` or a managed
   unselected record, was rejected: it would unpark a hand park whose config
   write was interrupted, contradicting "what may be parked".
+- **Panel reads answer failures with fixed strings; a failed preview still
+  returns the CLI's refusal,** and the parse errors of config, the install
+  record, skills lockfiles and park records name only the path. *Sound:*
+  the preview's refusal is the reason a person needs (and a test pins the
+  folder check's), while the parser's message was what quoted a file.
+- **Parking a skill picked in several categories unticks it in each.**
+  *Sound.* The review also asked to refuse a category pick that a connector
+  selects too; refs are `<source>:<name>` and connector ids are apart from
+  manifest source ids, so one ref can't be both, and no such guard is added.

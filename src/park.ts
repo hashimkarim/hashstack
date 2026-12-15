@@ -163,7 +163,10 @@ function linksTo(base: string, origin: string): { path: string; target: string }
   return out;
 }
 
-const readMeta = <T = ParkMeta>(p: string): T | null => (existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : null);
+const readMeta = <T = ParkMeta>(p: string): T | null => {
+  if (!existsSync(p)) return null;
+  try { return JSON.parse(readFileSync(p, "utf8")); } catch { throw new Error(`${p}: not valid JSON`); } // the parser's message quotes the file
+};
 const writeMeta = (p: string, m: unknown) => {
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, JSON.stringify(m, null, 2) + "\n");

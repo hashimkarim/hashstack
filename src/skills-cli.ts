@@ -153,7 +153,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 function readLock(lock: Lock): LockFile | null {
   if (!existsSync(lock.path)) return null;
   const text = readFileSync(lock.path, "utf8");
-  const json = JSON.parse(text);
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { throw new Error(`${lock.path}: not valid JSON`); } // the parser's message quotes the file
   const want = SHAPE[lock.kind].version;
   if (!isObj(json) || json.version !== want || !isObj(json.skills)) {
     throw new Error(`${lock.path}: expected a version ${want} skills lockfile, found ${isObj(json) ? `version ${JSON.stringify(json.version)}` : "something else"}; hashstack won't edit a format it hasn't seen`);

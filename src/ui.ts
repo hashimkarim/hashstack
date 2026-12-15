@@ -266,7 +266,8 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
     try {
       if (req.method === "GET" && path === "/api/state") {
         const { out, code } = await runCli(["status", "--json"]);
-        return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
+        // Errors are fixed strings: CLI output on failure can quote a file it couldn't read.
+        return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, "couldn't read hashstack's state\n");
       }
       if (req.method === "GET" && (path === "/api/upstream" || path === "/api/compare")) {
         // Ids only, checked against status --json before the CLI runs.
@@ -283,8 +284,8 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
           if (!c || c.comingSoon || !presets.every((p) => c.presets.some((x) => x.id === p))) return send(res, 400, "unknown category or preset\n");
           args = ["compare", c.id, ...presets, "--json"];
         }
-        const { out, stdout, code } = await runCli(args);
-        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, out);
+        const { stdout, code } = await runCli(args);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, path === "/api/upstream" ? "couldn't list that source\n" : "couldn't compare those presets\n");
       }
       if (req.method === "GET" && path === "/api/skills") {
         const [skills, plugins] = await Promise.all([runCli(["skills", "--json"]), runCli(["plugin", "list", "--json"])]);
@@ -303,7 +304,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
       }
       if (req.method === "GET" && path === "/api/agents") {
         const { out, code } = await runCli(["agents", "--json"]);
-        return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
+        return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, "couldn't list agents\n");
       }
       if (req.method === "POST" && (path === "/api/action" || path === "/api/preview")) {
         if (!String(req.headers["content-type"]).startsWith("application/json")) return send(res, 415, "expected JSON\n");
@@ -321,6 +322,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
           if (!plan.preview) return send(res, 400, "nothing to preview\n");
           if (busy) return send(res, 409, "another action is running\n");
           const { out, code } = await runCli(plan.preview);
+          // The CLI's refusal is the answer here (a folder it won't use, say); config and JSON errors name only the path, never the content.
           return code === 0 ? send(res, 200, out, "application/json") : send(res, 400, out);
         }
         // One at a time: the skills lockfile and rule files are not safe to write concurrently.

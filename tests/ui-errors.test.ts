@@ -62,3 +62,26 @@ test("a request that fails while an action runs doesn't free the one-at-a-time s
   const third = await action({ action: "plugin-set", id: PLUGIN, enabled: true });
   assert.equal(third.status, 200, third.body);
 });
+
+test("a corrupt config or park record never reaches the browser: errors are fixed strings, and notices name only the path", async () => {
+  const MARK = "SECRET-MARKER-1234";
+  const cfg = join(HOME, ".config", "hashstack", "config.json");
+  mkdirSync(join(HOME, ".config", "hashstack"), { recursive: true });
+  writeFileSync(cfg, `{"version": 2, ${MARK}`);
+  for (const path of ["/api/state", "/api/agents", "/api/skills", "/api/upstream?source=x", "/api/compare?category=design&presets=x"]) {
+    const r = await call(path);
+    assert.ok(!r.body.includes(MARK), `${path} (${r.status}): ${r.body}`);
+  }
+  const preview = await call("/api/preview", { method: "POST", raw: JSON.stringify({ action: "connect", name: "themespace" }) });
+  assert.ok(!preview.body.includes(MARK), `preview (${preview.status}): ${preview.body}`);
+  rmSync(cfg);
+
+  const park = join(HOME, ".config", "hashstack", "parked", "0123456789ab");
+  mkdirSync(park, { recursive: true });
+  writeFileSync(join(park, "meta.json"), `{"parkId": ${MARK}`);
+  const state = await call("/api/state");
+  assert.equal(state.status, 200, state.body);
+  assert.ok(!state.body.includes(MARK), state.body);
+  assert.match(state.body, /0123456789ab.*meta\.json can't be read/);
+  rmSync(park, { recursive: true });
+});
