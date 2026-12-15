@@ -403,3 +403,25 @@ test("turning a category off parks its skills, never runs skills remove", () => 
   assert.deepEqual(calls, ["add"], "the only skills CLI call was the install");
   assert.equal(listParked(home).length, 11);
 });
+
+test("park and delete take a skill folder only: a folder without SKILL.md, or a link to one, is refused and nothing moves", () => {
+  const home = tempHome();
+  const env = isolatedEnv(home);
+  const synced = join(home, "synced");
+  mkdirSync(join(synced, "one"), { recursive: true });
+  writeFileSync(join(synced, "one", "SKILL.md"), "---\nname: one\ndescription: d\n---\n");
+  mkdirSync(join(home, ".claude", "skills", "notes"), { recursive: true });
+  writeFileSync(join(home, ".claude", "skills", "notes", "README.md"), "not a skill\n");
+  symlinkSync(synced, join(home, ".claude", "skills", "synced"));
+  for (const name of ["notes", "synced"]) {
+    assert.throws(() => park(home, { root: "claude", name }, env), /isn't a skill folder/, name);
+    assert.throws(() => remove(home, { root: "claude", name }, env), /isn't a skill folder/, name);
+    assert.ok(exists(join(home, ".claude", "skills", name)), name);
+  }
+  assert.ok(existsSync(join(synced, "one", "SKILL.md")));
+  assert.deepEqual(listParked(home), []);
+  const r = cli(home, ["park", "claude:synced", "--yes"]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /isn't a skill folder/);
+  assert.ok(exists(join(home, ".claude", "skills", "synced")));
+});

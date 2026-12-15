@@ -223,6 +223,9 @@ type BackupMeta = ParkMeta & { backupId: string; deletedAt: string; record?: Ins
   byte-identical (indent and final newline are kept too). Only the skills
   CLI's own folder (root `agents`) has an entry; a link-only park leaves the
   lockfile alone.
+- Only a skill folder parks: a folder, or a link whose target exists, must
+  hold `SKILL.md` (a dangling link parks as itself). A folder that holds
+  skills, such as a synced root linked into a reader root, is refused.
 - Parking an already parked folder key does nothing. Unparking a folder onto
   an occupied path refuses and shows both copies.
 - A folder key can be in place and parked at once: a move was interrupted,

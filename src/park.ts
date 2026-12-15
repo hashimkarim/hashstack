@@ -225,6 +225,8 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
     if (!lexists(at.origin)) throw new Error(`nothing to park at ${at.label}`);
     const st = lstatSync(at.origin);
     if (!st.isSymbolicLink() && !st.isDirectory()) throw new Error(`${at.label} isn't a skill folder`);
+    // A folder, or a link whose target is there, must hold SKILL.md: a whole synced root isn't one skill. A dangling link parks as itself.
+    if ((st.isDirectory() || existsSync(at.origin)) && !existsSync(join(at.origin, "SKILL.md"))) throw new Error(`${at.label} isn't a skill folder (no SKILL.md in it)`);
     const entry = st.isSymbolicLink() ? "link" : "folder";
     // Only the CLI's own folder has a lockfile entry; this reads and checks it before anything moves.
     const lock = entry === "folder" && k.root === CANONICAL ? lockOf(home, at.scope, env) : null;
