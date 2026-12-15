@@ -151,7 +151,7 @@ categories bolted on.
 | Manifest types and validation; skill identity (`SkillRef`, `SKILL_NAME`, `splitRef`, the CLI's folder rule `folderOf`) | `src/manifest.ts` | Pure, no Node imports; nothing else validates `stack/manifest.json` or `stack/connectors.json` |
 | Reading the shipped stack files | `src/stack-files.ts` | `loadManifest`, `loadConnectors`; validation stays in `manifest.ts` |
 | Selection → desired skills, preset detection, conflicts | `src/selection.ts` | Pure, no Node imports: the panel bundles `picksOf`, `displayMode` and `toggle` for its drafts instead of copying them |
-| Where each agent reads skills | `src/readers.ts` | Data only; one place to fix when an agent moves |
+| Where each agent reads skills, and the skills CLI's own root (`CLI_ROOT`) | `src/readers.ts` | Data only; one place to fix when an agent moves |
 | What is on disk (skills, owners, readers, cost, duplicates, drift); skill identity on disk (`ParkKey`, `Scope`, `idOf`) | `src/inventory.ts` | Read-only. The token count lives here and replaced `contextBill`. A row's id is its park id |
 | Running the skills CLI, its pin, and parsing its output | `src/skills-cli.ts` | Every `npx skills` call goes through it, and every name it passes is checked against `SKILL_NAME` first |
 | Upstream list cache | `src/upstream.ts` | Keyed by commit, cached forever |
@@ -161,7 +161,7 @@ categories bolted on.
 | Desired-state config | `src/stack-config.ts` | One file, `version: 2` |
 | Project folders and `checkProjectDir` | `src/stack-config.ts` | The only place a project path is accepted; the path reaches the skills CLI only as `cwd` |
 | Writer lock | `src/lock.ts` | Every command that writes skills, config or profiles holds it; the panel reports "busy" |
-| Desired vs actual → steps | `src/plan.ts` | Pure |
+| Desired vs actual → steps; the folder a skill fills on disk (`recordKey`, `slotKey`) | `src/plan.ts` | Pure |
 | Running steps | `src/apply.ts` | Effects only through the adapters above; holds the writer lock |
 | Profiles | `src/profiles.ts` (extended) | Rule files stay as today, plus `stack.json` |
 | Panel API | `src/ui.ts` | Still only runs the CLI; new actions are additions under the same token, Host check and CSP |

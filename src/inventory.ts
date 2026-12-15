@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import type { SkillRef } from "./manifest.ts";
-import { READERS, ROOTS, type AgentId, type Confidence, type ReaderRoot } from "./readers.ts";
+import { CLI_ROOT, READERS, ROOTS, type AgentId, type Confidence, type ReaderRoot } from "./readers.ts";
 
 export type Scope = "global" | { project: string };
 /** What park.ts moves: a folder in a reader root, or a skill inside a Claude plugin. A row's id is idOf(its key). */
@@ -160,7 +160,7 @@ function readersOf(entries: Entry[]): SkillRow["readers"] {
   return (Object.keys(READERS) as AgentId[]).filter((a) => best.has(a)).map((agent) => ({ agent, confidence: best.get(agent)! }));
 }
 
-const sameScope = (a: Scope, b: Scope) => (a === "global" || b === "global" ? a === b : a.project === b.project);
+export const sameScope = (a: Scope, b: Scope) => (a === "global" || b === "global" ? a === b : a.project === b.project);
 
 /** Every skill any agent can see under `home`, plus thin rows for parked keys. */
 export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
@@ -209,7 +209,7 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
 
   // The skills CLI installs a real folder in .agents; a link there, or a same-name folder elsewhere, is the user's own.
   const recordOf = (dir: string, where: Entry) =>
-    where.root === "agents" && !where.link ? Object.entries(opts.installRecord ?? {}).find(([, rec]) => rec.dir === dir && sameScope(rec.scope, where.scope)) : undefined;
+    where.root === CLI_ROOT && !where.link ? Object.entries(opts.installRecord ?? {}).find(([, rec]) => rec.dir === dir && sameScope(rec.scope, where.scope)) : undefined;
   const ownerOf = (dir: string, where: Entry, plugin?: string): Owner => {
     if (plugin) return { kind: "plugin", plugin };
     const hit = recordOf(dir, where);
@@ -225,7 +225,7 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
     const pin = hit && opts.pins?.[hit[0]];
     if (hit && pin && hit[1].ref && hit[1].ref !== pin) row.behind = { have: hit[1].ref, pin };
     const source = opts.tracked?.[row.dir];
-    if (row.owner.kind === "yours" && row.where.root === "agents" && !row.where.link && row.where.scope === "global" && row.state !== "parked" && source) row.tracked = { source };
+    if (row.owner.kind === "yours" && row.where.root === CLI_ROOT && !row.where.link && row.where.scope === "global" && row.state !== "parked" && source) row.tracked = { source };
   };
 
   const rows: SkillRow[] = [];

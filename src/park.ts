@@ -14,12 +14,10 @@ import { forget, managedIn, record, type InstalledSkill } from "./install-record
 import { parseJson } from "./json-file.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
 import { idOf, NO_PLUGINS, skillDirs, type ParkKey, type ParkStatus, type PluginPort, type PluginRecord, type Scope } from "./inventory.ts";
-import { ROOTS, type ReaderRoot } from "./readers.ts";
+import { CLI_ROOT, ROOTS, type ReaderRoot } from "./readers.ts";
 import { findLockEntry, lockOf, putLockEntry, readLockEntry, takeLockEntry } from "./skills-cli.ts";
 
 export const READER_ROOTS = Object.keys(ROOTS) as ReaderRoot[];
-/** The root the skills CLI keeps real folders in. Its lockfile tracks only those. */
-const CANONICAL: ReaderRoot = "agents";
 
 type FolderKey = Exclude<ParkKey, { plugin: string }>;
 type PluginKey = Extract<ParkKey, { plugin: string }>;
@@ -182,7 +180,7 @@ const notMidSwap = (slot: string) => {
  * is in place.
  */
 function ownerOf(home: string, k: FolderKey, scope: Scope, hit: { entry: unknown } | undefined): SkillRef | undefined {
-  if (k.root !== CANONICAL) return undefined;
+  if (k.root !== CLI_ROOT) return undefined;
   const mine = Object.entries(managedIn(home, scope)).filter(([, s]) => s.dir === k.name);
   const source = (hit?.entry as { source?: unknown } | undefined)?.source;
   return (mine.length > 1 ? mine.find(([, s]) => s.repo === source) : mine[0])?.[0];
@@ -191,7 +189,7 @@ function ownerOf(home: string, k: FolderKey, scope: Scope, hit: { entry: unknown
 export function inPlace(home: string, dir: string, env: NodeJS.ProcessEnv): SkillRef | undefined {
   let hit: { entry: unknown } | undefined;
   try { hit = findLockEntry(lockOf(home, "global", env), dir); } catch { return undefined; }
-  return ownerOf(home, { root: CANONICAL, name: dir }, "global", hit);
+  return ownerOf(home, { root: CLI_ROOT, name: dir }, "global", hit);
 }
 const occupied = (origin: string, copy: string) => new Error(`${origin} is taken, and the parked copy is at ${copy}. Compare the two, remove the one you don't want, then retry.`);
 /**
@@ -230,7 +228,7 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
     if ((st.isDirectory() || existsSync(at.origin)) && !existsSync(join(at.origin, "SKILL.md"))) throw new Error(`${at.label} isn't a skill folder (no SKILL.md in it)`);
     const entry = st.isSymbolicLink() ? "link" : "folder";
     // Only the CLI's own folder has a lockfile entry; this reads and checks it before anything moves.
-    const lock = entry === "folder" && k.root === CANONICAL ? lockOf(home, at.scope, env) : null;
+    const lock = entry === "folder" && k.root === CLI_ROOT ? lockOf(home, at.scope, env) : null;
     const hit = lock ? findLockEntry(lock, k.name) : undefined;
     const owner = ownerOf(home, k, at.scope, hit);
     meta = {
@@ -324,7 +322,7 @@ export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEn
   const key = meta.key;
   if (typeof id === "string" && "plugin" in key && (io.plugins ?? NO_PLUGINS).installed().some((p) => p.id === key.plugin)) meta = park(home, key, env, io).meta;
   else if (typeof id === "string" && !("plugin" in key) && lexists(locate(home, key).origin)) {
-    const partner = meta.managed && !("project" in key) && key.root === CANONICAL ? inPlace(home, key.name, env) : undefined;
+    const partner = meta.managed && !("project" in key) && key.root === CLI_ROOT ? inPlace(home, key.name, env) : undefined;
     if (!partner || partner === meta.managed) meta = park(home, key, env, io).meta;
   }
   if (!lexists(storedOf(from, meta))) throw new Error(`park ${parkId} is incomplete; run park again first`);
@@ -352,7 +350,7 @@ export function swap(home: string, parkId: string, out: SkillRef, env: NodeJS.Pr
   if (!PARK_ID.test(parkId)) throw new Error(`not a park id: ${JSON.stringify(parkId)}`);
   const slot = join(parkStore(home), parkId);
   const back = readMeta(join(slot, "meta.json"));
-  if (!back || "plugin" in back.key || back.key.root !== CANONICAL || !back.managed) throw new Error(`park ${parkId} isn't a parked skill hashstack installed`);
+  if (!back || "plugin" in back.key || back.key.root !== CLI_ROOT || !back.managed) throw new Error(`park ${parkId} isn't a parked skill hashstack installed`);
   const k = checkKey(back.key);
   const at = locate(home, k);
   checkStore(home, at.base);

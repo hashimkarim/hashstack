@@ -16,6 +16,8 @@ export const ROOTS = {
   "claude-synced": ".claude/skills/synced",
 } as const;
 export type ReaderRoot = keyof typeof ROOTS;
+/** The root the skills CLI keeps real skill folders in; it links them into the others. Its lockfile tracks only these. */
+export const CLI_ROOT: ReaderRoot = "agents";
 export type AgentId = "claude" | "codex" | "gemini" | "antigravity" | "cursor";
 /** documented: the agent's docs say so; probed: slice 01 saw it happen; unconfirmed: neither. */
 export type Confidence = "documented" | "probed" | "unconfirmed";

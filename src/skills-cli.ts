@@ -8,6 +8,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { parseJson } from "./json-file.ts";
 import { COMMIT, folderOf, REPO, SKILL_NAME } from "./manifest.ts";
 import type { Scope } from "./inventory.ts";
+import { CLI_ROOT, ROOTS } from "./readers.ts";
 import type { Runner } from "./run.ts";
 
 // Pinned like the skills themselves. Unpinned, npm quietly picks an older
@@ -48,7 +49,7 @@ export type InstallSpec = { repo: string; ref: string; names: string[]; scope: S
 export type Installed = { name: string; dir: string };
 
 /** The folder the skills CLI installs real skill folders into (other agents get links). */
-export const skillsRoot = (home: string, scope: Scope) => join(scope === "global" ? home : scope.project, ".agents", "skills");
+export const skillsRoot = (home: string, scope: Scope) => join(scope === "global" ? home : scope.project, ROOTS[CLI_ROOT]);
 
 const folders = (root: string) => (existsSync(root) ? readdirSync(root) : []);
 const frontmatterName = (file: string): string | undefined => {

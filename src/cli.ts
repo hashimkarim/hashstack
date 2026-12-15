@@ -16,14 +16,14 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, example, exampleNames, freeName, newProfile, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, useProfile, type StackProfile } from "./profiles.ts";
-import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
-import { READERS, ROOTS, type AgentId, type ReaderRoot } from "./readers.ts";
+import { idOf, keyOf, NO_PLUGINS, sameScope, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
+import { CLI_ROOT, READERS, ROOTS, type AgentId, type ReaderRoot } from "./readers.ts";
 import { displayMode, picksOf, resolve as resolveStack, sameName, toggle, type Choice, type Desired } from "./selection.ts";
 import { COMMIT, folderOf, refOf, SKILL_NAME, splitRef, type Category, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
-import { findLockEntry, install, lockOf, lockSources, updateTracked } from "./skills-cli.ts";
+import { findLockEntry, install, lockOf, lockSources, skillsRoot, updateTracked } from "./skills-cli.ts";
 import { checkProjectDir, load as loadStack, notice as configNotice, projectDirs, save as saveStack, type StackConfig } from "./stack-config.ts";
-import { describe, live, plan, recordKey, type Op, type Want } from "./plan.ts";
+import { describe, live, plan, recordKey, slotKey, type Op, type Want } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, managedIn, record } from "./install-record.ts";
 import { cached, cachedAvailable, type UpstreamSkill } from "./upstream.ts";
@@ -459,7 +459,7 @@ function cmdDoctor() {
       console.log(`        rules   ${wired ? "wired" : "NOT wired (run hashstack init)"}`);
     }
   }
-  const lock = join(HOME, ".agents", ".skill-lock.json");
+  const lock = lockOf(HOME, "global", process.env).path;
   console.log(`  skills lockfile ${existsSync(lock) ? "present" : "absent"} (${lock})`);
   console.log(`  overlay         ${existsSync(OVERLAY_RULES) ? OVERLAY_RULES : "none (optional)"}`);
   for (const r of tokenBill(skillRows())) console.log(`  ${String(r.bytes).padStart(6)}  ${r.name}`);
@@ -663,9 +663,7 @@ async function cmdSkillUpdate(id: string | undefined, assumeYes: boolean) {
     const slot = row.state === "parked" ? listParked(HOME).find((m) => m.parkId === row.id) : undefined;
     const parkedRef = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
     if (parkedRef && managed(HOME)[parkedRef]?.scope === "global") return await updateManaged(row, parkedRef, assumeYes);
-    const hit = row.where.root === "agents" && !row.where.link
-      ? Object.entries(ownersRecord()).find(([, s]) => s.dir === row.dir && JSON.stringify(s.scope) === JSON.stringify(row.where.scope))
-      : undefined;
+    const hit = row.where.root === CLI_ROOT && !row.where.link ? Object.entries(ownersRecord()).find(([, s]) => s.dir === row.dir && sameScope(s.scope, row.where.scope)) : undefined;
     if (hit) return await updateManaged(row, hit[0], assumeYes);
     if (row.state === "parked") throw new Error(`${row.name} is parked; unpark it to update it`);
     if (!row.tracked) throw new Error(`${row.name}: upstream unknown. No skills lockfile entry names where it came from, so there's nothing to update it from`);
@@ -847,7 +845,7 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
   /** Where one card skill stands on disk, for the panel's checklist. Of two picks that share a folder, the park says which one is parked. */
   const skillState = (ref: SkillRef, name: string): SkillState => {
     const rec = installRecord[ref];
-    const id = idOf(rec ? recordKey(rec) : { root: "agents", name: folderOf(name) });
+    const id = idOf(slotKey(rec, name));
     const row = byId.get(id);
     if (rec) {
       const by = parkedBy.get(id);
@@ -1054,10 +1052,10 @@ async function cmdStackApply(dryRun: boolean, assumeYes: boolean, json: boolean)
 async function cmdStackAdopt(id: string | undefined, assumeYes: boolean) {
   if (!id) throw new Error("usage: hashstack stack adopt <id>   (an id from hashstack skills, or agents:<folder>)");
   const key = keyFor(id);
-  if ("plugin" in key || "project" in key || key.root !== "agents") throw new Error("only a skill in ~/.agents/skills, where the skills CLI installs, can be adopted");
-  const path = join(HOME, ".agents", "skills", key.name);
+  if ("plugin" in key || "project" in key || key.root !== CLI_ROOT) throw new Error(`only a skill in ~/${ROOTS[CLI_ROOT]}, where the skills CLI installs, can be adopted`);
+  const path = join(skillsRoot(HOME, "global"), key.name);
   if (!existsSync(join(path, "SKILL.md"))) throw new Error(`no skill folder at ${tilde(HOME, path)}`);
-  const owner = Object.entries(managed(HOME)).find(([, s]) => s.dir === key.name && s.scope === "global");
+  const owner = Object.entries(managed(HOME)).find(([, s]) => s.dir === key.name);
   if (owner) return console.log(`ok      ${tilde(HOME, path)} is already managed as ${owner[0]}`);
   const hit = findLockEntry(lockOf(HOME, "global", process.env), key.name);
   const entry = hit?.entry as { source?: string; ref?: string; commit?: string } | undefined;
@@ -1184,10 +1182,10 @@ function compareState(cat: string, wanted: string[]) {
   const pluginsOn = Object.fromEntries(claudePlugins.installed().flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
   const tokensOf = (ref: SkillRef, name: string): number | null => {
     const rec = installRecord[ref];
-    const row = rec ? byId.get(idOf(recordKey(rec))) : rows.find((r) => live(r) && r.where.scope === "global" && r.where.root === "agents" && r.dir === folderOf(name) && r.name === name);
-    // The folder's live copy may be a same-folder partner's, with this pick parked.
+    const row = byId.get(idOf(slotKey(rec, name)));
+    // The folder's live copy may be a same-folder partner's, with this pick parked; an unrecorded one counts only under the pick's own name.
     const owner = row && "ref" in row.owner ? row.owner.ref : undefined;
-    return live(row) && (owner === undefined || owner === ref) ? row.tokens : null;
+    return live(row) && (rec || row.name === name) && (owner === undefined || owner === ref) ? row.tokens : null;
   };
   const presets = Object.entries(c.presets).filter(([id]) => !wanted.length || wanted.includes(id)).map(([id, p]) => {
     const skills = p.picks.map((ref) => {

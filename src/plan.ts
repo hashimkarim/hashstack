@@ -12,6 +12,7 @@
  */
 import { folderOf, type SkillRef } from "./manifest.ts";
 import type { Desired } from "./selection.ts";
+import { CLI_ROOT } from "./readers.ts";
 import { idOf, type InstallRecordView, type ParkKey, type ParkStatus, type PluginRecord, type Scope, type SkillRow } from "./inventory.ts";
 
 export type Op =
@@ -40,8 +41,12 @@ export type Parked = { parkId: string; key: ParkKey; managed?: SkillRef; status:
 
 const ORDER: Op["op"][] = ["unpark", "park", "swap", "install", "plugin", "manual"];
 const label = (key: ParkKey) => ("plugin" in key ? `${key.plugin} ${key.skill}` : "project" in key ? `${key.project} ${key.root}:${key.name}` : `${key.root}:${key.name}`);
+/** A folder in a scope's skills-CLI root, as a park key. */
+const cliKey = (scope: Scope, name: string): ParkKey => (scope === "global" ? { root: CLI_ROOT, name } : { project: scope.project, root: CLI_ROOT, name });
 /** Where an install-record entry lives on disk, as a park key. */
-export const recordKey = (rec: InstallRecordView[string]): ParkKey => (rec.scope === "global" ? { root: "agents", name: rec.dir } : { project: rec.scope.project, root: "agents", name: rec.dir });
+export const recordKey = (rec: InstallRecordView[string]): ParkKey => cliKey(rec.scope, rec.dir);
+/** The folder a skill fills on disk, as a park key: its recorded folder once installed, else the one the skills CLI's naming rule predicts. */
+export const slotKey = (rec: InstallRecordView[string] | undefined, name: string): ParkKey => (rec ? recordKey(rec) : cliKey("global", folderOf(name)));
 /** A row an agent reads now: not parked away, not a broken link. */
 export const live = (row: SkillRow | undefined): row is SkillRow => row !== undefined && row.state !== "parked" && row.state !== "missing";
 
@@ -83,8 +88,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     const dir = rec?.dir ?? folderOf(d.name);
     if (claimed.has(dir)) { warnings.add(`${d.ref} installs into the folder ${dir}, like another pick; only the first is installed.`); continue; }
     claimed.add(dir);
-    const key: ParkKey = rec ? recordKey(rec) : { root: "agents", name: dir };
-    const id = idOf(key);
+    const id = idOf(slotKey(rec, d.name));
     if (swapping.has(id)) continue;
     if (parkedByHand.has(id)) { warnings.add(`${d.ref} is selected, and also parked outside categories; it stays parked.`); continue; }
     const p = parks.get(id);
@@ -103,7 +107,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     // Nothing is installed over another skill, in any root: the skills CLI writes links into agents' folders too.
     const blocker = rows.find((r) => live(r) && r.where.scope === "global" && r.where.root !== "plugin" && r.dir === dir && !(rec && r.id === id) && !freed(r.id));
     if (blocker) {
-      const unmanaged = blocker.where.root === "agents" && !blocker.where.link && blocker.owner.kind === "yours";
+      const unmanaged = blocker.where.root === CLI_ROOT && !blocker.where.link && blocker.owner.kind === "yours";
       warnings.add(unmanaged
         ? `${d.ref} is present, not managed (${blocker.where.path}): hashstack leaves it alone. \`hashstack stack adopt ${blocker.id}\` hands it to hashstack.`
         : `${d.ref}: ${blocker.where.path} already holds a skill named ${dir}; not installing over it.`);
