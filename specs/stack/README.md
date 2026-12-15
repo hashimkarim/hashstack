@@ -244,7 +244,8 @@ These are carried into slices, not open questions:
 - **Windows parking** (junctions, copies). CI is Ubuntu-only, so this is a
   declared gap until a Windows runner exists.
 - **Astryx may rewrite its own installed skill** (it uses `astryx-managed`
-  markers). That shows as "modified locally", not as an error.
+  markers). hashstack doesn't track local edits, so this is not an error;
+  `skill update` reinstalls at the pin and drops such edits (its confirm says so).
 
 ## Decisions log
 
