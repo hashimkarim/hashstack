@@ -67,3 +67,50 @@ The Stack tab. Every action goes through the same lock and confirm.
 ## Feedback that would change this
 The user wants bulk actions (park all Figma skills), which would be a
 follow-up slice.
+
+## Outcome
+
+The Skills tab ships as `web/src/components/explorer.tsx`. It is a table
+(name, owner, the agents that read it, tokens, state) with search, filters
+for agent, owner, state and duplicates, a folder scope, and "Add project
+folder". A row opens a Sheet that shows SKILL.md in a `<pre>` as a React
+text node. Below the table are Claude's plugins, each with a switch, and the
+deleted skills, each with Restore. A drift banner appears per plugin.
+
+New CLI surface:
+- `skills show <id> [--json]`: a bounded read of 256 KB; a cut is reported
+  out of band.
+- `plugin list [--json]`: lists plugins that are off too.
+- `projects [add <folder>]`.
+- `skills --json` rows carry `parkRefused`, which comes from `pluginParkRefusal`
+  in `src/park.ts`, the same check park runs.
+- `status --json` gains `home`, `projects` and `deleted`.
+
+Explorer actions agree with apply. After each one, `stack apply --dry-run`
+is empty (tested):
+- Parking a category's pick unticks it (Custom).
+- Unparking a managed, unpicked skill ticks it again when exactly one
+  category offers it.
+- Deleting a pick, or a skill a connector brings, is refused.
+
+Calls this slice made where the spec was silent:
+- **Column order:** name, owner, read by, tokens, state. Read by and tokens
+  hide below 640 px.
+- **Near-duplicates:** shown inline, as "Similar" in the row and in the
+  sheet's Duplicates list. The "Duplicates only" filter includes them, like
+  `skills --dupes`.
+- **A parked skill's text isn't shown.** The reader says "unpark it to read
+  it", and the CLI refuses parked rows. Reading from the park store would
+  need a second reader path.
+- **`project-add {dir}` is the one action that takes a path.** The slice asks
+  for the field. The server checks only that it is an absolute string of at
+  most 1024 characters. The CLI runs `checkProjectDir`, which slice 10 is
+  extending.
+- **Plugins get their own list.** Disabled plugins have no rows, so without
+  it a plugin switched off could never be switched on again.
+- **The Sheet closes when an action is confirmed,** so the activity panel
+  isn't hidden behind it.
+- **Pre-existing panel issues, fixed:**
+  - The tab row wraps under 768 px instead of clipping.
+  - `main` gains bottom room while the activity panel is open.
+  - Each category gets its own shade in the token bar.

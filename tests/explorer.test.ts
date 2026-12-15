@@ -1,0 +1,259 @@
+// The Skills tab's API and the CLI behaviour behind it, in temp HOMEs: your
+// own skills (one a duplicate, one far over the reader's cap), a fixture
+// plugin through the fake `claude`, and the shipped manifest's categories
+// through the fake skills CLI.
+import { strict as assert } from "node:assert";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
+
+const PLUGIN = "fixture-plugin@fixture-mkt";
+const INLINE = "inline-plugin@fixture-mkt";
+const read = (p: string) => readFileSync(p, "utf8");
+
+function skill(dir: string, name: string, description: string, body = `The ${name} skill.`) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`);
+}
+
+// The server's CLI children inherit this environment: a throwaway HOME, and the fake `claude` first on PATH.
+const HOME = tempHome();
+const cache = (v: string) => join(HOME, ".claude", "plugins", "cache", "fixture-mkt", "fixture-plugin", v);
+const fakeList = join(HOME, ".claude", "fake-plugin-list.json");
+skill(join(HOME, ".claude", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.", "Read the merged PRs.\n\n<script>alert(1)</script>");
+skill(join(HOME, ".agents", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.");
+skill(join(HOME, ".claude", "skills", "sql-review"), "sql-review", "Review SQL migrations for locking.");
+// Far over 256 KB, in characters that take three bytes each, so the cap lands inside one.
+const BIG = `---\nname: big\ndescription: A large skill.\n---\n\n${"界".repeat(100_000)}\n`;
+mkdirSync(join(HOME, ".claude", "skills", "big"), { recursive: true });
+writeFileSync(join(HOME, ".claude", "skills", "big", "SKILL.md"), BIG);
+mkdirSync(join(cache("1.0.0"), ".claude-plugin"), { recursive: true });
+writeFileSync(join(cache("1.0.0"), ".claude-plugin", "plugin.json"), JSON.stringify({ name: "fixture-plugin", version: "1.0.0" }));
+skill(join(cache("1.0.0"), "skills", "alpha"), "alpha", "Plugin skill alpha.");
+skill(join(HOME, ".claude", "plugins", "marketplaces", "fixture-mkt", "plugins", "inline-plugin", "skills", "gamma"), "gamma", "Plugin skill gamma.");
+writeFileSync(join(HOME, ".claude", "plugins", "installed_plugins.json"), read(join(FIXTURES, "stack", "installed_plugins.json")).replaceAll("$HOME", HOME));
+cpSync(join(FIXTURES, "stack", "plugin-list.json"), fakeList);
+
+const env = isolatedEnv(HOME, { prepend: fakeBin(["claude"]).dir });
+for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
+Object.assign(process.env, env);
+const { startUi } = await import("../src/ui.ts");
+
+let ui: Awaited<ReturnType<typeof startUi>>;
+before(async () => {
+  ui = await startUi({ open: false, quiet: true });
+});
+after(() => ui.server.close());
+
+type Reply = { status: number; headers: Record<string, unknown>; body: string };
+function call(path: string, opts: { method?: string; token?: string | null; body?: unknown } = {}): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const payload = opts.body === undefined ? undefined : JSON.stringify(opts.body);
+    const req = request(
+      {
+        host: "127.0.0.1",
+        port: ui.port,
+        path,
+        method: opts.method ?? "GET",
+        headers: {
+          host: `127.0.0.1:${ui.port}`,
+          ...(opts.token === null ? {} : { "x-hashstack-token": opts.token ?? ui.token }),
+          ...(payload ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } : {}),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }));
+      },
+    );
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+type Row = { id: string; name: string; state: string; where: { path: string }; owner: { kind: string; plugin?: string }; parkRefused?: string };
+const listing = async () => JSON.parse((await call("/api/skills")).body) as { skills: Row[]; plugins: { id: string; enabled: boolean; parkRefused?: string }[] };
+const rows = async (name: string) => (await listing()).skills.filter((r) => r.name === name);
+const one = async (name: string) => {
+  const r = await rows(name);
+  assert.equal(r.length, 1, `${name}: ${r.length} rows`);
+  return r[0];
+};
+/** Runs one action and returns its exit code. */
+async function act(body: Record<string, unknown>): Promise<number> {
+  const r = await call("/api/action", { method: "POST", body });
+  assert.equal(r.status, 200, r.body);
+  return JSON.parse(r.body.trim().split("\n").at(-1)!).exit;
+}
+const config = () => JSON.parse(read(join(HOME, ".config", "hashstack", "config.json")));
+const state = async () => JSON.parse((await call("/api/state")).body);
+
+test("the skills list is the CLI's, with every plugin and why a plugin skill can't be parked; it needs the token", async () => {
+  assert.equal((await call("/api/skills", { token: null })).status, 403);
+  assert.equal((await call("/api/skill?id=000000000000", { token: null })).status, 403);
+  const { skills, plugins } = await listing();
+  assert.deepEqual(skills.map((r) => r.name).sort(), ["alpha", "big", "gamma", "release-notes", "release-notes", "sql-review"]);
+  assert.equal(skills.find((r) => r.name === "gamma")?.parkRefused, "park not supported for this plugin; turn the plugin off instead");
+  assert.equal(skills.find((r) => r.name === "alpha")?.parkRefused, undefined);
+  assert.deepEqual(plugins.map((p) => [p.id, p.enabled, Boolean(p.parkRefused)]), [[PLUGIN, true, false], [INLINE, true, true]]);
+});
+
+test("a skill's SKILL.md is served as plain text by id; paths and unknown ids are refused with fixed messages", async () => {
+  const notes = (await rows("release-notes")).find((r) => r.where.path.includes(".claude"))!;
+  const r = await call(`/api/skill?id=${notes.id}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["content-type"], "text/plain; charset=utf-8");
+  assert.equal(r.body, read(join(HOME, ".claude", "skills", "release-notes", "SKILL.md")));
+  assert.equal(r.headers["x-hashstack-truncated"], undefined);
+  // The CSP is the panel's, unchanged.
+  assert.match(String(r.headers["content-security-policy"]), /default-src 'none'; script-src 'self'; style-src 'self';/);
+
+  for (const id of ["../../etc/passwd", "claude:release-notes", join(HOME, ".claude", "skills", "sql-review"), "0123456789abc", ""]) {
+    const bad = await call(`/api/skill?id=${encodeURIComponent(id)}`);
+    assert.deepEqual([bad.status, bad.body], [400, "unknown skill\n"], id);
+  }
+  const stale = await call("/api/skill?id=0123456789ab");
+  assert.deepEqual([stale.status, stale.body], [404, "no readable SKILL.md for that id\n"]);
+});
+
+test("an oversized SKILL.md is cut at 256 KB on a character boundary, and the header says how big it is", async () => {
+  const r = await call(`/api/skill?id=${(await one("big")).id}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["x-hashstack-truncated"], String(Buffer.byteLength(BIG)));
+  assert.ok(Buffer.byteLength(r.body) <= 256 * 1024 && Buffer.byteLength(r.body) > 256 * 1024 - 3);
+  assert.ok(BIG.startsWith(r.body), "the text is the file's first 256 KB, with no character mangled");
+});
+
+test("explorer actions take ids only, never addresses or paths", async () => {
+  const bad = [
+    { action: "skill-park", id: "claude:sql-review" },
+    { action: "skill-park", id: join(HOME, ".claude", "skills", "sql-review") },
+    { action: "skill-park", id: "--yes" },
+    { action: "skill-unpark", id: 123 },
+    { action: "skill-delete", id: "0123456789abc" },
+    { action: "skill-restore", backup: "../x" },
+    { action: "skill-restore", id: "0123456789ab" },
+    { action: "plugin-set", id: "nope", enabled: false },
+    { action: "plugin-set", id: PLUGIN, enabled: "no" },
+    { action: "plugin-set", id: `${PLUGIN} --yes`, enabled: true },
+    { action: "project-add", dir: "relative/path" },
+    { action: "project-add", dir: "--yes" },
+    { action: "project-add", dir: `/${"a".repeat(1100)}` },
+  ];
+  for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
+  // A well-formed id the CLI doesn't know (stale) runs, and the CLI refuses it.
+  assert.equal(await act({ action: "skill-park", id: "0123456789ab" }), 1);
+});
+
+test("park and unpark from the panel: the row's state follows, the reader refuses a parked skill, and apply has nothing to do", async () => {
+  const { id } = await one("sql-review");
+  assert.equal(await act({ action: "skill-park", id }), 0);
+  assert.equal((await one("sql-review")).state, "parked");
+  const r = await call(`/api/skill?id=${id}`);
+  assert.deepEqual([r.status, r.body], [404, "no readable SKILL.md for that id\n"], "nothing from disk in the error");
+  const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });
+  assert.deepEqual(JSON.parse(plan.body).ops, []);
+  assert.equal(await act({ action: "skill-unpark", id }), 0);
+  assert.equal((await one("sql-review")).state, "active");
+  assert.deepEqual(config().parked, []);
+});
+
+test("delete keeps a backup that state lists, and restore puts the skill back", async () => {
+  const { id } = await one("sql-review");
+  assert.equal(await act({ action: "skill-delete", id }), 0);
+  assert.deepEqual(await rows("sql-review"), []);
+  const [backup] = (await state()).deleted;
+  assert.match(backup.id, new RegExp(`-${id}$`));
+  assert.equal(backup.origin, "~/.claude/skills/sql-review");
+  assert.equal(await act({ action: "skill-restore", backup: backup.id }), 0);
+  assert.equal((await one("sql-review")).state, "active");
+  assert.deepEqual((await state()).deleted, []);
+});
+
+test("a plugin switched off still lists, without its skills, and switches on again", async () => {
+  assert.equal(await act({ action: "plugin-set", id: PLUGIN, enabled: false }), 0);
+  let l = await listing();
+  assert.equal(l.plugins.find((p) => p.id === PLUGIN)?.enabled, false);
+  assert.ok(!l.skills.some((r) => r.name === "alpha"));
+  assert.equal(await act({ action: "plugin-set", id: PLUGIN, enabled: true }), 0);
+  l = await listing();
+  assert.equal(l.plugins.find((p) => p.id === PLUGIN)?.enabled, true);
+  assert.equal((await one("alpha")).state, "active");
+});
+
+test("a project folder is added through the CLI's check, and its skills are listed", async () => {
+  const project = tempHome();
+  skill(join(project, ".agents", "skills", "site-deploy"), "site-deploy", "Deploy this site.");
+  assert.equal(await act({ action: "project-add", dir: join(project, "missing") }), 1, "the CLI refuses a folder that doesn't exist");
+  assert.equal(await act({ action: "project-add", dir: HOME }), 1, "or the home folder");
+  assert.equal(await act({ action: "project-add", dir: project }), 0);
+  assert.deepEqual((await state()).projects, [project]);
+  assert.equal((await one("site-deploy")).state, "active");
+});
+
+test("drift: a plugin update brings a parked skill back; Park again parks the new copy, Keep it stops parking it", async () => {
+  /** What `claude plugin update` leaves: a new version folder with alpha, and the list pointing at it. */
+  const update = (to: string) => {
+    mkdirSync(join(cache(to), ".claude-plugin"), { recursive: true });
+    writeFileSync(join(cache(to), ".claude-plugin", "plugin.json"), JSON.stringify({ name: "fixture-plugin", version: to }));
+    skill(join(cache(to), "skills", "alpha"), "alpha", `Plugin skill alpha, version ${to}.`);
+    const list = JSON.parse(read(fakeList));
+    Object.assign(list.find((x: { id: string }) => x.id === PLUGIN), { version: to, installPath: `$HOME/.claude/plugins/cache/fixture-mkt/fixture-plugin/${to}` });
+    writeFileSync(fakeList, JSON.stringify(list, null, 2));
+  };
+  const { id } = await one("alpha");
+  assert.equal(await act({ action: "skill-park", id }), 0);
+  update("2.0.0");
+  assert.equal((await one("alpha")).state, "drifted");
+  assert.equal(await act({ action: "skill-park", id }), 0); // Park again
+  assert.equal((await one("alpha")).state, "parked");
+
+  update("3.0.0");
+  assert.equal((await one("alpha")).state, "drifted");
+  assert.equal(await act({ action: "skill-unpark", id }), 0); // Keep it
+  assert.equal((await one("alpha")).state, "active");
+  assert.deepEqual(config().parked, []);
+  const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });
+  assert.deepEqual(JSON.parse(plan.body).ops, []);
+});
+
+// ---------------------------------------------------------------- the CLI: explorer actions agree with apply
+
+function cli(h: string, args: string[]) {
+  const { node } = fakeBin(["npx"]);
+  return spawnSync(node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(h), HASHSTACK_FAKE_LOG: join(h, "fake.log") } });
+}
+const ok = (r: ReturnType<typeof cli>) => {
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  return r.stdout;
+};
+const cliRow = (h: string, name: string) => (JSON.parse(ok(cli(h, ["skills", "--json"]))) as Row[]).find((r) => r.name === name)!;
+const nothingToDo = (h: string) => assert.deepEqual(JSON.parse(ok(cli(h, ["stack", "apply", "--dry-run", "--json"]))).ops, []);
+
+test("parking a category's pick unticks it there (Custom); unparking ticks it again; deleting a pick is refused", () => {
+  const h = tempHome();
+  mkdirSync(join(h, ".claude"));
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  const { id } = cliRow(h, "frontend-design");
+
+  const del = cli(h, ["delete", id, "--yes"]);
+  assert.equal(del.status, 1);
+  assert.match(del.stderr, /picked in design, so apply would install it again; park it first/);
+
+  const out = ok(cli(h, ["park", id, "--yes"]));
+  assert.match(out, /parking it unticks it there, so .* becomes Custom/);
+  assert.deepEqual(load(h).categories.design, { custom: ["unslop:unslop"] });
+  assert.deepEqual(load(h).parked, [], "a pick dropped is parked by the plan, not listed as an explicit park");
+  assert.equal(cliRow(h, "frontend-design").state, "parked");
+  nothingToDo(h);
+
+  ok(cli(h, ["unpark", id, "--yes"]));
+  assert.deepEqual(load(h).categories.design, { custom: ["unslop:unslop", "anthropic-skills:frontend-design"] });
+  assert.equal(cliRow(h, "frontend-design").state, "active");
+  assert.equal(JSON.parse(ok(cli(h, ["stack", "--json"]))).categories.find((c: { id: string }) => c.id === "design").mode.preset, "frontend-design-unslop");
+  nothingToDo(h);
+});
+const load = (h: string) => JSON.parse(read(join(h, ".config", "hashstack", "config.json")));

@@ -35,9 +35,14 @@ const SWATCH: Record<Layer["kind"], string> = {
   own: "bg-own",
 }
 
+// Each category gets its own shade of the category colour, so neighbours in the bar stay apart.
+const CATEGORY_SHADES = ["bg-category", "bg-category/65", "bg-category/40", "bg-category/80", "bg-category/50", "bg-category/25"]
+
 function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
   const ls = layers(s)
   const total = ls.reduce((n, l) => n + l.bytes, 0)
+  const categories = ls.filter((l) => l.kind === "category")
+  const swatch = (l: Layer) => (l.kind === "category" ? CATEGORY_SHADES[categories.indexOf(l) % CATEGORY_SHADES.length] : SWATCH[l.kind])
   return (
     <section aria-labelledby="stack-title" className="flex flex-col gap-3">
       <h2 id="stack-title" className="text-xs font-medium text-muted-foreground">
@@ -49,13 +54,13 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
       {/* One bar, the core first: each layer is as wide as its share of the bill. */}
       <div id="bar" aria-hidden="true" className="flex h-2 gap-px overflow-hidden rounded-full bg-muted">
         {ls.map((l) => (
-          <span key={l.label} className={SWATCH[l.kind]} style={{ flexGrow: l.bytes }} title={`${l.label}: ≈ ${fmt(tokens(l.bytes))} tokens`} />
+          <span key={l.label} className={swatch(l)} style={{ flexGrow: l.bytes }} title={`${l.label}: ≈ ${fmt(tokens(l.bytes))} tokens`} />
         ))}
       </div>
       <ol id="column" aria-label={`About ${fmt(tokens(total))} tokens loaded into every session`} className="flex flex-col gap-0.5 text-sm">
         {ls.map((l) => (
           <li key={l.label} className="flex items-center gap-2 py-0.5">
-            <span className={cn("size-2 shrink-0 rounded-[3px]", SWATCH[l.kind])} />
+            <span className={cn("size-2 shrink-0 rounded-[3px]", swatch(l))} />
             <span className="min-w-0 flex-1 truncate">
               {l.target ? (
                 <button type="button" className="hover:underline underline-offset-3" onClick={() => onJump(l.target!)}>
