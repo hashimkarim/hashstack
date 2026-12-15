@@ -61,7 +61,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
   const parks = new Map(parked.map((p) => [p.parkId, p]));
   const wanted = new Set<string>();
   const both = (p: Parked) => warnings.add(`${label(p.key)} is in place and parked, and the two copies differ (park ${p.parkId}). Compare them, remove the one you don't want, then apply again.`);
-  const installs = new Map<string, Extract<Op, { op: "install" }>>();
+  const installs = new Map<string, InstallOp>();
   const claimed = new Set<string>();
   const parkedByHand = new Set(want.parked.map(idOf));
   // Managed skills nobody selects, by folder id: this plan parks them, so they don't block a pick for the same folder.
@@ -113,12 +113,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
         : `${d.ref}: ${blocker.where.path} already holds a skill named ${dir}; not installing over it.`);
       continue;
     }
-    const scope = rec?.scope ?? "global";
-    const batch = `${d.repo}\0${d.pin}\0${scope === "global" ? "" : scope.project}`;
-    const op = installs.get(batch) ?? { op: "install", repo: d.repo, ref: d.pin, names: [], refs: [], scope };
-    op.names.push(d.name);
-    op.refs.push(d.ref);
-    installs.set(batch, op);
+    batch(installs, d, rec?.scope ?? "global");
   }
 
   // Everything that should be parked: managed skills nobody selects, parks made outside categories, and every park already in the store.
@@ -159,6 +154,41 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
   for (const m of want.manual) ops.push({ op: "manual", ...m });
   ops.sort((a, b) => ORDER.indexOf(a.op) - ORDER.indexOf(b.op));
   return { ops, warnings: [...warnings] };
+}
+
+type InstallOp = Extract<Op, { op: "install" }>;
+/** Adds a skill to its install step: one `npx` per repo, pin and scope. */
+function batch(installs: Map<string, InstallOp>, d: Desired, scope: Scope) {
+  const key = `${d.repo}\0${d.pin}\0${scope === "global" ? "" : scope.project}`;
+  const op = installs.get(key) ?? { op: "install", repo: d.repo, ref: d.pin, names: [], refs: [], scope };
+  op.names.push(d.name);
+  op.refs.push(d.ref);
+  installs.set(key, op);
+}
+
+/**
+ * Try: picks installed into one project only, beside whatever is there.
+ * Unlike plan() nothing is parked; a pick tried here before and still in
+ * place is left as it is, a pick parked in the project is left parked, and
+ * nothing is installed over what `held` says occupies the folder (any
+ * entry in a root an agent reads in the project).
+ */
+export function planInto(project: string, picks: Desired[], record: InstallRecordView, parkedIds: Set<string>, held: (folder: string) => string | undefined, manual: Want["manual"] = []): { ops: Op[]; warnings: string[] } {
+  const scope: Scope = { project };
+  const warnings: string[] = [];
+  const claimed = new Set<string>();
+  const installs = new Map<string, InstallOp>();
+  for (const d of picks) {
+    const folder = folderOf(d.name);
+    if (claimed.has(folder)) { warnings.push(`${d.ref} installs into the folder ${folder}, like another pick; only the first is installed.`); continue; }
+    claimed.add(folder);
+    const there = held(folder);
+    if (record[d.ref]?.dir === folder && there) continue; // tried here before and still in place
+    if (parkedIds.has(idOf(cliKey(scope, folder)))) { warnings.push(`${d.ref} is parked in this project; unpark it from the skill list instead.`); continue; }
+    if (there) { warnings.push(`${d.ref}: ${there} already holds a skill named ${folder}; not installing over it.`); continue; }
+    batch(installs, d, scope);
+  }
+  return { ops: [...installs.values(), ...manual.map((m): Op => ({ op: "manual", ...m }))], warnings };
 }
 
 /** One line per step, for previews and progress. `origin` names a park by where it came from. */

@@ -37,3 +37,7 @@ export const READERS: Record<AgentId, { user: Reads; project: Reads; plugins?: C
   // The docs URL now redirects elsewhere.
   cursor: { user: { cursor: "unconfirmed", agents: "unconfirmed" }, project: { agents: "unconfirmed", cursor: "unconfirmed" } },
 };
+
+/** The roots some agent reads in HOME, and in a project folder, in ROOTS order. */
+export const USER_ROOTS = (Object.keys(ROOTS) as ReaderRoot[]).filter((r) => Object.values(READERS).some((x) => r in x.user));
+export const PROJECT_ROOTS = (Object.keys(ROOTS) as ReaderRoot[]).filter((r) => Object.values(READERS).some((x) => r in x.project));

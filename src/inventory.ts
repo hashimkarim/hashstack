@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import type { SkillRef } from "./manifest.ts";
-import { CLI_ROOT, READERS, ROOTS, type AgentId, type Confidence, type ReaderRoot } from "./readers.ts";
+import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS, USER_ROOTS, type AgentId, type Confidence, type ReaderRoot } from "./readers.ts";
 
 export type Scope = "global" | { project: string };
 /** What park.ts moves: a folder in a reader root, or a skill inside a Claude plugin. A row's id is idOf(its key). */
@@ -200,11 +200,8 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
     }
   };
 
-  const keys = <T extends "user" | "project">(k: T) => [...new Set(Object.values(READERS).flatMap((r) => Object.keys(r[k])))] as ReaderRoot[];
-  const userRoots = (Object.keys(ROOTS) as ReaderRoot[]).filter((r) => keys("user").includes(r));
-  const projectRoots = (Object.keys(ROOTS) as ReaderRoot[]).filter((r) => keys("project").includes(r));
-  walk(home, "global", userRoots);
-  for (const project of opts.projects ?? []) walk(project, { project }, projectRoots);
+  walk(home, "global", USER_ROOTS);
+  for (const project of opts.projects ?? []) walk(project, { project }, PROJECT_ROOTS);
   for (const p of (opts.plugins ?? NO_PLUGINS).installed()) if (p.enabled !== false) pluginSkills(p); // "unknown" may be loaded, so it is listed
 
   // The skills CLI installs a real folder in .agents; a link there, or a same-name folder elsewhere, is the user's own.

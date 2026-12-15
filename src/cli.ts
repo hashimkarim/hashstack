@@ -17,13 +17,13 @@ import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
-import { CLI_ROOT, READERS, ROOTS, type AgentId, type ReaderRoot } from "./readers.ts";
+import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS, type AgentId } from "./readers.ts";
 import { picksOf, toggle, type Choice } from "./selection.ts";
-import { COMMIT, folderOf, refOf, splitRef, type SkillRef, type Source } from "./manifest.ts";
+import { COMMIT, offerOf, refOf, splitRef, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
 import { checkProjectDir, load as loadStack, save as saveStack, type StackConfig } from "./stack-config.ts";
-import { describe, recordKey, type Op } from "./plan.ts";
+import { describe, planInto, recordKey } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, managedIn, record } from "./install-record.ts";
 import { checkPick, compareState, deleteRefusal, listedRow, manualChanges, ownersRecord, parkRefusal, pinsOf, planOf, preview, readState, sourceListings, sourcesOf, stackState, cardSource, type Place, type StackPlan } from "./stack-state.ts";
@@ -1025,34 +1025,10 @@ async function cmdTry(rest: string[], mode: Mode) {
     const picks = preset ? preset.picks : values;
     if (!preset) for (const ref of picks) checkPick(HOME, manifest, ref);
 
-    const scope = { project };
-    const record = managedIn(HOME, scope);
-    const parkedIds = new Set(listParked(HOME).map((m) => m.parkId));
-    const roots = [...new Set(Object.values(READERS).flatMap((r) => Object.keys(r.project)))] as ReaderRoot[];
-    const warnings: string[] = [];
-    const claimed = new Set<string>();
-    const installs = new Map<string, Extract<Op, { op: "install" }>>();
-    for (const ref of picks) {
-      const { source, name } = splitRef(ref);
-      const s = manifest.sources[source] as Extract<Source, { kind: "skills-cli" }>;
-      const folder = folderOf(name);
-      if (claimed.has(folder)) { warnings.push(`${ref} installs into the folder ${folder}, like another pick; only the first is installed.`); continue; }
-      claimed.add(folder);
-      const held = roots.map((r) => join(project, ROOTS[r], folder)).find((p) => existsSync(p));
-      if (record[ref]?.dir === folder && held) continue; // tried here before and still in place
-      if (parkedIds.has(idOf({ project, root: "agents", name: folder }))) { warnings.push(`${ref} is parked in this project; unpark it from the skill list instead.`); continue; }
-      if (held) { warnings.push(`${ref}: ${held} already holds a skill named ${folder}; not installing over it.`); continue; }
-      const batch = `${s.repo}\0${s.ref}`;
-      const op = installs.get(batch) ?? { op: "install", repo: s.repo, ref: s.ref, names: [], refs: [], scope };
-      op.names.push(name);
-      op.refs.push(ref);
-      installs.set(batch, op);
-    }
-    const ops: Op[] = [...installs.values()];
-    for (const m of preset?.manual ?? []) {
-      const s = manifest.sources[m];
-      if (s?.kind === "manual") ops.push({ op: "manual", source: m, note: `${s.note} (${s.url})` });
-    }
+    const desired = picks.map((ref) => { const { source, name } = offerOf(manifest.sources, ref)!; return { ref, repo: source.repo, pin: source.ref, name }; });
+    const manual = (preset?.manual ?? []).flatMap((m) => { const s = manifest.sources[m]; return s?.kind === "manual" ? [{ source: m, note: `${s.note} (${s.url})` }] : []; });
+    const held = (folder: string) => PROJECT_ROOTS.map((r) => join(project, ROOTS[r], folder)).find((p) => existsSync(p));
+    const { ops, warnings } = planInto(project, desired, managedIn(HOME, { project }), new Set(listParked(HOME).map((m) => m.parkId)), held, manual);
     const origin = () => undefined;
     const lines = ops.map((op) => describe(op, origin));
     if (mode.json) return console.log(JSON.stringify({ ops, lines, warnings, notices: [] }, null, 2));
