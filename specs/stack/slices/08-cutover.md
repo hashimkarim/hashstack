@@ -63,7 +63,8 @@ presets, Custom by ticking, Off.
 ## Verification
 - All the standing gates.
 - `grep -rn "bundles.json\|cmdEnable\|\"enable\"" src web/src desktop scripts`
-  finds nothing.
+  finds only `src/plugins.ts`'s Claude subcommand (`claude plugin enable`),
+  which isn't the bundle model.
 - Visual:
   - Brave shots `stack-dark`, `stack-light`, `stack-narrow`, `setup-categories`
     and `stack-apply-confirm`, plus the Tauri shots.

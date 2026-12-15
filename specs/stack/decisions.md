@@ -232,3 +232,42 @@ stands until they answer).
 - Open for later: two picks for the same folder can't be swapped by apply
   (the old one's park blocks the new one) — slice 10. A moved pin doesn't
   reinstall a managed skill — slice 12.
+
+## Slice 08
+
+- **The e2e and gpui tests run the CLI through a copy of Node with the fake
+  npx beside it,** not just the fake first on PATH. *Sound.* The CLI runs the
+  npx beside its own Node (slice 01's finding).
+- **The fake npx makes up a synthetic skill for a pinned repo without a
+  fixture,** so any category installs offline. *Sound.*
+- **Apply shows the real plan first: `stack … --dry-run [--json]` and
+  `POST /api/preview`.** *Sound.* The confirm lists exactly what will run.
+- **`stack pick` takes adds and drops in one call.** *Sound.* One card edit is
+  one apply.
+- **`stack/connectors.json` reuses the manifest's source shape and may not
+  repeat a manifest source id.** *Sound.*
+- **Each skill in `status --json` carries a state (installed, parked,
+  unmanaged, absent); `skills` names the owning category or connector.**
+  *Sound.*
+- **Saving config writes only version 2 fields;** an old config's keys
+  disappear on first save. *Sound.* The user chose no compatibility.
+- **`init` asks per category, then shows one preview and runs one apply.**
+  *Sound.*
+- **The skill checklist is always visible in each card** (card density was
+  delegated). *User:* the slice's fallback is select-only with the checklist
+  behind "Customise", if the card reads as too busy.
+- **gpui's switch turns on the recommended preset or Off; coming-soon
+  categories get no button; its confirm text wraps.** *Sound.*
+- **The categories badge counts every manifest category, coming-soon
+  included.** *Sound.*
+- **The grep gate keeps one known hit: `claude plugin enable` in
+  `src/plugins.ts`.** *Sound, changed at integration:* the agent had split
+  the literal to dodge the grep; a gate is not something to code around.
+- **Tauri shots aren't committed:** the e2e keeps the real PATH, so they show
+  which agents this machine has installed. *Sound.*
+- **Visual review (non-blocking):** the after shots were checked at
+  integration and by an unprimed critique (fixes landed in the slice). The
+  human review window is the handback; accepted on the evidence meanwhile.
+  Pre-existing panel issues the critique raised (narrow tab row clips
+  "Deploy targets", the activity panel covers the last card, one colour for
+  every category in the token bar) are left for the explorer slice.

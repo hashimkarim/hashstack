@@ -16,13 +16,14 @@ and plugin on/off. Switching a profile re-applies all of it.
 
 ## Next Agent Prompt
 
-*Last updated 2026-12-15. Status: slices 01–07 done; slice 08 (the cutover) is next. Slice 07's overlap with the bundle model is live: cut no tag until 08 lands.*
+*Last updated 2026-12-15. Status: slices 01–08 done; the bundle model is gone. 09, 10 and 11 are next and can run in parallel; 12 follows 09.*
 
 You are implementing this feature in this repo. Read this README, then
 [data.md](data.md) (every data shape), [research.md](research.md) and
 [assets/probes.md](assets/probes.md) (what the real tools were recorded
-doing). Then pick up at [slice 08](slices/08-cutover.md), and do one slice
-per pass:
+doing). Then pick up at [slice 09](slices/09-explorer.md),
+[10](slices/10-upstream-compare-try.md) and [11](slices/11-profiles.md),
+which don't depend on each other, and do one slice per pass:
 
 1. Change the docs that slice names first.
 2. Write the slice's code and tests. Tests run the CLI under `isolatedEnv()`
@@ -37,8 +38,6 @@ If a slice starts changing things outside its seam, stop and split it here
 first (write-spec: reslice when the work says so).
 
 **Warnings**
-- Slices 07 and 08 belong together: **cut no version tag between them**.
-  Slice 07 adds the new model next to the old one; slice 08 deletes the old one.
 - Never run an install, park or delete against the real HOME. Tests and probes
   use `isolatedEnv()`; a manual probe uses `env -i HOME=<tmp> …`.
 - **Never call `skills remove`.** Slice 01 showed it deletes same-name folders
@@ -55,7 +54,7 @@ first (write-spec: reslice when the work says so).
 - [x] 05 Installer adapter, install record and park store ([slice](slices/05-install-and-park.md))
 - [x] 06 Plugin adapter, plugin-skill parking and drift ([slice](slices/06-plugins.md))
 - [x] 07 Planner, executor and `stack` commands, added beside the old model ([slice](slices/07-plan-apply-cli.md))
-- [ ] 08 Cutover: the bundle model is deleted; Stack tab, setup, gpui, e2e ([slice](slices/08-cutover.md))
+- [x] 08 Cutover: the bundle model is deleted; Stack tab, setup, gpui, e2e ([slice](slices/08-cutover.md))
 - [ ] 09 Explorer in the panel ([slice](slices/09-explorer.md))
 - [ ] 10 Show everything upstream, Compare, Try in one project ([slice](slices/10-upstream-compare-try.md))
 - [ ] 11 Stack profiles and the Minimal example ([slice](slices/11-profiles.md))

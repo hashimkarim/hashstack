@@ -61,8 +61,8 @@ export function installed(home: string, run: Runner): PluginRecord[] {
   return onePerId(fromClaude(run) ?? fromFile(home));
 }
 
-/** Claude's subcommand that turns a plugin on (`enable`) or off (`disable`). */
-export const switchVerb = (on: boolean) => `${on ? "en" : "dis"}able`;
+/** Claude's subcommand that turns a plugin on or off. */
+export const switchVerb = (on: boolean) => (on ? "enable" : "disable");
 
 /**
  * Turns a plugin on or off with `claude plugin enable|disable <id>`, the
