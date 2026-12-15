@@ -16,7 +16,7 @@ export type ParkKey =
   | { root: ReaderRoot; name: string }
   | { project: string; root: ReaderRoot; name: string }
   | { plugin: string; skill: string };
-export type InstallRecordView = Record<SkillRef, { dir: string; scope: Scope }>;
+export type InstallRecordView = Record<SkillRef, { dir: string; scope: Scope; ref?: string }>;
 /** Where a park in the store stands; park.ts parkStatus() says which. */
 export type ParkStatus = "parked" | "unfinished" | "back" | "both" | "empty";
 /**
@@ -49,6 +49,10 @@ export type SkillRow = {
   state: "active" | "parked" | "drifted" | "modified" | "missing";
   duplicates: string[];
   near: { id: string; score: number }[];
+  /** A skill hashstack installed whose recorded commit isn't its source's pin now. */
+  behind?: { have: string; pin: string };
+  /** Your own skill whose skills-lockfile entry names a source, so `skills update` can move it (unpinned). */
+  tracked?: { source: string };
 };
 export type ScanOptions = {
   /** Project folders to scan (config.projects); nothing is crawled. */
@@ -60,6 +64,10 @@ export type ScanOptions = {
   connected?: Record<SkillRef, string>;
   parked?: ParkKey[];
   plugins?: PluginPort;
+  /** The commit each offered ref is pinned at now (manifest and connectors). */
+  pins?: Record<SkillRef, string>;
+  /** Folders in ~/.agents/skills whose global skills-lockfile entry names a source, mapped to it. */
+  tracked?: Record<string, string>;
 };
 
 /** A skill's stable id, and its park id: holds no home path, so it is the same across temp HOMEs. */
@@ -199,18 +207,25 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
   for (const project of opts.projects ?? []) walk(project, { project }, projectRoots);
   for (const p of (opts.plugins ?? NO_PLUGINS).installed()) if (p.enabled !== false) pluginSkills(p); // "unknown" may be loaded, so it is listed
 
+  // The skills CLI installs a real folder in .agents; a link there, or a same-name folder elsewhere, is the user's own.
+  const recordOf = (dir: string, where: Entry) =>
+    where.root === "agents" && !where.link ? Object.entries(opts.installRecord ?? {}).find(([, rec]) => rec.dir === dir && sameScope(rec.scope, where.scope)) : undefined;
   const ownerOf = (dir: string, where: Entry, plugin?: string): Owner => {
     if (plugin) return { kind: "plugin", plugin };
-    // The skills CLI installs a real folder in .agents; a link there, or a same-name folder elsewhere, is the user's own.
-    if (where.root === "agents" && !where.link) {
-      for (const [ref, rec] of Object.entries(opts.installRecord ?? {})) {
-        if (rec.dir !== dir || !sameScope(rec.scope, where.scope)) continue;
-        const category = opts.selected?.[ref];
-        const connector = opts.connected?.[ref];
-        return category ? { kind: "category", category, ref } : connector ? { kind: "connector", connector } : { kind: "managed-unselected", ref };
-      }
-    }
-    return { kind: "yours" };
+    const hit = recordOf(dir, where);
+    if (!hit) return { kind: "yours" };
+    const ref = hit[0];
+    const category = opts.selected?.[ref];
+    const connector = opts.connected?.[ref];
+    return category ? { kind: "category", category, ref } : connector ? { kind: "connector", connector } : { kind: "managed-unselected", ref };
+  };
+  /** behind for a managed skill whose pin moved; tracked for your own skill the global lockfile names a source for. */
+  const updates = (row: SkillRow) => {
+    const hit = recordOf(row.dir, row.where);
+    const pin = hit && opts.pins?.[hit[0]];
+    if (hit && pin && hit[1].ref && hit[1].ref !== pin) row.behind = { have: hit[1].ref, pin };
+    const source = opts.tracked?.[row.dir];
+    if (row.owner.kind === "yours" && row.where.root === "agents" && !row.where.link && row.where.scope === "global" && row.state !== "parked" && source) row.tracked = { source };
   };
 
   const rows: SkillRow[] = [];
@@ -229,6 +244,7 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
       duplicates: [], near: [],
     };
     row.id = idOf(keyOf(row));
+    updates(row);
     rows.push(row);
     for (const e of g.entries) byKey.set(idOf(keyOf({ where: e, owner: row.owner, dir: g.skill ?? basename(e.path) })), row);
   }
@@ -242,11 +258,13 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
     const scope: Scope = "project" in key ? { project: key.project } : "global";
     const path = plugin ? "" : join(scope === "global" ? home : scope.project, ROOTS[key.root], dir);
     const where: Entry = plugin ? { scope, root: "plugin", path } : { scope, root: key.root, path };
-    rows.push({
+    const row: SkillRow = {
       id, name: dir, dir, description: "", bytes: 0, tokens: 0,
       where, owner: ownerOf(dir, where, plugin ? key.plugin : undefined),
       readers: [], state: "parked", duplicates: [], near: [],
-    });
+    };
+    updates(row);
+    rows.push(row);
   }
 
   for (const r of rows) r.duplicates = rows.filter((o) => o !== r && o.name === r.name).map((o) => o.id);

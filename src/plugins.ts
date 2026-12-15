@@ -85,3 +85,14 @@ export function setEnabled(id: string, on: boolean, run: Runner): { changed: boo
   if (state() !== on) throw new Error(`claude plugin ${verb} ${id} succeeded, but the plugin is still ${on ? "off" : "on"}`);
   return { changed: true };
 }
+
+/**
+ * `claude plugin update <id>`, Claude's own update. No `-y`: a command the
+ * marketplace declares is for a person to accept, so without a terminal
+ * Claude refuses and says why. The caller checks for skills it brought back.
+ */
+export function update(id: string, run: Runner, opts: { stream?: boolean } = {}): void {
+  if (!PLUGIN.test(id)) throw new Error(`not a plugin id: ${JSON.stringify(id)} (expected <plugin>@<marketplace>)`);
+  const r = run("claude", ["plugin", "update", id], { stream: opts.stream });
+  if (r.code !== 0) throw new Error(`claude plugin update ${id} failed${(r.stderr || r.stdout).trim() ? `: ${(r.stderr || r.stdout).trim()}` : ""}`);
+}

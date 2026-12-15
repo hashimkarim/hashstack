@@ -220,6 +220,18 @@ test("drift: a plugin update brings a parked skill back; Park again parks the ne
   assert.deepEqual(JSON.parse(plan.body).ops, []);
 });
 
+test("skill-update takes an id only and runs skill update; the CLI refuses what it can't update", async () => {
+  for (const id of ["claude:sql-review", join(HOME, ".claude", "skills", "sql-review"), "--yes", 7]) {
+    assert.equal((await call("/api/action", { method: "POST", body: { action: "skill-update", id } })).status, 400, String(id));
+  }
+  assert.equal(await act({ action: "skill-update", id: "0123456789ab" }), 1, "a stale id runs, and the CLI refuses it");
+  assert.equal(await act({ action: "skill-update", id: (await one("sql-review")).id }), 1, "upstream unknown: no lockfile entry names a source");
+  const r = await call("/api/action", { method: "POST", body: { action: "skill-update", id: (await one("alpha")).id } });
+  assert.match(r.body, /"command":"hashstack skill update [0-9a-f]{12} --yes"/);
+  assert.equal(JSON.parse(r.body.trim().split("\n").at(-1)!).exit, 0, r.body);
+  assert.equal((await one("alpha")).state, "active");
+});
+
 // ---------------------------------------------------------------- the CLI: explorer actions agree with apply
 
 function cli(h: string, args: string[]) {

@@ -3,7 +3,7 @@
  * hashstack — a curated agent stack you can keep or customize.
  *
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
- * Commands: init, status, skills, stack, connectors, connect, disconnect,
+ * Commands: init, status, skills, skill update, stack, connectors, connect, disconnect,
  * deploy, doctor, update, rewire, secrets, park, unpark, delete, plugin, projects.
  * Nothing is changed without confirmation; status, skills and doctor are read-only.
  */
@@ -19,13 +19,13 @@ import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type Plu
 import { READERS, type AgentId } from "./readers.ts";
 import { folderOf, picksOf, resolve as resolveStack, sameName, toggle, type Choice, type Desired } from "./selection.ts";
 import { COMMIT, loadConnectors, loadManifest, refOf, splitRef, type Category, type SkillRef, type Source } from "./manifest.ts";
-import { findLockEntry, lockOf } from "./skills-cli.ts";
+import { findLockEntry, install, lockOf, lockSources, updateTracked } from "./skills-cli.ts";
 import { checkProjectDir, load as loadStack, notice as configNotice, projectDirs, save as saveStack, type StackConfig } from "./stack-config.ts";
 import { describe, live, plan, recordKey, type Want } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, record } from "./install-record.ts";
 import { spawnRunner } from "./run.ts";
-import { installed as installedPlugins, setEnabled, switchVerb } from "./plugins.ts";
+import { installed as installedPlugins, setEnabled, switchVerb, update as updatePlugin } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
 import { listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, pluginParkRefusal, parkStatus, parkStore, parseAddress, readParkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
@@ -208,8 +208,19 @@ const claudePlugins: PluginPort = { installed: () => (pluginRecords ??= installe
 const skillRows = (plugins: PluginPort = NO_PLUGINS) => {
   const cfg = loadStack(HOME);
   const { selected, connected } = owners(cfg);
-  return scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, cfg).dirs, installRecord: managed(HOME), selected, connected });
+  const pins = Object.fromEntries(Object.entries(offers()).map(([ref, o]) => [ref, o.pin]));
+  const tracked = lockSources(lockOf(HOME, "global", process.env));
+  return scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, cfg).dirs, installRecord: managed(HOME), selected, connected, pins, tracked });
 };
+
+/** Every skill the manifest and the connectors offer, with the repo and commit it is pinned at now. */
+function offers(): Record<SkillRef, { repo: string; pin: string; name: string }> {
+  const manifest = loadManifest(ROOT);
+  const sources: [string, Source][] = [...Object.entries(manifest.sources), ...Object.entries(loadConnectors(ROOT, manifest)).map(([id, c]): [string, Source] => [id, c.source])];
+  const out: Record<SkillRef, { repo: string; pin: string; name: string }> = {};
+  for (const [sid, s] of sources) if (s.kind === "skills-cli") for (const o of s.offer) out[refOf(sid, o.name)] = { repo: s.repo, pin: s.ref, name: o.name };
+  return out;
+}
 
 // ---------------------------------------------------------------- state (machine-readable)
 /** A rule file's text without hashstack's own lines: the marked block and the core and overlay imports. */
@@ -304,7 +315,7 @@ function cmdSkills(rest: string[]) {
   const agent = flag("--agent");
   const owner = flag("--owner");
   if ((agent !== undefined && !(agent in READERS)) || (owner !== undefined && !OWNERS.includes(owner as SkillRow["owner"]["kind"]))) {
-    console.error(`usage: hashstack skills [--json] [--agent ${Object.keys(READERS).join("|")}] [--owner ${OWNERS.join("|")}] [--parked] [--dupes]`);
+    console.error(`usage: hashstack skills [--json] [--agent ${Object.keys(READERS).join("|")}] [--owner ${OWNERS.join("|")}] [--parked] [--dupes] [--behind]`);
     process.exitCode = 1;
     return;
   }
@@ -314,15 +325,19 @@ function cmdSkills(rest: string[]) {
     (agent === undefined || r.readers.some((x) => x.agent === (agent as AgentId))) &&
     (owner === undefined || r.owner.kind === owner) &&
     (!rest.includes("--parked") || r.state === "parked") &&
-    (!rest.includes("--dupes") || r.duplicates.length > 0 || r.near.length > 0));
+    (!rest.includes("--dupes") || r.duplicates.length > 0 || r.near.length > 0) &&
+    (!rest.includes("--behind") || r.behind !== undefined));
   if (rest.includes("--json")) return console.log(JSON.stringify(rows.map((r) => { const why = refusal(r); return why ? { ...r, parkRefused: why } : r; }), null, 2));
   if (!rows.length) return console.log("no skills found");
   for (const r of rows) {
-    const owned = r.owner.kind === "category" ? `category ${r.owner.category}` : r.owner.kind === "plugin" ? `plugin ${r.owner.plugin}` : r.owner.kind === "connector" ? `connector ${r.owner.connector}` : r.owner.kind;
-    const flags = [r.state === "active" ? "" : r.state, r.duplicates.length ? "duplicate" : "", r.near.length ? "near-duplicate" : ""].filter(Boolean).join(", ");
+    const version = r.owner.kind === "plugin" ? records.find((p) => p.id === (r.owner as { plugin: string }).plugin)?.version : undefined;
+    const owned = r.owner.kind === "category" ? `category ${r.owner.category}` : r.owner.kind === "plugin" ? `plugin ${r.owner.plugin}${version ? ` ${version}` : ""}` : r.owner.kind === "connector" ? `connector ${r.owner.connector}` : r.owner.kind;
+    const flags = [r.state === "active" ? "" : r.state, r.duplicates.length ? "duplicate" : "", r.near.length ? "near-duplicate" : "", r.behind ? "update available" : ""].filter(Boolean).join(", ");
     console.log(`${String(r.tokens).padStart(6)}  ${r.name}${flags ? `  [${flags}]` : ""}`);
     console.log(`        ${owned} · ${tilde(HOME, r.where.path)}${r.where.link ? ` -> ${tilde(HOME, r.where.link)}` : ""}`);
     console.log(`        read by: ${r.readers.map((x) => (x.confidence === "documented" ? x.agent : `${x.agent} (${x.confidence})`)).join(", ") || "no agent"}`);
+    if (r.behind) console.log(`        installed at ${r.behind.have.slice(0, 12)}, pinned at ${r.behind.pin.slice(0, 12)} (hashstack skill update ${r.id})`);
+    else if (r.tracked) console.log(`        from ${r.tracked.source}, not pinned by hashstack (hashstack skill update ${r.id} runs skills update)`);
     const why = refusal(r);
     if (why && r.owner.kind === "plugin") console.log(`        ${why}${why === NOT_PARKABLE ? ` (hashstack plugin off ${r.owner.plugin})` : ""}`);
   }
@@ -444,6 +459,9 @@ async function cmdUpdate(assumeYes: boolean) {
   // curated manifest moves, never by an unpinned `skills update`.
   const cfg = loadStack(HOME);
   if (Object.values(cfg.categories).some((c) => c !== "off") || cfg.connected.length) await cmdStack(["apply"], assumeYes);
+  // A count only: a skill moves to a new pin when you ask (hashstack skill update <id>).
+  const behind = skillRows().filter((r) => r.behind).length;
+  if (behind) console.log(`${behind} skill${behind === 1 ? " is" : "s are"} behind the manifest's pin: hashstack skills --behind lists them, hashstack skill update <id> updates one`);
   console.log("overlay untouched:", OVERLAY);
 }
 
@@ -587,6 +605,84 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;
+  }
+}
+
+/**
+ * `skill update <id>`: a skill hashstack installed is installed again at its
+ * source's pin (never `skills update`, which can't be held to a pin); a parked
+ * one is unparked, updated and parked again. Your own lock-tracked skill runs
+ * the unpinned `skills update`; a plugin skill runs `claude plugin update`.
+ */
+async function cmdSkillUpdate(id: string | undefined, assumeYes: boolean) {
+  try {
+    if (!id) throw new Error("usage: hashstack skill update <id>   (an id from hashstack skills)");
+    const row = rowOf(id);
+    if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
+    if (row.owner.kind === "plugin") return await updatePluginOf(row.owner.plugin, assumeYes);
+    const hit = row.where.root === "agents" && !row.where.link
+      ? Object.entries(managed(HOME)).find(([, s]) => s.dir === row.dir && JSON.stringify(s.scope) === JSON.stringify(row.where.scope))
+      : undefined;
+    if (hit) return await updateManaged(row, hit[0], assumeYes);
+    if (row.state === "parked") throw new Error(`${row.name} is parked; unpark it to update it`);
+    if (!row.tracked) throw new Error(`${row.name}: upstream unknown. No skills lockfile entry names where it came from, so there's nothing to update it from`);
+    const name = findLockEntry(lockOf(HOME, "global", process.env), row.dir)?.name;
+    if (!name) throw new Error(`${row.name} has no skills lockfile entry any more`);
+    if (!(await confirm(`Update ${name} from ${row.tracked.source} with skills update? It's your own skill, so hashstack doesn't pin it: it moves to whatever its skills lockfile entry names. Edits you made to its folder are lost.`, assumeYes))) return;
+    const release = acquireLock(HOME, `skill update ${id}`);
+    try {
+      updateTracked(name, spawnRunner, { stream: true });
+    } finally {
+      release();
+    }
+    console.log(`updated ${name} (unpinned, through skills update)`);
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
+  }
+}
+
+/** A skill hashstack installed, to its source's pin now. A failed install leaves the record at the old commit, so it still shows as behind. */
+async function updateManaged(row: SkillRow, ref: SkillRef, assumeYes: boolean) {
+  const offer = offers()[ref];
+  if (!offer) throw new Error(`${ref} isn't offered by the manifest any more, so there's no pin to update it to`);
+  const was = managed(HOME)[ref];
+  if (was.ref === offer.pin && was.repo === offer.repo) return console.log(`ok      ${ref} is at its pin (${offer.pin.slice(0, 12)})`);
+  const parked = row.state === "parked";
+  const prompt = `Update ${ref} from ${was.ref.slice(0, 12)} to the manifest's pin ${offer.pin.slice(0, 12)}? Its folder is replaced, so edits you made to it are lost.${parked ? " It's parked: the parked copy is updated and stays parked." : ""}`;
+  if (!(await confirm(prompt, assumeYes))) return;
+  const release = acquireLock(HOME, `skill update ${row.id}`);
+  try {
+    if (parked) unpark(HOME, row.id, process.env, { plugins: claudePlugins });
+    try {
+      const [landed] = install(HOME, { repo: offer.repo, ref: offer.pin, names: [offer.name], scope: was.scope }, spawnRunner, process.env, { stream: true });
+      record(HOME, ref, { ...was, repo: offer.repo, ref: offer.pin, dir: landed.dir, installedAt: new Date().toISOString() });
+    } finally {
+      if (parked) park(HOME, recordKey(managed(HOME)[ref]), process.env, { plugins: claudePlugins }); // updated or not, it stays parked
+    }
+  } finally {
+    release();
+  }
+  console.log(`updated ${ref} to ${offer.pin.slice(0, 12)}${parked ? "; it stays parked" : ""}`);
+}
+
+/** `claude plugin update`, then the drift check: skills of it that were parked and came back are parked again. */
+async function updatePluginOf(plugin: string, assumeYes: boolean) {
+  const before = claudePlugins.installed().find((p) => p.id === plugin);
+  if (!before) throw new Error(`${plugin} isn't an installed Claude plugin (claude plugin list)`);
+  if (!(await confirm(`Update the Claude plugin ${plugin} (now ${before.version})? hashstack runs \`claude plugin update ${plugin}\`; skills of it you parked stay parked.`, assumeYes))) return;
+  const release = acquireLock(HOME, `skill update ${plugin}`);
+  try {
+    updatePlugin(plugin, spawnRunner, { stream: true });
+    pluginRecords = undefined; // the update wrote a new version folder
+    const after = claudePlugins.installed().find((p) => p.id === plugin);
+    for (const r of skillRows(claudePlugins).filter((x) => x.state === "drifted" && x.owner.kind === "plugin" && x.owner.plugin === plugin)) {
+      park(HOME, keyOf(r), process.env, { plugins: claudePlugins });
+      console.log(`parked  ${r.name} again: the update brought it back`);
+    }
+    console.log(after && after.version !== before.version ? `updated ${plugin} ${before.version} -> ${after.version}` : `ok      ${plugin} is at ${before.version}`);
+  } finally {
+    release();
   }
 }
 
@@ -1178,9 +1274,11 @@ const USAGE = `usage: hashstack <command> [--yes]
   agents [--json]          coding agents: installed, signed in, rules wired
   agents install <a>       install claude, codex or agy with its official installer
   status [--json] | doctor categories, context bill, health (read-only)
-  skills [--json] [--agent a] [--owner o] [--parked] [--dupes]
+  skills [--json] [--agent a] [--owner o] [--parked] [--dupes] [--behind]
                            every skill any agent can see (read-only)
   skills show <id>         print one skill's SKILL.md (read-only)
+  skill update <id>        update one skill: hashstack's to the manifest's pin (--behind lists them),
+                           yours through skills update, a plugin's through claude plugin update
   projects [add <folder>]  project folders whose skills are listed too
   stack [--json]           categories: each one's preset, Custom picks or off
   stack set <c> <preset|off> | stack pick <c> <skill>… --add [<skill>… --drop]
@@ -1190,7 +1288,7 @@ const USAGE = `usage: hashstack <command> [--yes]
   connectors               optional apps that plug into your agents
   connect | disconnect <c> install a connector's skills, or park them
   deploy <list|show|add|remove>   deploy targets + secret references
-  update                   pull hashstack, rewire rules, apply your categories
+  update                   pull hashstack, rewire rules, apply your categories, count skills behind their pin
   rewire [--all] [--backup] refresh rule files after editing your overlay;
                            --all also writes them for agents not installed yet
   backup [list] | restore <id>   agents' rule and settings files
@@ -1222,6 +1320,10 @@ async function main() {
     case "status": rest.includes("--json") ? console.log(JSON.stringify(state(), null, 2)) : cmdStatus(); break;
     case "doctor": cmdDoctor(); break;
     case "skills": cmdSkills(rest); break;
+    case "skill":
+      if (rest[0] === "update") await cmdSkillUpdate(rest.slice(1).find((a) => !a.startsWith("-")), yes);
+      else need("update <id>");
+      break;
     case "update": await cmdUpdate(yes); break;
     case "rewire": await wireRules(yes, rest.includes("--all"), rest.includes("--backup")); break;
     case "backup":

@@ -154,9 +154,11 @@ switch (cmd) {
   }
   case "update": {
     // Reinstalls a locked skill whose folder is missing, at the locked ref (probed: never past the pin).
+    // Named skills (`update -g <name> -y`) are reinstalled at their locked ref even when present; others are left alone.
+    const names = rest.filter((a) => !a.startsWith("-"));
     const lock = readJson(globalLock(), { skills: {} });
     for (const [name, e] of Object.entries(lock.skills)) {
-      if (existsSync(join(HOME, ".agents", "skills", folderFor(name)))) continue;
+      if (names.length ? !names.includes(name) : existsSync(join(HOME, ".agents", "skills", folderFor(name)))) continue;
       const skill = skillsIn(e.source, [name]).find((s) => s.name === name);
       if (skill) { install(skill, e.source, e.ref, true); console.log(`✓ Updated ${name}`); }
     }

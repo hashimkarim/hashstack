@@ -111,6 +111,18 @@ export function listAvailable(repo: string, ref: string, run: Runner): Listed[] 
   return parseListing(r.stdout);
 }
 
+/**
+ * `update -g <name> -y` for one skill of the user's own: the CLI moves it to
+ * whatever its lockfile entry's `ref` names, so it is unpinned by hashstack.
+ * Exactly one name, always: a bare `update -g` updates every tracked skill.
+ * hashstack's own skills never come here; they reinstall at the pin.
+ */
+export function updateTracked(name: string, run: Runner, opts: { stream?: boolean } = {}): void {
+  if (!SKILL_NAME.test(name)) throw new Error(`refusing skill name ${JSON.stringify(name)}: not a name the skills CLI accepts`);
+  const r = run("npx", ["-y", SKILLS_CLI, "update", "-g", name, "-y"], { stream: opts.stream });
+  if (r.code !== 0) throw new Error(`skills update exited ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
+}
+
 // ---------------------------------------------------------------- lockfiles
 
 /**
@@ -174,6 +186,19 @@ export function findLockEntry(lock: Lock, dir: string): LockHit | undefined {
   if (hits.length > 1) throw new Error(`${lock.path}: ${hits.map((h) => h.name).join(" and ")} both install into ${dir}`);
   if (hits[0]) checkEntry(lock, hits[0].name, hits[0].entry);
   return hits[0];
+}
+
+/**
+ * Each folder whose lockfile entry names a source, mapped to that source, for
+ * listing. A lockfile in a format hashstack hasn't seen lists nothing rather
+ * than breaking read-only commands; park reports it when it matters.
+ */
+export function lockSources(lock: Lock): Record<string, string> {
+  let file: LockFile | null;
+  try { file = readLock(lock); } catch { return {}; }
+  const out: Record<string, string> = {};
+  for (const [name, entry] of Object.entries(file?.json.skills ?? {})) if (isObj(entry) && typeof entry.source === "string" && entry.source) out[folderOf(name)] = entry.source;
+  return out;
 }
 
 /** The entry for `name`, if the lock has one. */

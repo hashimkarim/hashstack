@@ -1,7 +1,7 @@
 // The Skills tab: every skill any agent can see (`hashstack skills --json`),
 // searchable and filterable. A row opens a sheet with its SKILL.md as plain
-// text and the CLI's park, unpark, delete and plugin commands; deleted skills
-// and Claude's plugins are listed below the table.
+// text and the CLI's park, unpark, delete, update and plugin commands; deleted
+// skills and Claude's plugins are listed below the table.
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import { CircleAlert, FolderPlus, Search } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -168,6 +168,8 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
   const plugin = o.kind === "plugin" ? plugins.find((p) => p.id === o.plugin) : undefined
   const others = [...r.duplicates.map((id) => ({ id, why: "same name" })), ...r.near.map((n) => ({ id: n.id, why: `similar description (${Math.round(n.score * 100)}%)` }))]
   const parked = r.state === "parked"
+  // What Update does here: a hashstack skill to its pin, your own through skills update, a plugin through Claude.
+  const update = r.behind ? "pin" : r.tracked ? "unpinned" : plugin && plugin.enabled !== "unknown" ? "plugin" : null
 
   async function act(req: ConfirmRequest, action: string, extra: Record<string, unknown>) {
     if ((await confirm(req)) == null) return
@@ -232,6 +234,34 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
       { id: r.id },
     )
   }
+  function upgrade() {
+    const pin = r.behind
+    const body =
+      update === "pin" && pin ? (
+        <>
+          <p>
+            It goes from {short(pin.have)} to the manifest's pin {short(pin.pin)}, installed again{src?.kind === "skills-cli" ? ` from ${src.repo}` : ""}. Its
+            folder is replaced, so edits you made to it are lost.
+          </p>
+          {parked && <p>It's parked: the parked copy is updated and stays parked.</p>}
+        </>
+      ) : update === "unpinned" ? (
+        <>
+          <p>
+            hashstack runs <code>skills update</code> for it. It's your own skill from {r.tracked?.source}, so hashstack doesn't pin it: it moves to whatever its
+            skills lockfile entry names.
+          </p>
+          <p>Edits you made to its folder are lost.</p>
+        </>
+      ) : (
+        <p>
+          hashstack runs <code className="break-all">claude plugin update {plugin?.id}</code>, which updates the whole plugin. Skills of it you parked stay parked.
+          Claude Code loads the new version from its next session.
+        </p>
+      )
+    const title = update === "plugin" ? `Update the Claude plugin ${plugin?.id.split("@")[0]}?` : `Update ${r.name}?`
+    act({ title, body, ok: update === "plugin" ? "Update plugin" : "Update" }, "skill-update", { id: r.id })
+  }
   const noDelete =
     o.kind === "category" ? `${ownerText(s, r)} picks it, so Apply would install it again. Park it first.` : o.kind === "connector" ? `It comes with ${ownerText(s, r)}. Disconnect that first.` : null
 
@@ -252,6 +282,11 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
           ) : (
             <Button id="skill-park" size="sm" variant="outline" disabled={running || Boolean(r.parkRefused) || r.state === "missing"} onClick={park}>
               Park
+            </Button>
+          )}
+          {update && (
+            <Button id="skill-update" size="sm" variant="outline" disabled={running} onClick={upgrade}>
+              {update === "plugin" ? "Update plugin" : "Update"}
             </Button>
           )}
           <Button id="skill-delete" size="sm" variant="outline" disabled={running || Boolean(noDelete)} onClick={remove} className="text-destructive">
@@ -283,6 +318,23 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
             {r.readers.length ? r.readers.map((x) => `${READERS[x.agent]?.[0] ?? x.agent}${x.confidence === "unconfirmed" ? " (unconfirmed)" : x.confidence === "probed" ? " (confirmed by probe)" : ""}`).join(", ") : "No agent"}
           </Fact>
           <Fact label="Tokens">≈ {r.tokens} always loaded</Fact>
+          {r.behind ? (
+            <Fact label="Version">
+              Update available
+              <span className="block text-xs text-muted-foreground">
+                Installed <span title={r.behind.have}>{short(r.behind.have)}</span>; the manifest pins <span title={r.behind.pin}>{short(r.behind.pin)}</span>
+              </span>
+            </Fact>
+          ) : o.kind === "plugin" ? (
+            <Fact label="Version">{plugin ? `${plugin.version}, as Claude Code reports it` : "Unknown"}</Fact>
+          ) : r.tracked ? (
+            <Fact label="Upstream">
+              <code className="font-mono text-xs">{r.tracked.source}</code>
+              <span className="block text-xs text-muted-foreground">Not pinned by hashstack: Update moves it to whatever its skills lockfile entry names.</span>
+            </Fact>
+          ) : (
+            o.kind === "yours" && <Fact label="Upstream">Upstream unknown</Fact>
+          )}
           {ref && (
             <Fact label="Source">
               <code className="font-mono text-xs">{ref}</code>
@@ -413,6 +465,7 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
   const [state, setState] = useState(ALL)
   const [scope, setScope] = useState(ALL)
   const [dupes, setDupes] = useState(false)
+  const [behind, setBehind] = useState(false)
   const [dir, setDir] = useState("")
   const [openId, setOpenId] = useState("")
   const rows = data.skills
@@ -426,9 +479,10 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
         (owner === ALL || r.owner.kind === owner) &&
         (state === ALL || r.state === state) &&
         (scope === ALL || (scope === "global" ? r.where.scope === "global" : r.where.scope !== "global" && r.where.scope.project === scope)) &&
-        (!dupes || r.duplicates.length > 0 || r.near.length > 0),
+        (!dupes || r.duplicates.length > 0 || r.near.length > 0) &&
+        (!behind || r.behind !== undefined),
     )
-  }, [rows, q, agent, owner, state, scope, dupes])
+  }, [rows, q, agent, owner, state, scope, dupes, behind])
   const open = rows.find((r) => r.id === openId)
 
   async function addProject(e: FormEvent) {
@@ -483,10 +537,16 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
             </NativeSelectOption>
           ))}
         </Filter>
-        <label className="col-span-3 flex h-8 items-center gap-2 px-1 text-sm">
-          <Checkbox id="filter-dupes" checked={dupes} onCheckedChange={(v) => setDupes(v === true)} />
-          Duplicates only
-        </label>
+        <span className="col-span-3 flex flex-wrap gap-x-4">
+          <label className="flex h-8 items-center gap-2 px-1 text-sm">
+            <Checkbox id="filter-dupes" checked={dupes} onCheckedChange={(v) => setDupes(v === true)} />
+            Duplicates only
+          </label>
+          <label className="flex h-8 items-center gap-2 px-1 text-sm">
+            <Checkbox id="filter-update" checked={behind} onCheckedChange={(v) => setBehind(v === true)} />
+            Update available
+          </label>
+        </span>
       </div>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <Filter id="filter-scope" label="Folder" value={scope} onChange={setScope}>
@@ -539,6 +599,11 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
                       {/* Same-name rows differ only by where they live, so say where. */}
                       {r.duplicates.length > 0 && <span className="min-w-0 shrink-0 truncate text-warn max-sm:shrink">Duplicate in {home(s, r)}</span>}
                       {r.near.length > 0 && <span className="shrink-0">Similar</span>}
+                      {r.behind && (
+                        <Badge variant="outline" className="h-4 shrink-0 px-1 text-[11px] font-normal text-foreground">
+                          Update available
+                        </Badge>
+                      )}
                       <span className="truncate">{r.description}</span>
                     </span>
                   </TableCell>

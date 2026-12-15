@@ -159,6 +159,10 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
     if (typeof body.backup !== "string" || !SKILL_BACKUP_ID.test(body.backup)) return { error: "unknown backup" };
     return { args: ["restore", body.backup, "--yes"], shown: `restore ${body.backup} --yes` };
   }
+  if (action === "skill-update") {
+    if (typeof body.id !== "string" || !PARK_ID.test(body.id)) return { error: "unknown skill" };
+    return { args: ["skill", "update", body.id, "--yes"], shown: `skill update ${body.id} --yes` };
+  }
   if (action === "plugin-set") {
     if (typeof body.id !== "string" || !PLUGIN.test(body.id) || typeof body.enabled !== "boolean") return { error: "unknown plugin" };
     const verb = body.enabled ? "on" : "off";
