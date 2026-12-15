@@ -411,9 +411,8 @@ async function cmdConnect(name: string | undefined, on: boolean, mode: Mode) {
     process.exitCode = 1;
     return;
   }
-  const cfg = loadStack(HOME);
-  const connected = on ? [...new Set([...cfg.connected, name])] : cfg.connected.filter((n) => n !== name);
-  await changeStack(`${on ? "connect" : "disconnect"} ${name}`, { ...cfg, connected }, mode);
+  const connected = (cfg: StackConfig) => (on ? [...new Set([...cfg.connected, name])] : cfg.connected.filter((n) => n !== name));
+  await changeStack(`${on ? "connect" : "disconnect"} ${name}`, (cfg) => ({ ...cfg, connected: connected(cfg) }), mode);
 }
 
 async function cmdInit(assumeYes: boolean) {
@@ -432,14 +431,13 @@ async function cmdInit(assumeYes: boolean) {
   await wireRules(assumeYes);
 
   // Each yes sets that category to its recommended preset; one preview and apply covers them all.
-  const cfg = loadStack(HOME);
-  const categories = { ...cfg.categories };
+  const categories: Record<string, Choice> = {};
   for (const [id, c] of Object.entries(loadManifest(ROOT).categories)) {
     const [preset, p] = Object.entries(c.presets).find(([, x]) => x.recommended) ?? Object.entries(c.presets)[0] ?? [];
     if (c.comingSoon || !preset || !p) continue;
     if (await confirm(`\n${c.question}\n  -> set ${c.title} to "${p.title}"?`, assumeYes)) categories[id] = { preset };
   }
-  await changeStack("init", { ...cfg, categories }, { assumeYes, dryRun: false, json: false });
+  await changeStack("init", (now) => ({ ...now, categories: { ...now.categories, ...categories } }), { assumeYes, dryRun: false, json: false });
 
   const names = Object.keys(connectors());
   if (names.length) console.log(`\nOptional connectors (not installed): ${names.join(", ")} — see \`hashstack connectors\`.`);
@@ -510,8 +508,20 @@ async function cmdRestore(id: string | undefined, assumeYes: boolean) {
     return;
   }
   if (!(await confirm(`Put back backup ${id}? Your current files are backed up first.`, assumeYes))) return;
-  ensureBackup(true);
-  restore(HOME, BACKUP_DIR, id);
+  let release: () => void;
+  try {
+    release = acquireLock(HOME, `restore ${id}`);
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    ensureBackup(true);
+    restore(HOME, BACKUP_DIR, id);
+  } finally {
+    release();
+  }
   console.log(`restored ${id}`);
 }
 
@@ -547,12 +557,13 @@ function keyFor(id: string): ParkKey {
  */
 async function pickOne(category: string, ref: SkillRef, on: boolean, command: string, assumeYes: boolean, parkId?: string) {
   const manifest = loadManifest(ROOT);
-  const cfg = loadStack(HOME);
-  const choice = toggle(cfg.categories[category] ?? "off", manifest.categories[category], ref, on);
   const title = manifest.categories[category].title;
   console.log(on ? `note     unparking ${ref} ticks it again in ${title}` : `note     ${ref} is picked in ${title}: parking it unticks it there, so ${title} becomes Custom`);
-  const parked = cfg.parked.filter((k) => idOf(k) !== parkId);
-  await changeStack(command, { ...cfg, parked, categories: { ...cfg.categories, [category]: choice } }, { assumeYes, dryRun: false, json: false });
+  await changeStack(command, (cfg) => ({
+    ...cfg,
+    parked: cfg.parked.filter((k) => idOf(k) !== parkId),
+    categories: { ...cfg.categories, [category]: toggle(cfg.categories[category] ?? "off", manifest.categories[category], ref, on) },
+  }), { assumeYes, dryRun: false, json: false });
 }
 const parkedId = (id: string) => (PARK_ID.test(id) ? id : idOf(parseAddress(id)));
 
@@ -973,9 +984,15 @@ function runSteps(p: Pick<StackPlan, "ops" | "origin">, opts: { held?: boolean; 
 
 type Mode = { assumeYes: boolean; dryRun: boolean; json: boolean };
 
-/** set and pick: preview, ask, save the choice, then apply. Declined, or a dry run, and nothing changes. */
-async function changeStack(command: string, next: StackConfig, mode: Mode) {
+/**
+ * set and pick: preview, ask, save the choice, then apply. Declined, or a dry
+ * run, and nothing changes. `change` makes the next config from the current
+ * one; it runs again under the writer lock, on config as it is then, and the
+ * steps are planned again there, so a change saved meanwhile isn't lost.
+ */
+async function changeStack(command: string, change: (cfg: StackConfig) => StackConfig, mode: Mode) {
   const before = loadStack(HOME);
+  const next = change(before);
   const p = stackPlan(next, { plugins: claudePlugins, manual: manualChanges(before, next) });
   if (mode.json) return console.log(JSON.stringify(preview(p), null, 2));
   printPlan(p);
@@ -984,11 +1001,16 @@ async function changeStack(command: string, next: StackConfig, mode: Mode) {
   const changed = JSON.stringify(next) !== JSON.stringify(before);
   if (!changed && !p.ops.length) return;
   if (!(await confirm(changed ? "Save this choice and apply it?" : "Apply?", assumeYes))) return;
-  if (changed) {
-    const release = acquireLock(HOME, command);
-    try { saveStack(HOME, next); } finally { release(); }
+  const release = acquireLock(HOME, command);
+  try {
+    const was = loadStack(HOME);
+    const now = change(was);
+    if (JSON.stringify(now) !== JSON.stringify(was)) saveStack(HOME, now);
+    const q = stackPlan(now, { plugins: claudePlugins, manual: manualChanges(was, now) });
+    if (q.ops.length) runSteps(q, { held: true });
+  } finally {
+    release();
   }
-  if (p.ops.length) runSteps(p);
 }
 
 async function cmdStackApply(dryRun: boolean, assumeYes: boolean, json: boolean) {
@@ -1042,11 +1064,11 @@ async function cmdStack(rest: string[], assumeYes: boolean) {
     if (!category) throw new Error(`unknown category: ${cat ?? ""}. Categories: ${Object.keys(manifest.categories).join(", ")}`);
     if (category.comingSoon) throw new Error(`${cat} is not released yet: ${category.description}`);
     const cfg = loadStack(HOME);
-    let choice: Choice;
+    let choice: (was: Choice) => Choice;
     if (sub === "set") {
       const [value] = values;
       if (values.length !== 1 || (value !== "off" && !Object.hasOwn(category.presets, value))) throw new Error(`usage: hashstack stack set ${cat} <${[...Object.keys(category.presets), "off"].join("|")}>`);
-      choice = value === "off" ? "off" : { preset: value };
+      choice = () => (value === "off" ? "off" : { preset: value });
     } else {
       // Each flag takes the skills named before it: `a b --add c --drop`.
       const add: string[] = [];
@@ -1062,10 +1084,9 @@ async function cmdStack(rest: string[], assumeYes: boolean) {
       for (const ref of add) checkPick(manifest, ref);
       for (const ref of drop) if (!current.includes(ref)) checkPick(manifest, ref);
       // Drops first, then adds, so an added skill's same-folder partner is unticked last.
-      const dropped = drop.reduce<Choice>((c, ref) => toggle(c, category, ref, false), cfg.categories[cat] ?? "off");
-      choice = add.reduce<Choice>((c, ref) => toggle(c, category, ref, true), dropped);
+      choice = (was) => add.reduce<Choice>((c, ref) => toggle(c, category, ref, true), drop.reduce<Choice>((c, ref) => toggle(c, category, ref, false), was));
     }
-    await changeStack(`stack ${sub} ${cat}`, { ...cfg, categories: { ...cfg.categories, [cat]: choice } }, mode);
+    await changeStack(`stack ${sub} ${cat}`, (now) => ({ ...now, categories: { ...now.categories, [cat]: choice(now.categories[cat] ?? "off") } }), mode);
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;
@@ -1258,6 +1279,22 @@ async function cmdTry(rest: string[], mode: Mode) {
 /** Your rule files become one profile, hashstack's rules another (the setup's "profiles" choice). */
 async function cmdProfileSplit(assumeYes: boolean) {
   if (!(await confirm("Save your rule files as a profile and give hashstack's rules a profile of their own?", assumeYes))) return;
+  let release: () => void;
+  try {
+    release = acquireLock(HOME, "profile split");
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    await splitProfiles();
+  } finally {
+    release();
+  }
+}
+
+async function splitProfiles() {
   ensureBackup(true);
   const mine = profiles(PROFILES_DIR).active ?? freeName(PROFILES_DIR, "my-setup");
   const stack = stackSnapshot();
@@ -1345,9 +1382,9 @@ async function cmdProfileUse(name: string, mode: Mode) {
   const prof = saved ? readStack(PROFILES_DIR, name) : shipped;
   const before = loadStack(HOME);
   const target = prof && profileConfig(before, prof);
-  const planFor = (t: NonNullable<typeof target>) =>
-    stackPlan(t.next, { plugins: claudePlugins, manual: manualChanges(before, t.next), released: before.parked.filter((k) => !t.next.parked.some((x) => idOf(x) === idOf(k))) });
-  const p = target && planFor(target);
+  const planFor = (was: StackConfig, t: NonNullable<typeof target>) =>
+    stackPlan(t.next, { plugins: claudePlugins, manual: manualChanges(was, t.next), released: was.parked.filter((k) => !t.next.parked.some((x) => idOf(x) === idOf(k))) });
+  const p = target && planFor(before, target);
   if (mode.json) {
     const v = p ? preview(p) : { ops: [], lines: [], warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] };
     return console.log(JSON.stringify({ ...v, warnings: [...(target?.warnings ?? []), ...v.warnings], notices: [...(target?.notices ?? []), ...v.notices] }, null, 2));
@@ -1362,8 +1399,11 @@ async function cmdProfileUse(name: string, mode: Mode) {
   try {
     ensureBackup();
     if (shipped) newProfile(HOME, PROFILES_DIR, name, { rules: false, stack: shipped });
+    // Config as it is now, under the lock: a change saved since the preview is the one switched from.
+    const was = loadStack(HOME);
+    const t = prof && profileConfig(was, prof);
     const savedAs = useProfile(HOME, PROFILES_DIR, name, stackSnapshot());
-    if (target) saveStack(HOME, target.next);
+    if (t) saveStack(HOME, t.next);
     if (shipped) {
       await wireRules(true, true);
       saveProfile(HOME, PROFILES_DIR, name, shipped);
@@ -1371,7 +1411,7 @@ async function cmdProfileUse(name: string, mode: Mode) {
     if (savedAs !== name) console.log(`saved current setup as "${savedAs}"`);
     console.log(`active: ${name} (agents read it from their next session)`);
     // Planned again under the lock, against the disk as it is now.
-    const now = target && planFor(target);
+    const now = t && planFor(was, t);
     if (now?.ops.length) runSteps(now, { held: true, rerun: `hashstack profile use ${name}` });
   } finally {
     release();
@@ -1562,8 +1602,14 @@ async function main() {
   switch (cmd) {
     case "init":
       if (rest.includes("--done")) {
-        saveStack(HOME, { ...loadStack(HOME), setupDone: true }); // the panel's setup was finished or skipped
-        console.log("setup marked done");
+        try {
+          const release = acquireLock(HOME, "init --done");
+          try { saveStack(HOME, { ...loadStack(HOME), setupDone: true }); } finally { release(); } // the panel's setup was finished or skipped
+          console.log("setup marked done");
+        } catch (err) {
+          console.error((err as Error).message);
+          process.exitCode = 1;
+        }
       } else await cmdInit(yes);
       break;
     case "agents": await cmdAgents(rest, yes); break;

@@ -451,3 +451,31 @@ test("profile split keeps your rules apart from hashstack's", () => {
   assert.equal(bareRun(home, ["profile", "use", "my-setup"]).status, 0);
   assert.equal(readFileSync(claude, "utf8"), "my own rule\n");
 });
+
+test("init --done, profile split and a rule-file restore wait for the writer lock, and change nothing while another hashstack writes", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(home, ".claude"));
+  writeFileSync(join(home, ".claude", "CLAUDE.md"), "mine\n");
+  assert.equal(bareRun(home, ["backup"]).status, 0);
+  const [id] = bareRun(home, ["backup", "list"]).stdout.trim().split(/\s+/);
+  writeFileSync(join(home, ".claude", "CLAUDE.md"), "changed\n");
+  const lock = join(home, ".config", "hashstack", "writer.lock");
+  writeFileSync(lock, JSON.stringify({ pid: process.pid, command: "stack apply", startedAt: "now" }));
+  const config = join(home, ".config", "hashstack", "config.json");
+
+  const done = bareRun(home, ["init", "--done"]);
+  assert.equal(done.status, 1, done.stdout + done.stderr);
+  assert.match(done.stderr, /busy: another hashstack is writing: stack apply/);
+  assert.ok(!existsSync(config), "init --done wrote config under someone else's lock");
+
+  const split = bareRun(home, ["profile", "split", "--yes"]);
+  assert.equal(split.status, 1, split.stdout + split.stderr);
+  assert.match(split.stderr, /busy: another hashstack is writing/);
+  assert.ok(!existsSync(join(home, ".config", "hashstack", "profiles")), "profile split wrote profiles under someone else's lock");
+
+  const restored = bareRun(home, ["restore", id, "--yes"]);
+  assert.equal(restored.status, 1, restored.stdout + restored.stderr);
+  assert.match(restored.stderr, /busy: another hashstack is writing/);
+  assert.equal(readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8"), "changed\n");
+  assert.equal(bareRun(home, ["backup", "list"]).stdout.trim().split("\n").length, 1, "no backup was taken under someone else's lock");
+});
