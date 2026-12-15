@@ -1,15 +1,17 @@
 import { strict as assert } from "node:assert";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { request } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { isolatedEnv, tempHome } from "./helpers.ts";
 
-// The server's CLI children inherit HOME: point it at a throwaway directory so
-// no test can touch the real rule files, config or skills.
-const HOME = mkdtempSync(join(tmpdir(), "hs-ui-"));
-process.env.HOME = HOME;
-process.env.USERPROFILE = HOME; // what homedir() reads on Windows
+// The server's CLI children inherit this process's environment: give it a
+// throwaway HOME with the XDG and agent-home variables cleared, so no test can
+// touch the real rule files, config or skills.
+const HOME = tempHome();
+const env = isolatedEnv(HOME);
+for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
+Object.assign(process.env, env);
 const { startUi } = await import("../src/ui.ts");
 
 let ui: Awaited<ReturnType<typeof startUi>>;

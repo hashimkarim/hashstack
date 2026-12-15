@@ -48,6 +48,14 @@ jobs:
       - run: node scripts/check-pins.ts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The real pinned skills CLI against GitHub, under a temp HOME: the park
+      # recipe and project installs still behave as the fakes assume.
+      - name: Skills CLI behaviour (weekly)
+        if: github.event_name == 'schedule'
+        run: node --test tests/stack-network.e2e.ts
+        env:
+          HASHSTACK_E2E_NETWORK: "1"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   desktop:
     runs-on: ubuntu-latest

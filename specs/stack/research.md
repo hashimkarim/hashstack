@@ -28,15 +28,19 @@ Source: [vercel-labs/skills v1.11.0](https://github.com/vercel-labs/skills/relea
   sourceType, sourceUrl, ref, commit, skillPath, skillFolderHash, installedAt,
   updatedAt}}}`. ([global.ts](https://github.com/vercel-labs/skills/blob/v1.11.0/src/lock/global.ts))
 - **Moving a skill folder away is undone by `skills update -g -y`**, which
-  reinstalled it at the locked ref.
-- **Recipe that keeps it parked:** move the folder, then run
-  `skills remove -g <name> -y`. This deletes the lock entry and the (now
-  dangling) `~/.claude/skills` link, and leaves the moved copy alone. Moving
-  it back gives `status: untracked`, which `update` ignores.
-- **`remove` is too broad for targeted deletes.** It removes agent links,
-  deletes the canonical copy once no agent needs it, and deletes lock rows by
-  name. hashstack therefore does its own moves and calls `remove` only to drop
-  the lock entry. ([remove.ts](https://github.com/vercel-labs/skills/blob/v1.11.0/src/commands/remove.ts))
+  reinstalled it at the locked ref, not at upstream HEAD (re-probed in slice
+  01 with `dzhng/skills` HEAD ahead of the pin: the commit stayed at the pin).
+- **`skills remove -g <name>` deletes same-name folders in other agents'
+  roots**, links or not. Slice 01 put independent real folders at
+  `~/.gemini/skills/<name>` and `~/.cursor/skills/<name>`; `remove` deleted
+  both (`~/.codex/skills/<name>` survived, because Codex reads
+  `~/.agents/skills`). The drafts' park recipe (move, then `remove`) is
+  therefore unsafe.
+- **Recipe that keeps it parked:** move the folder and take its entry out of
+  `~/.agents/.skill-lock.json`. `update -g` then ignores it, and the
+  same-name folders are untouched. Moving it back and restoring the entry
+  makes it tracked again; `ls -g` lists it with its source.
+  ([remove.ts](https://github.com/vercel-labs/skills/blob/v1.11.0/src/commands/remove.ts))
 - **`add -p`** has no path flag; run it with `cwd` set to the project. It
   creates:
   - `./.agents/skills/<dir>`
@@ -50,7 +54,7 @@ Source: [vercel-labs/skills v1.11.0](https://github.com/vercel-labs/skills/relea
 - **Audits:** `add` and `update` print skills.sh audit verdicts (Snyk,
   Socket). Show them; never pass `--bypass-audit`.
 - **Test leak:** today's `homeEnv()` in `tests/cli.test.ts` doesn't unset
-  `XDG_STATE_HOME`, so a test could write the real lockfile. Fixed in slice 01.
+  `XDG_STATE_HOME`, so a test could write the real lockfile. Fixed in slice 01, which also clears `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME`: all three are set in a desktop session.
 
 ## Where agents read skills
 
@@ -58,7 +62,7 @@ Source: [vercel-labs/skills v1.11.0](https://github.com/vercel-labs/skills/relea
 |---|---|---|---|
 | Claude Code | `~/.claude/skills`; enabled plugins' `skills/`; `~/.claude/skills/synced/`. A folder with `.claude-plugin/plugin.json` under `~/.claude/skills` loads as a plugin. | `.claude/skills` up to the repo root | documented ([skills](https://code.claude.com/docs/en/skills), [plugin loading](https://code.claude.com/docs/en/plugins/loading)) |
 | Codex | `~/.agents/skills`, `/etc/codex/skills`; `~/.codex/skills` used on this machine | `.agents/skills` from cwd up to the repo root | documented, plus `~/.codex/skills` unconfirmed ([guide](https://learn.chatgpt.com/docs/build-skills), [source](https://github.com/openai/codex/blob/main/codex-rs/ext/skills/src/host_roots.rs)) |
-| Gemini CLI | `~/.gemini/skills`, `~/.agents/skills` | `.gemini/skills`, `.agents/skills` | documented ([skills](https://geminicli.com/docs/cli/skills/)) |
+| Gemini CLI | `~/.gemini/skills`, `~/.agents/skills` | `.gemini/skills`, `.agents/skills` | documented, and confirmed by probe for both user roots ([skills](https://geminicli.com/docs/cli/skills/), [probes](assets/probes.md)) |
 | Antigravity | `~/.gemini/config/skills`, `~/.agents/skills`; the CLI also reads `~/.gemini/antigravity-cli/skills` and `~/.gemini/skills` | `.agents/skills` | documented, but disputed by the skills CLI's agent table ([docs](https://antigravity.google/docs/skills/)) |
 | Cursor | `~/.cursor/skills`, `~/.agents/skills`; may also read Claude's and Codex's folders | `.agents/skills`, `.cursor/skills` | unconfirmed: the docs URL now redirects to a page titled "Grok Build" |
 

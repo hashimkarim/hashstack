@@ -1,0 +1,75 @@
+// Test isolation. Every test that runs the CLI, the skills CLI or an agent
+// does it under a temp HOME through isolatedEnv(), so nothing can reach the
+// real profile, and through fakeBin() when it needs npx or claude.
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const CLI = join(ROOT, "src", "cli.ts");
+export const FIXTURES = join(ROOT, "tests", "fixtures");
+
+// Variables that point a tool somewhere other than HOME. Each is set in a
+// normal desktop session or by an agent, and each would let a test read or
+// write the real profile: the skills CLI keeps its lock under
+// $XDG_STATE_HOME, Claude Code honours CLAUDE_CONFIG_DIR, Codex CODEX_HOME.
+const ESCAPES = ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_CODE_PLUGIN_CACHE_DIR"];
+
+const pathKey = (env: NodeJS.ProcessEnv) => Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+
+/**
+ * A complete environment for a child process whose home is `home`.
+ * Node's homedir() reads HOME on Unix but USERPROFILE on Windows: both are set.
+ * `path.only` replaces PATH (a bare PATH keeps real agents out of sight);
+ * `path.prepend` puts folders in front of it.
+ */
+export function isolatedEnv(home: string, path: { only?: string; prepend?: string } = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
+  for (const k of ESCAPES) delete env[k];
+  const key = pathKey(env);
+  if (path.only !== undefined) env[key] = path.only;
+  if (path.prepend) env[key] = path.prepend + delimiter + (env[key] ?? "");
+  return env;
+}
+
+/** A fresh temp HOME, optionally a copy of tests/fixtures/stack/homes/<scenario>. */
+export function tempHome(scenario?: string): string {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  if (scenario) cpSync(join(FIXTURES, "stack", "homes", scenario), home, { recursive: true });
+  return home;
+}
+
+// One copy of this Node per Node version, shared by test runs. The CLI runs
+// npx from beside its own Node (withOwnNodeFirst), so a fake npx can only win
+// by sitting beside a copy of Node, never by being first on PATH.
+function nodeCopy(): string {
+  const dir = join(tmpdir(), `hashstack-test-node-${process.version}-${statSync(process.execPath).size}`);
+  const node = join(dir, basename(process.execPath));
+  if (!existsSync(node)) {
+    mkdirSync(dir, { recursive: true });
+    const part = `${node}.${process.pid}.part`;
+    copyFileSync(process.execPath, part);
+    renameSync(part, node); // atomic, so parallel test files never run a half-copied binary
+  }
+  return node;
+}
+
+/**
+ * A folder holding a copy of this Node and the named fake programs
+ * (tests/fixtures/bin/<name>.mjs), each run by that Node. Run the CLI with
+ * `node`, and put `dir` first on PATH for programs the CLI finds by PATH
+ * (claude). The fakes log every call to $HASHSTACK_FAKE_LOG.
+ */
+export function fakeBin(names: string[] = ["npx", "claude"]): { dir: string; node: string } {
+  const dir = mkdtempSync(join(tmpdir(), "hs-bin-"));
+  const node = join(dir, basename(process.execPath));
+  // A hard link costs nothing; Node reports the linked path as its own.
+  try { linkSync(nodeCopy(), node); } catch { copyFileSync(nodeCopy(), node); }
+  for (const name of names) {
+    const script = join(FIXTURES, "bin", `${name}.mjs`);
+    if (process.platform === "win32") writeFileSync(join(dir, `${name}.cmd`), `@"%~dp0${basename(node)}" "${script}" %*\r\n`);
+    else writeFileSync(join(dir, name), `#!/bin/sh\nexec "$(dirname "$0")/${basename(node)}" "${script}" "$@"\n`, { mode: 0o755 });
+  }
+  return { dir, node };
+}

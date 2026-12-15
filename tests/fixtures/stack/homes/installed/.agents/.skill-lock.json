@@ -1,0 +1,17 @@
+{
+  "dismissed": {},
+  "skills": {
+    "alpha-one": {
+      "commit": "1111111111111111111111111111111111111111",
+      "installedAt": "2026-12-15T00:00:00.000Z",
+      "ref": "1111111111111111111111111111111111111111",
+      "skillFolderHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "skillPath": "skills/alpha-one/SKILL.md",
+      "source": "fixture-org/alpha-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/fixture-org/alpha-skills.git",
+      "updatedAt": "2026-12-15T00:00:00.000Z"
+    }
+  },
+  "version": 3
+}

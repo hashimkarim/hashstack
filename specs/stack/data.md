@@ -172,6 +172,7 @@ type ParkMeta = {
   entry: "folder" | "link";  // a link into, say, a git checkout is parked as the link only; its target is never touched
   links: { path: string; target: string }[];   // other agents' links to it, removed on park and recreated on unpark
   managed?: SkillRef;        // set if installed.json owns it
+  lockEntry?: { lock: "global" | "project"; name: string; entry: unknown };  // taken out of the skills lockfile on park, put back verbatim on unpark
   plugin?: { id: string; version: string; installPath: string };
   folderHash: string;
   parkedAt: string;
@@ -182,6 +183,12 @@ type ParkMeta = {
   must not be symlinks.
 - A move uses `rename`. On `EXDEV` it copies without following links, verifies
   the hash, then removes, so one complete copy always exists.
+- A skill with a skills-lockfile entry has that entry taken out on park and
+  put back on unpark; otherwise `skills update` reinstalls it. The global lock
+  is `~/.agents/.skill-lock.json` (`version: 3`), a project's is
+  `./skills-lock.json` (`version: 2`). Park refuses if the version or the
+  entry's shape isn't the probed one. Never `skills remove`: it deletes
+  same-name folders in other agents' roots ([probes](assets/probes.md)).
 - Parking an already parked key does nothing. Unparking onto an occupied path
   refuses and shows both copies.
 

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "fixture-plugin@fixture-mkt",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$HOME/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0",
+    "installedAt": "2026-12-15T00:00:00.000Z",
+    "lastUpdated": "2026-12-15T00:00:00.000Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "inline-plugin@fixture-mkt",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$HOME/.claude/plugins/cache/fixture-mkt/inline-plugin/1.0.0",
+    "readFromFolder": "$HOME/.claude/plugins/marketplaces/fixture-mkt/plugins/inline-plugin",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-15T00:00:00.000Z",
+    "lastUpdated": "2026-12-15T00:00:00.000Z",
+    "projectEnabled": false
+  }
+]

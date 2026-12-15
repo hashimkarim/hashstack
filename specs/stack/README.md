@@ -16,20 +16,24 @@ and plugin on/off. Switching a profile re-applies all of it.
 
 ## Next Agent Prompt
 
-*Last updated 2026-12-15. Status: spec written, no code yet.*
+*Last updated 2026-12-15. Status: slice 01 done; slice 02 is next.*
 
-You are implementing this feature in this repo. Start at
-[slice 01](slices/01-isolation-and-probes.md). Read this README, then
-[data.md](data.md) (every data shape) and [research.md](research.md) (what the
-probes and upstream reads established, with links). Then do one slice at a time:
+You are implementing this feature in this repo. Read this README, then
+[data.md](data.md) (every data shape), [research.md](research.md) and
+[assets/probes.md](assets/probes.md) (what the real tools were recorded
+doing). Then pick up at [slice 02](slices/02-manifest.md) and do one slice at
+a time:
 
 1. Change the docs that slice names first.
-2. Write the slice's code and tests.
+2. Write the slice's code and tests. Tests run the CLI under `isolatedEnv()`
+   and reach the fake `npx`/`claude` through `fakeBin()` (`tests/helpers.ts`).
 3. Run the slice's verification list. It always includes the standing gates
    listed below.
-4. Tick the slice in the checklist, add anything you learned to the decisions
-   log at the end of this file, and rewrite this section so the next agent knows
-   where to resume.
+4. Tick the slice in the checklist, add every call the spec didn't make to
+   [decisions.md](decisions.md), and rewrite this section so the next agent
+   knows where to resume.
+
+After 02, slices 03, 04, 05 and 06 can run in parallel.
 
 If a slice starts changing things outside its seam, stop and split it here
 first (write-spec: reslice when the work says so).
@@ -38,12 +42,17 @@ first (write-spec: reslice when the work says so).
 - Slices 07 and 08 belong together: **cut no version tag between them**.
   Slice 07 adds the new model next to the old one; slice 08 deletes the old one.
 - Never run an install, park or delete against the real HOME. Tests and probes
-  use `isolatedEnv()` from slice 01.
+  use `isolatedEnv()`; a manual probe uses `env -i HOME=<tmp> …`.
+- **Never call `skills remove`.** Slice 01 showed it deletes same-name folders
+  in other agents' roots. Park takes the skill's lockfile entry out instead
+  (design call 1).
+- Plugins whose `plugin list --json` record has `readFromFolder` aren't
+  parkable per skill (slice 06).
 - open-design's curated subset is decided in slice 02 by reading each skill at
   its pin. The research names candidates; it isn't a final list.
 
 **Checklist**
-- [ ] 01 Test isolation, fake programs and recorded probes ([slice](slices/01-isolation-and-probes.md))
+- [x] 01 Test isolation, fake programs and recorded probes ([slice](slices/01-isolation-and-probes.md))
 - [ ] 02 Manifest model, `stack/manifest.json`, pin check ([slice](slices/02-manifest.md))
 - [ ] 03 Selection resolver ([slice](slices/03-selection.md))
 - [ ] 04 Readers table and inventory scanner, read-only ([slice](slices/04-inventory.md))
@@ -76,13 +85,21 @@ Three independent drafts were written: fewest slices, risk-first, and seam
 quality. Where they disagreed:
 
 1. **Keeping a parked skill parked.** Moving the folder alone is undone by
-   `skills update -g` (probed). Park therefore moves the folder, then runs
-   `skills remove -g <name>`, which drops the lockfile entry and leaves the
-   moved copy alone (probed). hashstack's own install record keeps the source,
-   pin and folder, so unparking works offline and updates still know the pin.
-   *Alternative:* copy the lockfile entry out and back. Rejected because it
-   writes another tool's file, and that file's format can change with any
-   skills CLI bump.
+   `skills update -g`, which reinstalls it at the locked ref (probed). Park
+   therefore moves the folder **and takes its entry out of the skills
+   lockfile**, keeping the entry verbatim in the park's `meta.json`; unpark
+   moves the folder back and puts the entry back, so the skill is tracked
+   again. Other agents' links to it are recorded, removed, and recreated, as
+   [data.md](data.md) describes. hashstack's own install record keeps the source, pin and folder, so
+   unparking works offline and updates still know the pin. The lockfile edit
+   is guarded: hashstack refuses to park a lockfile skill unless the lockfile
+   says `version: 3` and the entry has the probed shape.
+   *Rejected:* `skills remove -g <name> -y` after the move, the drafts'
+   choice. Slice 01's probe showed it deletes **independent same-name
+   folders** in other agents' roots (`~/.gemini/skills/<name>` and
+   `~/.cursor/skills/<name>` were real folders, not links, and were deleted).
+   That is user data loss, so the stop trigger fired and park switched to the
+   alternative ([probes](assets/probes.md)).
 2. **Where "Show everything upstream" gets its list.** It parses the pinned
    skills CLI's `add <url> -l` output, tested against recorded output from
    five sources. The CLI decides what is installable: it finds 170 skills in
@@ -224,25 +241,16 @@ Modules stay flat in `src/`, because `scripts/build.ts` rewrites only
 These are carried into slices, not open questions:
 
 - **Agents that read `~/.agents/skills`.** Docs disagree for Antigravity, and
-  Cursor's docs now redirect to Grok Build. Slice 01 probes the agents
-  installed here; the rest are shown with a confidence mark.
-- **Whether `skills update` moves past the pin.** Upstream HEAD equalled the
-  pin when probed. Slice 01 re-probes with a fixture repo.
-- **Which duplicate ui-ux-pro-max installs.** It ships its skill names twice
-  in one repo; slice 01 records which copy `-s` picks.
+  Cursor's docs now redirect to Grok Build. Slice 01 confirmed Gemini CLI by
+  probe; Claude Code, Codex, Antigravity and Cursor have no signed-out listing
+  command and stay unconfirmed ([probes](assets/probes.md)). The readers table
+  shows a confidence mark per agent.
 - **Windows parking** (junctions, copies). CI is Ubuntu-only, so this is a
   declared gap until a Windows runner exists.
-- **The skill-count claims are the drafters'.** "Probed" claims in
-  research.md come from the drafters' runs and weren't re-run when merging.
-  Their file counts for open-design differ slightly (562 vs 565). Slice 01
-  re-runs the probes as recorded fixtures.
 - **Astryx may rewrite its own installed skill** (it uses `astryx-managed`
   markers). That shows as "modified locally", not as an error.
 
 ## Decisions log
 
-Add a dated line for each call made during implementation.
-
-- 2026-12-15: spec written from three drafts: fewest slices (Claude),
-  risk-first (Codex), seam quality (Claude). The drafts are not kept in the
-  repo.
+Every call made during implementation where the spec was silent goes in
+[decisions.md](decisions.md), with its verdict.

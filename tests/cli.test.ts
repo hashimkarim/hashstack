@@ -2,23 +2,14 @@ import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, join, resolve, dirname } from "node:path";
+import { basename, delimiter, join, dirname } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { CLI, ROOT, isolatedEnv, tempHome } from "./helpers.ts";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CLI = join(ROOT, "src", "cli.ts");
-
-// Node's homedir() reads HOME on Unix but USERPROFILE on Windows: set both,
-// or a Windows run touches the real profile.
-const homeEnv = (home: string) => ({ HOME: home, USERPROFILE: home });
-
-function run(args: string[], home?: string) {
-  return spawnSync(process.execPath, [CLI, ...args], {
-    cwd: ROOT,
-    encoding: "utf8",
-    env: { ...process.env, ...(home ? homeEnv(home) : {}) },
-  });
+// Every child runs under a temp HOME with the XDG and agent-home variables
+// cleared, so no test can read or write the real profile.
+function run(args: string[], home: string = tempHome()) {
+  return spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home) });
 }
 
 test("manifest parses and entries are complete", () => {
@@ -93,7 +84,7 @@ test("enable runs the pinned skills install through the npx beside its own Node 
   if (process.platform === "win32") writeFileSync(join(bin, "npx.cmd"), `@"%~dp0${basename(node)}" "${fake}" %*\r\n`);
   else writeFileSync(join(bin, "npx"), `#!/bin/sh\nexec "$(dirname "$0")/${basename(node)}" "${fake}" "$@"\n`, { mode: 0o755 });
 
-  const r = spawnSync(node, [CLI, "enable", "coding", "--yes"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...homeEnv(home) } });
+  const r = spawnSync(node, [CLI, "enable", "coding", "--yes"], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const e = JSON.parse(readFileSync(join(ROOT, "bundles", "bundles.json"), "utf8")).coding.installs[0];
   const seen: { args: string[]; path: string } = JSON.parse(readFileSync(log, "utf8"));
@@ -276,7 +267,7 @@ test("the package build runs as plain JavaScript", () => {
   assert.doesNotMatch(readFileSync(join(dist, "cli.js"), "utf8"), /from ["']\.\/[\w-]+\.ts["']|import\(["']\.\/[\w-]+\.ts["']\)/);
   const r = spawnSync(process.execPath, [join(dist, "cli.js"), "status", "--json"], {
     encoding: "utf8",
-    env: { ...process.env, ...homeEnv(mkdtempSync(join(tmpdir(), "hs-"))) },
+    env: isolatedEnv(tempHome()),
   });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(JSON.parse(r.stdout).bundles.length > 0);
@@ -290,7 +281,7 @@ test("rule files keep one hashstack owner: a checkout wins over an installed cop
   for (const d of ["dist", "core", "bundles"]) cpSync(join(ROOT, d), join(pkg, d), { recursive: true });
   cpSync(join(ROOT, "package.json"), join(pkg, "package.json"));
   const installed = (args: string[], home: string) =>
-    spawnSync(process.execPath, [join(pkg, "dist", "cli.js"), ...args], { encoding: "utf8", env: { ...process.env, ...homeEnv(home) } });
+    spawnSync(process.execPath, [join(pkg, "dist", "cli.js"), ...args], { encoding: "utf8", env: isolatedEnv(home) });
   const coreImports = (home: string) =>
     readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.startsWith("@") && l.endsWith("/core/AGENTS.md"));
   const checkoutCore = `@${join(ROOT, "core", "AGENTS.md").replaceAll("\\", "/")}`;
@@ -360,7 +351,7 @@ test("agents install runs the vendor installer and trusts only the binary it lea
     writeFileSync(join(bin, "bash"), `#!/bin/sh\nprintf '%s\\n' "$@" > "$HOME/args"\necho "$CODEX_NON_INTERACTIVE" > "$HOME/env"\n${script}\nexit 0\n`, { mode: 0o755 });
     // No real agent on PATH: only the stand-in, this Node, and the system basics.
     const PATH = [bin, dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter);
-    const r = spawnSync(process.execPath, [CLI, "agents", "install", "claude", "--yes"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...homeEnv(home), PATH } });
+    const r = spawnSync(process.execPath, [CLI, "agents", "install", "claude", "--yes"], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home, { only: PATH }) });
     return { r, home };
   };
 
@@ -381,7 +372,7 @@ test("rewire --all writes rule files for agents that aren't installed yet", () =
   const home = mkdtempSync(join(tmpdir(), "hs-"));
   const files = [join(".claude", "CLAUDE.md"), join(".codex", "AGENTS.md"), join(".gemini", "GEMINI.md")];
   // No agent on PATH, so nothing counts as installed.
-  const bare = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...homeEnv(home), PATH: dirname(process.execPath) } });
+  const bare = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home, { only: dirname(process.execPath) }) });
   assert.equal(bare(["rewire", "--yes"]).status, 0);
   for (const f of files) assert.ok(!existsSync(join(home, f)), `plain rewire leaves ${f} alone without its agent`);
   assert.equal(bare(["rewire", "--all", "--yes"]).status, 0);
@@ -391,7 +382,7 @@ test("rewire --all writes rule files for agents that aren't installed yet", () =
 
 // No agent on PATH, so only what a test writes counts.
 const bareRun = (home: string, args: string[]) =>
-  spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...homeEnv(home), PATH: dirname(process.execPath) } });
+  spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home, { only: dirname(process.execPath) }) });
 
 test("backups take rule and settings files, never sign-in tokens, and restore puts them back", () => {
   const home = mkdtempSync(join(tmpdir(), "hs-"));

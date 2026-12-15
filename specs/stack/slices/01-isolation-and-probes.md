@@ -14,12 +14,14 @@ risky assumptions before anything is built on them.
   - `fakeBin(names)` puts the fake programs first on PATH.
   - Port every `homeEnv()` user in `tests/cli.test.ts` and `tests/ui.test.ts`
     to it.
-- `tests/fixtures/bin/npx` (and `npx.cmd`) stands in for the skills CLI. It
+- `tests/fixtures/bin/npx.mjs` stands in for the skills CLI; `fakeBin()`
+  writes the `npx`/`npx.cmd` wrapper beside a copy of Node (see
+  [decisions](../decisions.md)). It
   handles `-y skills@<pin> add|remove|ls`, materialises synthetic skills from
   `tests/fixtures/stack/sources/<repo>/`, writes v3 lock entries, sanitises
   `::` names into folders, prints recorded `-l` text, and logs argv to
   `$HASHSTACK_FAKE_LOG`.
-- `tests/fixtures/bin/claude` answers `plugin list --json` from a JSON file in
+- `tests/fixtures/bin/claude.mjs` answers `plugin list --json` from a JSON file in
   HOME. `plugin enable|disable` flip state there.
 - `tests/fixtures/stack/` holds recorded data:
   - `lock-v3.json`
@@ -32,8 +34,8 @@ risky assumptions before anything is built on them.
   - install, park recipe, `skills update -g` (the skill must stay parked),
     unpark, delete
   - `add -p` into a temp project, then byte-compares HOME before and after
-  - a fixture repo whose HEAD is ahead of the pin, to answer "does update move
-    past the pin?"
+  - `dzhng/skills`, whose HEAD is ahead of the pin, to answer "does update
+    move past the pin?" (no: [probes](../assets/probes.md))
 
   It runs in the weekly `pins` CI job.
 - `specs/stack/assets/probes.md` records each manual probe:
@@ -79,6 +81,12 @@ risky assumptions before anything is built on them.
 
 ## Must stay green
 All existing tests, with unchanged intent. No product code changes.
+
+## Outcome (2026-12-15)
+Done. The same-name probe fired its stop trigger, so park takes the lockfile
+entry out instead of calling `skills remove` (README design call 1). Plugins
+with `readFromFolder` aren't parkable per skill (slice 06). Details in
+[probes](../assets/probes.md).
 
 ## Feedback that would change this
 A probe contradicting research.md: update research.md and the affected slice

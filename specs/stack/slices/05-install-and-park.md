@@ -11,9 +11,15 @@
     `npx -y skills@<pin> add <tree URL> -g|-p -s <name>… -y`, with
     `cwd = project` for project scope and `--no-gitignore`. It diffs the root
     before and after to learn each `dir`.
-  - `dropLock(name, run)`: runs `skills remove -g <name> -y` after a park
-    move.
+  - `takeLockEntry(lock, name)` and `putLockEntry(lock, name, entry)`: the
+    only code that reads or writes the skills CLI's lockfiles. They refuse
+    unless the global lock says `version: 3` (a project lock, `version: 2`)
+    and the entry has the probed shape. `skills remove` is never called: it
+    deletes same-name folders in other agents' roots (slice 01 probe).
   - `listAvailable(repo, ref, run)`: parses `-l` output (used from slice 10).
+  - Tests reach the fake `npx` the way `tests/cli.test.ts` already does: a
+    copy of Node with the fakes beside it (`fakeBin` in slice 01), because
+    `withOwnNodeFirst()` puts Node's own folder first on PATH.
   - `SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/` guards every argument
     that came from outside the manifest.
 - `src/run.ts`: the `Runner` port, `(cmd, args, {cwd, env, stream}) → {code, stdout, stderr}`.
@@ -55,6 +61,10 @@ In a temp HOME:
   - delete backs up and restores byte-identical
   - the park folder sits outside every root
   - parking twice is a no-op
+  - the lockfile entry is taken out on park and put back byte-identical on
+    unpark; an unknown lock version refuses before anything moves
+  - an independent same-name folder in another agent's root survives park,
+    unpark and delete
 - `tests/skills-cli.test.ts` covers:
   - argv shape, scope and cwd
   - `::` names reach `-s` and the right `dir` is recorded

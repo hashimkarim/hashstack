@@ -19,6 +19,13 @@
   folder only. For a manifest-declared or root skill, the unit is its
   activation file, per slice 01's probe. The rest of the plugin is never
   touched.
+- **A plugin whose `plugin list --json` record has `readFromFolder` is not
+  parkable per skill.** Slice 01's probe: for a plugin sourced inside its
+  marketplace folder, Claude reads the plugin from `readFromFolder` (inside
+  `~/.claude/plugins/marketplaces/…`), so moving a skill out of the cache
+  doesn't hide it, and moving it out of the marketplace clone dirties a git
+  checkout that Claude updates. Those rows show "park not supported for this
+  plugin; turn the plugin off instead", and park refuses with that message.
 - `src/inventory.ts` marks a parked plugin skill `drifted` when the plugin's
   version differs from `meta.plugin.version` and the skill exists again.
   Re-parking replaces the stored copy with the new version's.
