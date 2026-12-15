@@ -479,3 +479,24 @@ test("init --done, profile split and a rule-file restore wait for the writer loc
   assert.equal(readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8"), "changed\n");
   assert.equal(bareRun(home, ["backup", "list"]).stdout.trim().split("\n").length, 1, "no backup was taken under someone else's lock");
 });
+
+test("a corrupt hashstack file is named by its path, never quoted, by the commands that read it", () => {
+  const MARK = "SECRET-MARKER-5678";
+  const corrupt = (p: string) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, `{"version": 1, ${MARK}`); };
+  const cfg = (home: string, ...rel: string[]) => join(home, ".config", "hashstack", ...rel);
+  const cases: [string, string[]][] = [
+    ["config.json", ["status", "--json"]],
+    ["installed.json", ["status", "--json"]],
+    ["deploy/profiles.json", ["status", "--json"]],
+    ["profiles/profiles.json", ["profile", "list"]],
+    ["profiles/work/stack.json", ["profile", "use", "work", "--dry-run", "--json"]],
+    ["backups/2026-01-01T00-00-00-000Z/manifest.json", ["backup", "list"]],
+    ["parked/0123456789ab/meta.json", ["status", "--json"]],
+  ];
+  for (const [rel, args] of cases) {
+    const home = mkdtempSync(join(tmpdir(), "hs-"));
+    corrupt(cfg(home, ...rel.split("/")));
+    const r = bareRun(home, args);
+    assert.ok(!(r.stdout + r.stderr).includes(MARK), `${rel}, ${args.join(" ")}:\n${r.stdout}${r.stderr}`);
+  }
+});

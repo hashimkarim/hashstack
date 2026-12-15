@@ -8,6 +8,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { parseJson } from "./json-file.ts";
 import type { SkillRef } from "./manifest.ts";
 import type { Scope } from "./inventory.ts";
 
@@ -19,8 +20,7 @@ const recordPath = (home: string) => join(home, ".config", "hashstack", "install
 function load(home: string): File {
   const p = recordPath(home);
   if (!existsSync(p)) return { version: 1, skills: {} };
-  let f;
-  try { f = JSON.parse(readFileSync(p, "utf8")); } catch { throw new Error(`${p}: not valid JSON`); } // the parser's message quotes the file
+  const f = parseJson(readFileSync(p, "utf8"), p);
   if (f?.version !== 1 || typeof f.skills !== "object" || (f.projects !== undefined && typeof f.projects !== "object")) throw new Error(`${p}: not a version 1 install record`);
   return f;
 }

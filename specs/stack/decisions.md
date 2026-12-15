@@ -413,8 +413,8 @@ stands until they answer).
   unselected record, was rejected: it would unpark a hand park whose config
   write was interrupted, contradicting "what may be parked".
 - **Panel reads answer failures with fixed strings; a failed preview still
-  returns the CLI's refusal,** and the parse errors of config, the install
-  record, skills lockfiles and park records name only the path. *Sound:*
+  returns the CLI's refusal,** and every JSON file hashstack reads reports a
+  syntax error by its path only, through one helper (`src/json-file.ts`). *Sound:*
   the preview's refusal is the reason a person needs (and a test pins the
   folder check's), while the parser's message was what quoted a file.
 - **Parking a skill picked in several categories unticks it in each.**

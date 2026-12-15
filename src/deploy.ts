@@ -6,6 +6,7 @@
  * read the targets on demand instead of paying for them in every session.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { parseJson } from "./json-file.ts";
 
 export type Profile = {
   host?: string;
@@ -38,7 +39,7 @@ export function validateRef(ref: string): string | null {
 }
 
 export function load(path: string): Profiles {
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  return existsSync(path) ? parseJson(readFileSync(path, "utf8"), path) : {};
 }
 
 function save(dir: string, path: string, doc: string, profiles: Profiles) {

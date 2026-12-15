@@ -10,6 +10,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { parseJson } from "./json-file.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
 import type { Choice } from "./selection.ts";
 import type { ParkKey } from "./inventory.ts";
@@ -37,8 +38,7 @@ const isStr = (v: unknown): v is string => typeof v === "string" && v !== "";
 function raw(home: string): Record<string, unknown> {
   const p = configPath(home);
   if (!existsSync(p)) return {};
-  let json: unknown;
-  try { json = JSON.parse(readFileSync(p, "utf8")); } catch { throw new Error(`${p}: not valid JSON`); } // the parser's message quotes the file
+  const json: unknown = parseJson(readFileSync(p, "utf8"), p);
   if (!isObj(json)) throw new Error(`${p}: not a JSON object`);
   return json;
 }

@@ -9,6 +9,7 @@
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { parseJson } from "./json-file.ts";
 import { stackFields, type SavedChoice, type StackFields } from "./stack-config.ts";
 
 export const RULE_FILES = { claude: ".claude/CLAUDE.md", codex: ".codex/AGENTS.md", gemini: ".gemini/GEMINI.md" } as const;
@@ -46,13 +47,13 @@ export function backups(dir: string): Manifest[] {
   return readdirSync(dir)
     .filter((id) => BACKUP_ID.test(id) && existsSync(join(dir, id, "manifest.json")))
     .sort()
-    .map((id) => JSON.parse(readFileSync(join(dir, id, "manifest.json"), "utf8")));
+    .map((id) => parseJson(readFileSync(join(dir, id, "manifest.json"), "utf8"), join(dir, id, "manifest.json")));
 }
 
 /** Puts a backup back. Rule files absent at backup time are removed; folders are copied over, never emptied. */
 export function restore(home: string, dir: string, id: string): void {
   if (!BACKUP_ID.test(id) || !existsSync(join(dir, id, "manifest.json"))) throw new Error(`no backup ${id}`);
-  const m: Manifest = JSON.parse(readFileSync(join(dir, id, "manifest.json"), "utf8"));
+  const m: Manifest = parseJson(readFileSync(join(dir, id, "manifest.json"), "utf8"), join(dir, id, "manifest.json"));
   for (const p of m.present) {
     if (!BACKED_UP.includes(p)) continue; // only paths this code would have written
     copy(join(dir, id, "files", p), join(home, p));
@@ -66,7 +67,7 @@ export function restore(home: string, dir: string, id: string): void {
 // ---------------------------------------------------------------- profiles
 type Meta = { active: string | null };
 const metaPath = (dir: string) => join(dir, "profiles.json");
-const readMeta = (dir: string): Meta => (existsSync(metaPath(dir)) ? JSON.parse(readFileSync(metaPath(dir), "utf8")) : { active: null });
+const readMeta = (dir: string): Meta => (existsSync(metaPath(dir)) ? parseJson(readFileSync(metaPath(dir), "utf8"), metaPath(dir)) : { active: null });
 const writeMeta = (dir: string, m: Meta) => {
   mkdirSync(dir, { recursive: true });
   writeFileSync(metaPath(dir), JSON.stringify(m, null, 2) + "\n");
@@ -106,7 +107,7 @@ export function parseStack(json: unknown, where: string): StackProfile {
 /** A profile's saved stack choices, or null when it holds rule files only. */
 export function readStack(dir: string, name: string): StackProfile | null {
   const p = stackPath(dir, name);
-  return existsSync(p) ? parseStack(JSON.parse(readFileSync(p, "utf8")), p) : null;
+  return existsSync(p) ? parseStack(parseJson(readFileSync(p, "utf8"), p), p) : null;
 }
 
 function writeStack(dir: string, name: string, stack: StackProfile) {

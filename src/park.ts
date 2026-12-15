@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { forget, managedIn, record, type InstalledSkill } from "./install-record.ts";
+import { parseJson } from "./json-file.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
 import { idOf, NO_PLUGINS, skillDirs, type ParkKey, type ParkStatus, type PluginPort, type PluginRecord, type Scope } from "./inventory.ts";
 import { ROOTS, type ReaderRoot } from "./readers.ts";
@@ -163,10 +164,7 @@ function linksTo(base: string, origin: string): { path: string; target: string }
   return out;
 }
 
-const readMeta = <T = ParkMeta>(p: string): T | null => {
-  if (!existsSync(p)) return null;
-  try { return JSON.parse(readFileSync(p, "utf8")); } catch { throw new Error(`${p}: not valid JSON`); } // the parser's message quotes the file
-};
+const readMeta = <T = ParkMeta>(p: string): T | null => (existsSync(p) ? parseJson(readFileSync(p, "utf8"), p) : null);
 const writeMeta = (p: string, m: unknown) => {
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
