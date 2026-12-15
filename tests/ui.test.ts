@@ -153,6 +153,16 @@ test("a stack change is previewed by the CLI without saving, then runs as one co
   assert.equal(JSON.parse(apply.body.trim().split("\n")[0]).command, "hashstack stack apply --yes");
 });
 
+test("a profile switch is previewed first; the shipped example can be previewed before it exists, and only saved names or examples pass", async () => {
+  const preview = await call("/api/preview", { method: "POST", body: { action: "profile-use", name: "minimal" } });
+  assert.equal(preview.status, 200, preview.body);
+  assert.deepEqual(Object.keys(JSON.parse(preview.body)), ["ops", "lines", "warnings", "notices"]);
+  const state = JSON.parse((await call("/api/state")).body);
+  assert.deepEqual(state.rules.profiles.examples, ["minimal"], "previewing created nothing");
+  assert.equal((await call("/api/preview", { method: "POST", body: { action: "profile-use", name: "nope" } })).status, 400);
+  assert.equal((await call("/api/action", { method: "POST", body: { action: "profile-remove", name: "minimal" } })).status, 400, "an example that isn't saved can't be removed");
+});
+
 const SECRET = "ghp_" + "A".repeat(36); // shaped like a GitHub token
 const target = (over: Record<string, unknown> = {}) => ({
   name: "web", kind: "vps", host: "example.com", user: "deploy", port: "22", url: "https://example.com",

@@ -62,7 +62,7 @@ type CategoryState = { id: string; comingSoon: boolean; presets: { id: string }[
 async function readState(): Promise<{
   connectors: { name: string }[];
   deploy: { name: string }[];
-  rules: { profiles: { list: { name: string }[] } };
+  rules: { profiles: { list: { name: string }[]; examples: string[] } };
   stack: { categories: CategoryState[] };
 }> {
   const { out, code } = await runCli(["status", "--json"]);
@@ -96,10 +96,12 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
   if (action === "rules-merge") return { args: ["rewire", "--all", "--backup", "--yes"], shown: "rewire --all --backup --yes" };
   if (action === "rules-profiles") return { args: ["profile", "split", "--yes"], shown: "profile split --yes" };
   if (action === "profile-use" || action === "profile-remove") {
-    const names = (await readState()).rules.profiles.list.map((p) => p.name);
+    const { list, examples } = (await readState()).rules.profiles;
+    // A shipped example can be switched to (that creates it), not removed.
+    const names = [...list.map((p) => p.name), ...(action === "profile-use" ? examples : [])];
     if (typeof name !== "string" || !names.includes(name)) return { error: "unknown profile" };
-    const sub = action === "profile-use" ? "use" : "remove";
-    return { args: ["profile", sub, name], shown: `profile ${sub} ${name}` };
+    if (action === "profile-remove") return { args: ["profile", "remove", name], shown: `profile remove ${name}` };
+    return { args: ["profile", "use", name], shown: `profile use ${name}`, preview: ["profile", "use", name, "--dry-run", "--json"] };
   }
   if (action === "profile-new" || action === "profile-save") {
     if (typeof name !== "string" || !PROFILE_NAME.test(name)) return { error: "profile names are lowercase letters, digits and dashes" };

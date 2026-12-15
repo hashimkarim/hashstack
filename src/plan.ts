@@ -2,7 +2,8 @@
  * Desired stack vs what is on disk → the steps that make them match. Pure:
  * no fs, no spawn. Rules: specs/stack/data.md ("Plan steps").
  * - Only skills hashstack installed, skills listed as parked, and skills
- *   already in the park store are parked; a skill that is present but not
+ *   already in the park store are parked (unless a profile switch releases
+ *   them); a skill that is present but not
  *   managed is left alone, and nothing is installed over another skill.
  * - Unselecting always parks. Removal is never a step.
  * - Whether a skill is parked comes from the park store, not from a row's
@@ -25,6 +26,8 @@ export type Want = {
   skills: Desired[];
   /** Parks made outside categories (config `parked`). */
   parked: ParkKey[];
+  /** Keys the previous config parked by hand and this one doesn't (a profile switch): unparked unless something else parks them. */
+  released?: ParkKey[];
   /** Plugins switched through hashstack (config `plugins`). */
   plugins: Record<string, boolean>;
   /** Steps to print for manual sources whose selection changed. */
@@ -94,7 +97,14 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
   const toPark = new Map<string, ParkKey>();
   for (const [ref, rec] of Object.entries(record)) if (!want.skills.some((d) => d.ref === ref)) toPark.set(idOf(recordKey(rec)), recordKey(rec));
   for (const key of want.parked) toPark.set(idOf(key), key);
-  for (const p of parked) toPark.set(p.parkId, p.key);
+  const released = new Set((want.released ?? []).map(idOf).filter((id) => !toPark.has(id) && !wanted.has(id) && parks.has(id)));
+  for (const p of parked) if (!released.has(p.parkId)) toPark.set(p.parkId, p.key);
+  for (const id of released) {
+    const p = parks.get(id)!;
+    if (p.status === "both") both(p);
+    else if (p.status === "empty") warnings.add(`${label(p.key)} is parked as ${p.parkId}, but the park has no files.`);
+    else ops.push({ op: "unpark", parkId: id });
+  }
   for (const [id, key] of toPark) {
     if (wanted.has(id)) continue;
     const p = parks.get(id);

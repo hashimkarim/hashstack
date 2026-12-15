@@ -1,0 +1,169 @@
+// Stack profiles end to end: `profile save` and `profile use` carry rule files
+// and stack choices together, in temp HOMEs, with the fake skills CLI and the
+// fake claude (tests/fixtures/bin). The shipped manifest and the Minimal
+// example are the real ones.
+import { strict as assert } from "node:assert";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { installedFile } from "../src/plugins.ts";
+import { lockPath } from "../src/lock.ts";
+import { load } from "../src/stack-config.ts";
+import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
+
+const AGENTS = (h: string, dir = "") => join(h, ".agents", "skills", dir);
+const PROFILES = (h: string, name = "") => join(h, ".config", "hashstack", "profiles", name);
+const read = (p: string) => readFileSync(p, "utf8");
+const stackJson = (h: string, name: string) => JSON.parse(read(join(PROFILES(h, name), "stack.json")));
+const FIXTURE_PLUGIN = "fixture-plugin@fixture-mkt";
+const INLINE_PLUGIN = "inline-plugin@fixture-mkt";
+
+/** A temp HOME with Claude, its two fixture plugins (both on), and a rule file of the user's own. */
+function home() {
+  const h = tempHome();
+  mkdirSync(join(h, ".claude", "plugins"), { recursive: true });
+  writeFileSync(join(h, ".claude", "CLAUDE.md"), "work rules\n");
+  writeFileSync(installedFile(h), read(join(FIXTURES, "stack", "installed_plugins.json")).replaceAll("$HOME", h));
+  cpSync(join(FIXTURES, "stack", "plugin-list.json"), join(h, ".claude", "fake-plugin-list.json"));
+  return h;
+}
+function cli(h: string, args: string[], extra: NodeJS.ProcessEnv = {}) {
+  const { dir, node } = fakeBin(["npx", "claude"]);
+  return spawnSync(node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(h, { prepend: dir }), HASHSTACK_FAKE_LOG: join(h, "fake.log"), ...extra } });
+}
+const ok = (r: ReturnType<typeof cli>) => { assert.equal(r.status, 0, r.stdout + r.stderr); return r.stdout; };
+/** Calls to the fake skills CLI; the fake claude logs to the same file, its argv starting with "claude". */
+const npxCalls = (h: string) => (existsSync(join(h, "fake.log")) ? read(join(h, "fake.log")).trim().split("\n").filter((l) => JSON.parse(l).argv[0] !== "claude").length : 0);
+const pluginOn = (h: string, id: string) => JSON.parse(read(join(h, ".claude", "fake-plugin-list.json"))).find((p: { id: string }) => p.id === id).enabled;
+const preview = (h: string, name: string) => JSON.parse(ok(cli(h, ["profile", "use", name, "--dry-run", "--json"])));
+
+/** A user's own skill in Claude's folder, which hashstack doesn't manage. */
+function ownSkill(h: string, name: string) {
+  mkdirSync(join(h, ".claude", "skills", name), { recursive: true });
+  writeFileSync(join(h, ".claude", "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: my own ${name}\n---\n`);
+}
+
+test("save work, switch to Minimal (created only then), and switch back offline: rules, picks, the extra park and the plugin all return", () => {
+  const h = home();
+  ownSkill(h, "mine");
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  ok(cli(h, ["stack", "pick", "coding", "dzhng-skills:write-spec", "--add", "--yes"]));
+  ok(cli(h, ["park", "claude:mine", "--yes"]));
+  ok(cli(h, ["plugin", "off", FIXTURE_PLUGIN, "--yes"]));
+  ok(cli(h, ["profile", "save", "work"]));
+  const work = stackJson(h, "work");
+  assert.deepEqual(work.categories, {
+    design: { preset: "frontend-design-unslop", picks: ["anthropic-skills:frontend-design", "unslop:unslop"] },
+    coding: { custom: ["dzhng-skills:write-spec"] },
+  });
+  assert.deepEqual(work.parked, [{ root: "claude", name: "mine" }]);
+  assert.deepEqual(work.plugins, { [FIXTURE_PLUGIN]: false, [INLINE_PLUGIN]: true }, "every installed plugin's switch");
+  assert.equal(read(join(PROFILES(h, "work"), ".claude", "CLAUDE.md")), "work rules\n");
+
+  const status = JSON.parse(ok(cli(h, ["status", "--json"])));
+  assert.deepEqual(status.rules.profiles.examples, ["minimal"]);
+  const shown = preview(h, "minimal");
+  assert.ok(!existsSync(PROFILES(h, "minimal")), "neither status nor a preview creates Minimal");
+  assert.deepEqual(shown.ops.map((o: { op: string }) => o.op), ["unpark", "park", "park", "park"]);
+  assert.deepEqual(shown.notices.filter((n: string) => /not in this profile/.test(n)).length, 2, "Minimal names no plugins");
+
+  const npx = npxCalls(h);
+  const out = ok(cli(h, ["profile", "use", "minimal"]));
+  assert.match(out, /saved current setup as "work"\nactive: minimal/);
+  assert.deepEqual(readdirSync(AGENTS(h)), [], "every category is off, so its skills are parked");
+  assert.ok(existsSync(join(h, ".claude", "skills", "mine", "SKILL.md")), "Minimal parks nothing by hand, so the extra park is undone");
+  assert.match(read(join(h, ".claude", "CLAUDE.md")), /core\/AGENTS\.md/, "core rules only");
+  assert.doesNotMatch(read(join(h, ".claude", "CLAUDE.md")), /work rules/);
+  assert.deepEqual(stackJson(h, "minimal"), JSON.parse(read(join(ROOT, "stack", "profiles", "minimal.json"))), "created from the shipped JSON");
+  assert.deepEqual(stackJson(h, "work"), work, "switching away saved work as it was");
+  assert.equal(pluginOn(h, FIXTURE_PLUGIN), false, "a plugin Minimal doesn't name is left as it is");
+  assert.equal(npxCalls(h), npx);
+
+  const back = ok(cli(h, ["profile", "use", "work"]));
+  assert.match(back, /unpark/);
+  assert.equal(npxCalls(h), npx, "switching back runs no skills CLI: parks only");
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop", "write-spec"]);
+  assert.ok(!existsSync(join(h, ".claude", "skills", "mine")), "the extra park is back");
+  assert.equal(read(join(h, ".claude", "CLAUDE.md")), "work rules\n");
+  assert.deepEqual(load(h).categories, { design: { preset: "frontend-design-unslop" }, coding: { custom: ["dzhng-skills:write-spec"] } });
+  assert.deepEqual(load(h).plugins, { [FIXTURE_PLUGIN]: false, [INLINE_PLUGIN]: true });
+  assert.equal(pluginOn(h, FIXTURE_PLUGIN), false);
+  assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
+});
+
+test("a profile switches only the plugins it names that are still installed; one installed later is left alone and named", () => {
+  const h = home();
+  ok(cli(h, ["plugin", "off", FIXTURE_PLUGIN, "--yes"]));
+  ok(cli(h, ["profile", "save", "work"]));
+  // As if work was saved before inline-plugin was installed, and with a plugin that has since been removed.
+  const work = stackJson(h, "work");
+  delete work.plugins[INLINE_PLUGIN];
+  work.plugins["gone@nowhere"] = true;
+  writeFileSync(join(PROFILES(h, "work"), "stack.json"), JSON.stringify(work));
+  ok(cli(h, ["plugin", "on", FIXTURE_PLUGIN, "--yes"]));
+  ok(cli(h, ["plugin", "off", INLINE_PLUGIN, "--yes"]));
+
+  const shown = preview(h, "work");
+  assert.deepEqual(shown.ops, [{ op: "plugin", id: FIXTURE_PLUGIN, enabled: false }]);
+  assert.deepEqual(shown.notices, [`${INLINE_PLUGIN} is not in this profile; it is left as it is`]);
+  assert.deepEqual(shown.warnings, [], "a plugin no longer installed is skipped quietly");
+  ok(cli(h, ["profile", "use", "work"]));
+  assert.equal(pluginOn(h, FIXTURE_PLUGIN), false);
+  assert.equal(pluginOn(h, INLINE_PLUGIN), false, "left as it was");
+  assert.deepEqual(load(h).plugins, { [FIXTURE_PLUGIN]: false });
+});
+
+test("a preset that no longer exists falls back to Custom with its saved picks, and says so", () => {
+  const h = home();
+  ok(cli(h, ["profile", "new", "old", "--empty"]));
+  writeFileSync(join(PROFILES(h, "old"), "stack.json"), JSON.stringify({
+    version: 1, categories: { design: { preset: "retired-preset", picks: ["anthropic-skills:frontend-design"] } }, connected: [], parked: [], plugins: {}, showAll: {},
+  }));
+  const shown = preview(h, "old");
+  assert.deepEqual(shown.warnings, ["design: the preset retired-preset no longer exists, so its saved skills are kept as Custom"]);
+  assert.deepEqual(shown.ops.map((o: { op: string; names?: string[] }) => [o.op, o.names]), [["install", ["frontend-design"]]], "the preview shows the download");
+  const out = ok(cli(h, ["profile", "use", "old"]));
+  assert.match(out, /warning {2}design: the preset retired-preset no longer exists/);
+  assert.deepEqual(load(h).categories.design, { custom: ["anthropic-skills:frontend-design"] });
+  assert.ok(existsSync(join(AGENTS(h, "frontend-design"), "SKILL.md")));
+});
+
+test("a failed download leaves config on the target and names what's left; using the profile again converges without rewriting either profile", () => {
+  const h = home();
+  ok(cli(h, ["profile", "save", "base"]));
+  ok(cli(h, ["profile", "new", "design", "--empty"]));
+  const want = JSON.stringify({
+    version: 1, categories: { design: { preset: "frontend-design-unslop", picks: ["anthropic-skills:frontend-design", "unslop:unslop"] } }, connected: [], parked: [], plugins: {}, showAll: {},
+  });
+  writeFileSync(join(PROFILES(h, "design"), "stack.json"), want);
+  const base = read(join(PROFILES(h, "base"), "stack.json"));
+
+  const r = cli(h, ["profile", "use", "design"], { HASHSTACK_FAKE_FAIL_REPO: "anthropics/skills" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /failed {3}install {2}frontend-design from anthropics\/skills@c82f95bc9d46: skills add exited 1/);
+  assert.match(r.stderr, /not done:\n {2}install {2}unslop from heydamir\/unslop/);
+  assert.match(r.stderr, /`hashstack profile use design` finishes the job/);
+  assert.deepEqual(load(h).categories.design, { preset: "frontend-design-unslop" }, "config points at the target");
+  assert.equal(JSON.parse(read(join(PROFILES(h), "profiles.json"))).active, "design");
+  assert.ok(!existsSync(lockPath(h)), "the writer lock is released");
+
+  ok(cli(h, ["profile", "use", "design"]));
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
+  assert.equal(read(join(PROFILES(h, "design"), "stack.json")), want, "the rerun didn't save over the target");
+  assert.equal(read(join(PROFILES(h, "base"), "stack.json")), base, "nor over the profile it left");
+  assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
+});
+
+test("a profile with rule files only (profile split's) swaps the rules and leaves the stack alone", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  const cfg = read(join(h, ".config", "hashstack", "config.json"));
+  ok(cli(h, ["profile", "split", "--yes"]));
+  assert.equal(read(join(h, ".config", "hashstack", "config.json")), cfg);
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
+  ok(cli(h, ["profile", "new", "blank", "--empty"]));
+  assert.match(ok(cli(h, ["profile", "use", "blank"])), /rule files only; your skills stay as they are/);
+  assert.equal(read(join(h, ".config", "hashstack", "config.json")), cfg);
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
+});

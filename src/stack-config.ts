@@ -10,7 +10,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
-import { PLUGIN } from "./manifest.ts";
+import { PLUGIN, type SkillRef } from "./manifest.ts";
 import type { Choice } from "./selection.ts";
 import type { ParkKey } from "./inventory.ts";
 
@@ -55,10 +55,17 @@ export function notice(home: string): string | null {
     : null;
 }
 
-export function load(home: string): StackConfig {
-  const r = raw(home);
-  if (r.version !== 2) return structuredClone(EMPTY);
-  const bad = (field: string, want: string): never => { throw new Error(`${configPath(home)}: ${field} must be ${want}`); };
+/** The fields config and a stack profile share. */
+export type StackFields<C = Choice> = Pick<StackConfig, "connected" | "showAll" | "parked" | "plugins"> & { categories: Record<string, C> };
+/** A preset as a stack profile saves it: with the picks it resolved to, so a preset that disappears can become Custom. */
+export type SavedChoice = Choice | { preset: string; picks: SkillRef[] };
+
+const isSaved = (v: unknown): v is SavedChoice =>
+  isChoice(v) || (isObj(v) && Object.keys(v).length === 2 && isStr(v.preset) && Array.isArray(v.picks) && v.picks.every(isStr));
+
+/** Checks the shared fields of `r`, read from the file `where`; `saved` accepts a stack profile's presets with their picks. */
+export function stackFields<C extends SavedChoice = Choice>(r: Record<string, unknown>, where: string, saved = false): StackFields<C> {
+  const bad = (field: string, want: string): never => { throw new Error(`${where}: ${field} must be ${want}`); };
   const record = <T>(field: string, ok: (v: unknown) => v is T, want: string): Record<string, T> => {
     const v = r[field] ?? {};
     if (!isObj(v)) return bad(field, "an object");
@@ -72,16 +79,22 @@ export function load(home: string): StackConfig {
   };
   const plugins = record("plugins", (v): v is boolean => typeof v === "boolean", "true or false");
   for (const id of Object.keys(plugins)) if (!PLUGIN.test(id)) bad(`plugins.${id}`, "keyed by <plugin>@<marketplace>");
-  if (r.setupDone !== undefined && typeof r.setupDone !== "boolean") bad("setupDone", "true or false");
   return {
-    setupDone: r.setupDone === true,
     connected: list("connected", isStr, "connector names"),
-    categories: record("categories", isChoice, `"off", {"preset": …} or {"custom": […]}`),
+    categories: record("categories", (saved ? isSaved : isChoice) as (v: unknown) => v is C, `"off", {"preset": …} or {"custom": […]}`),
     showAll: record("showAll", (v): v is boolean => typeof v === "boolean", "true or false"),
     parked: list("parked", isKey, "park keys"),
     plugins,
-    projects: list("projects", isStr, "folder paths"),
   };
+}
+
+export function load(home: string): StackConfig {
+  const r = raw(home);
+  if (r.version !== 2) return structuredClone(EMPTY);
+  const where = configPath(home);
+  if (r.setupDone !== undefined && typeof r.setupDone !== "boolean") throw new Error(`${where}: setupDone must be true or false`);
+  if (r.projects !== undefined && !(Array.isArray(r.projects) && r.projects.every(isStr))) throw new Error(`${where}: projects must be a list of folder paths`);
+  return { setupDone: r.setupDone === true, ...stackFields(r, where), projects: (r.projects as string[] | undefined) ?? [] };
 }
 
 /** Writes `version: 2` and exactly these fields; anything else in the file is dropped. */

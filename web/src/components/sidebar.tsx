@@ -12,7 +12,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { AGENT_NAMES, fmt, layers, PROFILE_RE, plural, tokens, type Layer, type State } from "@/lib/hashstack"
+import { PlanBody } from "@/components/stack"
+import { AGENT_NAMES, fmt, layers, PROFILE_RE, plural, previewAction, tokens, type Layer, type Preview, type State } from "@/lib/hashstack"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -84,6 +85,21 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
   )
 }
 
+/** What a switch does besides the rule files, in one line: "parks 4, unparks 2, downloads 1, disables 1 plugin". */
+function switchSummary(p: Preview): string {
+  const { ops } = p
+  const count = (op: string) => ops.filter((o) => o.op === op).length
+  const plugins = (on: boolean) => ops.filter((o) => o.op === "plugin" && o.enabled === on).length
+  const parts = [
+    count("park") && `parks ${count("park")}`,
+    count("unpark") && `unparks ${count("unpark")}`,
+    count("install") && `downloads ${ops.reduce((n, o) => n + (o.op === "install" ? (o.names?.length ?? 0) : 0), 0)}`,
+    plugins(true) && `enables ${plural(plugins(true), "plugin")}`,
+    plugins(false) && `disables ${plural(plugins(false), "plugin")}`,
+  ].filter(Boolean)
+  return parts.length ? `Swaps the rule files, then ${parts.join(", ")}.` : "Swaps the rule files; nothing else changes."
+}
+
 function Profiles({ s }: { s: State }) {
   const { run, confirm, running, fail } = usePanel()
   const { profiles, backups } = s.rules
@@ -91,10 +107,10 @@ function Profiles({ s }: { s: State }) {
 
   async function newProfile(empty: boolean) {
     const name = await confirm({
-      title: empty ? "New empty profile" : "Save current rules as a profile",
+      title: empty ? "New empty profile" : "Save current setup as a profile",
       body: empty
-        ? "A profile with no rule files. Switch to it, then wire or write the rules you want."
-        : "Stores your current rule files under this name and makes it the active profile.",
+        ? "A profile with no rule files or skill choices. Switching to it leaves your skills as they are; then wire or write the rules you want."
+        : "Stores your rule files, category picks, parked skills and plugin switches under this name, and makes it the active profile.",
       ok: empty ? "Create" : "Save",
       input: { label: "Profile name", placeholder: "work" },
     })
@@ -102,10 +118,30 @@ function Profiles({ s }: { s: State }) {
     if (!PROFILE_RE.test(name)) return fail("Profile names are lowercase letters, digits and dashes, like work or my-setup.")
     run(empty ? "profile-new" : "profile-save", name, empty ? { empty: true } : {})
   }
+  async function switchTo(name: string) {
+    let plan: Preview
+    try {
+      plan = await previewAction({ action: "profile-use", name })
+    } catch (err) {
+      return fail(`Couldn't preview the switch: ${(err as Error).message}`)
+    }
+    const ok = await confirm({
+      title: `Switch to ${name}?`,
+      body: (
+        // Left-aligned at every width: a list of skill names reads badly centred.
+        <div className="flex flex-col gap-2 text-left">
+          <p id="switch-summary">{switchSummary(plan)}</p>
+          <PlanBody p={plan} empty="" />
+        </div>
+      ),
+      ok: "Switch",
+    })
+    if (ok != null) run("profile-use", name)
+  }
   async function remove(name: string) {
     const ok = await confirm({
       title: `Remove ${name}?`,
-      body: "Deletes this saved set of rule files. Your live files and backups are untouched.",
+      body: "Deletes this saved profile. Your live files, skills and backups are untouched.",
       ok: "Remove",
       destructive: true,
     })
@@ -116,7 +152,7 @@ function Profiles({ s }: { s: State }) {
   return (
     <section aria-labelledby="profiles-title" className="flex flex-col gap-2">
       <h2 id="profiles-title" className="px-1 text-xs font-medium text-muted-foreground">
-        Rule profile
+        Profile
       </h2>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
@@ -133,7 +169,7 @@ function Profiles({ s }: { s: State }) {
           <ChevronsUpDown className="size-4 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width)">
-          {profiles.list.length ? (
+          {profiles.list.length || profiles.examples.length ? (
             <DropdownMenuGroup>
               <DropdownMenuLabel>Switch profile</DropdownMenuLabel>
               {profiles.list.map((p) => {
@@ -143,7 +179,7 @@ function Profiles({ s }: { s: State }) {
                     key={p.name}
                     disabled={active}
                     title={p.agents.length ? `Rules for ${p.agents.map((a) => AGENT_NAMES[a] ?? a).join(", ")}` : "No rule files"}
-                    onSelect={() => run("profile-use", p.name)}
+                    onSelect={() => switchTo(p.name)}
                     className="data-disabled:opacity-100"
                   >
                     <Check className={cn("text-primary", !active && "invisible")} />
@@ -152,10 +188,17 @@ function Profiles({ s }: { s: State }) {
                   </DropdownMenuItem>
                 )
               })}
+              {profiles.examples.map((name) => (
+                <DropdownMenuItem key={name} title="Core rules only, every category off" onSelect={() => switchTo(name)}>
+                  <Check className="invisible" />
+                  <span className="flex-1">{name}</span>
+                  <span className="text-xs text-muted-foreground">Example</span>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuGroup>
           ) : (
             <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              No profiles yet. Save your current rule files as one, then make more to switch between setups.
+              No profiles yet. Save your current setup as one, then make more to switch between setups.
             </p>
           )}
           <DropdownMenuSeparator />

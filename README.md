@@ -117,7 +117,7 @@ write to rule files by hand, and put no secrets in the chat (see
 | `backup [list]`, `restore <id>` | Back up your agents' rule and settings files, list backups, put one back |
 | `park` / `unpark <id>`, `delete <id>`, `restore <backup>` | Turn a skill off without losing it, bring it back, or delete it with a backup first ([below](#parking-and-deleting-skills)) |
 | `plugin on\|off <id>` | Turn a Claude plugin on or off, through Claude's own `claude plugin` ([below](#skills-inside-claude-plugins)) |
-| `profile list\|use\|save\|new\|remove <name>` | Switch between named sets of rule files |
+| `profile list\|use\|save\|new\|remove <name>` | Save and switch whole setups: rule files, categories, parked skills, plugin switches ([below](#backups-and-profiles)); `use --dry-run` shows the steps |
 | `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, categories, connectors, deploy targets |
 | `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
@@ -184,13 +184,35 @@ combine them with hashstack's. **Merge** puts the core at the top and keeps
 yours below. **Profiles** keeps them apart: your files become the profile
 `my-setup`, and hashstack's rules get a profile of their own, `hashstack`.
 
-A profile is a named copy of the three rule files. Switching to one rewrites
-the files in place; agents pick it up in their next session. Switching saves
-the active profile first, so edits made since are kept. Add as many as you
-like: `profile new <name>` copies your current files (`--empty` starts
-blank), `profile save <name>` stores the current files under a name, and
-`profile remove <name>` deletes one that isn't active. The control panel
-lists them and switches with one click.
+A profile is a saved setup: the three rule files, each category's choice,
+connected connectors, skills you parked by hand, and whether each Claude
+plugin is on. Switching to one rewrites the rule files in place, saves the
+profile's choices as yours, and makes the disk match through the same steps
+as `stack apply`; agents pick it up in their next session. Switching saves
+the active profile first, so edits made since are kept. Skills you leave are
+parked, so switching back is instant and works offline; only a skill that
+was never installed is downloaded, at its pinned commit. `profile use
+<name> --dry-run` prints the steps first.
+
+- If a step fails, your choices already point at the new profile and the
+  output names what's left; `profile use <name>` again finishes it. Using
+  the active profile again puts its saved choices back (that's how it
+  finishes), so run `profile save <name>` first to keep changes made since.
+- Plugins switch only if the profile names them and they're still
+  installed. A plugin installed after the profile was saved is left as it is
+  and listed as "not in this profile".
+- A preset that no longer exists becomes Custom with the skills it picked
+  when the profile was saved, with a warning.
+- A profile made with `--empty` holds no choices: switching to it swaps the
+  rule files and leaves your skills as they are.
+
+One example ships: **minimal**, core rules only and every category off.
+`profile use minimal` creates it the first time. Add as many as you like:
+`profile new <name>` copies your current setup (`--empty` starts blank),
+`profile save <name>` stores the current setup under a name, and `profile
+remove <name>` deletes one that isn't active. The control panel lists them,
+with minimal, and shows what a switch will park, unpark, download and
+switch before it runs.
 
 ### Parking and deleting skills
 
@@ -256,7 +278,7 @@ images from [provider-icons](https://github.com/agenticdriver/provider-icons)
 on jsDelivr, at the latest 1.x release so new marks appear without a
 hashstack update. They load as images, which can't run code; without a
 connection the page shows lettered tiles instead. A sidebar holds the
-token count, grouped by category, with your rule profiles pinned to its
+token count, grouped by category, with your profiles pinned to its
 foot; agents, the stack, connectors and deploy targets each get a tab. The
 Stack tab has one card per category: a select with its presets (the
 recommended one is marked), Custom when your ticks match no preset, and

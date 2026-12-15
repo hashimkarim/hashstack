@@ -316,12 +316,12 @@ type Op =
   | { op: "park"; key: ParkKey }
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: "global" | { project: string } }   // refs[i] names names[i], so the install record is keyed without the manifest
   | { op: "plugin"; id: string; enabled: boolean }
-  | { op: "rules"; profile: string }
   | { op: "manual"; source: string; note: string };   // printed, never run
 ```
 
-- **Order:** rules, unpark, park, install (one `npx` per repo, ref and scope),
-  plugin, manual.
+- **Order:** unpark, park, install (one `npx` per repo, ref and scope),
+  plugin, manual. A profile switch swaps the rule files before these steps,
+  not as one (see "Stack profile").
 - **Unselecting** always gives `park`. Removal happens only through an explicit
   Delete, which isn't a plan step.
 - **What may be parked:** managed skills nobody selects, the keys in config
@@ -339,11 +339,14 @@ type Op =
 - **The executor** stops at the first failure and returns
   `{ done, failed?, remaining }`. Running it again converges.
 
-## Stack profile: `~/.config/hashstack/profiles/<name>/stack.json` (I/O `src/profiles.ts`, apply `src/apply.ts`)
+## Stack profile: `~/.config/hashstack/profiles/<name>/stack.json` (I/O `src/profiles.ts`, apply `src/cli.ts` through `src/apply.ts`)
 
 ```jsonc
 { "version": 1,
-  "categories": { /* same shape as config */ },
+  "categories": {                       // config's shape, except a preset also keeps the picks it resolved to
+    "design": { "preset": "frontend-design-unslop", "picks": ["anthropic-skills:frontend-design", "unslop:unslop"] },
+    "coding": { "custom": ["dzhng-skills:review"] },
+    "academic": "off" },
   "connected": ["…"],
   "parked": [ /* ParkKey */ ],
   "plugins": { "frontend-design@claude-plugins-official": true },   // every installed plugin's state when saved
@@ -351,12 +354,27 @@ type Op =
 ```
 
 - The rule files stay beside it, exactly as `profiles.ts` stores them today.
+  A profile without `stack.json` (made with `--empty`) switches the rule
+  files only and leaves the stack as it is.
+- Saving takes config's choices (desired state), and for plugins config's
+  switch first, then each installed plugin's live state; a plugin whose state
+  is unknown is left out.
+- **Switching** (`profile use <name>`), under the writer lock: back up (the
+  first time, as for any rule write), save the outgoing profile's rule files
+  and `stack.json`, swap the rule files and mark the target active, write
+  config (keeping `setupDone` and `projects`), then plan and apply. Using the
+  active profile again doesn't save it first: it re-applies the saved
+  choices, which is how a failed switch is finished.
+- A key that the old config parked by hand and the new one doesn't is
+  unparked, unless something else still parks it (a managed skill nobody
+  selects).
 - The shipped example is `stack/profiles/minimal.json`: everything off, nothing
   connected, no parks, no plugin keys, and core-only rules. `profile use
-  minimal` creates it on first use, so `status` stays read-only.
+  minimal` creates it on first use, so `status` stays read-only; until then
+  `status --json` lists it in `rules.profiles.examples`.
 - **Plugins:** applying a profile toggles only the plugins it names that are
-  still installed. Plugins installed later are left as they are and listed as
-  "not in this profile".
+  still installed; those become config's `plugins`. Plugins installed later
+  are left as they are and listed as "not in this profile".
 - **Unknown preset:** a preset that no longer exists falls back to Custom with
   the saved picks, and a warning is shown.
 

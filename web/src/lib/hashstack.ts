@@ -35,7 +35,8 @@ export type Category = {
   /** Skills in this card that install into one folder: ticking one unticks the other. */
   pairs: { refs: string[]; why: string }[]
 }
-export type Op = { op: "install" | "park" | "unpark" | "plugin" | "manual" }
+/** `names`: an install's skills; `enabled`: what a plugin step switches it to. */
+export type Op = { op: "install" | "park" | "unpark" | "plugin" | "manual"; names?: string[]; enabled?: boolean }
 /** What `--dry-run --json` prints: the steps, each described, and what to know first. */
 export type Preview = { ops: Op[]; lines: string[]; warnings: string[]; notices: string[] }
 export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }
@@ -53,7 +54,8 @@ export type State = {
   agents: { name: string; found: boolean; rules: "wired" | "not wired" | "missing" | "project-level" }[]
   rules: {
     files: { agent: string; path: string; exists: boolean; own: boolean }[]
-    profiles: { active: string | null; list: { name: string; agents: string[] }[] }
+    /** `examples`: shipped profiles not created yet; switching to one creates it. */
+    profiles: { active: string | null; list: { name: string; agents: string[] }[]; examples: string[] }
     backups: { id: string; files: number }[]
   }
   stack: { categories: Category[]; conflicts: { refs: string[]; why: string }[]; plan: Preview; notices: string[] }
