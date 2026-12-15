@@ -306,3 +306,38 @@ stands until they answer).
   and `assets/after-11/`, compared and critiqued unprimed in the slice, fixes
   landed. Accepted on the evidence. Tauri shots don't reach the profile menu
   (the e2e captures setup only).
+
+## Slice 09: explorer (integration)
+
+- **Explorer and CLI park/unpark/delete keep categories consistent with the
+  next apply:** parking a picked skill unticks it (the category turns
+  Custom); unparking a hashstack-installed skill ticks it again when exactly
+  one category offers it; deleting a picked or connector-brought skill is
+  refused. Home rows only; project rows act directly. *Sound.* Without this
+  the next `stack apply` would undo the explorer's action; each case is
+  tested by an empty `stack apply --dry-run` afterwards.
+- **`skills --json` rows carry `parkRefused`** from the same check park uses
+  (closes the "no not-parkable marker" open item). *Sound.*
+- **Parked skills can't be read** in the sheet or by `skills show`; the sheet
+  says "unpark it to read it". *Sound.* Reading the park store would need a
+  second reader.
+- **`project-add {dir}` is the only panel action that takes a path;** the
+  server checks it is an absolute string of at most 1024 characters, the CLI
+  runs `checkProjectDir`. *Sound.*
+- **Claude plugins get their own switch list** (`plugin list`), since an off
+  plugin has no skill rows to switch from. *Sound.*
+- **Near-duplicates show inline as "Similar" and count for "Duplicates
+  only",** matching `skills --dupes`. *Sound;* the threshold itself stays
+  provisional.
+- **The unpark confirm is hedged** ("if exactly one category offers it…") and
+  the CLI output says what happened. *Sound.*
+- **Column order: name, owner, read by, tokens, state;** read-by and tokens
+  hide under 640 px. The sheet closes on a confirmed action so the activity
+  panel shows. *Sound* (layout was delegated).
+- **The three pre-existing panel issues are fixed here** (tab row wraps under
+  768 px, room below the activity panel, one shade per category). *Sound.*
+- **The server decodes CLI output as a stream** (a multibyte split bug
+  surfaced). *Sound.*
+- **Visual review (non-blocking):** before/after shots in `assets/before-09/`,
+  `assets/after-09/`; compared and critiqued unprimed (two passes), fixes
+  landed. Accepted on the evidence.
