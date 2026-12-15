@@ -111,7 +111,6 @@ Rules, checked by `validateManifest()` and its tests:
     "coding": { "custom": ["dzhng-skills:write-spec", "dzhng-skills:review", "open-design:design-brief"] },
     "academic": "off"
   },
-  "showAll": { "open-design": true },
   "parked": [ { "root": "claude", "name": "old-thing" }, { "plugin": "example-plugin@example-market", "skill": "example-skill" } ],
   "plugins": { "frontend-design@claude-plugins-official": false },
   "projects": ["/home/me/Git/site"],
@@ -266,7 +265,7 @@ type SkillRow = {
        | { kind: "managed-unselected"; ref: SkillRef }   // hashstack installed it; no category selects it now
        | { kind: "yours" };
   readers: { agent: string; confidence: "documented" | "probed" | "unconfirmed" }[];
-  state: "active" | "parked" | "drifted" | "modified" | "missing";
+  state: "active" | "parked" | "drifted" | "missing";
   duplicates: string[];           // ids with the same name elsewhere
   near: { id: string; score: number }[];   // similar descriptions (shingles), advisory
   behind?: { have: string; pin: string };  // a skill hashstack installed, live or parked, whose installed.json commit isn't the manifest's (or connector's) pin
@@ -468,8 +467,7 @@ type Op =
     "academic": "off" },
   "connected": ["…"],
   "parked": [ /* ParkKey */ ],
-  "plugins": { "frontend-design@claude-plugins-official": true },   // every installed plugin's state when saved
-  "showAll": { } }
+  "plugins": { "frontend-design@claude-plugins-official": true } }   // every installed plugin's state when saved
 ```
 
 - The rule files stay beside it, exactly as `profiles.ts` stores them today.

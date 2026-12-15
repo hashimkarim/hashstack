@@ -21,7 +21,6 @@ export type StackConfig = {
   /** Connector ids: each one's skills are a fixed selection. */
   connected: string[];
   categories: Record<string, Choice>;
-  showAll: Record<string, boolean>;
   /** Parks made outside categories. */
   parked: ParkKey[];
   /** Hand parks a profile switch let go of and apply hasn't unparked yet (its unpark failed or was blocked). */
@@ -47,7 +46,7 @@ function raw(home: string): Record<string, unknown> {
 const isChoice = (v: unknown): v is Choice =>
   v === "off" || (isObj(v) && Object.keys(v).length === 1 && (isStr(v.preset) || (Array.isArray(v.custom) && v.custom.every(isStr))));
 
-export const EMPTY: StackConfig = { setupDone: false, connected: [], categories: {}, showAll: {}, parked: [], releasing: [], plugins: {}, projects: [] };
+export const EMPTY: StackConfig = { setupDone: false, connected: [], categories: {}, parked: [], releasing: [], plugins: {}, projects: [] };
 
 /** One line for `status` when the file is there but isn't `version: 2`, so it counts for nothing. */
 export function notice(home: string): string | null {
@@ -58,7 +57,7 @@ export function notice(home: string): string | null {
 }
 
 /** The fields config and a stack profile share. */
-export type StackFields<C = Choice> = Pick<StackConfig, "connected" | "showAll" | "parked" | "plugins"> & { categories: Record<string, C> };
+export type StackFields<C = Choice> = Pick<StackConfig, "connected" | "parked" | "plugins"> & { categories: Record<string, C> };
 /** A preset as a stack profile saves it: with the picks it resolved to, so a preset that disappears can become Custom. */
 export type SavedChoice = Choice | { preset: string; picks: SkillRef[] };
 
@@ -84,7 +83,6 @@ export function stackFields<C extends SavedChoice = Choice>(r: Record<string, un
   return {
     connected: list("connected", isStr, "connector names"),
     categories: record("categories", (saved ? isSaved : isChoice) as (v: unknown) => v is C, `"off", {"preset": …} or {"custom": […]}`),
-    showAll: record("showAll", (v): v is boolean => typeof v === "boolean", "true or false"),
     parked: list("parked", isParkKey, "park keys"),
     plugins,
   };

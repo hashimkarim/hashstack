@@ -340,7 +340,7 @@ test("a config without version 2 reads as empty with one notice, and the first s
   assert.ok(!existsSync(AGENTS(h)), "nothing was installed from it");
 
   ok(cli(h, ["init", "--done"]));
-  assert.deepEqual(json(configPath(h)), { version: 2, setupDone: true, connected: [], categories: {}, showAll: {}, parked: [], plugins: {}, projects: [] });
+  assert.deepEqual(json(configPath(h)), { version: 2, setupDone: true, connected: [], categories: {}, parked: [], plugins: {}, projects: [] });
   assert.doesNotMatch(ok(cli(h, ["status"])), /older hashstack/);
 });
 

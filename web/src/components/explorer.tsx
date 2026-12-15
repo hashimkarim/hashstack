@@ -57,7 +57,6 @@ const STATES: [SkillRow["state"], string][] = [
   ["active", "Active"],
   ["parked", "Parked"],
   ["drifted", "Came back"],
-  ["modified", "Modified"],
   ["missing", "Broken link"],
 ]
 const ALL = "all"
@@ -83,7 +82,7 @@ function StateChip({ state }: { state: SkillRow["state"] }) {
       className={cn(
         "font-normal",
         state === "parked" && "text-muted-foreground",
-        (state === "drifted" || state === "modified") && "border-warn/40 text-warn",
+        state === "drifted" && "border-warn/40 text-warn",
         state === "missing" && "border-destructive/40 text-destructive",
       )}
     >

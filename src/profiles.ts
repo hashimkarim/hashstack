@@ -139,7 +139,7 @@ export function stackSnapshot(cfg: StackConfig, manifest: Manifest, installed: P
     const on = cfg.plugins[r.id] ?? r.enabled;
     if (typeof on === "boolean") plugins[r.id] = on;
   }
-  return { categories, connected: cfg.connected, parked: cfg.parked, plugins, showAll: cfg.showAll };
+  return { categories, connected: cfg.connected, parked: cfg.parked, plugins };
 }
 
 /**
@@ -163,7 +163,7 @@ export function profileConfig(cfg: StackConfig, prof: StackProfile, manifest: Ma
   const notices = later.length ? [`not in this profile, so left as they are: ${later.join(", ")}`] : [];
   // Hand parks this switch lets go of, and any an earlier switch couldn't unpark yet: apply unparks them, and cli.ts's settleReleasing forgets each once it is gone.
   const releasing = [...cfg.releasing, ...cfg.parked].filter((k, i, all) => !prof.parked.some((x) => idOf(x) === idOf(k)) && all.findIndex((x) => idOf(x) === idOf(k)) === i);
-  const next: StackConfig = { ...cfg, categories, connected: prof.connected, parked: prof.parked, releasing, plugins, showAll: prof.showAll };
+  const next: StackConfig = { ...cfg, categories, connected: prof.connected, parked: prof.parked, releasing, plugins };
   return { next, warnings, notices };
 }
 

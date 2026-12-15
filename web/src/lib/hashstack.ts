@@ -87,7 +87,7 @@ export type SkillRow = {
     | { kind: "managed-unselected"; ref: string }
     | { kind: "yours" }
   readers: { agent: string; confidence: "documented" | "probed" | "unconfirmed" }[]
-  state: "active" | "parked" | "drifted" | "modified" | "missing"
+  state: "active" | "parked" | "drifted" | "missing"
   duplicates: string[]
   near: { id: string; score: number }[]
   /** Why park would refuse it; set only for plugin skills. */

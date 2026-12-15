@@ -46,7 +46,7 @@ export type SkillRow = {
   where: { scope: Scope; root: ReaderRoot | "plugin"; path: string; link?: string };
   owner: Owner;
   readers: { agent: AgentId; confidence: Confidence }[];
-  state: "active" | "parked" | "drifted" | "modified" | "missing";
+  state: "active" | "parked" | "drifted" | "missing";
   duplicates: string[];
   near: { id: string; score: number }[];
   /** A skill hashstack installed whose recorded commit isn't its source's pin now. */
