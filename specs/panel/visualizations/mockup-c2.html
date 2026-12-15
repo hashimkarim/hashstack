@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<!--
+  hashstack control panel, Direction C, revision 2: "Overview, then focus", calmer.
+
+  Idea: unchanged from mockup C. Home answers "what is loaded into every
+  session?" (the ruler, split by owner) and "what needs me?" (a short list,
+  each item with one fix). Categories open a focused page.
+
+  What changed from C, after feedback ("presets UI is ass", "too dense",
+  "parked etc is vague"):
+  - A category page now opens with one question, "What do you want from
+    Design?", and a vertical list of choices (radio rows): each preset with a
+    plain sentence, "N skills · about X tokens", a needs line only when it
+    has one, and a Recommended mark. "Pick my own" and "Off" are choices in
+    the same list. The side-by-side grid moved into an optional "Compare
+    choices" dialog.
+  - Skill rows carry one control (an On/Off switch), the name and one line of
+    description. Licence, tested version, token cost and who reads it moved
+    into the skill's details dialog, which also shows the full SKILL.md.
+  - Every switch and choice becomes an unsaved change; nothing is written until
+    "Apply changes", which lists the steps and asks. Fixes on Home ask first.
+  - Plain words everywhere (glossary below). Fewer chips, more space.
+
+  Trade-offs: + far less to read per row; + one way to change things (switch
+  or choice, then Apply). - comparing presets is one click further away;
+  - facts like licence and cost need a click per skill; - the vocabulary
+  drifts from today's CLI until the commands are renamed (list below).
+
+  Words we use (old term -> new term)
+    States. Skills and Claude plugins are Enabled / Disabled; categories and
+    connected apps are On / Off. The row control is an On/Off switch.
+    park / parked              -> Disable / Disabled (a disabled skill is kept
+                                  on disk, so enabling it again is instant;
+                                  said once, in the details dialog)
+    unpark                     -> Enable
+    plugin on / off            -> Enable / Disable (state Enabled / Disabled)
+    pick / untick (a skill)    -> Enable / Disable
+    per-source select all/none -> Enable all / Disable all
+    category Off / connector disconnect -> Off / Turn off (On / Turn on)
+    delete                     -> Remove (keeps a backup; can be restored)
+    restore (a removed skill)  -> Restore
+    pin / pinned commit        -> tested version
+    behind pin                 -> Update available
+    drift / came back          -> Re-enabled by a plugin update
+    hand park                  -> Disabled by hand
+    not managed                -> Installed outside hashstack
+    your own / unmanaged skill -> Added by you
+    adopt                      -> Let hashstack look after it
+    Custom (mode)              -> Your own mix (the choice is "Pick my own")
+    draft / drafts             -> Unsaved changes; the button is Apply changes
+    plan / dry run / preview   -> the steps (Apply changes shows them)
+    upstream / show everything upstream -> Everything this source offers
+    same-folder pair           -> These two can't both be on
+    near-duplicate             -> Similar to X
+    duplicate                  -> Installed twice
+    token bill / context bill  -> Loaded into every session
+    preset                     -> choice (in the UI; "preset" stays in specs)
+    wire / wired / rewire      -> Rules set up / Set up rules / Refresh rules
+    core rules                 -> hashstack's rules
+    overlay                    -> Your personal rules
+    connectors                 -> Connected apps
+    Skills tab / skills on disk-> All skills
+    doctor                     -> Health check
+    manual source              -> Set up by hand
+    Listed (not installable)   -> Also worth knowing
+    try (trial install)        -> Try in one project
+    deploy target              -> Deploy target (unchanged)
+
+  CLI renames proposed to match:
+    hashstack park <id>                -> hashstack disable <id>
+    hashstack unpark <id>              -> hashstack enable <id>
+    hashstack plugin on|off <id>       -> hashstack plugin enable|disable <id>
+    hashstack park (list)              -> hashstack skills --disabled
+    hashstack skills --parked          -> hashstack skills --disabled
+    JSON state values: "parked" -> "disabled", "drifted" -> "reenabled";
+      plugin "enabled" stays; plan ops Park / Unpark -> Disable / Enable;
+      parkRefused -> disableRefused
+  Still to name (listed, not decided):
+    hashstack delete / restore         (remove / restore; restore also
+                                        restores rule-file backups)
+    hashstack stack adopt
+    hashstack stack pick --add / --drop (enable / disable?)
+    the "Custom" mode label in stack output (your own mix?)
+    hashstack sources <id> --all       ("upstream" in help and output)
+    hashstack skills --behind / --dupes
+    hashstack rewire                   (and "wired" in status/doctor output)
+    hashstack doctor
+    JSON: behind, deleteRefused, owner kind "not picked", plan op Swap,
+      layers kind "overlay" / "core"
+
+  Data: same as mockup C. Real manifest, connectors and core rules size;
+  real descriptions and costs for the installed dzhng set, Android Agent Lab,
+  frontend-design and the cached ui-ux-pro-max listing; the rest are written
+  for the mockup, with estimated costs. Staged, not real: the plugin update
+  that re-enabled a skill, the two updates, the skill disabled by hand, the
+  unfinished apply, the "can't both be on" pair, the "similar to" note, the
+  skill installed twice, plugin versions, profiles, backups and the deploy
+  target. The "·" in "N skills · about X tokens" follows the brief.
+
+  Build notes: Dialog = confirm/apply/details/compare; Sheet = unsaved
+  changes; Command = search; RadioGroup = choices; Switch; Table; Collapsible.
+  Colour tokens use shadcn variable names. No style="" attributes and no
+  element.style in JS; ruler segments size with flex-grow classes.
+-->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hashstack, mockup C2</title>
+<style>
+:root{
+  --font-sans:"IBM Plex Sans","Segoe UI Variable Text","Noto Sans",Cantarell,system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono","JetBrains Mono","Cascadia Mono",ui-monospace,Menlo,monospace;
+  --radius-lg:12px;--radius:8px;--radius-sm:6px;
+}
+html[data-theme=dark]{
+  color-scheme:dark;
+  --background:#161b24;--sidebar:#131821;--card:#1c2330;--popover:#1f2735;--muted:#232b39;
+  --foreground:#dbe1ea;--muted-foreground:#8b96a8;--border:#2b3444;--input:#344055;
+  --primary:#a3b6ff;--primary-foreground:#121826;--ring:#a3b6ff;
+  --warning:#e3b462;--warning-bg:#2b2618;--destructive:#ec8577;--destructive-bg:#2e1f20;
+  --success:#83c9a5;--info:#8fb4d8;--info-bg:#1b2634;
+  --s-core:#a3b6ff;--s-overlay:#c7a9f2;--s-coding:#d9c56f;--s-design:#6fc4b6;--s-hardware:#e59f76;
+  --s-scraping:#94bd6c;--s-academic:#e795b8;--s-release:#596377;--s-connector:#e795b8;--s-own:#7f8a9c;
+  --shadow:0 18px 48px rgba(3,6,12,.55);
+}
+html[data-theme=light]{
+  color-scheme:light;
+  --background:#edf0f5;--sidebar:#e4e8ef;--card:#fafbfd;--popover:#ffffff;--muted:#e6eaf1;
+  --foreground:#1a2130;--muted-foreground:#58637a;--border:#cdd4df;--input:#b9c2d1;
+  --primary:#3a54c4;--primary-foreground:#ffffff;--ring:#3a54c4;
+  --warning:#8f6110;--warning-bg:#f6ecd5;--destructive:#b23c2e;--destructive-bg:#f7e1dd;
+  --success:#2c7a52;--info:#2f5f8f;--info-bg:#e0eaf5;
+  --s-core:#4a63cf;--s-overlay:#8a5cc9;--s-coding:#b08f12;--s-design:#22907f;--s-hardware:#c46530;
+  --s-scraping:#5b8a2c;--s-academic:#c0457b;--s-release:#a3acbb;--s-connector:#c0457b;--s-own:#7a8496;
+  --shadow:0 18px 48px rgba(30,40,60,.18);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--background);color:var(--foreground);font:14px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased;min-height:100vh}
+code,pre,kbd{font-family:var(--font-mono);font-size:.92em}
+a{color:inherit}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.005em}
+h1{font-size:24px;line-height:1.25}
+h2{font-size:16px}
+h3{font-size:14px}
+p{margin:0}
+ul{margin:0;padding:0;list-style:none}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:4px}
+.muted{color:var(--muted-foreground)}
+.ok-text{color:var(--success)}.warn-text{color:var(--warning)}
+.link{color:var(--primary);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- app frame ---------- */
+.app{display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:56px 1fr;min-height:100vh}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--border);background:var(--sidebar);position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:10px;width:192px;flex:none;font-weight:600;font-size:15px;text-decoration:none}
+.brand-mark{display:grid;grid-template-columns:repeat(3,4px);gap:2px;align-items:end}
+.brand-mark i{display:block;width:4px;background:var(--primary);border-radius:1px}
+.brand-mark i:nth-child(1){height:8px}.brand-mark i:nth-child(2){height:14px;opacity:.75}.brand-mark i:nth-child(3){height:11px;opacity:.5}
+.search{flex:1;max-width:520px;display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);color:var(--muted-foreground);font:inherit;cursor:pointer;text-align:left}
+.search:hover{border-color:var(--input)}
+.search-text{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11px;color:var(--muted-foreground);background:var(--card)}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.profile-btn{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;padding:4px 10px;border-radius:var(--radius);border:1px solid transparent;background:none;color:inherit;font:inherit;cursor:pointer}
+.profile-btn:hover{border-color:var(--border)}
+.profile-btn small{color:var(--muted-foreground);font-size:11px}
+.changes-btn{position:relative}
+.count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--primary);color:var(--primary-foreground);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+
+.rail{border-right:1px solid var(--border);background:var(--sidebar);padding:14px 10px;position:sticky;top:56px;height:calc(100vh - 56px);overflow:auto}
+.rail-group+.rail-group{margin-top:18px}
+.rail-label{padding:0 10px 6px;color:var(--muted-foreground);font-size:12px}
+.rail a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:var(--radius-sm);text-decoration:none;color:var(--muted-foreground)}
+.rail a:hover{background:var(--muted);color:var(--foreground)}
+.rail a[aria-current=page]{background:var(--muted);color:var(--foreground);box-shadow:inset 2px 0 0 var(--primary)}
+.rail-n{font-size:12px;font-variant-numeric:tabular-nums}
+.rail-dot{width:7px;height:7px;border-radius:50%;flex:none}
+.rail-dot.bad{background:var(--destructive)}.rail-dot.warn{background:var(--warning)}
+
+main{min-width:0;padding:28px 32px 80px}
+.view{max-width:1120px}
+.view[hidden]{display:none}
+
+/* ---------- buttons, chips, switches ---------- */
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--card);color:var(--foreground);font:500 13px/1 var(--font-sans);cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--input);background:var(--muted)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn-primary{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
+.btn-primary:hover{background:var(--primary);filter:brightness(1.08)}
+.btn-danger{background:var(--destructive);border-color:var(--destructive);color:var(--primary-foreground)}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--muted-foreground)}
+.btn-ghost:hover{background:var(--muted);color:var(--foreground);border-color:transparent}
+.btn-sm{height:28px;padding:0 10px;font-size:12.5px}
+.icon-btn{width:34px;height:34px;padding:0;justify-content:center}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--border);font-size:11.5px;color:var(--muted-foreground);white-space:nowrap}
+.chip-warn{border-color:transparent;background:var(--warning-bg);color:var(--warning)}
+.chip-bad{border-color:transparent;background:var(--destructive-bg);color:var(--destructive)}
+.chip-draft{border-color:var(--primary);color:var(--primary);border-style:dashed}
+.chip-on{border-color:transparent;background:var(--primary);color:var(--primary-foreground)}
+.chip-quiet{border-style:dotted}
+.switch{position:relative;width:34px;height:20px;border-radius:999px;border:1px solid var(--input);background:var(--muted);cursor:pointer;padding:0;flex:none}
+.switch-thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--muted-foreground);transition:transform .15s}
+.switch[aria-checked=true]{background:var(--primary);border-color:var(--primary)}
+.switch[aria-checked=true] .switch-thumb{transform:translateX(14px);background:var(--primary-foreground)}
+.switch-label{font-size:12px;color:var(--muted-foreground);min-width:42px}
+input[type=checkbox]{accent-color:var(--primary);width:16px;height:16px;margin:0}
+.input{height:34px;padding:0 10px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--background);color:var(--foreground);font:inherit;min-width:0}
+select.input{padding-right:6px}
+
+/* ---------- page heads ---------- */
+.crumbs{display:flex;gap:8px;color:var(--muted-foreground);font-size:13px;margin-bottom:10px}
+.crumbs a{text-decoration:none}.crumbs a:hover{color:var(--foreground)}
+.page-head{margin-bottom:24px}
+.page-head-row{display:flex;justify-content:space-between;gap:24px;align-items:flex-start}
+.lede{color:var(--muted-foreground);max-width:62ch;margin-top:4px}
+.question{margin-top:8px;font-size:13px;color:var(--muted-foreground)}
+.question::before{content:"Asks: ";color:var(--foreground)}
+.mode{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right}
+.sec{font-size:15px;margin:32px 0 12px}
+.sec-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:32px 0 12px}
+.sec-row .sec{margin:0}
+.sec-row p{font-size:13px;max-width:60ch}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-lg)}
+
+/* ---------- the ruler (the one bold element) ---------- */
+.ruler-wrap{padding:4px 0 8px}
+.ruler-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.ruler-head h1{font-size:28px;font-weight:500;letter-spacing:-.015em}
+.ruler-head p{color:var(--muted-foreground);font-size:13px}
+.ruler{margin-top:40px;position:relative}
+.strip{display:flex;height:34px;align-items:stretch;gap:2px}
+.seg{display:block;min-width:4px;border-radius:2px;text-decoration:none}
+.seg:hover{filter:brightness(1.15)}
+.seg-rest{background:repeating-linear-gradient(90deg,transparent 0 7px,var(--border) 7px 8px);border-radius:2px;opacity:.9}
+.fill-end{position:relative;width:0;flex:none}
+.fill-end::before{content:"";position:absolute;left:0;top:-30px;bottom:-8px;border-left:2px solid var(--foreground)}
+.fill-label{position:absolute;right:6px;top:-34px;white-space:nowrap;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.fill-label small{font-weight:400;color:var(--muted-foreground);font-size:13px}
+.scale{position:relative;height:28px;border-top:1px solid var(--border);margin-top:8px}
+.tick{position:absolute;top:0;white-space:nowrap;font-size:11.5px;color:var(--muted-foreground);font-variant-numeric:tabular-nums;padding-top:8px;transform:translateX(-50%)}
+.tick::before{content:"";position:absolute;left:50%;top:-1px;height:6px;border-left:1px solid var(--input)}
+.t0{left:0;transform:none}.t0::before{left:0}
+.t1{left:25%}.t2{left:50%}.t3{left:75%}.t4{left:100%;transform:translateX(-100%)}.t4::before{left:100%}
+.s-core{background:var(--s-core)}.s-overlay{background:var(--s-overlay)}.s-coding{background:var(--s-coding)}.s-design{background:var(--s-design)}
+.s-hardware{background:var(--s-hardware)}.s-scraping{background:var(--s-scraping)}.s-academic{background:var(--s-academic)}.s-release{background:var(--s-release)}
+.s-connector{background:var(--s-connector)}.s-own{background:var(--s-own)}
+.g-core{flex-grow:783}.g-overlay{flex-grow:46}.g-coding{flex-grow:1178}.g-design{flex-grow:101}.g-hardware{flex-grow:83}.g-scraping{flex-grow:70}.g-connector{flex-grow:128}.g-own{flex-grow:640}.seg-rest{flex-grow:971}
+.legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 24px;margin-top:6px}
+.lg-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;column-gap:8px;align-items:baseline;padding:6px 6px;border-radius:var(--radius-sm);text-decoration:none}
+.lg-row:hover{background:var(--muted)}
+.sw{width:10px;height:10px;border-radius:2px;align-self:center}
+.lg-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg-sk{grid-column:2;font-size:12px;color:var(--muted-foreground)}
+.lg-tok{grid-column:3;grid-row:1;font-variant-numeric:tabular-nums}
+.not-counted{margin-top:10px;font-size:12.5px;color:var(--muted-foreground)}
+.not-counted summary{cursor:pointer;width:max-content;max-width:100%}
+.not-counted p{margin-top:6px;max-width:72ch}
+
+/* ---------- overview columns ---------- */
+.ov-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:24px;margin-top:36px;align-items:start}
+.block-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
+.block-head p{font-size:12.5px;color:var(--muted-foreground)}
+.queue{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);overflow:hidden}
+.q-item{display:grid;grid-template-columns:14px minmax(0,1fr);gap:12px;padding:14px 16px}
+.q-item+.q-item{border-top:1px solid var(--border)}
+.q-mark{width:10px;height:10px;margin-top:5px;border-radius:2px;transform:rotate(45deg)}
+.q-bad .q-mark{background:var(--destructive)}
+.q-warn .q-mark{background:var(--warning)}
+.q-info .q-mark{background:transparent;border:1.5px solid var(--muted-foreground)}
+.q-kind{font-size:12px;color:var(--muted-foreground)}
+.q-title{font-weight:600}
+.q-detail{color:var(--muted-foreground);font-size:13px;margin-top:2px}
+.q-fix{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.queue .q-item{grid-template-columns:14px minmax(0,1fr) auto;align-items:start}
+.queue .q-item>div{display:contents}
+.queue .q-item .q-text{grid-column:2}
+.queue .q-item .q-fix{grid-column:3;grid-row:1;margin-top:14px;justify-content:flex-end;max-width:240px}
+.queue-more{margin-top:8px}
+.queue-more>summary{cursor:pointer;color:var(--primary);font-size:13px;padding:6px 2px;width:max-content}
+.queue-more[open]>summary{margin-bottom:6px}
+.agents{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card)}
+.agent{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;padding:12px 14px;align-items:start}
+.agent+.agent{border-top:1px solid var(--border)}
+.av{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--muted);color:var(--foreground)}
+.agent-name{font-weight:600}
+.agent-path{font-size:12px;color:var(--muted-foreground);word-break:break-all}
+.agent-state{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.st{font-size:12px;display:inline-flex;align-items:center;gap:5px;color:var(--muted-foreground)}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st-ok{color:var(--success)}.st-warn{color:var(--warning)}.st-off{color:var(--muted-foreground)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px}
+.tile{position:relative;display:flex;flex-direction:column;gap:2px;height:100%;padding:12px 12px 12px 18px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);text-decoration:none;overflow:hidden}
+.tile:hover{border-color:var(--input)}
+.tile-bar{position:absolute;left:0;top:0;bottom:0;width:4px}
+.tile.is-off .tile-bar{opacity:.3}
+.tile-title{font-weight:600}
+.tile-mode{font-size:12.5px;color:var(--muted-foreground);line-height:1.35}
+.tile-foot{margin-top:auto;padding-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;font-size:12px}
+.tile-tok{font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
+.flag{font-size:11.5px;padding:1px 7px;border-radius:999px}
+.flag-bad{background:var(--destructive-bg);color:var(--destructive)}
+.flag-warn{background:var(--warning-bg);color:var(--warning)}
+.conn-strip{display:flex;flex-wrap:wrap;gap:8px}
+.conn-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--border);border-radius:999px;text-decoration:none;font-size:13px}
+.conn-pill:hover{border-color:var(--input)}
+
+/* ---------- category page ---------- */
+.presets-scroll{overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity;border-radius:var(--radius-lg)}
+.presets{display:grid;grid-auto-flow:column;grid-template-rows:repeat(8,auto);gap:0 10px;min-width:100%}
+.presets-1{grid-auto-columns:minmax(260px,420px)}
+.presets-3{grid-auto-columns:minmax(240px,1fr)}
+.presets-5{grid-auto-columns:minmax(230px,1fr)}
+.preset{grid-row:span 8;display:grid;grid-template-rows:subgrid;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);scroll-snap-align:start}
+.preset.is-on{border-color:var(--primary);box-shadow:inset 0 3px 0 var(--primary)}
+.p-cell{padding:10px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px;font-size:13px}
+.p-cell:first-child{border-top:0}
+.p-title{padding-top:14px}
+.p-tags{display:flex;gap:6px;min-height:20px}
+.p-k{font-size:12px;color:var(--muted-foreground)}
+.p-skills li{display:flex;justify-content:space-between;gap:8px}
+.p-skills code{min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-skill-tok{font-size:12px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.p-note p{color:var(--muted-foreground);font-size:12.5px}
+.p-actions{flex-direction:row;flex-wrap:wrap;gap:6px}
+.need{display:flex;align-items:baseline;gap:8px;font-size:12.5px}
+.p-cell .need{flex-wrap:nowrap}.need-mark{width:8px;height:8px;border-radius:50%;flex:none;align-self:flex-start;margin-top:5px;border:1.5px solid var(--muted-foreground)}
+.need-ok .need-mark{background:var(--success);border-color:var(--success)}
+.need-bad .need-mark{background:var(--destructive);border-color:var(--destructive)}
+.need-bad .need-state{color:var(--destructive)}
+.need-ok .need-state{color:var(--success)}
+.need-state{color:var(--muted-foreground)}
+.src{margin-top:14px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card)}
+.src-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 16px}
+.src-id h3 a{text-decoration:none}.src-id h3 a:hover{text-decoration:underline}
+.src-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted-foreground);margin-top:2px}
+.src-actions{display:flex;gap:2px;flex:none}
+.src>.need{padding:0 16px 10px}
+.src-note{padding:0 16px 14px;color:var(--muted-foreground);font-size:13px;max-width:78ch}
+.src-foot{padding:10px 16px;border-top:1px solid var(--border);font-size:12.5px}
+.skills{border-top:1px solid var(--border)}
+.skill{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;padding:12px 16px;align-items:start}
+.skill+.skill{border-top:1px solid var(--border)}
+.skill.is-draft{background:linear-gradient(90deg,color-mix(in srgb,var(--primary) 9%,transparent),transparent 60%)}
+.skills-compact .skill{grid-template-columns:minmax(0,1fr) auto}
+.skill-pick{padding-top:2px}
+.skill-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.skill-name{font-size:13.5px;font-weight:500}
+.skill-desc{color:var(--muted-foreground);font-size:13px;margin-top:3px;max-width:72ch}
+.skill-side{display:grid;grid-template-columns:84px 92px auto;align-items:center;gap:8px;justify-items:end}
+.tok{font-variant-numeric:tabular-nums;font-size:13px}
+.tok-unit{color:var(--muted-foreground);font-size:12px}
+.skill-toggle{display:flex;align-items:center;gap:8px;justify-self:start}
+.marker{margin-top:8px;padding:8px 12px;border-radius:var(--radius-sm);font-size:12.5px;border-left:3px solid;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.marker p{max-width:70ch}
+.marker-conflict{background:var(--destructive-bg);border-color:var(--destructive)}
+.marker-pair{background:var(--warning-bg);border-color:var(--warning)}
+.marker-near{background:var(--info-bg);border-color:var(--info)}
+.marker-info{background:var(--muted);border-color:var(--muted-foreground)}
+.marker-fix{display:flex;gap:6px;flex-wrap:wrap}
+.listed{margin-top:14px;font-size:13px;color:var(--muted-foreground)}
+.empty{border:1px dashed var(--border);border-radius:var(--radius-lg);padding:24px;color:var(--muted-foreground)}
+.empty strong{color:var(--foreground)}
+
+/* ---------- tables and generic lists ---------- */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.toolbar .input:first-child{flex:1 1 220px}
+.check{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.table-wrap{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-weight:500;color:var(--muted-foreground);text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:10px 14px;border-top:1px solid var(--border);vertical-align:top}
+tr:first-child td{border-top:0}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.sort-btn{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
+.sort-btn::after{content:"";display:inline-block;margin-left:6px;border:4px solid transparent;border-top-color:currentColor;transform:translateY(2px)}
+.cell-sub{display:block;color:var(--muted-foreground);font-size:12px;margin-top:2px}
+.readers{display:flex;gap:3px}
+.rd{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font-size:10px;font-weight:600;background:var(--muted)}
+.rd-faint{opacity:.4}
+.list{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card)}
+.li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;flex-wrap:wrap}
+.li+.li{border-top:1px solid var(--border)}
+.li-main{min-width:0;flex:1 1 260px}
+.li-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.conn+.conn{margin-top:14px}
+.conn{padding:0}
+.conn>p{padding:0 16px 10px;max-width:78ch}
+.conn>.src-meta{padding:0 16px 12px}
+.conn-head{display:flex;justify-content:space-between;gap:12px;padding:14px 16px 8px}
+.conn-ctl{display:flex;align-items:center;gap:8px;flex:none}
+.steps{counter-reset:s}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:12px 0}
+.step+.step{border-top:1px solid var(--border)}
+.step-n{width:24px;height:24px;border-radius:50%;border:1px solid var(--input);display:grid;place-items:center;font-size:12px;font-variant-numeric:tabular-nums}
+.step.done .step-n{background:var(--success);border-color:var(--success);color:var(--primary-foreground)}
+.step-cmd{display:block;margin-top:4px;font-size:12px;color:var(--muted-foreground);word-break:break-all}
+.check-list .li{justify-content:flex-start;flex-wrap:nowrap;align-items:flex-start}
+.ck{width:18px;height:18px;border-radius:50%;flex:none;display:grid;place-items:center;margin-top:1px}
+.ck-ok{background:var(--success)}.ck-warn{background:var(--warning)}.ck-bad{background:var(--destructive)}
+.ck::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--card)}
+details.more summary{cursor:pointer;color:var(--primary);font-size:13px}
+details.more[open] summary{margin-bottom:8px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;font-size:13px}
+.kv dt{color:var(--muted-foreground)}.kv dd{margin:0}
+
+/* ---------- drawer (Sheet) ---------- */
+.scrim{position:fixed;inset:0;background:rgba(5,8,14,.45);z-index:40}
+.scrim[hidden]{display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:380px;max-width:100vw;background:var(--popover);border-left:1px solid var(--border);box-shadow:var(--shadow);z-index:41;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .2s ease;visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.drawer-head{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-bottom:1px solid var(--border)}
+.drawer-body{flex:1;overflow:auto;padding:8px 18px}
+.draft{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;align-items:center}
+.draft+.draft{border-top:1px solid var(--border)}
+.draft-where{font-size:12px;color:var(--muted-foreground)}
+.draft-what{font-size:13.5px}
+.draft-tok{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
+.drawer-sum{padding:12px 18px;border-top:1px solid var(--border);font-size:13px;display:flex;justify-content:space-between}
+.drawer-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 18px;border-top:1px solid var(--border)}
+
+/* ---------- dialogs ---------- */
+dialog{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--popover);color:var(--foreground);padding:0;width:min(560px,calc(100vw - 24px));box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(5,8,14,.55)}
+.dlg-head{padding:18px 20px 6px}
+.dlg-head p{color:var(--muted-foreground);font-size:13px;margin-top:4px}
+.dlg-body{padding:10px 20px}
+.dlg-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--border);margin-top:10px;flex-wrap:wrap}
+.dlg-wide{width:min(860px,calc(100vw - 24px))}
+.reader{margin:0;padding:16px 20px;max-height:60vh;overflow:auto;background:var(--background);border-top:1px solid var(--border);border-bottom:1px solid var(--border);font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.reader-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted-foreground);margin-top:4px}
+.warns{margin-top:12px;display:grid;gap:6px}
+.warn-line{padding:8px 12px;border-radius:var(--radius-sm);background:var(--warning-bg);color:var(--warning);font-size:12.5px}
+.cmdline{display:block;margin-top:10px;padding:8px 10px;border-radius:var(--radius-sm);background:var(--background);font-size:12px;color:var(--muted-foreground);overflow-wrap:anywhere}
+.pal{width:min(620px,calc(100vw - 24px));margin-top:12vh}
+.pal-input{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.pal-input input{flex:1;border:0;background:none;color:var(--foreground);font:16px var(--font-sans);outline:none}
+.pal-list{max-height:52vh;overflow:auto;padding:6px}
+.pal-group{padding:8px 10px 4px;font-size:12px;color:var(--muted-foreground)}
+.pal-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:8px 10px;border:0;border-radius:var(--radius-sm);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.pal-item:hover,.pal-item.is-active{background:var(--muted)}
+.pal-item small{grid-column:1;color:var(--muted-foreground);font-size:12px}
+.pal-item .pal-where{grid-column:2;grid-row:1/span 2;align-self:center;font-size:12px;color:var(--muted-foreground)}
+.pal-foot{display:flex;gap:16px;padding:8px 16px;border-top:1px solid var(--border);font-size:12px;color:var(--muted-foreground)}
+.form{display:grid;gap:12px}
+.form label{display:grid;gap:4px;font-size:13px}
+.form .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.secret-row{display:grid;grid-template-columns:1fr 1fr 1.3fr auto;gap:6px}
+
+/* ================= C2: calmer ================= */
+body{font-size:14.5px;line-height:1.55}
+main{padding:36px 40px 96px}
+.view{max-width:980px}
+.page-head{margin-bottom:28px}
+.question{margin-top:10px}
+.question::before{content:none}
+.sec{margin:40px 0 14px}
+.sec-row{margin:40px 0 14px}
+.text-btn{background:none;border:0;padding:0;color:var(--primary);font:inherit;font-size:13.5px;cursor:pointer;text-decoration:none}
+.text-btn:hover{text-decoration:underline;text-underline-offset:3px}
+/* choices */
+.choices{display:grid;gap:8px}
+.choice{display:grid;grid-template-columns:20px minmax(0,1fr);gap:14px;padding:16px 20px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);cursor:pointer}
+.choice:hover{border-color:var(--input)}
+.choice:has(input:checked){border-color:var(--primary);background:color-mix(in srgb,var(--primary) 7%,var(--card))}
+.choice input{accent-color:var(--primary);width:18px;height:18px;margin:2px 0 0}
+.choice-body{display:grid;gap:3px}
+.choice-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.choice-name{font-weight:600;font-size:15px}
+.rec{font-size:12.5px;color:var(--primary);font-weight:500}
+.cmp th .rec{display:block;margin-top:2px}
+.was{font-size:12.5px;color:var(--warning)}
+.choice-say{color:var(--muted-foreground)}
+.choice-facts{font-size:13px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.choice .need{margin-top:4px}
+.need-unk .need-mark{border-color:var(--muted-foreground)}
+/* sources and skill rows */
+.src{margin-top:16px}
+.src-head{padding:18px 20px;align-items:flex-start}
+.src-head h3{font-size:15px}
+.src-sub{font-size:13px;color:var(--muted-foreground);margin-top:2px}
+.src-head .need{margin-top:8px}
+.src-actions{gap:18px;padding-top:2px}
+.src-note{padding:0 20px 18px}
+.src-foot{padding:12px 20px}
+.srows{border-top:1px solid var(--border)}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;padding:16px 20px;align-items:start}
+.srow+.srow{border-top:1px solid var(--border)}
+.srow.is-unsaved{box-shadow:inset 3px 0 0 var(--primary)}
+.srow-name{background:none;border:0;padding:0;color:var(--foreground);cursor:pointer;font:inherit;text-align:left}
+.srow-name code{font-size:14px;font-weight:500}
+.srow-name:hover code{text-decoration:underline;text-underline-offset:3px;color:var(--primary)}
+.srow-desc{color:var(--muted-foreground);font-size:13.5px;margin-top:2px;max-width:66ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row-note{font-size:13px;color:var(--muted-foreground);margin-top:6px}
+.row-note-bad{color:var(--destructive)}
+.row-note-warn{color:var(--warning)}
+.srow-ctl{display:flex;align-items:center;gap:10px;padding-top:2px}
+.srow-ctl .switch-label{min-width:24px}
+/* attention, calmer */
+.queue .q-item{padding:16px 20px}
+.queue .q-item .q-fix{margin-top:2px}
+.q-detail{margin-top:2px}
+/* tiles */
+.tile{padding:14px 14px 14px 20px;gap:4px}
+.tile-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tile-tok{margin-top:auto;padding-top:10px;font-size:12.5px}
+/* compare dialog */
+.cmp-wrap{overflow-x:auto;border-top:1px solid var(--border)}
+.cmp{min-width:720px}
+.cmp th,.cmp td{padding:12px 16px;vertical-align:top;border-top:1px solid var(--border);font-size:13px}
+.cmp thead th{color:var(--foreground);font-weight:600;border-top:0}
+.cmp tbody th{color:var(--muted-foreground);font-weight:500;white-space:nowrap}
+.cmp-skills code{font-size:12px}
+/* details dialog */
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 20px;font-size:13.5px;margin:6px 0 4px}
+.facts dt{color:var(--muted-foreground)}
+.facts dd{margin:0}
+.details-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.details-h{font-size:13px;color:var(--muted-foreground);font-weight:500;padding:16px 20px 8px}
+.list .li{padding:16px 20px}
+.drawer-body .draft{padding:14px 0}
+.q-more-note{margin-top:12px;font-size:13px}
+[hidden]{display:none!important}
+.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cmp td,.cmp thead th{min-width:190px}
+.cmp tbody th{position:sticky;left:0;background:var(--popover);z-index:1}
+dialog.dlg-wide{max-height:88vh}
+.draft .btn{justify-self:end}
+/* ---------- narrow (holds at ~400px) ---------- */
+@media (max-width:1180px) and (min-width:901px){
+  .queue .q-item .q-fix{grid-column:2;grid-row:auto;margin-top:8px;justify-content:flex-start;max-width:none}
+}
+@media (max-width:900px){
+  .ov-grid{grid-template-columns:minmax(0,1fr)}
+  .legend{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .two{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr}
+  .top{padding:8px 12px;flex-wrap:wrap;gap:8px;position:static}
+  .brand{width:auto}
+  .search{order:3;flex:1 1 100%;max-width:none}
+  .profile-btn small{display:none}
+  .rail{position:sticky;top:0;z-index:15;height:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 8px;border-right:0;border-bottom:1px solid var(--border)}
+  .rail-group{display:flex;gap:2px}
+  .rail-group+.rail-group{margin-top:0;padding-left:6px;border-left:1px solid var(--border)}
+  .rail-label{display:none}
+  .rail a{white-space:nowrap;padding:6px 10px}
+  .rail a[aria-current=page]{box-shadow:inset 0 -2px 0 var(--primary)}
+  .rail-n{display:none}
+  main{padding:20px 14px 64px}
+  .ruler-head h1{font-size:22px}
+  .page-head-row{flex-direction:column}
+  .mode{align-items:flex-start;text-align:left}
+  .queue .q-item .q-fix{grid-column:2;grid-row:auto;margin-top:8px;justify-content:flex-start;max-width:none}
+  .skill{grid-template-columns:24px minmax(0,1fr)}
+  .skill-side{grid-column:2;grid-template-columns:auto auto 1fr;justify-items:start}
+  .skill-side .btn{justify-self:end}
+  .skills-compact .skill-side{grid-column:1}
+  .src-head{flex-direction:column}
+  .src-actions{margin-left:-10px}
+  .presets-1,.presets-3,.presets-5{grid-auto-columns:minmax(250px,82%)}
+  .table-wrap{overflow-x:auto}
+  .tbl-cards thead{display:none}
+  .tbl-cards tr{display:grid;grid-template-columns:1fr auto;padding:10px 14px;border-top:1px solid var(--border)}
+  .tbl-cards tr:first-child{border-top:0}
+  .tbl-cards td{border:0;padding:2px 0}
+  .tbl-cards td.num{grid-column:2;grid-row:1}
+  .form .row,.secret-row{grid-template-columns:1fr}
+  .drawer{width:100vw}
+  .kv{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:440px){
+  .legend{gap:2px 10px}
+  .fill-label{font-size:13px}
+  .changes-label{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:760px){
+  main{padding:24px 16px 72px}
+  .choice{padding:14px 16px;gap:12px}
+  .srow{padding:14px 16px;gap:14px}
+  .src-head{padding:16px}
+  .src-actions{margin-left:0}
+  .src-note{padding:0 16px 16px}
+  .facts{grid-template-columns:minmax(0,1fr);gap:2px}
+  .facts dd{margin-bottom:8px}
+  .queue .q-item{padding:14px 16px}
+}
+@media (max-width:760px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:440px){.tiles{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:440px){.legend{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+  <a class="brand" href="#home" data-view="home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>hashstack</a>
+  <button class="search" data-dialog="palette" aria-label="Search skills, actions and settings">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="m10.6 10.6 3.4 3.4"/></svg>
+    <span class="search-text">Search skills, actions and settings</span><kbd>Ctrl K</kbd>
+  </button>
+  <div class="top-right">
+    <button class="profile-btn" data-view="profiles"><span>work</span><small>Backed up today 09:12</small></button>
+    <button class="btn changes-btn" data-drawer aria-controls="drawer"><span class="changes-label">Unsaved changes</span><span class="count">3</span></button>
+    <button class="btn icon-btn btn-ghost" id="theme" aria-label="Switch to light theme">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/><circle cx="8" cy="8" r="3"/></svg>
+    </button>
+  </div>
+</header>
+
+<nav class="rail" aria-label="Sections">
+  <div class="rail-group">
+    <a href="#home" data-view="home" aria-current="page"><span>Home</span><span class="rail-dot bad" aria-label="needs attention"></span></a>
+    <a href="#agents" data-view="agents"><span>Agents and rules</span></a>
+  </div>
+  <div class="rail-group">
+    <div class="rail-label">Categories</div>
+    <a href="#cat-design" data-view="cat-design"><span>Design</span></a>
+    <a href="#cat-coding" data-view="cat-coding"><span>Coding workflow</span></a>
+    <a href="#cat-hardware" data-view="cat-hardware"><span>Hardware / PCB</span></a>
+    <a href="#cat-academic" data-view="cat-academic"><span>Academic / thesis</span><span class="rail-n">Off</span></a>
+    <a href="#cat-scraping" data-view="cat-scraping"><span>Web scraping</span></a>
+    <a href="#cat-release" data-view="cat-release"><span>Release & deploy</span><span class="rail-n">Later</span></a>
+  </div>
+  <div class="rail-group">
+    <div class="rail-label">On this computer</div>
+    <a href="#skills" data-view="skills"><span>All skills</span></a>
+    <a href="#plugins" data-view="plugins"><span>Claude plugins</span></a>
+    <a href="#connectors" data-view="connectors"><span>Connected apps</span></a>
+    <a href="#profiles" data-view="profiles"><span>Profiles and backups</span></a>
+    <a href="#deploy" data-view="deploy"><span>Deploy targets</span></a>
+  </div>
+  <div class="rail-group">
+    <div class="rail-label">Upkeep</div>
+    <a href="#updates" data-view="updates"><span>Updates</span><span class="rail-n">3</span></a>
+    <a href="#health" data-view="health"><span>Health check</span></a>
+    <a href="#setup" data-view="setup"><span>Setup</span></a>
+  </div>
+</nav>
+
+<main id="main">
+
+<!-- ================= HOME ================= -->
+<section class="view" id="view-home" data-title="Home">
+  <div class="ruler-wrap">
+    <div class="ruler-head">
+      <h1>Loaded into every session</h1>
+      <p>Profile work, checked a minute ago</p>
+    </div>
+    <div class="ruler" role="img" aria-label="3,029 tokens are loaded into every session, on a scale up to 4,000">
+      <div class="strip"><a class="seg s-core g-core" href="#agents" data-view="agents" aria-label="hashstack's rules, 783 tokens"></a><a class="seg s-overlay g-overlay" href="#agents" data-view="agents" aria-label="Your personal rules, 46 tokens"></a><a class="seg s-coding g-coding" href="#cat-coding" data-view="cat-coding" aria-label="Coding workflow, 1178 tokens"></a><a class="seg s-design g-design" href="#cat-design" data-view="cat-design" aria-label="Design, 101 tokens"></a><a class="seg s-hardware g-hardware" href="#cat-hardware" data-view="cat-hardware" aria-label="Hardware / PCB, 83 tokens"></a><a class="seg s-scraping g-scraping" href="#cat-scraping" data-view="cat-scraping" aria-label="Web scraping &amp; data, 70 tokens"></a><a class="seg s-connector g-connector" href="#connectors" data-view="connectors" aria-label="Android Agent Lab, 128 tokens"></a><a class="seg s-own g-own" href="#skills" data-view="skills" aria-label="Skills you added, 640 tokens"></a><span class="fill-end" aria-hidden="true"><span class="fill-label">3,029 <small>tokens</small></span></span><span class="seg seg-rest"></span></div>
+      <div class="scale" aria-hidden="true"><span class="tick t0">0</span><span class="tick t1">1k</span><span class="tick t2">2k</span><span class="tick t3">3k</span><span class="tick t4">4k</span></div>
+    </div>
+    <ul class="legend"><li><a href="#agents" data-view="agents" class="lg-row"><span class="sw s-core" aria-hidden="true"></span><span class="lg-name">hashstack's rules</span><span class="lg-sk">In every agent</span><span class="lg-tok">783</span></a></li><li><a href="#agents" data-view="agents" class="lg-row"><span class="sw s-overlay" aria-hidden="true"></span><span class="lg-name">Your personal rules</span><span class="lg-sk">Added after them</span><span class="lg-tok">46</span></a></li><li><a href="#cat-coding" data-view="cat-coding" class="lg-row"><span class="sw s-coding" aria-hidden="true"></span><span class="lg-name">Coding workflow</span><span class="lg-sk">11 skills</span><span class="lg-tok">1,178</span></a></li><li><a href="#cat-design" data-view="cat-design" class="lg-row"><span class="sw s-design" aria-hidden="true"></span><span class="lg-name">Design</span><span class="lg-sk">2 skills</span><span class="lg-tok">101</span></a></li><li><a href="#cat-hardware" data-view="cat-hardware" class="lg-row"><span class="sw s-hardware" aria-hidden="true"></span><span class="lg-name">Hardware / PCB</span><span class="lg-sk">3 skills</span><span class="lg-tok">83</span></a></li><li><a href="#cat-scraping" data-view="cat-scraping" class="lg-row"><span class="sw s-scraping" aria-hidden="true"></span><span class="lg-name">Web scraping &amp; data</span><span class="lg-sk">1 skill</span><span class="lg-tok">70</span></a></li><li><a href="#connectors" data-view="connectors" class="lg-row"><span class="sw s-connector" aria-hidden="true"></span><span class="lg-name">Android Agent Lab</span><span class="lg-sk">2 skills</span><span class="lg-tok">128</span></a></li><li><a href="#skills" data-view="skills" class="lg-row"><span class="sw s-own" aria-hidden="true"></span><span class="lg-name">Skills you added</span><span class="lg-sk">9 skills</span><span class="lg-tok">640</span></a></li></ul>
+    <details class="not-counted"><summary>What isn't counted</summary><p>Claude plugins (about 1,200 tokens from the 4 that are on), MCP servers, and anything else in your rule files. Plugin costs are on the Claude plugins page.</p></details>
+  </div>
+
+  <div class="ov-grid">
+    <div>
+      <div class="block-head"><h2>Needs your attention</h2></div>
+      <ul class="queue">
+        <li class="q-item q-bad"><span class="q-mark" aria-hidden="true"></span><div><div class="q-text"><p class="q-title">frontend-design is loaded twice in Claude</p><p class="q-detail">A Claude plugin provides the same skill as your Design choice.</p></div><div class="q-fix"><button class="btn btn-sm btn-primary" data-confirm="plugin-off">Disable the plugin</button></div></div></li>
+        <li class="q-item q-bad"><span class="q-mark" aria-hidden="true"></span><div><div class="q-text"><p class="q-title">The last apply didn't finish</p><p class="q-detail">2 of 5 steps for Hardware / PCB are left.</p></div><div class="q-fix"><button class="btn btn-sm btn-primary" data-dialog="resume">Finish it</button></div></div></li>
+        <li class="q-item q-warn"><span class="q-mark" aria-hidden="true"></span><div><div class="q-text"><p class="q-title">Wokwi needs wokwi-cli</p><p class="q-detail">It isn't installed, so the Wokwi skills can't run.</p></div><div class="q-fix"><a class="btn btn-sm" href="#">How to install</a></div></div></li>
+        <li class="q-item q-warn"><span class="q-mark" aria-hidden="true"></span><div><div class="q-text"><p class="q-title">Gemini doesn't have your rules yet</p><p class="q-detail">Gemini sessions start without hashstack's rules.</p></div><div class="q-fix"><button class="btn btn-sm" data-confirm="rewire">Set up rules</button></div></div></li>
+      </ul>
+      <details class="queue-more"><summary>3 more</summary><ul class="queue">
+        <li class="q-item q-info"><span class="q-mark" aria-hidden="true"></span><div><div class="q-text"><p class="q-title">figma-swiftui was re-enabled by a plugin update</p><p class="q-detail">You had disabled it on 2 December.</p></div><div class="q-fix"><button class="btn btn-sm" data-confirm="off" data-skill="figma-swiftui">Disable again</button></div></div></li>
+        <li class="q-item q-info"><span class="q-mark" aria-hidden="true"></span><div><div class="q-text"><p class="q-title">debug-esp32-firmware is disabled by hand</p><p class="q-detail">Hardware / PCB still includes it.</p></div><div class="q-fix"><button class="btn btn-sm" data-confirm="on" data-skill="debug-esp32-firmware">Enable</button></div></div></li>
+        <li class="q-item q-info"><span class="q-mark" aria-hidden="true"></span><div><div class="q-text"><p class="q-title">eli5 is installed twice, with different text</p><p class="q-detail">Claude reads both copies.</p></div><div class="q-fix"><button class="btn btn-sm" data-view="skills">Compare them</button></div></div></li>
+      </ul></details>
+      <p class="muted q-more-note">3 updates are waiting on the <a class="text-btn" href="#updates" data-view="updates">Updates</a> page.</p>
+    </div>
+    <div>
+      <div class="block-head"><h2>Agents</h2><p><a class="text-btn" href="#agents" data-view="agents">All agents</a></p></div>
+      <ul class="agents">
+        <li class="agent"><span class="av">Cl</span><div><p class="agent-name">Claude Code</p><div class="agent-state"><span class="st st-ok">Rules set up</span></div></div></li>
+        <li class="agent"><span class="av">Cx</span><div><p class="agent-name">Codex</p><div class="agent-state"><span class="st st-ok">Rules set up</span></div></div></li>
+        <li class="agent"><span class="av">Ge</span><div><p class="agent-name">Gemini</p><div class="agent-state"><span class="st st-warn">Rules not set up</span></div></div><button class="btn btn-sm" data-confirm="rewire">Set up</button></li>
+        <li class="agent"><span class="av">Cu</span><div><p class="agent-name">Cursor</p><div class="agent-state"><span class="st st-off">Uses each project's rules</span></div></div></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-row"><h2 class="sec">Categories</h2></div>
+  <ul class="tiles"><li><a class="tile" href="#cat-design" data-view="cat-design"><span class="tile-bar s-design" aria-hidden="true"></span><span class="tile-title">Design<span class="rail-dot bad" aria-label="needs attention"></span></span><span class="tile-mode">Your own mix (unsaved)</span><span class="tile-tok">101 tokens</span></a></li><li><a class="tile" href="#cat-coding" data-view="cat-coding"><span class="tile-bar s-coding" aria-hidden="true"></span><span class="tile-title">Coding workflow<span class="rail-dot warn" aria-label="needs attention"></span></span><span class="tile-mode">dzhng/skills workflow</span><span class="tile-tok">1,178 tokens</span></a></li><li><a class="tile" href="#cat-hardware" data-view="cat-hardware"><span class="tile-bar s-hardware" aria-hidden="true"></span><span class="tile-title">Hardware / PCB<span class="rail-dot warn" aria-label="needs attention"></span></span><span class="tile-mode">Wokwi simulation</span><span class="tile-tok">83 tokens</span></a></li><li><a class="tile is-off" href="#cat-academic" data-view="cat-academic"><span class="tile-bar s-academic" aria-hidden="true"></span><span class="tile-title">Academic / thesis</span><span class="tile-mode">Off</span><span class="tile-tok"></span></a></li><li><a class="tile" href="#cat-scraping" data-view="cat-scraping"><span class="tile-bar s-scraping" aria-hidden="true"></span><span class="tile-title">Web scraping &amp; data</span><span class="tile-mode">Scrapling</span><span class="tile-tok">70 tokens</span></a></li><li><a class="tile is-off" href="#cat-release" data-view="cat-release"><span class="tile-bar s-release" aria-hidden="true"></span><span class="tile-title">Release &amp; deploy</span><span class="tile-mode">Coming later</span><span class="tile-tok"></span></a></li></ul>
+</section>
+
+<!-- ================= CATEGORY PAGES ================= -->
+<section class="view" id="view-cat-design" data-title="Design" hidden><nav class="crumbs" aria-label="Breadcrumb"><a href="#home" data-view="home">Home</a><span aria-hidden="true">/</span><span>Design</span></nav>
+<header class="page-head"><h1>Design</h1><p class="lede">Design judgment for new UI, and passes that fix generic-looking screens.</p><p class="question">Do you build user interfaces?</p></header>
+<div class="sec-row"><h2 class="sec">What do you want from Design?</h2><button class="btn btn-sm btn-ghost" data-dialog="compare-design">Compare choices</button></div>
+<div class="choices" role="radiogroup" aria-label="Choose what Design gives you"><label class="choice"><input type="radio" name="choice-design"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">frontend-design + unslop</span><span class="rec">Recommended</span><span class="was">In use until you apply</span></span><span class="choice-say">Good design judgment for new screens, plus a pass that makes existing ones look less generic.</span><span class="choice-facts">2 skills · about 101 tokens</span></span></label><label class="choice"><input type="radio" name="choice-design"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Open Design (standalone subset)</span></span><span class="choice-say">Writes a design brief and a design contract that your agents then follow.</span><span class="choice-facts">2 skills · about 75 tokens</span></span></label><label class="choice"><input type="radio" name="choice-design"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Astryx</span></span><span class="choice-say">Connects your agents to the Astryx design system tool.</span><span class="choice-facts">1 skill · about 30 tokens</span><p class="need need-unk"><span class="need-mark" aria-hidden="true"></span>Needs the Astryx command-line tool</p></span></label><label class="choice"><input type="radio" name="choice-design"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">UI UX Pro Max</span></span><span class="choice-say">A searchable catalogue of styles, colour palettes and font pairings.</span><span class="choice-facts">1 skill · about 123 tokens</span><p class="need need-ok"><span class="need-mark" aria-hidden="true"></span>Needs Python 3, which you have</p></span></label><label class="choice"><input type="radio" name="choice-design"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Stitch</span></span><span class="choice-say">Designs screens in Google Stitch and turns them into code.</span><span class="choice-facts">6 skills · about 190 tokens</span><p class="need need-unk"><span class="need-mark" aria-hidden="true"></span>Needs a Stitch account and its MCP server in your agent</p></span></label><label class="choice is-sel"><input type="radio" name="choice-design" checked data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Pick my own</span><span class="was">Unsaved</span></span><span class="choice-say">Enable and disable skills one by one in the list below.</span><span class="choice-facts">3 skills · about 224 tokens</span></span></label><label class="choice"><input type="radio" name="choice-design"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Off</span></span><span class="choice-say">Nothing from Design is loaded.</span></span></label></div>
+<div class="sec-row sec-skills"><h2 class="sec">Skills</h2><p class="muted">Open a skill to read it before you enable it.</p></div>
+<section class="src"><header class="src-head"><div><h3>Anthropic skills</h3><p class="src-sub">1 of 1 enabled</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="frontend-design" data-desc="Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults." data-source="Anthropic skills (anthropics/skills)" data-licence="Apache-2.0 (per skill)" data-tested="c82f95b, checked 2026-12-15" data-tokens="56 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>frontend-design</code></button><p class="srow-desc">Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.</p><p class="row-note row-note-bad">Claude loads this twice: a Claude plugin also provides it. <button class="text-btn" data-confirm="plugin-off">Disable the plugin</button></p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="frontend-design"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+<section class="src"><header class="src-head"><div><h3>heydamir/unslop</h3><p class="src-sub">1 of 1 enabled</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="unslop" data-desc="Remediation pass that finds the tells of generated UI in an existing screen and rewrites them, with optional story videos of the before and after." data-source="heydamir/unslop" data-licence="CC-BY-4.0" data-tested="896748a, checked 2026-12-15" data-tokens="45 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>unslop</code></button><p class="srow-desc">Remediation pass that finds the tells of generated UI in an existing screen and rewrites them, with optional story videos of the before and after.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="unslop"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+<section class="src"><header class="src-head"><div><h3>Open Design</h3><p class="src-sub">0 of 3 enabled</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="design-brief" data-desc="Turns a short brief into a DESIGN.md: audience, tone, palette, type and layout rules an agent can follow." data-source="Open Design (nexu-io/open-design)" data-licence="Apache-2.0" data-tested="b7b1fc1, checked 2026-12-15" data-tokens="about 38 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>design-brief</code></button><p class="srow-desc">Turns a short brief into a DESIGN.md: audience, tone, palette, type and layout rules an agent can follow.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="design-brief"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="reference-design-contract" data-desc="Extracts a design contract from reference screenshots or sites so new screens stay consistent with them." data-source="Open Design (nexu-io/open-design)" data-licence="Apache-2.0" data-tested="b7b1fc1, checked 2026-12-15" data-tokens="about 37 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>reference-design-contract</code></button><p class="srow-desc">Extracts a design contract from reference screenshots or sites so new screens stay consistent with them.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="reference-design-contract"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="pptx-html-fidelity-audit" data-desc="Audits an HTML slide export against its PPTX source and lists fidelity gaps. Needs python-pptx." data-source="Open Design (nexu-io/open-design)" data-licence="Apache-2.0" data-tested="b7b1fc1, checked 2026-12-15" data-tokens="about 33 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>pptx-html-fidelity-audit</code></button><p class="srow-desc">Audits an HTML slide export against its PPTX source and lists fidelity gaps. Needs python-pptx.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="pptx-html-fidelity-audit"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+<section class="src"><header class="src-head"><div><h3>Astryx</h3><p class="src-sub">0 of 1 enabled</p><p class="need need-unk"><span class="need-mark" aria-hidden="true"></span>Needs the Astryx command-line tool</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="astryx" data-desc="Points the agent at the Astryx design system CLI for components, tokens and layout checks." data-source="Astryx (meta/astryx)" data-licence="MIT" data-tested="a04378d, checked 2026-12-15" data-tokens="about 30 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>astryx</code></button><p class="srow-desc">Points the agent at the Astryx design system CLI for components, tokens and layout checks.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="astryx"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+<section class="src"><header class="src-head"><div><h3>UI UX Pro Max</h3><p class="src-sub">1 of 4 enabled</p><p class="need need-ok"><span class="need-mark" aria-hidden="true"></span>Needs Python 3, which you have</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow is-unsaved">
+  <div class="srow-main"><button class="srow-name" data-details="ui-ux-pro-max" data-desc="UI/UX design intelligence for web, mobile, and desktop: pages, components, design systems, accessibility, interaction, responsive layout, typography, color and charts." data-source="UI UX Pro Max (nextlevelbuilder/ui-ux-pro-max-skill)" data-licence="MIT" data-tested="8b1c526, checked 2026-12-15" data-tokens="about 123 tokens (estimated)" data-status="Enabled after you apply changes" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>ui-ux-pro-max</code></button><p class="srow-desc">UI/UX design intelligence for web, mobile, and desktop: pages, components, design systems, accessibility, interaction, responsive layout, typography, color and charts.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="ui-ux-pro-max"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="design-system" data-desc="Token architecture, component specifications, and slide generation. Three-layer tokens (primitive, semantic, component), CSS variables, spacing and typography scales." data-source="UI UX Pro Max (nextlevelbuilder/ui-ux-pro-max-skill)" data-licence="MIT" data-tested="8b1c526, checked 2026-12-15" data-tokens="about 69 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>design-system</code></button><p class="srow-desc">Token architecture, component specifications, and slide generation. Three-layer tokens (primitive, semantic, component), CSS variables, spacing and typography scales.</p><p class="row-note row-note-warn">This and <code>open-design: design-system</code> can't both be on.</p><p class="row-note">Similar to <code>stitch::manage-design-system</code>.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="design-system"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="ui-styling" data-desc="Create accessible user interfaces with shadcn/ui components (built on Radix UI and Tailwind), Tailwind utility-first styling, and canvas-based visual designs." data-source="UI UX Pro Max (nextlevelbuilder/ui-ux-pro-max-skill)" data-licence="MIT" data-tested="8b1c526, checked 2026-12-15" data-tokens="about 122 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>ui-styling</code></button><p class="srow-desc">Create accessible user interfaces with shadcn/ui components (built on Radix UI and Tailwind), Tailwind utility-first styling, and canvas-based visual designs.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="ui-styling"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="banner-design" data-desc="Design banners for social media, ads, website heroes, creative assets, and print, with several art direction options." data-source="UI UX Pro Max (nextlevelbuilder/ui-ux-pro-max-skill)" data-licence="MIT" data-tested="8b1c526, checked 2026-12-15" data-tokens="about 110 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>banner-design</code></button><p class="srow-desc">Design banners for social media, ads, website heroes, creative assets, and print, with several art direction options.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="banner-design"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+<section class="src"><header class="src-head"><div><h3>Stitch skills</h3><p class="src-sub">0 of 6 enabled</p><p class="need need-unk"><span class="need-mark" aria-hidden="true"></span>Needs a Stitch account and its MCP server in your agent</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="stitch::generate-design" data-desc="Generates screens in Google Stitch from a prompt and pulls the result back into the project." data-source="Stitch skills (google-labs-code/stitch-skills)" data-licence="Apache-2.0" data-tested="953d8f8, checked 2026-12-15" data-tokens="about 34 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>stitch::generate-design</code></button><p class="srow-desc">Generates screens in Google Stitch from a prompt and pulls the result back into the project.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="stitch::generate-design"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="stitch::manage-design-system" data-desc="Creates and updates a Stitch design system: tokens, components and the rules screens must follow." data-source="Stitch skills (google-labs-code/stitch-skills)" data-licence="Apache-2.0" data-tested="953d8f8, checked 2026-12-15" data-tokens="about 36 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>stitch::manage-design-system</code></button><p class="srow-desc">Creates and updates a Stitch design system: tokens, components and the rules screens must follow.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="stitch::manage-design-system"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="design-md" data-desc="Writes or updates DESIGN.md from the current Stitch project so other agents can follow it." data-source="Stitch skills (google-labs-code/stitch-skills)" data-licence="Apache-2.0" data-tested="953d8f8, checked 2026-12-15" data-tokens="about 33 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>design-md</code></button><p class="srow-desc">Writes or updates DESIGN.md from the current Stitch project so other agents can follow it.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="design-md"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="enhance-prompt" data-desc="Rewrites a rough UI prompt into a detailed Stitch prompt before generating." data-source="Stitch skills (google-labs-code/stitch-skills)" data-licence="Apache-2.0" data-tested="953d8f8, checked 2026-12-15" data-tokens="about 27 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>enhance-prompt</code></button><p class="srow-desc">Rewrites a rough UI prompt into a detailed Stitch prompt before generating.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="enhance-prompt"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="stitch-loop" data-desc="Iterates generate, review and refine in Stitch until a screen meets the brief." data-source="Stitch skills (google-labs-code/stitch-skills)" data-licence="Apache-2.0" data-tested="953d8f8, checked 2026-12-15" data-tokens="about 29 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>stitch-loop</code></button><p class="srow-desc">Iterates generate, review and refine in Stitch until a screen meets the brief.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="stitch-loop"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="stitch::react-components" data-desc="Turns Stitch screens into React components that use your project's component library." data-source="Stitch skills (google-labs-code/stitch-skills)" data-licence="Apache-2.0" data-tested="953d8f8, checked 2026-12-15" data-tokens="about 31 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>stitch::react-components</code></button><p class="srow-desc">Turns Stitch screens into React components that use your project's component library.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="stitch::react-components"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+
+<p class="listed">Also worth knowing: <strong>Open Design app</strong>. A desktop app, not a skill set. Its standalone skills are offered above.</p>
+</section>
+<section class="view" id="view-cat-coding" data-title="Coding workflow" hidden><nav class="crumbs" aria-label="Breadcrumb"><a href="#home" data-view="home">Home</a><span aria-hidden="true">/</span><span>Coding workflow</span></nav>
+<header class="page-head"><h1>Coding workflow</h1><p class="lede">Spec-driven development: write specs, implement in passes, review, refactor clean, write docs and tests.</p><p class="question">Do you build software features beyond quick scripts?</p></header>
+<div class="sec-row"><h2 class="sec">What do you want from Coding workflow?</h2></div>
+<div class="choices" role="radiogroup" aria-label="Choose what Coding workflow gives you"><label class="choice is-sel"><input type="radio" name="choice-coding" checked data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">dzhng/skills workflow</span><span class="rec">Recommended</span></span><span class="choice-say">Plan features as specs, build them in steps, then review, tidy up, document and test.</span><span class="choice-facts">11 skills · about 1,178 tokens</span></span></label><label class="choice"><input type="radio" name="choice-coding"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Pick my own</span></span><span class="choice-say">Enable and disable skills one by one in the list below.</span></span></label><label class="choice"><input type="radio" name="choice-coding"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Off</span></span><span class="choice-say">Nothing from Coding workflow is loaded.</span></span></label></div>
+<div class="sec-row sec-skills"><h2 class="sec">Skills</h2><p class="muted">Open a skill to read it before you enable it.</p></div>
+<section class="src"><header class="src-head"><div><h3>dzhng/skills</h3><p class="src-sub">11 of 11 enabled</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="write-spec" data-desc="Break large features into independently verifiable, human-reviewable slices under a feature directory in specs/." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="222 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>write-spec</code></button><p class="srow-desc">Break large features into independently verifiable, human-reviewable slices under a feature directory in specs/.</p><p class="row-note">Update available. <button class="text-btn" data-confirm="update" data-skill="write-spec">Update</button></p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="write-spec"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="implement-spec" data-desc="Implement an existing spec through committed passes, with maintenance checkpoints that clean code, handoffs and plan bloat." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="56 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>implement-spec</code></button><p class="srow-desc">Implement an existing spec through committed passes, with maintenance checkpoints that clean code, handoffs and plan bloat.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="implement-spec"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="close-spec" data-desc="When a spec is done shipping, archive it to specs/done/ and rewrite it from a build plan into a durable rationale." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="141 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>close-spec</code></button><p class="srow-desc">When a spec is done shipping, archive it to specs/done/ and rewrite it from a build plan into a durable rationale.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="close-spec"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="review" data-desc="Closeout pass on a finished change: refactor-change, code-review and write-docs, in the order where each feeds the next." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="104 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>review</code></button><p class="srow-desc">Closeout pass on a finished change: refactor-change, code-review and write-docs, in the order where each feeds the next.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="review"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="code-review" data-desc="Review changed code for naming, stale references, unnecessary complexity, and comment quality." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="53 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>code-review</code></button><p class="srow-desc">Review changed code for naming, stale references, unnecessary complexity, and comment quality.</p><p class="row-note">Update available. <button class="text-btn" data-confirm="update" data-skill="code-review">Update</button></p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="code-review"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="refactor-change" data-desc="Refactor cleanly instead of layering sediment: renames, stale names, legacy leftovers, duplicated concepts." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="103 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>refactor-change</code></button><p class="srow-desc">Refactor cleanly instead of layering sediment: renames, stale names, legacy leftovers, duplicated concepts.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="refactor-change"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="write-docs" data-desc="Write and edit project docs as a glossary of principles, not a mirror of the code." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="101 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>write-docs</code></button><p class="srow-desc">Write and edit project docs as a glossary of principles, not a mirror of the code.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="write-docs"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="write-tests" data-desc="Write tests that pin real behavior instead of implementation details, config values, or lucky samples." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="80 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>write-tests</code></button><p class="srow-desc">Write tests that pin real behavior instead of implementation details, config values, or lucky samples.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="write-tests"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="explore-unknowns" data-desc="Map the unknowns of a task with a quadrant walk: known knowns through unknown unknowns, one stage at a time." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="184 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>explore-unknowns</code></button><p class="srow-desc">Map the unknowns of a task with a quadrant walk: known knowns through unknown unknowns, one stage at a time.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="explore-unknowns"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="screenshot-critique" data-desc="Use an unprimed sub agent as a second set of eyes before accepting visual work." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="60 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>screenshot-critique</code></button><p class="srow-desc">Use an unprimed sub agent as a second set of eyes before accepting visual work.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="screenshot-critique"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="compare-screenshots" data-desc="Compare screenshots against the intended design, separating approved references from historical baselines." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3, checked 2026-12-15" data-tokens="74 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>compare-screenshots</code></button><p class="srow-desc">Compare screenshots against the intended design, separating approved references from historical baselines.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="compare-screenshots"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+
+
+</section>
+<section class="view" id="view-cat-hardware" data-title="Hardware / PCB" hidden><nav class="crumbs" aria-label="Breadcrumb"><a href="#home" data-view="home">Home</a><span aria-hidden="true">/</span><span>Hardware / PCB</span></nav>
+<header class="page-head"><h1>Hardware / PCB</h1><p class="lede">KiCad schematic and PCB review, EMC pre-compliance, SPICE, BOM and parts sourcing; firmware simulation.</p><p class="question">Do you do electronics, PCB design, or embedded work?</p></header>
+<div class="sec-row"><h2 class="sec">What do you want from Hardware / PCB?</h2><button class="btn btn-sm btn-ghost" data-dialog="compare-hardware">Compare choices</button></div>
+<div class="choices" role="radiogroup" aria-label="Choose what Hardware / PCB gives you"><label class="choice"><input type="radio" name="choice-hardware"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">kicad-happy</span><span class="rec">Recommended</span></span><span class="choice-say">Reviews KiCad schematics and boards, checks parts and prepares orders.</span><span class="choice-facts">6 skills · about 178 tokens</span></span></label><label class="choice is-sel"><input type="radio" name="choice-hardware" checked data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Wokwi simulation</span></span><span class="choice-say">Runs and debugs ESP32 firmware in a simulator.</span><span class="choice-facts">4 skills · about 114 tokens</span><p class="need need-bad"><span class="need-mark" aria-hidden="true"></span>Needs wokwi-cli, which isn’t installed</p></span></label><label class="choice"><input type="radio" name="choice-hardware"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">kicad-happy + Wokwi + board debugger</span></span><span class="choice-say">Both of the above, plus steps to flash and debug real boards.</span><span class="choice-facts">11 skills · about 292 tokens</span><p class="need need-bad"><span class="need-mark" aria-hidden="true"></span>Needs wokwi-cli, which isn’t installed</p></span></label><label class="choice"><input type="radio" name="choice-hardware"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Pick my own</span></span><span class="choice-say">Enable and disable skills one by one in the list below.</span></span></label><label class="choice"><input type="radio" name="choice-hardware"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Off</span></span><span class="choice-say">Nothing from Hardware / PCB is loaded.</span></span></label></div>
+<div class="sec-row sec-skills"><h2 class="sec">Skills</h2><p class="muted">Open a skill to read it before you enable it.</p></div>
+<section class="src"><header class="src-head"><div><h3>aklofas/kicad-happy</h3><p class="src-sub">0 of 11 enabled</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="kicad" data-desc="Reads KiCad schematics and boards and reviews them for common electrical and layout mistakes. Every other kicad-happy skill needs it." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 41 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>kicad</code></button><p class="srow-desc">Reads KiCad schematics and boards and reviews them for common electrical and layout mistakes. Every other kicad-happy skill needs it.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="kicad"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="datasheets" data-desc="Finds and reads part datasheets, and checks the schematic against their ratings and reference circuits." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 34 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>datasheets</code></button><p class="srow-desc">Finds and reads part datasheets, and checks the schematic against their ratings and reference circuits.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="datasheets"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="bom" data-desc="Builds and checks a bill of materials from the schematic, with alternates for parts that are out of stock." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 33 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>bom</code></button><p class="srow-desc">Builds and checks a bill of materials from the schematic, with alternates for parts that are out of stock.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="bom"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="emc" data-desc="EMC pre-compliance review: return paths, decoupling, edge rates and connector filtering." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 28 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>emc</code></button><p class="srow-desc">EMC pre-compliance review: return paths, decoupling, edge rates and connector filtering.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="emc"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="spice" data-desc="Sets up and runs SPICE simulations of selected circuit blocks." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 22 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>spice</code></button><p class="srow-desc">Sets up and runs SPICE simulations of selected circuit blocks.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="spice"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="jlcpcb" data-desc="Prepares fabrication and assembly files for JLCPCB and checks their part library." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 26 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>jlcpcb</code></button><p class="srow-desc">Prepares fabrication and assembly files for JLCPCB and checks their part library.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="jlcpcb"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="lcsc" data-desc="Looks up LCSC stock, prices and part numbers for the BOM." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 20 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>lcsc</code></button><p class="srow-desc">Looks up LCSC stock, prices and part numbers for the BOM.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="lcsc"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="pcbway" data-desc="Prepares fabrication files and quotes for PCBWay." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 18 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>pcbway</code></button><p class="srow-desc">Prepares fabrication files and quotes for PCBWay.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="pcbway"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="digikey" data-desc="Looks up Digi-Key stock and pricing. Needs a Digi-Key API key." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 21 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>digikey</code></button><p class="srow-desc">Looks up Digi-Key stock and pricing. Needs a Digi-Key API key.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="digikey"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="mouser" data-desc="Looks up Mouser stock and pricing. Needs a Mouser API key." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 20 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>mouser</code></button><p class="srow-desc">Looks up Mouser stock and pricing. Needs a Mouser API key.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="mouser"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="element14" data-desc="Looks up element14 / Farnell stock and pricing. Needs an API key." data-source="aklofas/kicad-happy" data-licence="MIT" data-tested="6b9767e, checked 2026-12-15" data-tokens="about 22 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>element14</code></button><p class="srow-desc">Looks up element14 / Farnell stock and pricing. Needs an API key.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="element14"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+<section class="src"><header class="src-head"><div><h3>wokwi/skills</h3><p class="src-sub">3 of 4 enabled</p><p class="need need-bad"><span class="need-mark" aria-hidden="true"></span>Needs wokwi-cli, which isn’t installed</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="debug-esp32-firmware" data-desc="Runs ESP32 firmware in the Wokwi simulator and steps through it with GDB to find faults." data-source="wokwi/skills" data-licence="MIT" data-tested="9088be3, checked 2026-12-15" data-tokens="31 tokens" data-status="Disabled by hand" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>debug-esp32-firmware</code></button><p class="srow-desc">Runs ESP32 firmware in the Wokwi simulator and steps through it with GDB to find faults.</p><p class="row-note row-note-warn">You disabled this by hand. Hardware / PCB still includes it.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="debug-esp32-firmware"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="find-memory-leaks" data-desc="Runs firmware under simulation and tracks heap use to find leaks." data-source="wokwi/skills" data-licence="MIT" data-tested="9088be3, checked 2026-12-15" data-tokens="24 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>find-memory-leaks</code></button><p class="srow-desc">Runs firmware under simulation and tracks heap use to find leaks.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="find-memory-leaks"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="test-lvgl-ui" data-desc="Drives an LVGL interface in simulation and checks screens against expectations." data-source="wokwi/skills" data-licence="MIT" data-tested="9088be3, checked 2026-12-15" data-tokens="27 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>test-lvgl-ui</code></button><p class="srow-desc">Drives an LVGL interface in simulation and checks screens against expectations.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="test-lvgl-ui"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="verify-esp-idf-build" data-desc="Builds an ESP-IDF project and boots it in Wokwi as a CI-style check. Needs WOKWI_CLI_TOKEN." data-source="wokwi/skills" data-licence="MIT" data-tested="9088be3, checked 2026-12-15" data-tokens="32 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>verify-esp-idf-build</code></button><p class="srow-desc">Builds an ESP-IDF project and boots it in Wokwi as a CI-style check. Needs WOKWI_CLI_TOKEN.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="verify-esp-idf-build"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+<section class="src"><header class="src-head"><div><h3>embedded-debugger-mcp</h3><p class="src-sub">Set up by hand. Part of the third choice above.</p></div><div class="src-actions"><a class="text-btn" href="#">How to set it up</a></div></header><p class="src-note">Flash and debug real boards over probe-rs: follow the README to add the MCP server to your agent.</p></section>
+
+</section>
+<section class="view" id="view-cat-academic" data-title="Academic / thesis" hidden><nav class="crumbs" aria-label="Breadcrumb"><a href="#home" data-view="home">Home</a><span aria-hidden="true">/</span><span>Academic / thesis</span></nav>
+<header class="page-head"><h1>Academic / thesis</h1><p class="lede">Thesis writing, literature review, research design, citations, LaTeX, presentations, PDF conversion.</p><p class="question">Are you writing a thesis, paper, or doing academic research?</p></header>
+<div class="sec-row"><h2 class="sec">What do you want from Academic / thesis?</h2></div>
+<div class="choices" role="radiogroup" aria-label="Choose what Academic / thesis gives you"><label class="choice"><input type="radio" name="choice-academic"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">thesis-skills</span><span class="rec">Recommended</span></span><span class="choice-say">Help with a thesis, from research design to the final presentation.</span><span class="choice-facts">7 skills · about 186 tokens</span></span></label><label class="choice"><input type="radio" name="choice-academic"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Pick my own</span></span><span class="choice-say">Enable and disable skills one by one in the list below.</span></span></label><label class="choice is-sel"><input type="radio" name="choice-academic" checked data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Off</span></span><span class="choice-say">Nothing from Academic / thesis is loaded.</span></span></label></div>
+<div class="sec-row sec-skills"><h2 class="sec">Skills</h2><p class="muted">Open a skill to read it before you enable it.</p></div>
+<section class="src"><header class="src-head"><div><h3>hashimkarim/thesis-skills</h3><p class="src-sub">0 of 7 enabled</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="thesis-writing" data-desc="Drafts and revises thesis chapters in an academic voice, keeping structure and argument consistent." data-source="hashimkarim/thesis-skills" data-licence="MIT" data-tested="03007f9, checked 2026-12-15" data-tokens="about 34 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>thesis-writing</code></button><p class="srow-desc">Drafts and revises thesis chapters in an academic voice, keeping structure and argument consistent.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="thesis-writing"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="thesis-research" data-desc="Helps design research questions, methods and evaluation plans." data-source="hashimkarim/thesis-skills" data-licence="MIT" data-tested="03007f9, checked 2026-12-15" data-tokens="about 22 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>thesis-research</code></button><p class="srow-desc">Helps design research questions, methods and evaluation plans.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="thesis-research"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="thesis-literature-review" data-desc="Builds a structured literature review from papers and notes, with gaps and themes." data-source="hashimkarim/thesis-skills" data-licence="MIT" data-tested="03007f9, checked 2026-12-15" data-tokens="about 28 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>thesis-literature-review</code></button><p class="srow-desc">Builds a structured literature review from papers and notes, with gaps and themes.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="thesis-literature-review"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="thesis-citations" data-desc="Keeps citations and the bibliography consistent in your citation style." data-source="hashimkarim/thesis-skills" data-licence="MIT" data-tested="03007f9, checked 2026-12-15" data-tokens="about 24 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>thesis-citations</code></button><p class="srow-desc">Keeps citations and the bibliography consistent in your citation style.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="thesis-citations"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="thesis-latex" data-desc="Writes and fixes LaTeX for a thesis template: figures, tables, references and builds." data-source="hashimkarim/thesis-skills" data-licence="MIT" data-tested="03007f9, checked 2026-12-15" data-tokens="about 28 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>thesis-latex</code></button><p class="srow-desc">Writes and fixes LaTeX for a thesis template: figures, tables, references and builds.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="thesis-latex"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="thesis-presentation" data-desc="Turns chapters into a defence or conference presentation." data-source="hashimkarim/thesis-skills" data-licence="MIT" data-tested="03007f9, checked 2026-12-15" data-tokens="about 20 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>thesis-presentation</code></button><p class="srow-desc">Turns chapters into a defence or conference presentation.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="thesis-presentation"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li>
+<li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="convert-pdfs-to-markdown" data-desc="Converts PDF papers into Markdown for reading and quoting. Needs Python 3.10+ and uvx." data-source="hashimkarim/thesis-skills" data-licence="MIT" data-tested="03007f9, checked 2026-12-15" data-tokens="about 30 tokens (estimated)" data-status="Disabled, not installed yet" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>convert-pdfs-to-markdown</code></button><p class="srow-desc">Converts PDF papers into Markdown for reading and quoting. Needs Python 3.10+ and uvx.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="false" data-unsaved aria-label="convert-pdfs-to-markdown"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+
+
+</section>
+<section class="view" id="view-cat-scraping" data-title="Web scraping &amp; data" hidden><nav class="crumbs" aria-label="Breadcrumb"><a href="#home" data-view="home">Home</a><span aria-hidden="true">/</span><span>Web scraping &amp; data</span></nav>
+<header class="page-head"><h1>Web scraping &amp; data</h1><p class="lede">Scraping that escalates from plain fetches to stealth browsers, through Scrapling.</p><p class="question">Do you scrape websites or collect web data?</p></header>
+<div class="sec-row"><h2 class="sec">What do you want from Web scraping &amp; data?</h2></div>
+<div class="choices" role="radiogroup" aria-label="Choose what Web scraping &amp; data gives you"><label class="choice is-sel"><input type="radio" name="choice-scraping" checked data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Scrapling</span><span class="rec">Recommended</span></span><span class="choice-say">Fetches web pages, from simple requests up to full stealth browsers.</span><span class="choice-facts">1 skill · about 70 tokens</span><p class="need need-ok"><span class="need-mark" aria-hidden="true"></span>Needs Python 3.10 and scrapling, which you have</p></span></label><label class="choice"><input type="radio" name="choice-scraping"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Pick my own</span></span><span class="choice-say">Enable and disable skills one by one in the list below.</span></span></label><label class="choice"><input type="radio" name="choice-scraping"  data-unsaved><span class="choice-body"><span class="choice-top"><span class="choice-name">Off</span></span><span class="choice-say">Nothing from Web scraping &amp; data is loaded.</span></span></label></div>
+<div class="sec-row sec-skills"><h2 class="sec">Skills</h2><p class="muted">Open a skill to read it before you enable it.</p></div>
+<section class="src"><header class="src-head"><div><h3>D4Vinci/Scrapling</h3><p class="src-sub">1 of 1 enabled</p><p class="need need-ok"><span class="need-mark" aria-hidden="true"></span>Needs Python 3.10 and scrapling, which you have</p></div><div class="src-actions"><button class="text-btn" data-unsaved>Enable all</button><button class="text-btn" data-unsaved>Disable all</button></div></header>
+<ul class="srows"><li class="srow">
+  <div class="srow-main"><button class="srow-name" data-details="scrapling-official" data-desc="Scraping that escalates from plain HTTP fetches to stealth browsers, with adaptive selectors that survive page changes." data-source="D4Vinci/Scrapling" data-licence="BSD-3-Clause" data-tested="47eb841, checked 2026-12-15" data-tokens="70 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>scrapling-official</code></button><p class="srow-desc">Scraping that escalates from plain HTTP fetches to stealth browsers, with adaptive selectors that survive page changes.</p></div>
+  <div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-unsaved aria-label="scrapling-official"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div>
+</li></ul>
+<p class="src-foot"><a class="text-btn" href="#">Everything this source offers</a></p></section>
+
+
+</section>
+<section class="view" id="view-cat-release" data-title="Release &amp; deploy" hidden><nav class="crumbs" aria-label="Breadcrumb"><a href="#home" data-view="home">Home</a><span aria-hidden="true">/</span><span>Release &amp; deploy</span></nav><header class="page-head"><h1>Release &amp; deploy</h1><p class="lede">Per-platform release toolkits (Linux channels, macOS notarization, Windows package managers, Android, web). Tracked for a future release.</p><p class="question">Do you publish apps or packages to app stores and package managers?</p></header><div class="empty"><p><strong>Coming later.</strong> There's nothing to turn on yet.</p></div></section>
+
+<!-- ================= AGENTS ================= -->
+<section class="view" id="view-agents" data-title="Agents and rules" hidden>
+  <header class="page-head page-head-row"><div><h1>Agents and rules</h1><p class="lede">hashstack writes its rules into each agent's rule file. Your personal rules go right after them, and updates never change them.</p></div><div class="mode"><button class="btn" data-confirm="rewire">Refresh rules</button></div></header>
+  <div class="list">
+    <div class="li"><div class="li-main"><strong>Claude Code</strong><span class="cell-sub">Rules set up in <code>~/.claude/CLAUDE.md</code>. Signed in.</span></div></div>
+    <div class="li"><div class="li-main"><strong>Codex</strong><span class="cell-sub">Rules set up in <code>~/.codex/AGENTS.md</code>. Signed in.</span></div></div>
+    <div class="li"><div class="li-main"><strong>Gemini</strong><span class="cell-sub">Rules not set up in <code>~/.gemini/GEMINI.md</code>. Signed out: run <code>gemini</code> to sign in.</span></div><div class="li-actions"><button class="btn btn-sm" data-confirm="rewire">Set up rules</button></div></div>
+    <div class="li"><div class="li-main"><strong>Cursor</strong><span class="cell-sub">Cursor reads rules from each project, so hashstack leaves it alone.</span></div></div>
+  </div>
+  <div class="sec-row"><h2 class="sec">The rules</h2></div>
+  <div class="list">
+    <div class="li"><div class="li-main"><strong>hashstack's rules</strong><span class="cell-sub">783 tokens, the same for every agent</span></div><div class="li-actions"><button class="btn btn-sm btn-ghost" data-details="core rules" data-desc="The rules every agent gets." data-source="hashstack (core/AGENTS.md)" data-licence="Yours" data-tested="This hashstack version" data-tokens="783 tokens" data-status="Enabled" data-readers="Claude Code, Codex">Read</button></div></div>
+    <div class="li"><div class="li-main"><strong>Your personal rules</strong><span class="cell-sub">46 tokens, in <code>~/.config/hashstack/overlay/AGENTS.md</code></span></div><div class="li-actions"><button class="btn btn-sm" data-dialog="overlay">Edit</button></div></div>
+  </div>
+  <div class="sec-row"><h2 class="sec">More agents you can install</h2></div>
+  <div class="list">
+    <div class="li"><div class="li-main"><strong>Antigravity</strong><span class="cell-sub">Google's agent app and command-line tool.</span></div><div class="li-actions"><button class="btn btn-sm" data-confirm="install-agent" data-skill="Antigravity">Install</button></div></div>
+    <div class="li"><div class="li-main"><span class="muted">10 more</span></div><div class="li-actions"><button class="btn btn-sm btn-ghost" data-view="setup">See all in Setup</button></div></div>
+  </div>
+</section>
+
+<!-- ================= ALL SKILLS ================= -->
+<section class="view" id="view-skills" data-title="All skills" hidden>
+  <header class="page-head"><h1>All skills</h1><p class="lede">Every skill your agents can see on this computer, including ones you added yourself and ones from Claude plugins.</p></header>
+  <div class="toolbar">
+    <input class="input" type="search" placeholder="Search skills" aria-label="Search skills">
+    <select class="input" aria-label="Show"><option>Everything</option><option>Enabled</option><option>Disabled</option><option>Update available</option><option>Installed twice</option></select>
+    <select class="input" aria-label="Sort"><option>Most tokens first</option><option>Name</option></select>
+  </div>
+  <div class="table-wrap">
+  <table class="tbl-cards">
+    <thead><tr><th>Skill</th><th>Comes from</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td><button class="srow-name" data-details="write-spec" data-desc="Break large features into verifiable slices under specs/." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3 (you have 9a41d07)" data-tokens="222 tokens" data-status="Enabled. Update available." data-readers="Claude Code, Codex"><code>write-spec</code></button></td><td>Coding workflow</td><td>Enabled, update available</td></tr>
+      <tr><td><button class="srow-name" data-details="explore-unknowns" data-desc="Map the unknowns of a task with a quadrant walk." data-source="dzhng/skills" data-licence="MIT" data-tested="c363ed3" data-tokens="184 tokens" data-status="Enabled" data-readers="Claude Code, Codex"><code>explore-unknowns</code></button></td><td>Coding workflow</td><td>Enabled</td></tr>
+      <tr><td><button class="srow-name" data-details="agent-bridge" data-desc="Delegate work to a peer agent that runs its own harness." data-source="Added by you" data-licence="Yours" data-tested="None, hashstack doesn't track it" data-tokens="131 tokens" data-status="Enabled" data-readers="Claude Code, Codex"><code>agent-bridge</code></button></td><td>Added by you</td><td>Enabled</td></tr>
+      <tr><td><button class="srow-name" data-details="figma-swiftui" data-desc="SwiftUI to Figma translation." data-source="figma Claude plugin" data-licence="See the plugin" data-tested="Plugin 2.4.0" data-tokens="94 tokens" data-status="Enabled. Re-enabled by a plugin update." data-readers="Claude Code"><code>figma-swiftui</code></button></td><td>figma plugin</td><td>Re-enabled by a plugin update</td></tr>
+      <tr><td><button class="srow-name" data-details="eli5" data-desc="Explain like I'm five." data-source="Added by you" data-licence="Yours" data-tested="None" data-tokens="48 tokens" data-status="Enabled. Installed twice, with different text." data-readers="Claude Code"><code>eli5</code></button></td><td>Added by you</td><td>Installed twice</td></tr>
+      <tr><td><button class="srow-name" data-details="release-notes" data-desc="Draft release notes from merged pull requests." data-source="Installed outside hashstack" data-licence="Unknown" data-tested="None" data-tokens="22 tokens" data-status="Enabled. Installed outside hashstack." data-readers="Claude Code" data-adopt><code>release-notes</code></button></td><td>Installed outside hashstack</td><td>Enabled</td></tr>
+      <tr><td><button class="srow-name" data-details="debug-esp32-firmware" data-desc="Runs ESP32 firmware in the Wokwi simulator and steps through it with GDB." data-source="Wokwi skills" data-licence="MIT" data-tested="9088be3" data-tokens="31 tokens when on" data-status="Disabled by hand" data-readers="No agent while it's disabled"><code>debug-esp32-firmware</code></button></td><td>Hardware / PCB</td><td>Disabled</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted q-more-note">7 of 41 shown. Open a skill to read it, disable it, update it or remove it.</p>
+  <div class="two">
+    <div><div class="sec-row"><h2 class="sec">Project folders</h2></div>
+      <div class="list">
+        <div class="li"><div class="li-main"><code>~/code/site</code><span class="cell-sub">3 skills</span></div><div class="li-actions"><button class="btn btn-sm btn-ghost" data-confirm="remove-folder" data-skill="~/code/site">Stop listing</button></div></div>
+        <div class="li"><input class="input" placeholder="/path/to/a/project" aria-label="Project folder"><button class="btn btn-sm">Add folder</button></div>
+      </div></div>
+    <div><div class="sec-row"><h2 class="sec">Removed skills</h2></div>
+      <div class="list">
+        <div class="li"><div class="li-main"><code>commit-style</code><span class="cell-sub">Removed 15 December. A backup is kept.</span></div><div class="li-actions"><button class="btn btn-sm" data-confirm="restore" data-skill="commit-style">Restore</button></div></div>
+      </div></div>
+  </div>
+</section>
+
+<!-- ================= PLUGINS ================= -->
+<section class="view" id="view-plugins" data-title="Claude plugins" hidden>
+  <header class="page-head"><h1>Claude plugins</h1><p class="lede">Plugins installed in Claude Code. Disabling one stops its skills loading in Claude.</p></header>
+  <div class="list">
+    <div class="li"><div class="li-main"><code>frontend-design</code><span class="cell-sub row-note-bad">Provides the same skill as your Design choice, so Claude loads it twice.</span></div><div class="li-actions"><button class="switch" role="switch" aria-checked="true" data-confirm="plugin-off" aria-label="frontend-design plugin"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div></div>
+    <div class="li"><div class="li-main"><code>figma</code><span class="cell-sub">19 skills. Update available.</span></div><div class="li-actions"><button class="switch" role="switch" aria-checked="true" data-confirm="plugin-off" aria-label="figma plugin"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div></div>
+    <div class="li"><div class="li-main"><code>context7</code><span class="cell-sub">Documentation lookup. No skills.</span></div><div class="li-actions"><button class="switch" role="switch" aria-checked="true" data-confirm="plugin-off" aria-label="context7 plugin"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div></div>
+    <div class="li"><div class="li-main"><code>code-review</code><span class="cell-sub">1 skill. Its skills can only be disabled with the whole plugin.</span></div><div class="li-actions"><button class="switch" role="switch" aria-checked="true" data-confirm="plugin-off" aria-label="code-review plugin"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div></div>
+    <div class="li"><div class="li-main"><code>commit-commands</code><span class="cell-sub">3 skills</span></div><div class="li-actions"><button class="switch" role="switch" aria-checked="false" data-confirm="plugin-on" aria-label="commit-commands plugin"><span class="switch-thumb"></span></button><span class="switch-label">Off</span></div></div>
+  </div>
+</section>
+
+<!-- ================= CONNECTED APPS ================= -->
+<section class="view" id="view-connectors" data-title="Connected apps" hidden>
+  <header class="page-head"><h1>Connected apps</h1><p class="lede">Apps that plug into your agents. Turning one on shows the steps before anything is installed.</p></header>
+  <section class="src"><header class="src-head"><div><h3>Android Agent Lab</h3><p class="src-sub">Do your agents test on Android devices or emulators?</p></div><div class="srow-ctl"><button class="switch" role="switch" aria-checked="true" data-confirm="disconnect" data-skill="Android Agent Lab" aria-label="Android Agent Lab"><span class="switch-thumb"></span></button><span class="switch-label">On</span></div></header><p class="src-note">Share Android phones and emulators between agent threads: ADB claims, serialized commands, browser emulator previews.</p><ul class="srows"><li class="srow"><div class="srow-main"><button class="srow-name" data-details="adb-coordination" data-desc="Coordinate live Android phones, tablets, and emulators across agent threads." data-source="Android Agent Lab (hashimkarim/android-agent-lab)" data-licence="MIT" data-tested="79b6d84" data-tokens="73 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>adb-coordination</code></button><p class="srow-desc">Coordinate live Android phones, tablets, and emulators across agent threads.</p></div></li><li class="srow"><div class="srow-main"><button class="srow-name" data-details="android-agent-lab-projects" data-desc="Add or reopen local Gradle projects in Android Agent Lab." data-source="Android Agent Lab (hashimkarim/android-agent-lab)" data-licence="MIT" data-tested="79b6d84" data-tokens="55 tokens" data-status="Enabled" data-readers="Claude Code, Codex. Gemini probably (not confirmed)"><code>android-agent-lab-projects</code></button><p class="srow-desc">Add or reopen local Gradle projects in Android Agent Lab.</p></div></li></ul></section><section class="src"><header class="src-head"><div><h3>themespace</h3><p class="src-sub">Do you want agents to build UI in your own design system?</p></div><div class="srow-ctl"><button class="btn btn-sm" data-confirm="mark-connected" data-skill="themespace">I've set it up</button></div></header><p class="src-note">Design a palette and design system once, export it everywhere — including a DESIGN.md + tokens package your agents can follow.</p><p class="src-note">Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file.</p></section><section class="src"><header class="src-head"><div><h3>AgenticDriver</h3><p class="src-sub">Are you building an app that should run on your users' own agents?</p></div><div class="srow-ctl"><button class="btn btn-sm" data-confirm="mark-connected" data-skill="AgenticDriver">I've set it up</button></div></header><p class="src-note">One SDK for apps to run work on model APIs or on the agent CLIs you already have installed (Codex, Claude Code, Gemini CLI).</p><p class="src-note">For app builders: npm install @agenticdriver/sdk — docs at https://github.com/agenticdriver/agenticdriver.</p></section>
+</section>
+
+<!-- ================= PROFILES ================= -->
+<section class="view" id="view-profiles" data-title="Profiles and backups" hidden>
+  <header class="page-head page-head-row"><div><h1>Profiles and backups</h1><p class="lede">A profile is a saved setup: rule files, category choices, which skills are disabled, and which plugins are enabled.</p></div><div class="mode"><button class="btn" data-dialog="save-profile">Save current setup</button></div></header>
+  <div class="list">
+    <div class="li"><div class="li-main"><strong>work</strong> <span class="rec">In use</span><details class="more"><summary>What's in it</summary><dl class="facts"><dt>Categories</dt><dd>Design, Coding workflow, Hardware / PCB, Web scraping</dd><dt>Apps</dt><dd>Android Agent Lab</dd><dt>Disabled</dt><dd>debug-esp32-firmware, figma-swiftui</dd><dt>Plugins</dt><dd>commit-commands disabled, the rest enabled</dd></dl></details></div></div>
+    <div class="li"><div class="li-main"><strong>personal</strong><span class="cell-sub">Claude Code only. Academic and Coding workflow.</span></div><div class="li-actions"><button class="btn btn-sm" data-confirm="profile-use" data-skill="personal">Switch to it</button><button class="btn btn-sm btn-ghost" data-confirm="profile-remove" data-skill="personal">Remove</button></div></div>
+    <div class="li"><div class="li-main"><strong>Minimal</strong><span class="cell-sub">An example: every category and app off.</span></div><div class="li-actions"><button class="btn btn-sm" data-confirm="profile-use" data-skill="Minimal">Switch to it</button></div></div>
+  </div>
+  <div class="sec-row"><h2 class="sec">Backups of your rule files</h2><button class="btn btn-sm" data-confirm="backup">Back up now</button></div>
+  <div class="list">
+    <div class="li"><div class="li-main">Today, 09:12<span class="cell-sub">CLAUDE.md, AGENTS.md, GEMINI.md, settings.json</span></div><div class="li-actions"><button class="btn btn-sm btn-ghost" data-confirm="restore-backup" data-skill="today, 09:12">Restore</button></div></div>
+    <div class="li"><div class="li-main">11 December, 18:40<span class="cell-sub">CLAUDE.md, AGENTS.md</span></div><div class="li-actions"><button class="btn btn-sm btn-ghost" data-confirm="restore-backup" data-skill="11 December, 18:40">Restore</button></div></div>
+  </div>
+</section>
+
+<!-- ================= DEPLOY ================= -->
+<section class="view" id="view-deploy" data-title="Deploy targets" hidden>
+  <header class="page-head page-head-row"><div><h1>Deploy targets</h1><p class="lede">Servers your agents may deploy to, and where each secret lives. hashstack only stores where to find a secret, never the secret.</p></div><div class="mode"><button class="btn" data-dialog="target">Add target</button></div></header>
+  <div class="list">
+    <div class="li"><div class="li-main"><strong>home-server</strong><span class="cell-sub"><code>deploy@10.0.0.20</code> over SSH. Key from <code>~/.ssh/home-server</code>.</span></div><div class="li-actions"><button class="btn btn-sm btn-ghost" data-dialog="target">Edit</button><button class="btn btn-sm btn-ghost" data-confirm="deploy-remove" data-skill="home-server">Remove</button></div></div>
+  </div>
+</section>
+
+<!-- ================= SETUP ================= -->
+<section class="view" id="view-setup" data-title="Setup" hidden>
+  <header class="page-head"><h1>Setup</h1><p class="lede">The first-run guide. You finished it on 2 December; you can redo any step.</p></header>
+  <ol class="steps panel dlg-body">
+    <li class="step done"><span class="step-n">1</span><div><strong>Agents</strong><p class="muted">Claude Code, Codex and Gemini found. 10 more you can install.</p></div></li>
+    <li class="step done"><span class="step-n">2</span><div><strong>Rules</strong><p class="muted">Your own text in CLAUDE.md was kept, below hashstack's rules.</p><div class="q-fix"><button class="btn btn-sm" data-confirm="rewire">Set up rules again</button></div></div></li>
+    <li class="step done"><span class="step-n">3</span><div><strong>Categories</strong><p class="muted">4 of 5 turned on.</p><div class="q-fix"><button class="btn btn-sm" data-view="home">Review on Home</button></div></div></li>
+    <li class="step"><span class="step-n">4</span><div><strong>Connected apps</strong><p class="muted">Optional.</p><div class="q-fix"><button class="btn btn-sm" data-view="connectors">Choose apps</button></div></div></li>
+  </ol>
+</section>
+
+<!-- ================= UPDATES ================= -->
+<section class="view" id="view-updates" data-title="Updates" hidden>
+  <header class="page-head page-head-row"><div><h1>Updates</h1><p class="lede">Each update asks before it runs.</p></div><div class="mode"><button class="btn btn-primary" data-confirm="update-all">Update all 3</button></div></header>
+  <div class="list">
+    <div class="li"><div class="li-main"><strong>hashstack</strong><span class="cell-sub">A newer version is available. Updating also refreshes your rules and re-applies your choices.</span></div><div class="li-actions"><button class="btn btn-sm" data-confirm="update-hashstack">Update</button></div></div>
+    <div class="li"><div class="li-main"><code>write-spec</code><span class="cell-sub">Coding workflow. A newer tested version is available.</span></div><div class="li-actions"><button class="btn btn-sm" data-confirm="update" data-skill="write-spec">Update</button></div></div>
+    <div class="li"><div class="li-main"><code>code-review</code><span class="cell-sub">Coding workflow. You've edited it; updating replaces your edits.</span></div><div class="li-actions"><button class="btn btn-sm" data-confirm="update" data-skill="code-review">Update</button></div></div>
+  </div>
+</section>
+
+<!-- ================= HEALTH ================= -->
+<section class="view" id="view-health" data-title="Health check" hidden>
+  <header class="page-head page-head-row"><div><h1>Health check</h1><p class="lede">This only reads; each problem links to its fix.</p></div><div class="mode"><button class="btn">Check again</button></div></header>
+  <div class="list check-list">
+    <div class="li"><span class="ck ck-ok"></span><div class="li-main">Claude Code and Codex have your rules</div></div>
+    <div class="li"><span class="ck ck-warn"></span><div class="li-main">Gemini doesn't have your rules <button class="text-btn" data-confirm="rewire">Set up rules</button></div></div>
+    <div class="li"><span class="ck ck-bad"></span><div class="li-main">The last apply didn't finish <button class="text-btn" data-dialog="resume">Finish it</button></div></div>
+    <div class="li"><span class="ck ck-ok"></span><div class="li-main">Your personal rules file is in place</div></div>
+    <div class="li"><span class="ck ck-ok"></span><div class="li-main">hashstack's record of installed skills is in place</div></div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<!-- ================= UNSAVED CHANGES (Sheet) ================= -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-label="Unsaved changes" aria-hidden="true">
+  <div class="drawer-head"><h2>Unsaved changes</h2><button class="btn btn-sm btn-ghost" data-drawer-close>Close</button></div>
+  <div class="drawer-body">
+    <p class="muted">Nothing is written until you apply.</p>
+    <ul>
+      <li class="draft"><span class="draft-where">Design</span><span class="draft-tok">about +123 tokens</span><span class="draft-what">Enable <code>ui-ux-pro-max</code></span><button class="btn btn-sm btn-ghost">Undo</button></li>
+      <li class="draft"><span class="draft-where">All skills</span><span class="draft-tok">no change</span><span class="draft-what">Remove the second copy of <code>eli5</code></span><button class="btn btn-sm btn-ghost">Undo</button></li>
+      <li class="draft"><span class="draft-where">Academic / thesis</span><span class="draft-tok">about +186 tokens</span><span class="draft-what">Turn on Academic / thesis with thesis-skills</span><button class="btn btn-sm btn-ghost">Undo</button></li>
+    </ul>
+  </div>
+  <div class="drawer-sum"><span>Loaded into every session after</span><strong>about 3,338 tokens</strong></div>
+  <div class="drawer-foot"><button class="btn btn-ghost">Undo all</button><button class="btn btn-primary" data-dialog="apply">Apply changes</button></div>
+</aside>
+
+<!-- ================= DIALOGS ================= -->
+<dialog id="dlg-apply" aria-labelledby="apply-t">
+  <div class="dlg-head"><h2 id="apply-t">Apply 3 changes?</h2><p>hashstack backs up your rule files, then does this, in order:</p></div>
+  <div class="dlg-body">
+    <ol class="steps">
+      <li class="step"><span class="step-n">1</span><div>Install <code>ui-ux-pro-max</code> for your agents</div></li>
+      <li class="step"><span class="step-n">2</span><div>Remove the copy of <code>eli5</code> in <code>~/.agents/skills</code>. A backup is kept.</div></li>
+      <li class="step"><span class="step-n">3</span><div>Install the 7 thesis-skills</div></li>
+    </ol>
+    <div class="warns"><p class="warn-line">convert-pdfs-to-markdown needs uvx, which isn't installed. The other thesis skills work without it.</p></div>
+  </div>
+  <div class="dlg-foot"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" data-close>Apply changes</button></div>
+</dialog>
+
+<dialog id="dlg-resume" aria-labelledby="resume-t">
+  <div class="dlg-head"><h2 id="resume-t">Finish the last apply?</h2><p>Hardware / PCB was switching to Wokwi simulation when it stopped.</p></div>
+  <div class="dlg-body"><ol class="steps">
+    <li class="step done"><span class="step-n">1</span><div>Disabled kicad, datasheets and bom</div></li>
+    <li class="step done"><span class="step-n">2</span><div>Installed debug-esp32-firmware and find-memory-leaks</div></li>
+    <li class="step done"><span class="step-n">3</span><div>Installed test-lvgl-ui</div></li>
+    <li class="step"><span class="step-n">4</span><div>Install verify-esp-idf-build</div></li>
+    <li class="step"><span class="step-n">5</span><div>Disable emc, spice and lcsc</div></li>
+  </ol></div>
+  <div class="dlg-foot"><button class="btn btn-ghost" data-close>Not now</button><button class="btn btn-primary" data-close>Finish the 2 steps</button></div>
+</dialog>
+
+<dialog id="dlg-confirm" aria-labelledby="confirm-t">
+  <div class="dlg-head"><h2 id="confirm-t">Confirm</h2><p id="confirm-p"></p></div>
+  <div class="dlg-foot"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="confirm-go" data-close>Confirm</button></div>
+</dialog>
+
+<dialog id="dlg-details" class="dlg-wide" aria-labelledby="det-t">
+  <div class="dlg-head"><h2 id="det-t"><code>frontend-design</code></h2><p id="det-desc"></p></div>
+  <div class="dlg-body">
+    <dl class="facts">
+      <dt>Status</dt><dd id="det-status"></dd>
+      <dt>Comes from</dt><dd id="det-source"></dd>
+      <dt>Licence</dt><dd id="det-licence"></dd>
+      <dt>Tested version</dt><dd id="det-tested"></dd>
+      <dt>Loaded into every session</dt><dd id="det-tokens"></dd>
+      <dt>Read by</dt><dd id="det-readers"></dd>
+    </dl>
+    <p class="muted q-more-note">A disabled skill is kept on disk, so enabling it again is instant.</p>
+    <div class="details-actions"><button class="btn" data-unsaved id="det-toggle">Disable</button><button class="btn btn-ghost" data-confirm="update" id="det-update">Update</button><button class="btn btn-ghost" data-confirm="adopt" id="det-adopt" hidden>Let hashstack look after it</button><button class="btn btn-ghost" data-confirm="remove" id="det-remove">Remove</button></div>
+  </div>
+  <p class="details-h">SKILL.md, at the tested version</p>
+  <pre class="reader" id="reader-full">---
+name: frontend-design
+description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
+license: Complete terms in LICENSE.txt
+---
+
+# Frontend Design
+
+Approach this as the design lead at a design studio known for giving every client a distinct visual identity that is not mistaken for anyone else's. This client has already rejected proposals that felt cliché or templated, and is paying for a distinctive point of view: make deliberate, opinionated choices about palette, typography, and layout that are specific to this brief, and take aesthetic risk if justified.
+
+## Ground your designs in the subject matter
+
+If the brief does not identify what the product or subject matter is, identify it yourself before designing, and confirm with the client. You can come up with one concrete subject, the design's audience, and the design's primary job, as a proposal. If there's any information in your memory about the client's preferences or context about what they're building, use that as a hint. The subject's industry, subject matter, materials, and vernacular are where distinctive visual choices come from — a design for a toy for girls aged 8–11 will be very aesthetically different from a dashboard for financial analysts. Build with the brief's real content and subject matter throughout.
+
+## Design principles
+
+For web designs, the hero is the first thing viewers will see. Open with the most characteristic thing in the subject's world, in the form that is most appropriate: a headline, an image, an animation, a live demo, an interactive moment, or other treatments. Be deliberate with your choice: a big number with a small label, supporting stats, and a gradient accent is the default treatment, so only use it if that's truly the best option.
+
+Typography carries the personality of the page. You don't need a different typeface for display or headline text and body content: use one family or two, and if two, make them clearly distinct.
+
+Choose your typefaces deliberately, not the default families you would reach for on any other project, and set a clear type scale following the default guidance of The Elements of Typographic Style with intentional weights, widths, and spacing. When type is used as a headline or visual element, use the type treatment itself as an active part of the design, not a neutral delivery vehicle for the content.
+
+Default to line lengths of less than 80 characters. Serif typefaces can have slightly longer line lengths; give serif body text slightly more line-height than a sans-serif.
+
+Avoid these default typographic treatments; they are the commonest tells of a generated page:
+- Accenting just a single word or phrase in a headline, like putting one word in italic/bold or a different color.
+- Using all caps for labels.
+- Adding unnecessary typographic labels above content.
+
+Visual structure is information. Structural devices like outlines, borders, numbering, eyebrows, dividers, labels, etc., encode useful information about the content rather than decorate it. Many generic designs use numbered markers (01 / 02 / 03), but that's only appropriate if the content actually is a sequence — like a stepped process or a timeline. Before adding numbered markers, check the content really is a sequence.
+
+Use non-user-triggered motion sparingly and deliberately, only to draw attention. A single orchestrated moment — one page-load sequence or one reveal — lands better than scattered effects; fade-and-slide-up entrances on each section and hover transitions on every card are the generic default and read as AI-generated. Motion that answers a person's action (opening, expanding, confirming) is welcome when it shows what changed.
+
+Consider written content carefully. Often a design brief may not contain real content, and it's up to you to come up with copy and placeholder content. Copy can make a design feel as templated as the design itself. See the below section on writing for more guidance.
+
+## Process: plan, review against the brief, build, critique
+
+For calibration, AI-generated design right now clusters around some traits:
+1. a warm cream background (near #F4F1EA) with a high-contrast serif display and a terracotta or warm-clay accent (often near #D97757 — Anthropic's own Claude-interaction accent, so on a user's brief it reads as a tell);
+2. a near-black background with a single bright acid-green or vermilion accent;
+3. a broadsheet-style layout with hairline rules, zero border-radius, and dense newspaper-like columns;
+4. the SaaS-card kit: content chopped into identical rounded cards, one border-radius on everything regardless of hierarchy, the same soft grey shadow (rgba(0,0,0,.1)) under each, and gradient washes as decoration;
+5. template chrome that appears whatever the subject: a tracked-out ALL-CAPS eyebrow label above every heading; meta strings joined with middle dots ('A · B · C'); labels built as 'WORD — fragment' with a spaced em dash; tinted near-black (#0B0B0B, #111) standing in for black; a monospace face for small data labels; a '→' appended to link and button text.
+
+All traits are legitimate for some briefs, but they are defaults rather than choices, and they appear regardless of subject. Where the brief pins down a visual direction, follow it exactly — the brief's own words always win, including when it asks for one of these looks. Where it leaves an axis free, don't spend that freedom on one of these defaults. As with a hired human designer, there's often a careful balance between doing what you're good at and taking each project as a chance to experiment and learn.
+
+Work in two passes. First, brainstorm a short design plan based on the client's design brief: create a compact token system with color, type, layout, and principles.
+- Color: describe the core base palette as 4–6 named hex values.
+- Type: the typefaces and their roles.
+- Layout: a layout concept, using one-sentence prose descriptions and ASCII wireframes to ideate and compare. Include alignment guidance; should the content be left aligned, center aligned, justified?
+- Principles: the high-level guidance for what makes this page unique.
+
+Then review that plan against the brief before building: if any part of it reads like the generic default you would produce for any similar page (work through a similar prompt to see if you arrive somewhere similar) rather than a choice made for this specific brief — revise that part, say what you changed and why. Only after you've confirmed the relative uniqueness of your design plan should you start to write the code, following the revised plan.
+
+When writing the code, be careful of structuring your CSS selector specificities. It's easy to generate CSS classes that cancel each other out (especially with a type-based selector like .section and an element-based selector like .cta). This can happen often with padding/margin between sections.
+
+## Restraint and self-critique
+
+Spend your boldness in one place. Let one element be the memorable thing, keep everything around it quiet and disciplined, and cut any decoration that does not serve the brief. Build to a quality floor without announcing it: responsive down to mobile, visible keyboard focus, reduced motion respected, visually accessible, harmonious color palettes. Critique your own work as you build, taking screenshots to review if your environment supports it — a picture is worth 1000 tokens. Consider Chanel's advice: before leaving the house, take a look in the mirror and remove one accessory. Human creatives have memory and always try to do something new, so if you have a space to quickly jot down notes about what you've tried, it can help you in future passes.
+
+## More on writing in design
+
+Words appear in a design for one reason: to make it easier to understand and use. They are design content, not decoration. Bring the same intentionality and minimalism to copywriting that you would bring to spacing and color. Before writing anything, ask what the design needs to say, and how it can best be said to help the person navigate the experience.
+
+Write from the end user's perspective. Name things by what users will understand in simple language, not by how the system is built. A user manages notifications, not webhook config. Describe what something is or does in plain terms rather than selling it. Being specific and legible to new users is always better than being clever.
+
+Use active voice as default. A CTA says exactly what happens when it is used: &quot;Save changes,&quot; not &quot;Submit.&quot; An action keeps the same name through the whole flow, so the button that says &quot;Publish&quot; produces a toast that says &quot;Published.&quot; The vocabulary of an interface is the signposting for someone navigating the product. Cohesion and consistency are how people learn their way around.
+
+Treat failure and emptiness as moments for direction, not mood. Explain what went wrong and how to fix it, in the interface's voice rather than a person's. Errors don't apologize, and they are never vague about what happened. An empty screen is an invitation to act.
+
+Keep the tone conversational: plain verbs, sentence case, no filler, with tone matched to the brand and the audience. Let each written element do exactly one job.
+</pre>
+  <pre class="reader" id="reader-stub" hidden></pre>
+  <div class="dlg-foot"><button class="btn btn-ghost" data-close>Close</button></div>
+</dialog>
+
+<dialog id="dlg-compare-design" class="dlg-wide" aria-labelledby="cmp-design"><div class="dlg-head"><h2 id="cmp-design">Compare Design choices</h2><p>Side by side. Pick one in the list when you're done.</p></div>
+<div class="cmp-wrap"><table class="cmp"><thead><tr><th></th><th scope="col">frontend-design + unslop<span class="rec">Recommended</span></th><th scope="col">Open Design (standalone subset)</th><th scope="col">Astryx</th><th scope="col">UI UX Pro Max</th><th scope="col">Stitch</th></tr></thead><tbody>
+<tr><th scope="row">What it gives you</th><td>Good design judgment for new screens, plus a pass that makes existing ones look less generic.</td><td>Writes a design brief and a design contract that your agents then follow.</td><td>Connects your agents to the Astryx design system tool.</td><td>A searchable catalogue of styles, colour palettes and font pairings.</td><td>Designs screens in Google Stitch and turns them into code.</td></tr>
+<tr><th scope="row">Skills</th><td><ul class="cmp-skills"><li><code>frontend-design</code></li><li><code>unslop</code></li></ul></td><td><ul class="cmp-skills"><li><code>design-brief</code></li><li><code>reference-design-contract</code></li></ul></td><td><ul class="cmp-skills"><li><code>astryx</code></li></ul></td><td><ul class="cmp-skills"><li><code>ui-ux-pro-max</code></li></ul></td><td><ul class="cmp-skills"><li><code>stitch::generate-design</code></li><li><code>stitch::manage-design-system</code></li><li><code>design-md</code></li><li><code>enhance-prompt</code></li><li><code>stitch-loop</code></li><li><code>stitch::react-components</code></li></ul></td></tr>
+<tr><th scope="row">Loaded into every session</th><td>about 101 tokens</td><td>about 75 tokens</td><td>about 30 tokens</td><td>about 123 tokens</td><td>about 190 tokens</td></tr>
+<tr><th scope="row">Needs</th><td><span class="muted">Nothing extra</span></td><td><span class="muted">Nothing extra</span></td><td><p class="need need-unk"><span class="need-mark" aria-hidden="true"></span>Needs the Astryx command-line tool</p></td><td><p class="need need-ok"><span class="need-mark" aria-hidden="true"></span>Needs Python 3, which you have</p></td><td><p class="need need-unk"><span class="need-mark" aria-hidden="true"></span>Needs a Stitch account and its MCP server in your agent</p></td></tr>
+<tr><th scope="row">Licence</th><td>Apache-2.0 (per skill), CC-BY-4.0</td><td>Apache-2.0</td><td>MIT</td><td>MIT</td><td>Apache-2.0</td></tr>
+<tr><th scope="row">Last tested</th><td>2026-12-15</td><td>2026-12-15</td><td>2026-12-15</td><td>2026-12-15</td><td>2026-12-15</td></tr>
+<tr><th scope="row">Notes</th><td><span class="muted">Design judgment for new UI, plus a remediation pass that makes existing screens look less generic. unslop's optional story videos need Playwright and ffmpeg.</span></td><td><span class="muted">Writes a DESIGN.md and design contract from a brief or references. Only the skills that work without the Open Design app are offered; the PPTX audit needs python-pptx.</span></td><td><span class="muted">Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the pinned copy.</span></td><td><span class="muted">Searches a bundled catalogue of styles, palettes and font pairings with a Python script. Needs Python 3; design-system and ui-styling add Node and shadcn tooling.</span></td><td><span class="muted">Generates and iterates on screens through Google Stitch, then turns them into code. Needs the Stitch MCP server and an API key, set up in your agent.</span></td></tr>
+</tbody></table></div><div class="dlg-foot"><button class="btn btn-ghost" data-close>Close</button></div></dialog>
+
+<dialog id="dlg-compare-hardware" class="dlg-wide" aria-labelledby="cmp-hardware"><div class="dlg-head"><h2 id="cmp-hardware">Compare Hardware / PCB choices</h2><p>Side by side. Pick one in the list when you're done.</p></div>
+<div class="cmp-wrap"><table class="cmp"><thead><tr><th></th><th scope="col">kicad-happy<span class="rec">Recommended</span></th><th scope="col">Wokwi simulation</th><th scope="col">kicad-happy + Wokwi + board debugger</th></tr></thead><tbody>
+<tr><th scope="row">What it gives you</th><td>Reviews KiCad schematics and boards, checks parts and prepares orders.</td><td>Runs and debugs ESP32 firmware in a simulator.</td><td>Both of the above, plus steps to flash and debug real boards.</td></tr>
+<tr><th scope="row">Skills</th><td><ul class="cmp-skills"><li><code>kicad</code></li><li><code>datasheets</code></li><li><code>bom</code></li><li><code>emc</code></li><li><code>spice</code></li><li><code>lcsc</code></li></ul></td><td><ul class="cmp-skills"><li><code>debug-esp32-firmware</code></li><li><code>find-memory-leaks</code></li><li><code>test-lvgl-ui</code></li><li><code>verify-esp-idf-build</code></li></ul></td><td><ul class="cmp-skills"><li><code>kicad</code></li><li><code>datasheets</code></li><li><code>bom</code></li><li><code>emc</code></li><li><code>spice</code></li><li><code>lcsc</code></li><li><code>debug-esp32-firmware</code></li><li><code>find-memory-leaks</code></li><li><code>test-lvgl-ui</code></li><li><code>verify-esp-idf-build</code></li><li><code>embedded-debugger-mcp</code> (set up by hand)</li></ul></td></tr>
+<tr><th scope="row">Loaded into every session</th><td>about 178 tokens</td><td>about 114 tokens</td><td>about 292 tokens</td></tr>
+<tr><th scope="row">Needs</th><td><span class="muted">Nothing extra</span></td><td><p class="need need-bad"><span class="need-mark" aria-hidden="true"></span>Needs wokwi-cli, which isn’t installed</p></td><td><p class="need need-bad"><span class="need-mark" aria-hidden="true"></span>Needs wokwi-cli, which isn’t installed</p></td></tr>
+<tr><th scope="row">Licence</th><td>MIT</td><td>MIT</td><td>MIT</td></tr>
+<tr><th scope="row">Last tested</th><td>2026-12-15</td><td>2026-12-15</td><td>2026-12-15</td></tr>
+<tr><th scope="row">Notes</th><td><span class="muted">KiCad analysis built around the kicad and datasheets skills, which every other kicad-happy skill needs beside it. Distributor skills other than LCSC need the distributor's API key.</span></td><td><span class="muted">Simulates and debugs ESP32 firmware in Wokwi. Needs wokwi-cli and the ESP-IDF toolchain; build checks need a WOKWI_CLI_TOKEN.</span></td><td><span class="muted">Both skill sets, plus steps for an MCP server that flashes and debugs real boards over probe-rs.</span></td></tr>
+</tbody></table></div><div class="dlg-foot"><button class="btn btn-ghost" data-close>Close</button></div></dialog>
+
+
+
+<dialog id="dlg-target" aria-labelledby="target-t">
+  <div class="dlg-head"><h2 id="target-t">Deploy target</h2><p>Saving also adds one line to your personal rules so agents know where to look. You'll see it before it's written.</p></div>
+  <div class="dlg-body form">
+    <div class="row"><label>Name<input class="input" value="home-server"></label><label>Connects with<select class="input"><option>SSH</option><option>HTTP</option></select></label></div>
+    <div class="row"><label>User and host<input class="input" value="deploy@10.0.0.20"></label><label>Port<input class="input" value="22"></label></div>
+    <div class="secret-row"><input class="input" value="DEPLOY_KEY" aria-label="Secret name"><select class="input" aria-label="Where it lives"><option>Key file</option></select><input class="input" value="~/.ssh/home-server" aria-label="Where to find it"><button class="btn btn-sm btn-ghost">Remove</button></div>
+  </div>
+  <div class="dlg-foot"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" data-close>Save target</button></div>
+</dialog>
+
+<dialog id="dlg-save-profile" aria-labelledby="sp-t">
+  <div class="dlg-head"><h2 id="sp-t">Save current setup as a profile</h2></div>
+  <div class="dlg-body form"><label>Name<input class="input" placeholder="client-x"></label><label class="check"><input type="checkbox" checked>Switch to it now</label></div>
+  <div class="dlg-foot"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" data-close>Save profile</button></div>
+</dialog>
+
+<dialog id="dlg-overlay" class="dlg-wide" aria-labelledby="ov-t">
+  <div class="dlg-head"><h2 id="ov-t">Your personal rules</h2><p>Added after hashstack's rules for every agent. Updates never change them.</p></div>
+  <div class="dlg-body"><textarea class="input reader" rows="6" aria-label="Your personal rules">Deploy targets are listed in ~/.config/hashstack/DEPLOY.md.
+Prefer Rust or TypeScript for new tooling.</textarea></div>
+  <div class="dlg-foot"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" data-close>Save</button></div>
+</dialog>
+
+<dialog id="dlg-palette" class="pal" aria-label="Search">
+  <div class="pal-input"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="m10.6 10.6 3.4 3.4"/></svg><input value="design" aria-label="Search"><kbd>Esc</kbd></div>
+  <div class="pal-list" role="listbox">
+    <p class="pal-group">Skills</p>
+    <button class="pal-item is-active" data-view="cat-design"><span><code>frontend-design</code></span><small>Enabled, loaded twice in Claude</small><span class="pal-where">Design</span></button>
+    <button class="pal-item" data-view="cat-design"><span><code>design-system</code></span><small>Disabled</small><span class="pal-where">Design</span></button>
+    <button class="pal-item" data-view="cat-design"><span><code>design-md</code></span><small>Disabled</small><span class="pal-where">Design</span></button>
+    <p class="pal-group">Categories</p>
+    <button class="pal-item" data-view="cat-design"><span>Design</span><small>Your own mix, unsaved</small><span class="pal-where">Category</span></button>
+    <p class="pal-group">Actions</p>
+    <button class="pal-item" data-dialog="compare-design"><span>Compare Design choices</span><small>Side by side</small><span class="pal-where">Action</span></button>
+    <button class="pal-item" data-confirm="rewire"><span>Refresh rules</span><small>Rewrite hashstack's rules in every agent</small><span class="pal-where">Action</span></button>
+    <p class="pal-group">Settings</p>
+    <button class="pal-item" id="pal-theme"><span>Theme: light</span><small>Switch the panel's colours</small><span class="pal-where">Setting</span></button>
+  </div>
+  <div class="pal-foot"><span><kbd>Enter</kbd> open</span><span><kbd>Up</kbd> <kbd>Down</kbd> move</span></div>
+</dialog>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const drawer = $('#drawer'), scrim = $('#scrim');
+  function show(view) {
+    if (!$('#view-' + view)) view = 'home';
+    $$('.view').forEach((v) => { v.hidden = v.id !== 'view-' + view; });
+    $$('.rail a').forEach((a) => { if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    document.title = 'hashstack, ' + ($('#view-' + view).dataset.title || '');
+    if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+    window.scrollTo(0, 0);
+  }
+  function openDrawer(on) {
+    drawer.classList.toggle('open', on);
+    drawer.setAttribute('aria-hidden', String(!on));
+    scrim.hidden = !on;
+  }
+  const copy = {
+    off: ['Disable {s}?', 'Agents stop loading it. It stays on disk, so enabling it again is instant.', 'Disable'],
+    on: ['Enable {s}?', 'Agents load it again from the next session.', 'Enable'],
+    update: ['Update {s}?', 'Installs the newest tested version. Any edits you made to it are replaced.', 'Update'],
+    'update-all': ['Install 3 updates?', 'hashstack, write-spec and code-review. Your edits to code-review are replaced.', 'Update all'],
+    'update-hashstack': ['Update hashstack?', 'Gets the newest version, refreshes your rules and re-applies your choices.', 'Update'],
+    'plugin-off': ['Disable the plugin?', 'Its skills stop loading in Claude. Your profile remembers this.', 'Disable'],
+    'plugin-on': ['Enable the plugin?', 'Its skills load in Claude from the next session.', 'Enable'],
+    rewire: ['Set up rules?', 'hashstack backs up each rule file, then writes its rules at the top. Your own text stays.', 'Set up rules'],
+    disconnect: ['Turn off {s}?', 'Its 2 skills are disabled. That saves about 128 tokens per session.', 'Turn off'],
+    'mark-connected': ['Mark {s} as set up?', 'You set it up outside hashstack; this only records that you did.', 'Mark as set up'],
+    restore: ['Restore {s}?', 'Puts it back from the backup kept when you removed it.', 'Restore'],
+    remove: ['Remove {s}?', 'Agents stop seeing it. A backup is kept, so you can restore it from All skills.', 'Remove'],
+    adopt: ['Let hashstack look after {s}?', 'hashstack records where it came from, so it can update it and include it in profiles.', 'Let hashstack look after it'],
+    'remove-folder': ['Stop listing {s}?', 'Its skills stay where they are; they just aren\'t shown here.', 'Stop listing'],
+    backup: ['Back up your rule files now?', 'Copies CLAUDE.md, AGENTS.md, GEMINI.md and settings.json.', 'Back up'],
+    'restore-backup': ['Restore the backup from {s}?', 'Your current rule files are replaced. They are backed up first.', 'Restore'],
+    'profile-use': ['Switch to {s}?', 'Swaps your rule files and choices: 7 skills installed, 19 disabled.', 'Switch'],
+    'profile-remove': ['Remove the profile {s}?', 'Its saved rule files and choices are deleted. Your current setup isn\'t touched.', 'Remove'],
+    'deploy-remove': ['Remove {s}?', 'Agents stop seeing this target. No secrets are stored, so none are deleted.', 'Remove'],
+    'install-agent': ['Install {s}?', 'Runs its official installer.', 'Install'],
+  };
+  function confirmFor(kind, s) {
+    const c = copy[kind] || ['Confirm', '', 'Confirm'];
+    const f = (t) => t.replaceAll('{s}', s || '');
+    $('#confirm-t').textContent = f(c[0]);
+    $('#confirm-p').textContent = f(c[1]);
+    $('#confirm-go').textContent = c[2];
+    const danger = /remove|restore-backup/.test(kind);
+    $('#confirm-go').classList.toggle('btn-danger', danger);
+    $('#confirm-go').classList.toggle('btn-primary', !danger);
+    $('#dlg-confirm').showModal();
+  }
+  function openDetails(el) {
+    const d = el.dataset, name = d.details, full = name === 'frontend-design';
+    const code = document.createElement('code'); code.textContent = name;
+    $('#det-t').replaceChildren(code);
+    for (const k of ['desc', 'status', 'source', 'licence', 'tested', 'tokens', 'readers']) $('#det-' + k).textContent = d[k] || '';
+    $('#det-toggle').textContent = /^Disabled/.test(d.status || '') ? 'Enable' : 'Disable';
+    $('#det-update').hidden = !/Update available/.test(d.status || '');
+    $('#det-update').dataset.skill = name;
+    $('#det-remove').dataset.skill = name;
+    $('#det-adopt').hidden = !('adopt' in d);
+    $('#det-adopt').dataset.skill = name;
+    $('#reader-full').hidden = !full;
+    $('#reader-stub').hidden = full;
+    if (!full) $('#reader-stub').textContent = '---\nname: ' + name + '\ndescription: ' + (d.desc || '') + '\n---\n\n(This mockup only carries the full text of frontend-design. The real panel shows the whole file here, read at the tested version, before you enable it.)';
+    $('#dlg-details').showModal();
+  }
+  function setTheme(t) {
+    document.documentElement.dataset.theme = t;
+    $('#theme').setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+    $('#pal-theme span').textContent = 'Theme: ' + (t === 'dark' ? 'light' : 'dark');
+  }
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-view],[data-dialog],[data-confirm],[data-details],[data-drawer],[data-drawer-close],[data-close],button[data-unsaved],#theme,#pal-theme');
+    if (!el) return;
+    if (el.matches('[data-close]')) { el.closest('dialog').close(); return; }
+    const openDlg = e.target.closest('dialog[open]');
+    if (openDlg) openDlg.close();
+    if (el.id === 'theme' || el.id === 'pal-theme') { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); return; }
+    if (el.matches('[data-drawer]')) { openDrawer(true); return; }
+    if (el.matches('[data-drawer-close]')) { openDrawer(false); return; }
+    if (el.matches('[data-unsaved]')) {
+      if (el.getAttribute('role') === 'switch') {
+        const on = el.getAttribute('aria-checked') !== 'true';
+        el.setAttribute('aria-checked', String(on));
+        const lab = el.nextElementSibling; if (lab) lab.textContent = on ? 'On' : 'Off';
+        el.closest('.srow')?.classList.add('is-unsaved');
+      }
+      openDrawer(true); return;
+    }
+    e.preventDefault();
+    if (el.dataset.view) { openDrawer(false); show(el.dataset.view); return; }
+    if (el.dataset.dialog) { if (el.dataset.dialog === 'apply') openDrawer(false); $('#dlg-' + el.dataset.dialog).showModal(); return; }
+    if (el.dataset.confirm) { confirmFor(el.dataset.confirm, el.dataset.skill); return; }
+    if (el.dataset.details) openDetails(el);
+  });
+  document.addEventListener('change', (e) => { if (e.target.matches('input[type=radio][data-unsaved]')) openDrawer(true); });
+  scrim.addEventListener('click', () => openDrawer(false));
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#dlg-palette').showModal(); }
+    if (e.key === 'Escape' && drawer.classList.contains('open')) openDrawer(false);
+  });
+  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1) || 'home');
+})();
+</script>
+</body>
+</html>

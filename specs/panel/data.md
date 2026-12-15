@@ -1,0 +1,377 @@
+# Data contracts
+
+Docs first: this file is the contract the slices implement. Change it here,
+then in the code. Words follow [words.md](words.md); shapes that are not
+listed here are unchanged from the closed spec's
+[data.md](../done/stack/data.md), whose identity rules, park-store (now
+disabled store) layout, install record and plan semantics still bind.
+
+All TypeScript shapes below live in `src/contract.ts` (slice 01), the one
+owner of wire types. `src/contract.ts` and `src/words.ts` import nothing
+from Node, so `web/` imports them type-only (`import type`) and the gpui
+serde model is checked against the same generated goldens.
+
+## Ownership at a glance
+
+| Contract | Owner (module) | Produced by | Read by |
+|---|---|---|---|
+| Wire types | `src/contract.ts` | – | `src/*`, `web/src`, goldens for gpui |
+| Labels | `src/words.ts` → generated `desktop/gpui/src/words.rs` | `scripts/words.ts` | every surface |
+| `status --json` | `src/stack-state.ts` (stack, connectors, layers), assembled in `src/cli.ts` | `hashstack status --json` | panel, gpui |
+| Steps | `src/steps.ts` | every `--dry-run --json` | panel drawer and confirms, gpui |
+| Action allowlist | `src/actions.ts` | – | `src/ui.ts`, gpui, parity test |
+| Changes (intents) | `src/changes.ts` | panel, gpui | `stack apply --changes` |
+| Health and attention | `src/health.ts` | `hashstack health --json` | panel Home, gpui Home |
+| Needs met | `src/needs.ts` | inside health | health |
+| Skill description and text | `src/describe.ts` | `hashstack skills show <id\|ref> --json` | details view |
+| Network fetches | `src/fetch.ts` (`Fetcher` port) | describe | – |
+| Offer `path`, preset `about`, `requires[].check` | `src/manifest.ts` | `stack/manifest.json`, `stack/connectors.json` | CLI |
+| Curated summaries | `src/manifest.ts` (parse), `src/stack-files.ts` (load) | `stack/summaries.json` | describe, status |
+| Golden fixtures | `tests/panel-fixture.ts` | `tests/panel-contract.test.ts` | gpui tests, web type check |
+
+## Labels: `src/words.ts`
+
+```ts
+export const WORDS = {
+  state: { enabled: "Enabled", disabled: "Disabled", reenabled: "Re-enabled by a plugin update", missing: "Broken link" },
+  rules: { setUp: "Rules set up", notSetUp: "Rules not set up", missing: "No rules file", projectLevel: "Rules live in each project" },
+  agent: { claude: "Claude Code", codex: "Codex", gemini: "Gemini", cursor: "Cursor" },
+  mode: { off: "Off", ownMix: "Your own mix" },
+  choice: { ownMix: "Pick my own", ownMixSay: "Enable and disable skills one by one in the list below.", off: "Off", offSay: (category: string) => `Nothing from ${category} is loaded.` },
+  step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand", write: "Write", run: "Run" },
+  attention: { /* one title template per AttentionKind, below */ },
+  need: { met: "which you have", notFound: "which isn't installed", cantCheck: "check this yourself" },
+  // …every other label in words.md
+} as const;
+```
+
+Pure data and pure functions of strings; no imports. `scripts/words.ts`
+renders the static subset to `desktop/gpui/src/words.rs`; CI fails when the
+committed file differs (slice 02). Templates that take arguments are
+rendered as Rust `fn`s by the generator.
+
+## `status --json` additions
+
+`status --json` stays fast and never starts `claude`, never fetches and
+never probes PATH beyond agent detection (closed-spec decision). Everything
+below is computed from disk, the install record, the cached upstream
+listing and the shipped data.
+
+```ts
+type Status = {
+  // existing fields, renamed per words.md, plus:
+  agents: { name: AgentName; label: string; found: boolean; rules: RulesState | null; rulesLabel: string | null }[];
+  removed: { id: string; origin: string; removedAt: string }[];   // was `deleted`
+  personalRules: { path: string; exists: boolean; bytes: number }; // the overlay, view-only (D8); added in 08
+  stack: {
+    categories: CategoryView[];
+    conflicts: ConflictView[];
+    plan: Steps;              // what `stack apply` would do now: remaining steps of an unfinished apply (D7)
+    notices: string[];
+  };
+};
+
+type CategoryView = {
+  id: string; title: string; description: string; question: string; comingSoon: boolean;
+  choice: Choice; mode: "off" | "ownMix" | { preset: string }; modeTitle: string;
+  presets: PresetView[];
+  sources: CardSource[];
+  listed: Listing[];
+  pairs: { refs: SkillRef[]; why: string }[];
+};
+
+type PresetView = {
+  id: string; title: string; about: string; recommended: boolean;
+  picks: SkillRef[]; manual: string[]; check: Check | null;
+  tokens: Tokens;                       // sum over picks; exact only when every pick is exact
+  requires: Requirement[];              // union over the preset's sources; results come from health
+};
+
+type Tokens = { value: number; exact: boolean } | null;  // exact: SKILL.md frontmatter on disk or cached; else "about", from the listing description
+
+type CardSkill = {
+  ref: SkillRef; name: string; dir: string; licence: string; credit: string; curated: boolean;
+  state: "enabled" | "disabled" | "outsideHashstack" | "notInstalled";
+  id: string | null;                    // the inventory row id when on disk or disabled: the join key to the details view
+  description: string | null;           // own description: disk frontmatter, else the cached listing at the pin, else null
+  summary: string | null;               // curated summary for this repo@pin, if one exists
+  tokens: Tokens;
+  updateAvailable: { have: string; pin: string } | null;
+  similar: { ref: SkillRef; name: string }[];        // slice 09; same meaning as SkillRow.similar
+  installedTwice: string[];                          // row ids, slice 09; same meaning as SkillRow.installedTwice
+};
+
+type ConflictView = {
+  kind: "conflict" | "plugin" | "samePlace";
+  refs: SkillRef[]; plugin?: string; why: string;
+  label: string;                        // from words.ts
+  fix: Fix | null;                      // slice 09: e.g. disable one of the two, or disable the plugin
+};
+```
+
+`status --json` never reports a plugin conflict (D31): those come only
+from `health --json` (`plugins.conflicts`), which the clients merge after
+first paint.
+
+## Steps: `src/steps.ts`
+
+Every writing command accepts `--dry-run --json` and prints exactly one
+`Steps` object; nothing is written. The confirm dialogs, the
+Unsaved-changes drawer and gpui show `steps` numbered as given.
+
+```ts
+type Steps = {
+  action: ActionId;
+  title: string;                         // "Apply 3 changes?", from words.ts
+  steps: Step[];                         // in run order; numbered from 1 by the client
+  warnings: string[];
+  notices: string[];
+  excluded: string[];                    // e.g. "~/.claude/settings.json is never restored" (slice 03b)
+  kept: { kept: SkillRef; dropped: SkillRef; why: string }[];   // same-folder pairs resolved by Enable all (slice 04)
+  nothingToDo: boolean;
+};
+type Step = { kind: StepKind; text: string; destructive: boolean };
+type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
+```
+
+`plan.ts` keeps `Op` and `STEP_ORDER`; `steps.ts` turns ops and non-plan
+writes (rule files, backups, deploy targets, config) into `Step`s. The old
+`preview()` in `src/stack-state.ts` and its `lines`/`order` fields are
+replaced by `steps.ts`, not kept beside it.
+
+## Actions: `src/actions.ts`
+
+```ts
+type ActionId =
+  | "changes-apply" | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "skill-update-all"
+  | "stack-manage" | "plugin-update" | "rules-refresh" | "rules-setup" | "rules-profiles"
+  | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
+  | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install"
+  | "setup-done" | "hashstack-update";
+
+type ActionSpec = {
+  args(body: Record<string, unknown>): string[] | { error: string };   // the CLI args, validated
+  preview(body: Record<string, unknown>): string[];                   // the same command with --dry-run --json; required
+  destructive: boolean;                                               // Remove, restore, profile remove, deploy remove
+};
+export const ACTIONS: Record<ActionId, ActionSpec>;
+```
+
+`03a` creates `ACTIONS` for the actions that exist then; 04 adds
+`changes-apply`, and 08 adds `projects-remove`, `skill-update-all` and
+`hashstack-update`, each with its preview in the same change.
+
+Category choices, skill switches, connectors and plugin switches are not
+separate actions: they are intents sent through `changes-apply`. `src/ui.ts` `planAction` is replaced by a lookup in `ACTIONS`. The server
+refuses `/api/action` for an action whose preview was not fetched in the
+same session for the same body (a body hash). `setup-done` writes one flag
+and has a one-step preview like the rest. A test enumerates `ACTIONS` and
+proves each preview leaves a hashed temp HOME byte-identical
+(`tests/actions.test.ts`, slice 03a).
+
+## Changes: `src/changes.ts`
+
+The Unsaved-changes drawer's one seam. The panel and gpui collect intents;
+the CLI resolves them in one read, one config write and one plan, under
+one writer lock.
+
+```ts
+type Intent =
+  | { kind: "choose"; category: string; to: "off" | "ownMix" | { preset: string } }   // ownMix starts from the current picks
+  | { kind: "skill"; category: string; ref: SkillRef; on: boolean }
+  | { kind: "source"; category: string; source: string; on: boolean }                // Enable all / Disable all, expanded in the CLI
+  | { kind: "connector"; id: string; on: boolean }
+  | { kind: "plugin"; id: string; on: boolean }
+  | { kind: "disk"; id: string; on: boolean };                                       // a skill not owned by a category: Added by you, plugin skill
+
+type Changes = { version: 1; intents: Intent[] };   // at most 500 intents; refs are never listed for a whole source
+
+export function intend(cfg: StackConfig, read: StackRead, intents: Intent[]):
+  { cfg: StackConfig; kept: Steps["kept"]; refused: { intent: Intent; why: string }[] };
+```
+
+- `hashstack stack apply --changes <file|-> --dry-run --json` prints
+  `Steps` for the whole batch; `--yes` saves the config, then runs the plan.
+- Any refused intent refuses the whole batch with every reason; nothing is
+  written.
+- Source-level intents resolve same-folder pairs through
+  `selection.toggle` and report the kept skill in `Steps.kept`.
+- Remove is not an intent (D6).
+- The desired state is saved before the plan runs, so an interrupted batch
+  is finished by `stack apply` (closed-spec invariant).
+
+## Health: `src/health.ts`
+
+`hashstack health [--json]` (was `doctor`). Slower than status: it may run
+`claude plugin list --json` once, probe PATH and run version probes through
+the `Runner`. It never fetches. Panel and gpui call it after first paint.
+
+```ts
+type Health = {
+  checkedAt: string;
+  attention: Attention[];               // Home's "Needs your attention", in this order
+  needs: NeedResult[];
+  plugins:
+    | { state: "ok"; conflicts: ConflictView[]; cost: { plugin: string; skills: number; bytes: number; tokens: number }[]; reenabled: string[] }
+    | { state: "unavailable"; reason: string };   // claude missing or failed: the rest of health still answers
+  checks: { label: string; ok: boolean; detail: string }[];   // the old doctor lines: lockfile, personal rules path, …
+};
+
+type Attention = {
+  kind: AttentionKind; key: string;     // key is stable across runs for one finding
+  title: string; detail: string;        // from words.ts templates
+  severity: "act" | "info";
+  fix: Fix | null;                      // exactly one fix, or none for info
+};
+type AttentionKind =
+  | "needMissing" | "testedVersionMoved" | "pluginConflict" | "unfinishedApply" | "rulesNotSetUp"
+  | "reenabledByPlugin" | "updateAvailable" | "brokenLink" | "configNotice";
+type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | { docs: string; label: string };
+```
+
+| Kind | Source | Fix |
+|---|---|---|
+| `needMissing` | `needs.ts` result `notFound` | docs link (secrets and env vars are never probed) |
+| `testedVersionMoved` | preset `check.commits[repo]` ≠ the source's `ref` | none; info only (curator fault, enforced in CI) |
+| `pluginConflict` | manifest `conflicts[].plugin` and Claude reports it enabled | `changes-apply` disabling the skill, or open the plugin |
+| `unfinishedApply` | `stack apply --dry-run` has steps | `stack-apply` |
+| `rulesNotSetUp` | an installed agent with rules `notSetUp` or `missing` | `rules-refresh` |
+| `reenabledByPlugin` | row state `reenabled` | `stack-apply` |
+| `updateAvailable` | rows with `updateAvailable` | `skill-update-all` |
+| `brokenLink` | row state `missing` | `skill-remove` |
+| `configNotice` | `stack-config.ts` `notice()` | none |
+
+## Needs: `src/needs.ts`
+
+```ts
+type Requirement = {
+  label: string; docs?: string;
+  check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand";
+};
+type NeedResult = {
+  source: string; label: string; docs: string | null;
+  state: "met" | "notFound" | "cantCheck";
+  found?: { bin: string; path: string; version?: string };
+  why?: string;                         // cantCheck: "check this yourself" (by-hand, no check, or no PATH visible)
+};
+```
+
+- Every `bin` must be on PATH for `met`; a `version.min` compares the first
+  `x.y[.z]` the probe prints.
+- PATH lookup has one owner: `locate()` moves from `src/cli.ts` into
+  `src/needs.ts` and agent detection imports it.
+- Env vars and secrets (a `WOKWI_CLI_TOKEN`, an API key) are never read;
+  their part of a requirement stays label and docs only.
+- A desktop-launched app may not see the shell PATH; there is no
+  login-shell lookup. Slice 05a3 decides how `cantCheck` is worded when
+  PATH looks like a desktop default.
+
+## Manifest additions (`stack/manifest.json`, `stack/connectors.json`; owner `src/manifest.ts`)
+
+```ts
+type Offer = { name: string; licence?: string; credit?: string; path: string };   // path: repo-relative folder holding SKILL.md at the pin
+type Preset = { title: string; about: string; recommended?: boolean; picks: SkillRef[]; manual?: string[]; check?: Check };
+type Requirement = { label: string; docs?: string; check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand" };
+```
+
+- `path` matches `^[\w.@-]+(/[\w.@-]+)*$`, no `..`, and is required for
+  every skills-cli offer. `scripts/curate.ts` fills it from the GitHub
+  tree plus a frontmatter-name match; the weekly
+  `tests/stack-network.e2e.ts` verifies it against a real install's
+  lockfile `skillPath`.
+- `about` is one plain sentence, at most 140 characters, required.
+- `requires[].check` is optional; without it the need reads `cantCheck`.
+
+## Curated summaries: `stack/summaries.json`
+
+```json
+{ "version": 1, "summaries": { "<owner/repo>@<40-hex sha>": { "<skill name>": "One plain sentence." } } }
+```
+
+- Keyed by repo and commit, so moving a pin hides stale summaries.
+- `scripts/check-pins.ts` fails on a key that is not a current pin, or a
+  name the listing at that pin lacks.
+- Written by `scripts/curate.ts --summaries` (candidates for skills whose
+  own line is missing or unclear), filled by an agent at curate time,
+  reviewed by a human before commit (H3). Never generated on a user's
+  machine.
+- Display: the own description is the text; the summary, when present, is
+  the short line on rows. The details view shows both, labelled.
+
+## Skill description and text: `src/describe.ts`
+
+`hashstack skills show <id|ref> [--json]` (extends today's `skills show
+<id>`): an id addresses a skill on disk or disabled; a ref addresses an
+offer or a listed skill at the pin, installed or not.
+
+```ts
+type SkillDescription = {
+  name: string; ref: SkillRef | null; id: string | null;
+  state: SkillRow["state"] | "notInstalled";
+  own: string | null; ownFrom: "disk" | "disabled" | "listing" | null;
+  summary: string | null;
+  tokens: Tokens;
+  licence: string | null; credit: string | null;
+  testedVersion: { repo: string; commit: string; checked: string | null } | null;
+  readers: { agent: AgentName; label: string; confidence: "documented" | "probed" | "unconfirmed" }[];
+  similar: { ref: SkillRef | null; id: string | null; name: string }[];
+  actions: ActionId[];                  // what the details view may offer
+};
+type SkillText = {
+  name: string; text: string;           // plain text; never rendered as HTML anywhere
+  from: "disk" | "disabled" | "cache" | "fetched";
+  bytes: number; truncated: boolean;    // cap 256 KB
+};
+// --json prints { description: SkillDescription, text: SkillText | { unavailable: string } }
+```
+
+## Rule text: `hashstack rules show core|personal [--json]` (slice 08)
+
+```ts
+type RulesText = { which: "core" | "personal"; path: string; exists: boolean; text: string; bytes: number };
+```
+
+Read-only. The panel's `/api/rules?which=` runs this command; gpui runs it
+directly. Plain text, never rendered.
+
+## Fetching: `src/fetch.ts`
+
+```ts
+type Fetcher = (url: string) => Promise<{ status: number; type: string; text: string }>;
+```
+
+- Allowed URLs only: `https://raw.githubusercontent.com/<REPO>/<COMMIT>/<path>`
+  and `https://api.github.com/repos/<REPO>/git/trees/<COMMIT>?recursive=1`,
+  with `REPO` and `COMMIT` from `src/manifest.ts`. Anything else throws
+  before a socket opens.
+- Tests point the base at a loopback fixture server
+  (`HASHSTACK_FETCH_BASE=http://127.0.0.1:<port>`); the override accepts
+  loopback only. `tests/fetch.test.ts` proves no request leaves loopback.
+- No auth header, no token. The tree call is used only for skills outside
+  the curated offers ("Everything this source offers"), once per
+  repo@commit, cached.
+
+## Cache paths (all under `~/.cache/hashstack/`, beside the existing `upstream/`)
+
+| Path | Holds | Written by |
+|---|---|---|
+| `upstream/<owner>__<repo>@<sha>.json` | the listing (exists today) | `src/upstream.ts` |
+| `skill-md/<owner>__<repo>@<sha>/<name>.md` | SKILL.md text at the pin, 256 KB cap | `src/describe.ts` |
+| `trees/<owner>__<repo>@<sha>.json` | name → path for non-curated skills | `src/describe.ts` |
+
+Cache writes are atomic (`writeJson` or the same `.part` and rename for
+text). A cache entry is keyed by commit, so it never goes stale.
+
+## Golden fixtures
+
+`tests/panel-fixture.ts` builds each scenario in a temp HOME with
+`isolatedEnv()` and `fakeBin()` and runs the real CLI.
+`tests/panel-contract.test.ts` compares the outputs to
+`tests/fixtures/panel/scenarios/<scenario>/{status,health,skills,steps-*,show-*}.json`
+and rewrites them when `HASHSTACK_UPDATE_GOLDEN=1`. Paths inside goldens
+are normalised to `~`. gpui tests load them with `include_str!`; the web
+build type-checks a typed import of one golden per contract.
+
+Scenarios: `fresh`, `populated`, `conflicts`, `interrupted`, `offline`,
+`protected` (a linked root, a plugin read from its marketplace folder, an
+unknown plugin state).

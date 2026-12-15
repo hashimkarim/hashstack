@@ -1,0 +1,188 @@
+# Words
+
+The one vocabulary for the panel, the gpui app, the CLI, its JSON, the files
+on disk and the docs. Slice 02 makes the code match this table in one atomic
+cutover; after that, `src/words.ts` owns every label and
+`desktop/gpui/src/words.rs` is generated from it. The table is the
+contract: change it here first, then in `src/words.ts`.
+
+Decisions behind the table are in [decisions.md](decisions.md) (D1, D12 to
+D19). The user may veto any row at checkpoint H1; until then every row is
+taken.
+
+Hard cutover: no aliases, no deprecation messages, no migration. An old
+command name is an unknown command and prints the usage. Old state on disk
+is not read (see "On disk" below).
+
+## States
+
+| Thing | States (UI label) | Switch verbs |
+|---|---|---|
+| Skill, Claude plugin | Enabled / Disabled | Enable / Disable |
+| Category, connector | On / Off | Turn on / Turn off |
+| A whole source on a category page | – | Enable all / Disable all |
+| A skill hashstack installed | Update available | Update / Update all |
+| A removed skill | Removed (kept as a backup) | Restore |
+
+A disabled skill is kept on disk where no agent reads it, so enabling it
+again is instant and works offline. That sentence is said once, in the
+details view, not on every row.
+
+## UI labels (old term → new term)
+
+| Old | New (UI) | Notes |
+|---|---|---|
+| park / parked | Disable / Disabled | |
+| unpark | Enable | |
+| plugin on / off | Enable / Disable (Enabled / Disabled) | |
+| pick / untick a skill | Enable / Disable | the row control is one On/Off switch |
+| select all / none per source | Enable all / Disable all | |
+| category Off, connector disconnect | Off / Turn off (On / Turn on) | |
+| delete | Remove | help and confirm say "keeps a backup" |
+| restore a removed skill | Restore | |
+| pin, pinned commit | tested version | |
+| behind the pin | Update available | |
+| drift, came back | Re-enabled by a plugin update | |
+| hand park | Disabled by hand | |
+| not managed (same-name folder blocks the install) | Installed outside hashstack | |
+| your own skill, unmanaged | Added by you | |
+| adopt | Let hashstack look after it | |
+| Custom (mode) | Your own mix | the radio choice is "Pick my own" |
+| draft, drafts | Unsaved changes | the button is "Apply changes" |
+| plan, dry run, preview | the steps | Apply changes shows them, numbered |
+| upstream, show everything upstream | Everything this source offers | |
+| same-folder pair | These two can't both be on | |
+| near-duplicate | Similar to X | |
+| duplicate | Installed twice | |
+| token bill, context bill | Loaded into every session | |
+| preset | choice | in the UI only; specs and code keep "preset" |
+| wire, wired, rewire | Set up rules / Rules set up / Refresh rules | |
+| core rules | hashstack's rules | |
+| overlay | Your personal rules | |
+| connectors | Connected apps | the CLI keeps `connector` |
+| Skills tab, skills on disk | All skills | |
+| doctor | Health check | |
+| manual source | Set up by hand | |
+| Listed (not installable) | Also worth knowing | |
+| try (trial install) | Try in one project | |
+| deploy target | Deploy target | unchanged |
+| "Gemini / Antigravity" (web), "Gemini CLI" (gpui) | Gemini | one label, owned by `src/words.ts` |
+
+Cut, not renamed (no data source; see decisions D20 to D23): "You've edited
+it", plugin "Update available", "N of M steps done".
+
+## CLI commands (old → new)
+
+| Old | New |
+|---|---|
+| `hashstack park <id>` | `hashstack disable <id>` |
+| `hashstack park` (no id: list) | `hashstack skills --disabled` |
+| `hashstack unpark <id>` | `hashstack enable <id>` |
+| `hashstack delete <id>` | `hashstack remove <id>` |
+| `hashstack restore <id>` | `hashstack restore <id>` (unchanged; help splits skill backups from rule-file backups) |
+| `hashstack plugin on\|off <id>` | `hashstack plugin enable\|disable <id>` |
+| `hashstack stack adopt <id>` | `hashstack stack manage <id>` |
+| `hashstack stack pick <c> <refs…> --add / --drop` | `hashstack stack enable <c> <refs…>` / `hashstack stack disable <c> <refs…>` |
+| `hashstack stack set`, `hashstack stack apply` | unchanged; the batch is `hashstack stack apply --changes <file\|->` (slice 04) |
+| `hashstack connect <id>` / `disconnect <id>` | `hashstack connector on <id>` / `hashstack connector off <id>` |
+| `hashstack connectors` (list) | `hashstack connector` (no subcommand lists) |
+| `hashstack rewire` | `hashstack rules refresh` |
+| `hashstack rewire --all [--backup]` | `hashstack rules setup [--backup]` (writes rule files for every agent; `--backup` backs up first, as today) |
+| `hashstack doctor` | `hashstack health` |
+| `hashstack skills --parked` | `hashstack skills --disabled` |
+| `hashstack skills --behind` | `hashstack skills --updates` |
+| `hashstack skills --dupes` | `hashstack skills --duplicates` |
+| `hashstack sources <id> --all` | unchanged; help and output say "Everything this source offers" |
+
+`doctor` became `health`, not `check`, because `presets[].check` and
+`scripts/check-pins.ts` already use "check".
+
+## JSON values and keys (old → new)
+
+| Where | Old | New | UI label (from `src/words.ts`) |
+|---|---|---|---|
+| `SkillRow.state` | `active` | `enabled` | Enabled |
+| `SkillRow.state` | `parked` | `disabled` | Disabled |
+| `SkillRow.state` | `drifted` | `reenabled` | Re-enabled by a plugin update |
+| `SkillRow.state` | `missing` | `missing` | Broken link |
+| `SkillRow.behind` | `behind: { have, pin }` | `updateAvailable: { have, pin }` | Update available |
+| `SkillRow.duplicates` | `duplicates` | `installedTwice` | Installed twice |
+| `SkillRow.near` | `near` | `similar` | Similar to X |
+| `SkillRow.owner.kind` | `managed-unselected` | `notChosen` | Installed by hashstack, not chosen now |
+| `SkillRow.owner.kind` | `yours` | `yours` | Added by you |
+| plugin list | `parkRefused` | `disableRefused` | |
+| skill row | `deleteRefused` | `removeRefused` | |
+| category `mode` | `custom` | `ownMix` | Your own mix |
+| category `modeTitle` | `Custom` | `Your own mix` | |
+| card skill `state` | `installed` | `enabled` | Enabled |
+| card skill `state` | `parked` | `disabled` | Disabled |
+| card skill `state` | `unmanaged` | `outsideHashstack` | Installed outside hashstack |
+| card skill `state` | `absent` | `notInstalled` | Not installed |
+| disabled store status | `parked` | `disabled` | |
+| disabled store status | `unfinished`, `back`, `both`, `empty`, `swapping` | unchanged | Unfinished, Back, Both, Empty, Switching |
+| plan op | `park` | `disable` | Disable |
+| plan op | `unpark` | `enable` | Enable |
+| plan op | `swap` | `swap` | Switch skills |
+| plan op fields | `parkId` | `disabledId` | |
+| `agents[].rules` | `wired` | `setUp` | Rules set up |
+| `agents[].rules` | `not wired` | `notSetUp` | Rules not set up |
+| `agents[].rules` | `missing` | `missing` | No rules file |
+| `agents[].rules` | `project-level` | `projectLevel` | Rules live in each project |
+| `layers[].kind` | `core` | `core` | hashstack's rules |
+| `layers[].kind` | `overlay` | `overlay` | Your personal rules |
+| `status --json` | `deleted: [{ id, origin, deletedAt }]` | `removed: [{ id, origin, removedAt }]` | Removed |
+| conflict warning `kind` | `same-name` | `samePlace` | These two can't both be on |
+
+JSON enums that a UI renders carry a sibling label from `src/words.ts`
+(for example `rules` and `rulesLabel`), so no client keeps its own label
+map. Multi-word enum values are camelCase from 02 on.
+
+## On disk (old → new)
+
+| Old | New |
+|---|---|
+| `~/.config/hashstack/parked/` (park store) | `~/.config/hashstack/disabled/` |
+| config key `parked` | `disabled` |
+| config choice `{ "custom": [refs] }` | `{ "ownMix": [refs] }` |
+| config `version: 2` | `version: 3`; a file without `version: 3` reads as empty with the existing notice |
+| config key `releasing` | unchanged |
+| config key `connected` | unchanged (reads as "Connected apps") |
+| stack profile `profiles/<name>/stack.json` key `parked`, `version: 1` | `disabled`, `version: 2`; an older profile reads as "made by an older hashstack, save it again" |
+| shipped `stack/profiles/minimal.json` | rewritten to `version: 2` with `disabled` |
+| `~/.config/hashstack/backups/skills/` | unchanged (Remove keeps its backups there) |
+
+Nothing is migrated. On the maintainer's machine nothing is stranded (no
+park store exists; see research.md R6).
+
+## Code names (renamed in 02, so the forbidden-words test can scan source)
+
+| Old | New |
+|---|---|
+| `src/park.ts` | `src/disable.ts` |
+| `tests/park.test.ts` | `tests/disable.test.ts` |
+| `ParkKey`, `ParkMeta`, `ParkStatus`, `Parked` | `DisableKey`, `DisabledMeta`, `DisabledStatus`, `DisabledEntry` |
+| `park()`, `unpark()`, `parkStore()`, `readParkStore()`, `parkStatus()` | `disable()`, `enable()`, `disabledStore()`, `readDisabledStore()`, `disabledStatus()` |
+| `PARK_ID`, `NOT_PARKABLE`, `pluginParkRefusal`, `parkRefusal`, `deleteRefusal` | `DISABLED_ID`, `NOT_DISABLABLE`, `pluginDisableRefusal`, `disableRefusal`, `removeRefusal` |
+| `remove()` in the store module | `remove()` (unchanged) |
+| `cmdDoctor`, `wireRules` | `cmdHealth`, `setUpRules` |
+| `cmdStackAdopt` | `cmdStackManage` |
+| e2e ids `skill-park`, `skill-unpark`, `#tab-*` | rewritten by W1a with the new shell |
+
+The forbidden-words test (`tests/words.test.ts`, slice 02) holds the old
+words as its own fixture and scans `src/`, `web/src/`, `desktop/gpui/src/`,
+`desktop/tauri/test/`, `tests/` (except itself), `scripts/`,
+`stack/profiles/` and `README.md`. It skips `specs/`, the committed build
+in `src/ui/` (rebuilt from `web/` and covered by the panel freshness
+check), and third-party prose: the recorded listings in
+`tests/fixtures/stack/upstream/` and the text fields of
+`stack/manifest.json` and `stack/connectors.json`.
+
+## Kept on purpose
+
+These names stay, so a reader shouldn't "fix" them: `preset`, `picks` and
+`check` in the manifest and specs (the UI says "choice"); `upstream` in
+code and the cache path (the UI says "Everything this source offers");
+`overlay` and `core` as code and layer kinds (labelled "Your personal
+rules" and "hashstack's rules"); `connector` in the CLI and `connected` in
+config; `releasing` in config; `swap` as a plan op (labelled "Switch
+skills"); `restore`; `stack set` and `stack apply`; `sources --all`.

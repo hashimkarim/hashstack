@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<!--
+  hashstack panel redesign, mockup A: "Evolved tabs"
+
+  Idea: keep the current tab structure people already know, add the missing domains
+  as tabs (Profiles & backups, Updates, Doctor), and rebuild each Stack card around
+  the choice being made: every skill row carries its description, its disk state, its
+  conflicts and the fix for them, right where the box is ticked. Nothing writes on
+  click. Every tick, park, unpark or update becomes a draft, marked in a diff-style
+  gutter (+ install, - park, ^ unpark, ~ update), and collects in a staged bar. Apply
+  shows the ordered steps and asks. In the mockup one "Review the steps" dialog
+  and two reader sheets stand in for every action and every skill. Actions outside the Stack (connect, switch
+  profile, restore, deploy save) show their steps the same way.
+
+  Trade-offs:
+  + Familiar: users of the current panel find everything where it was.
+  + Decisions happen in context: conflicts, needs and descriptions sit on the row.
+  - Eight tabs: at 400px they scroll sideways, so the later ones are less visible.
+  - Stack cards get long (Design lists 16 skills with descriptions); categories you
+    are not using stay collapsed to keep the page scannable.
+  - The same skill can appear in two places (Stack card and Skills explorer); both
+    open the same SKILL.md sheet so the duplication is in navigation, not data.
+
+  Data: real categories, presets, sources, pins, licences, needs, connectors and the
+  manifest's frontend-design plugin conflict. Descriptions come from the cached
+  ui-ux-pro-max upstream listing and installed SKILL.md frontmatter; Stitch is shown
+  as "not fetched yet"; unslop, Open Design and Astryx descriptions are paraphrased
+  placeholders standing in for their cached listings. Illustrative only: the same-folder pair (stitch design-md vs
+  open-design upstream design-md; no shipped category has one), the requirement
+  checks, the near-duplicate scores, token figures and the machine's install state.
+
+  Build notes: shadcn-style tokens (--background, --card, --primary...) map 1:1 to a
+  Tailwind v4 @theme; no style="" attributes and no element.style in JS (CSP); bar
+  widths use fixed classes. Inline JS only switches tabs, dialogs and the theme.
+-->
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hashstack, mockup A: evolved tabs</title>
+<style>
+/* ---------- tokens ---------- */
+:root {
+  --background: #1a2026;
+  --sunken: #161b20;
+  --card: #212932;
+  --raised: #28323c;
+  --border: #36424d;
+  --border-strong: #4a5864;
+  --foreground: #e2e7ea;
+  --muted-foreground: #93a1ac;
+  --faint: #6b7a85;
+  --primary: #7dbfb0;          /* verdigris: on, installed, primary action */
+  --primary-foreground: #102522;
+  --primary-soft: #7dbfb01f;
+  --draft: #e0b061;            /* amber pencil: staged, not applied */
+  --draft-soft: #e0b0611c;
+  --danger: #e08f86;           /* brick: conflict, destructive */
+  --danger-soft: #e08f861a;
+  --info: #8fa8d6;             /* slate blue: behind pin, update */
+  --info-soft: #8fa8d61a;
+  --ring: #a9d6cb;
+  --radius-sm: 5px;
+  --radius: 7px;
+  --radius-lg: 11px;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", sans-serif;
+  --font-serif: Charter, "Bitstream Charter", "Iowan Old Style", "Sitka Text", "Source Serif 4", "Noto Serif", Georgia, serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", "Fira Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+html.light {
+  --background: #edf0f1;
+  --sunken: #e3e8ea;
+  --card: #f8fafa;
+  --raised: #ffffff;
+  --border: #cbd3d8;
+  --border-strong: #a9b5bc;
+  --foreground: #1e272d;
+  --muted-foreground: #56656f;
+  --faint: #7d8b94;
+  --primary: #2f7a6b;
+  --primary-foreground: #f3fbf9;
+  --primary-soft: #2f7a6b17;
+  --draft: #95650d;
+  --draft-soft: #c98f2222;
+  --danger: #b0453b;
+  --danger-soft: #b0453b14;
+  --info: #3d5e9e;
+  --info-soft: #3d5e9e14;
+  --ring: #2f7a6b;
+  color-scheme: light;
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font: 14px/1.5 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+code, .mono, pre, kbd { font-family: var(--font-mono); font-size: 0.92em; }
+h1, h2, h3, h4 { margin: 0; font-weight: 600; }
+p { margin: 0; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+.serif { font-family: var(--font-serif); letter-spacing: -0.005em; }
+.muted { color: var(--muted-foreground); }
+.faint { color: var(--faint); }
+.small { font-size: 12.5px; }
+.tiny { font-size: 11.5px; }
+.nowrap { white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.stack-y { margin-top: 0.75rem; }
+.stack-y-lg { margin-top: 1.75rem; }
+.stack-y > * + * { margin-top: 0.75rem; }
+.stack-y-lg > * + * { margin-top: 1.75rem; }
+.dlg-body.stack-y { margin-top: 0; }
+.view-head + .stack-y, .view-head + .stack-y-lg { margin-top: 0; }
+.theme-icon { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.row-flex { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.spread { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.grow { flex: 1 1 auto; min-width: 0; }
+
+/* ---------- controls (shadcn-shaped) ---------- */
+.btn {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  height: 30px; padding: 0 0.75rem;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--card); cursor: pointer; white-space: nowrap;
+  font-size: 13px;
+}
+.btn:hover { background: var(--raised); border-color: var(--border-strong); }
+.btn-sm { height: 26px; padding: 0 0.55rem; font-size: 12.5px; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.btn-primary:hover { background: var(--primary); filter: brightness(1.07); border-color: var(--primary); }
+.btn-draft { background: var(--draft); border-color: var(--draft); color: #22190a; font-weight: 600; }
+html.light .btn-draft { color: #fffaf0; }
+.btn-draft:hover { background: var(--draft); filter: brightness(1.06); border-color: var(--draft); }
+.btn-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.btn-ghost { background: transparent; border-color: transparent; }
+.btn-ghost:hover { background: var(--raised); border-color: transparent; }
+.btn-link { background: none; border: 0; padding: 0; height: auto; color: var(--muted-foreground); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; font-size: 12.5px; }
+.btn-link:hover { color: var(--foreground); }
+.btn-icon { width: 30px; padding: 0; justify-content: center; }
+
+.input, .select {
+  height: 30px; padding: 0 0.6rem;
+  background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius);
+  min-width: 0;
+}
+.select { padding-right: 1.6rem; appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%), linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%);
+  background-position: calc(100% - 13px) 13px, calc(100% - 9px) 13px; background-size: 4px 4px; background-repeat: no-repeat; }
+textarea.input { height: auto; padding: 0.5rem 0.6rem; width: 100%; resize: vertical; }
+
+input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; flex: none; }
+.draft-check { accent-color: var(--draft); }
+
+.switch { position: relative; width: 34px; height: 20px; flex: none; border-radius: 999px; background: var(--border-strong); border: 0; cursor: pointer; padding: 0; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--card); transition: transform 0.15s; }
+.switch[aria-checked="true"] { background: var(--primary); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+.switch:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* chips: state on disk. Shape + text carry it, colour only reinforces. */
+.chip {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  height: 20px; padding: 0 0.45rem; border-radius: 999px;
+  font-size: 11.5px; white-space: nowrap;
+  border: 1px solid var(--border); color: var(--muted-foreground);
+}
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; flex: none; }
+.chip-installed { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, transparent); }
+.chip-installed::before { background: currentColor; }
+.chip-parked { color: var(--muted-foreground); border-style: dashed; }
+.chip-parked::before { border-radius: 1px; }
+.chip-behind { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, transparent); }
+.chip-behind::before { border-radius: 0; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-1px,-1px); width: 5px; height: 5px; }
+.chip-unmanaged { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.chip-unmanaged::before { border-radius: 0; transform: rotate(45deg); width: 5px; height: 5px; }
+.chip-absent::before { opacity: 0.6; }
+.chip-upstream { color: var(--foreground); }
+.chip-upstream::before { display: none; }
+.chip-plain::before { display: none; }
+.chip-draft { color: var(--draft); border-color: color-mix(in srgb, var(--draft) 50%, transparent); background: var(--draft-soft); }
+.chip-draft::before { display: none; }
+.chip-ok { color: var(--primary); }
+.chip-ok::before { background: currentColor; }
+.chip-warn { color: var(--danger); }
+
+.kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.3rem; font-size: 11px; color: var(--muted-foreground); }
+
+/* ---------- app shell ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.6rem 1.25rem;
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 650; letter-spacing: -0.01em; font-size: 15px; }
+.brand-mark { width: 18px; height: 18px; display: grid; gap: 2px; }
+.brand-mark i { display: block; height: 4px; border-radius: 1px; background: var(--primary); }
+.brand-mark i:nth-child(2) { width: 75%; opacity: 0.75; }
+.brand-mark i:nth-child(3) { width: 50%; opacity: 0.5; }
+.profile-pill { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.4rem; height: 28px; padding: 0 0.6rem; border: 1px solid var(--border); border-radius: 999px; font-size: 12.5px; background: var(--card); cursor: pointer; }
+.profile-pill b { font-weight: 600; }
+.topbar .bill-mini { display: none; }
+
+.tabs {
+  display: flex; gap: 0.15rem; padding: 0 1.25rem;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none;
+  position: sticky; top: 49px; z-index: 19; background: var(--background);
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tabs { mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+@media (min-width: 1000px) { .tabs { mask-image: none; } }
+.tab {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.7rem 0.7rem 0.6rem; border: 0; background: none; cursor: pointer;
+  color: var(--muted-foreground); white-space: nowrap; font-size: 13.5px;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tab:hover { color: var(--foreground); }
+.tab[aria-selected="true"] { color: var(--foreground); border-bottom-color: var(--primary); font-weight: 600; }
+.tab .count { font-size: 11.5px; color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
+.tab .count-alert { color: var(--danger); }
+.tab .count-info { color: var(--info); }
+.tab-sep { width: 1px; background: var(--border); margin: 0.65rem 0.4rem; flex: none; }
+
+.layout { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: calc(100vh - 100px); }
+.sidebar { border-right: 1px solid var(--border); padding: 1.25rem; }
+.sidebar-inner { position: sticky; top: 112px; }
+.main { padding: 1.5rem 2rem 7rem; max-width: 1060px; }
+
+/* token bill */
+.bill-total { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.bill-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--sunken); margin: 0.75rem 0; gap: 2px; }
+.bill-bar i { display: block; height: 100%; }
+.seg-core { background: var(--primary); }
+.seg-own { background: var(--faint); }
+.seg-design { background: #b29adf; }
+.seg-coding { background: #6fa3d8; }
+.seg-conn { background: #d3a46c; }
+/* real build: a stepped width scale (w-[n%] in 1% steps, safelisted) or SVG rect width attributes, never inline style */
+.w-58 { width: 58%; } .w-11 { width: 11%; } .w-6 { width: 6%; } .w-15 { width: 15%; } .w-4 { width: 4%; }
+.seg-overlay { background: #8fb7c9; }
+.bill-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.bill-list li { display: flex; align-items: center; gap: 0.5rem; padding: 0.22rem 0; }
+.bill-list li span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.bill-list button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.bill-list button:hover { text-decoration-color: var(--border-strong); }
+.side-section + .side-section { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
+details > summary { cursor: pointer; list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+.disclose::before { content: "\25B8"; display: inline-block; width: 1em; color: var(--faint); transition: transform 0.12s; }
+details[open] > .disclose::before { transform: rotate(90deg); }
+
+/* view header */
+.view-head { margin-bottom: 1.25rem; }
+.view-head h1 { font-family: var(--font-serif); font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }
+.view-head p { color: var(--muted-foreground); max-width: 64ch; margin-top: 0.25rem; }
+
+/* jump strip for categories */
+.jump { margin-top: 1rem; display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.jump a { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px solid var(--border); text-decoration: none; font-size: 12.5px; color: var(--muted-foreground); }
+.jump a:hover { color: var(--foreground); border-color: var(--border-strong); }
+.jump a .m { color: var(--faint); }
+.jump a.on { color: var(--foreground); }
+.jump a.on .m { color: var(--primary); }
+.jump a.drafted { border-color: color-mix(in srgb, var(--draft) 55%, transparent); }
+.jump a.drafted .m { color: var(--draft); }
+
+/* callouts */
+.callout { display: flex; gap: 0.75rem; padding: 0.7rem 0.85rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--card); font-size: 13px; }
+.callout-mark { flex: none; width: 3px; border-radius: 2px; align-self: stretch; background: var(--border-strong); }
+.callout-danger { border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); background: var(--danger-soft); }
+.callout-danger .callout-mark { background: var(--danger); }
+.callout-info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, var(--border)); }
+.callout-info .callout-mark { background: var(--info); }
+.callout-draft { background: var(--draft-soft); border-color: color-mix(in srgb, var(--draft) 35%, var(--border)); }
+.callout-draft .callout-mark { background: var(--draft); }
+.callout b { font-weight: 600; }
+.callout .actions { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.5rem; }
+
+/* ---------- category (Stack) ---------- */
+.category { scroll-margin-top: 110px; position: relative; padding-left: 1.1rem; border-left: 2px solid var(--border); }
+.category.is-on { border-left-color: var(--primary); }
+.category.has-draft { border-left-color: var(--draft); }
+.category + .category { margin-top: 2.25rem; }
+.cat-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 1.5rem; align-items: start; }
+.cat-title { font-family: var(--font-serif); font-size: 21px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+.cat-q { color: var(--foreground); font-size: 13.5px; margin-top: 0.15rem; }
+.cat-desc { color: var(--muted-foreground); font-size: 13px; max-width: 62ch; }
+.cat-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; }
+.cat-controls .select { min-width: 270px; }
+.mode-line { font-size: 12.5px; color: var(--muted-foreground); display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.mode-line .was { text-decoration: line-through; color: var(--faint); }
+.cat-tools { display: flex; align-items: center; gap: 0.25rem 1rem; flex-wrap: wrap; margin: 0.85rem 0 0.25rem; font-size: 12.5px; color: var(--muted-foreground); }
+.cat-tools .grp > span:first-child { white-space: nowrap; }
+.cat-tools .grp { flex-wrap: wrap; display: inline-flex; align-items: center; gap: 0.5rem; }
+.preset-note { margin-top: 0.6rem; font-size: 12.5px; color: var(--muted-foreground); }
+.preset-note summary { color: var(--muted-foreground); }
+.preset-note .body { padding: 0.5rem 0 0.25rem 1em; max-width: 70ch; }
+
+.source { margin-top: 1.1rem; border-top: 1px solid var(--border); padding-top: 0.75rem; }
+.source-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.15rem 0.65rem; align-items: center; }
+.source-name { font-weight: 600; font-size: 13.5px; }
+.source-meta { grid-column: 2 / 4; display: flex; gap: 0.2rem 1.1rem; flex-wrap: wrap; font-size: 12px; color: var(--muted-foreground); }
+.source-meta .k { color: var(--faint); margin-right: 0.3rem; }
+.source-links { display: flex; gap: 0.9rem; align-items: center; }
+.needs { grid-column: 2 / 4; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 12.5px; margin-top: 0.15rem; }
+.need-ok, .need-miss { display: inline-flex; align-items: center; gap: 0.35rem; }
+.need-ok::before, .need-miss::before { font-size: 11px; font-weight: 700; }
+.need-ok { color: var(--primary); }
+.need-ok::before { content: "\2713"; }
+.need-miss { color: var(--danger); }
+.need-miss::before { content: "\2715"; }
+.need-label { color: var(--muted-foreground); }
+.source-note { grid-column: 2 / 4; font-size: 12.5px; margin-top: 0.4rem; }
+
+/* skill row: diff gutter | check | main | state + actions */
+.skills { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.skill {
+  display: grid;
+  grid-template-columns: 1.25rem 1.4rem minmax(0, 1fr) auto;
+  gap: 0 0.4rem; align-items: start;
+  padding: 0.55rem 0.5rem 0.55rem 0; border-radius: var(--radius-sm);
+}
+.skill + .skill { border-top: 1px dashed color-mix(in srgb, var(--border) 70%, transparent); }
+.skill:hover { background: color-mix(in srgb, var(--card) 70%, transparent); }
+.gutter { font-family: var(--font-mono); font-size: 13px; font-weight: 700; text-align: center; color: transparent; padding-top: 1px; user-select: none; }
+.skill.d-add, .skill.d-park, .skill.d-unpark, .skill.d-update { background: var(--draft-soft); box-shadow: inset 2px 0 0 var(--draft); }
+.skill.d-add .gutter, .skill.d-park .gutter, .skill.d-unpark .gutter, .skill.d-update .gutter { color: var(--draft); }
+.skill .check { padding-top: 2px; }
+.skill-name { font-family: var(--font-mono); font-size: 13.5px; font-weight: 500; }
+.skill.d-park .skill-name { text-decoration: line-through; text-decoration-color: var(--draft); }
+.skill-desc { color: var(--muted-foreground); font-size: 12.75px; line-height: 1.45; margin-top: 0.1rem; max-width: 76ch;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.skill-desc.none { font-style: italic; color: var(--faint); }
+.skill-line { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.skill-line .lic { font-size: 11.5px; color: var(--faint); }
+.read-more { margin-top: 0.15rem; }
+.skill-side { display: flex; align-items: center; gap: 0.4rem; justify-content: flex-end; flex-wrap: wrap; padding-top: 1px; max-width: 300px; }
+.draft-note { font-size: 11.5px; color: var(--draft); }
+.issue { grid-column: 3 / 5; margin-top: 0.5rem; }
+.issue .callout { padding: 0.55rem 0.7rem; }
+.more-skills summary { font-size: 12.5px; color: var(--muted-foreground); padding: 0.45rem 0 0.2rem 2.85rem; }
+
+.manual-box { margin-top: 0.75rem; padding: 0.7rem 0.85rem; border: 1px dashed var(--border-strong); border-radius: var(--radius); font-size: 13px; }
+
+/* collapsed categories */
+.cat-collapsed > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 1rem; align-items: center; }
+.cat-collapsed > summary .cat-title { font-size: 18px; }
+.cat-collapsed[open] > summary { margin-bottom: 0.5rem; }
+
+/* ---------- generic list rows ---------- */
+.panel { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); }
+.panel-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 1rem; align-items: center; padding: 0.8rem 1rem; }
+.panel-row + .panel-row { border-top: 1px solid var(--border); }
+.panel-row .title { font-weight: 600; }
+.panel-row .sub { font-size: 12.5px; color: var(--muted-foreground); }
+.section-title { font-family: var(--font-serif); font-size: 18px; font-weight: 600; margin-bottom: 0.6rem; }
+.section-lede { color: var(--muted-foreground); font-size: 13px; margin: -0.35rem 0 0.75rem; max-width: 66ch; }
+
+.row-flex:has(> .agent-logo) { flex-wrap: nowrap; align-items: flex-start; }
+.agent-logo { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none; background: var(--raised); border: 1px solid var(--border); }
+.facts { display: flex; gap: 0.3rem 1.2rem; flex-wrap: wrap; font-size: 12.5px; color: var(--muted-foreground); margin-top: 0.15rem; }
+.facts .k { color: var(--faint); margin-right: 0.3rem; }
+.state-ok { color: var(--primary); }
+.state-bad { color: var(--danger); }
+.state-info { color: var(--info); }
+
+/* table (explorer) that stacks when narrow */
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th { text-align: left; font-weight: 500; color: var(--muted-foreground); font-size: 12.5px; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.table th button { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; display: inline-flex; gap: 0.25rem; }
+.table th[aria-sort] button { color: var(--foreground); }
+.table td { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); vertical-align: top; }
+.table tr:first-child td { border-top: 0; }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.table tr.selected td { background: var(--primary-soft); }
+.readers { display: flex; gap: 3px; }
+.readers span { width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--raised); border: 1px solid var(--border); }
+.readers span.unconfirmed { opacity: 0.45; border-style: dashed; }
+.filters { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.filters .input { flex: 1 1 220px; }
+.bulkbar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); background: var(--primary-soft); font-size: 13px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+
+.check-list { list-style: none; padding: 0; margin: 0; }
+.check-list li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 0.5rem; padding: 0.7rem 1rem; align-items: start; }
+.check-list li + li { border-top: 1px solid var(--border); }
+.mark-ok, .mark-bad, .mark-info { font-weight: 700; font-size: 13px; text-align: center; }
+.mark-ok { color: var(--primary); }
+.mark-bad { color: var(--danger); }
+.mark-info { color: var(--info); }
+
+.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+
+/* ---------- staged bar ---------- */
+.staged {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+  padding: 0.7rem 1.25rem 0.7rem calc(252px + 2rem);
+  background: color-mix(in srgb, var(--card) 96%, var(--draft));
+  border-top: 1px solid color-mix(in srgb, var(--draft) 55%, var(--border));
+  box-shadow: 0 -10px 30px -18px #000;
+}
+.staged-count { font-weight: 650; }
+.diffstat { font-family: var(--font-mono); font-size: 12.5px; display: inline-flex; gap: 0.6rem; }
+.diffstat b { font-weight: 700; color: var(--draft); }
+.staged-list { display: flex; gap: 0.35rem; flex-wrap: wrap; flex: 1 1 260px; min-width: 0; }
+.staged-list .chip { font-family: var(--font-mono); }
+.staged-actions { display: flex; gap: 0.4rem; margin-left: auto; }
+
+/* ---------- dialogs and sheets ---------- */
+dialog { max-width: 100vw; border: 1px solid var(--border); background: var(--card); color: var(--foreground); padding: 0; border-radius: var(--radius-lg); box-shadow: 0 30px 80px -30px #000; max-height: calc(100vh - 2rem); }
+dialog::backdrop { background: rgb(8 12 16 / 0.62); backdrop-filter: blur(2px); }
+html.light dialog::backdrop { background: rgb(30 39 45 / 0.35); }
+.modal { width: min(620px, calc(100vw - 1.5rem)); }
+.modal-wide { width: min(1080px, calc(100vw - 1.5rem)); }
+.dlg-head { padding: 1rem 1.15rem 0.5rem; display: flex; justify-content: space-between; gap: 1rem; align-items: start; }
+.dlg-head h2 { font-family: var(--font-serif); font-size: 19px; font-weight: 600; }
+.dlg-body { padding: 0.25rem 1.15rem 1rem; overflow: auto; }
+.dlg-foot { padding: 0.75rem 1.15rem; border-top: 1px solid var(--border); display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; flex-wrap: wrap; background: var(--sunken); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.dlg-foot .left { margin-right: auto; font-size: 12.5px; color: var(--muted-foreground); display: flex; gap: 0.5rem; align-items: center; }
+
+dialog.sheet { position: fixed; inset: 0 0 0 auto; margin: 0; max-width: 100vw; height: 100vh; max-height: 100vh; width: min(720px, 100vw); border-radius: 0; border-width: 0 0 0 1px; display: none; flex-direction: column; }
+dialog.sheet[open] { display: flex; animation: slide-in 0.18s ease-out; }
+@keyframes slide-in { from { transform: translateX(24px); opacity: 0.6; } }
+.sheet .dlg-body { flex: 1 1 auto; }
+.sheet .dlg-foot { border-radius: 0; }
+.sheet-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3rem 1rem; font-size: 12.5px; margin: 0.25rem 0 1rem; }
+.sheet-facts dt { color: var(--faint); }
+.sheet-facts dd.state-bad { color: var(--danger); }
+.sheet-facts dd { margin: 0; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.reader { margin: 0; padding: 1rem 1.1rem; background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12.75px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--foreground); }
+.reader-src { font-size: 12px; color: var(--muted-foreground); margin-bottom: 0.4rem; display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+
+.steps { list-style: none; margin: 0.5rem 0 0; padding: 0; counter-reset: step; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 1.6rem 1.25rem minmax(0, 1fr); gap: 0.15rem 0.4rem; padding: 0.6rem 0; border-top: 1px solid var(--border); align-items: start; }
+.steps > li:first-child { border-top: 0; }
+.steps > li::before { content: counter(step); color: var(--faint); font-variant-numeric: tabular-nums; font-size: 12.5px; padding-top: 1px; }
+.steps .op { font-family: var(--font-mono); font-weight: 700; color: var(--draft); text-align: center; }
+.steps .what b { font-weight: 600; }
+.steps .detail { font-size: 12.5px; color: var(--muted-foreground); }
+.cmd { display: block; margin-top: 0.75rem; padding: 0.55rem 0.7rem; background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.log { margin: 0; padding: 0.85rem 1rem; background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; color: var(--muted-foreground); }
+.log .ok { color: var(--primary); }
+
+.cmp { width: 100%; border-collapse: collapse; font-size: 12.75px; table-layout: fixed; }
+.cmp th, .cmp td { padding: 0.55rem 0.6rem; border-top: 1px solid var(--border); vertical-align: top; text-align: left; }
+.cmp thead th { border-top: 0; font-weight: 600; }
+.cmp tbody th { color: var(--muted-foreground); font-weight: 500; width: 128px; }
+.cmp td.current { background: var(--primary-soft); }
+.cmp ul { margin: 0; padding: 0; list-style: none; }
+.cmp li { display: flex; justify-content: space-between; gap: 0.5rem; }
+.cmp li span:last-child { color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.setup-rail { display: flex; gap: 0.25rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.setup-rail span { padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 12.5px; border: 1px solid var(--border); color: var(--muted-foreground); }
+.setup-rail span.done { color: var(--primary); }
+.setup-rail span.now { color: var(--foreground); border-color: var(--primary); font-weight: 600; }
+.pick-card { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: 0.5rem; padding: 0.7rem 0.85rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.pick-card + .pick-card { margin-top: 0.5rem; }
+
+.secret-row { display: grid; grid-template-columns: 1fr 150px 1fr auto; gap: 0.4rem; }
+.field { display: grid; gap: 0.25rem; font-size: 12.5px; }
+.field > span { color: var(--muted-foreground); }
+.field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { display: none; }
+  .topbar .bill-mini { display: inline-flex; }
+  .main { padding: 1.25rem 1rem 9rem; }
+  .staged { padding-left: 1rem; }
+}
+@media (max-width: 560px) {
+  body { font-size: 13.5px; }
+  .topbar { padding: 0.55rem 0.75rem; gap: 0.5rem; }
+  .topbar .hide-narrow { display: none; }
+  .profile-pill .muted { display: none; }
+  .topbar .btn-ghost { padding: 0 0.5rem; }
+  .tabs { padding: 0 0.5rem; top: 45px; }
+  .tab { padding: 0.65rem 0.55rem 0.55rem; }
+  .main { padding: 1rem 0.75rem 11rem; }
+  .view-head h1 { font-size: 22px; }
+  .category { padding-left: 0.75rem; }
+  .cat-head { grid-template-columns: minmax(0, 1fr); }
+  .cat-controls { align-items: stretch; }
+  .cat-controls .select { min-width: 0; width: 100%; }
+  .mode-line { justify-content: flex-start; }
+  .source-head { grid-template-columns: auto minmax(0, 1fr); }
+  .source-links { grid-column: 1 / 3; padding-left: 1.6rem; }
+  .source-meta, .needs, .source-note { grid-column: 1 / 3; padding-left: 1.6rem; }
+  .skill { grid-template-columns: 1rem 1.3rem minmax(0, 1fr); }
+  .skill-side { grid-column: 3; justify-content: flex-start; max-width: none; margin-top: 0.35rem; }
+  .issue { grid-column: 2 / 4; }
+  .more-skills summary { padding-left: 2.4rem; }
+  .staged { gap: 0.5rem; padding: 0.6rem 0.75rem; }
+  .staged-list { display: none; }
+  .staged-actions { margin-left: 0; width: 100%; }
+  .staged-actions .btn { flex: 1; justify-content: center; }
+  .two-col, .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .table thead { display: none; }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table tr { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 0.2rem 0.5rem; }
+  .table tr:first-child { border-top: 0; }
+  .table td { border: 0; padding: 0; }
+  .table tr.selected { background: var(--primary-soft); }
+  .table tr.selected td { background: none; }
+  .table td.c-check { grid-row: 1 / 3; }
+  .table td.c-name { grid-column: 2 / 3; }
+  .table td.c-state { grid-column: 3; grid-row: 1; }
+  .table td.c-owner, .table td.c-readers, .table td.c-tokens { grid-column: 2 / 4; display: inline-flex; gap: 0.4rem; font-size: 12.5px; color: var(--muted-foreground); }
+  .table td.c-tokens { text-align: left; }
+  .table td[data-label]::before { content: attr(data-label); color: var(--faint); }
+  .modal, .modal-wide { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; max-height: 92vh; }
+  dialog.sheet { width: 100vw; border-left: 0; }
+  .cmp, .cmp thead, .cmp tbody, .cmp tr, .cmp th, .cmp td { display: block; width: auto; }
+  .cmp thead { display: none; }
+  .cmp td::before { content: attr(data-preset); display: block; font-weight: 600; color: var(--foreground); }
+  .cmp tbody th { width: auto; padding-top: 0.9rem; color: var(--foreground); font-family: var(--font-serif); }
+  .secret-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .secret-row .select { grid-column: 1 / 4; grid-row: 2; }
+  .secret-row + .secret-row { margin-top: 0.4rem; }
+  .panel-row { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ top bar ============ -->
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>hashstack</div>
+  <button class="profile-pill" data-tab="profiles" title="Switch or save profiles"><span class="muted">Profile</span> <b>work</b></button>
+  <button class="profile-pill bill-mini" data-open="dlg-bill" title="Always-on tokens by layer">&asymp; 1,346 tokens</button>
+  <span class="grow"></span>
+  <button class="btn btn-ghost" data-open="dlg-setup">Setup</button>
+  <button class="btn hide-narrow" data-open="dlg-rewire">Rewire rules</button>
+  <button class="btn btn-icon" data-theme-toggle aria-label="Switch light or dark theme" title="Light / dark"><span class="theme-icon" aria-hidden="true"></span></button>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Sections">
+  <button class="tab" role="tab" data-tab="agents" aria-selected="false">Agents <span class="count count-alert">1 to wire</span></button>
+  <button class="tab" role="tab" data-tab="stack" aria-selected="true">Stack <span class="count">2 of 6 on</span></button>
+  <button class="tab" role="tab" data-tab="skills" aria-selected="false">Skills <span class="count">31</span></button>
+  <button class="tab" role="tab" data-tab="connectors" aria-selected="false">Connectors <span class="count">1 of 3</span></button>
+  <span class="tab-sep" aria-hidden="true"></span>
+  <button class="tab" role="tab" data-tab="profiles" aria-selected="false">Profiles &amp; backups</button>
+  <button class="tab" role="tab" data-tab="updates" aria-selected="false">Updates <span class="count count-info">5</span></button>
+  <button class="tab" role="tab" data-tab="deploy" aria-selected="false">Deploy targets <span class="count">1</span></button>
+  <button class="tab" role="tab" data-tab="doctor" aria-selected="false">Doctor <span class="count count-alert">2</span></button>
+</nav>
+
+<div class="layout">
+  <!-- ============ sidebar: token bill ============ -->
+  <aside class="sidebar" aria-label="Token bill"><div class="sidebar-inner">
+    <div class="side-section">
+      <p class="small muted">Loaded into every session</p>
+      <p class="bill-total">&asymp; 1,346 <span class="small muted">tokens</span></p>
+      <div class="bill-bar" aria-hidden="true"><i class="seg-core w-58"></i><i class="seg-overlay w-11"></i><i class="seg-own w-6"></i><i class="seg-design w-6"></i><i class="seg-coding w-15"></i><i class="seg-conn w-4"></i></div>
+      <ul class="bill-list">
+        <li><i class="dot seg-core"></i><button data-open="dlg-core">Core rules</button><span>783</span></li>
+        <li><i class="dot seg-overlay"></i><button data-open="dlg-overlay">Your overlay</button><span>142</span></li>
+        <li><i class="dot seg-own"></i><button data-tab="skills">Your own skills</button> <span class="faint small">4</span><span>77</span></li>
+        <li><i class="dot seg-design"></i><button data-jump="cat-design">Design</button> <span class="faint small">2</span><span>78</span></li>
+        <li><i class="dot seg-coding"></i><button data-jump="cat-coding">Coding workflow</button> <span class="faint small">11</span><span>216</span></li>
+        <li><i class="dot seg-conn"></i><button data-tab="connectors">Android Agent Lab</button> <span class="faint small">2</span><span>50</span></li>
+      </ul>
+      <p class="tiny draft-note">After Apply: &asymp; 1,457 (+130 from 2 installs, &minus;19 from 1 park)</p>
+      <details class="small muted">
+        <summary class="disclose">What's counted</summary>
+        <p class="tiny">Rule files and each skill's always-loaded name and description (bytes / 4). Claude plugin skills and MCP servers are not counted, so the real figure is higher.</p>
+      </details>
+    </div>
+    <div class="side-section">
+      <p class="small muted">Profile</p>
+      <p><b>work</b></p>
+      <p class="tiny muted">Rule files for claude, codex, gemini. Backed up 2026-12-15 09:12.</p>
+      <div class="row-flex">
+        <button class="btn btn-sm" data-tab="profiles">Profiles</button>
+        <button class="btn btn-sm" data-open="dlg-backup">Back up now</button>
+      </div>
+    </div>
+  </div></aside>
+
+  <main class="main">
+
+<!-- ================================================================ STACK -->
+<section class="view" data-view="stack">
+  <div class="view-head">
+    <h1>Stack</h1>
+    <p>Skill sets by what you do. Ticking a box drafts a change; nothing is written until you review the steps and apply them.</p>
+  </div>
+
+  <div class="callout callout-info stack-y" role="note">
+    <span class="callout-mark"></span>
+    <div>
+      <b>2 skills you use are behind their pin.</b> <span class="muted">unslop (Design) and write-docs (Coding workflow). Update them from their rows or <button class="btn-link" data-tab="updates">the Updates tab</button>; updates run on their own, not with your drafts.</span>
+    </div>
+  </div>
+
+  <nav class="jump" aria-label="Categories">
+    <a href="#cat-design" class="drafted">Design <span class="m">Custom, 3 drafts</span></a>
+    <a href="#cat-coding" class="drafted">Coding workflow <span class="m">1 draft</span></a>
+    <a href="#cat-hardware">Hardware / PCB <span class="m">Off</span></a>
+    <a href="#cat-academic">Academic / thesis <span class="m">Off</span></a>
+    <a href="#cat-scraping">Web scraping &amp; data <span class="m">Off</span></a>
+    <a href="#cat-release">Release &amp; deploy <span class="m">Coming soon</span></a>
+  </nav>
+
+  <!-- ---------- Design: the fully worked card ---------- -->
+  <article class="category is-on has-draft" id="cat-design" aria-labelledby="cat-design-t">
+    <div class="cat-head">
+      <div>
+        <h2 class="cat-title" id="cat-design-t">Design</h2>
+        <p class="cat-q">Do you build user interfaces?</p>
+        <p class="cat-desc">Design judgment for new UI, and passes that fix generic-looking screens.</p>
+      </div>
+      <div class="cat-controls">
+        <label class="sr-only" for="design-preset">Design preset</label>
+        <select class="select" id="design-preset">
+          <option>frontend-design + unslop (recommended)</option>
+          <option>Open Design (standalone subset)</option>
+          <option>Astryx</option>
+          <option>UI UX Pro Max</option>
+          <option>Stitch</option>
+          <option selected>Custom: 5 skills (draft)</option>
+          <option>Off</option>
+        </select>
+        <div class="mode-line">
+          <span><span class="was">Custom, 3 skills</span> &nbsp;Custom, 5 skills</span>
+          <button class="btn-link" data-open="dlg-compare">Compare presets</button>
+          <button class="btn-link" data-open="dlg-try">Try in a project</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cat-tools">
+      <span class="grp"><span>Whole category</span>
+        <button class="btn btn-sm">Select all 16</button>
+        <button class="btn btn-sm">Deselect all</button>
+        <button class="btn btn-sm btn-ghost">Reset drafts</button>
+      </span>
+      <span class="grp"><label class="row-flex"><input type="checkbox"> Only show ticked and installed</label></span>
+    </div>
+
+    <details class="preset-note">
+      <summary class="disclose">About the recommended preset</summary>
+      <div class="body">Checked 2026-12-15 at anthropic-skills <code>c82f95b</code> and unslop <code>896748a</code>: design judgment for new UI, plus a remediation pass that makes existing screens look less generic. unslop's optional story videos need Playwright and ffmpeg. <span class="state-ok">Both pins still match the checked commits.</span></div>
+    </details>
+
+    <!-- anthropic-skills -->
+    <section class="source" aria-label="Anthropic skills">
+      <div class="source-head">
+        <input type="checkbox" checked aria-label="Select all from Anthropic skills (1)">
+        <span class="source-name">Anthropic skills</span>
+        <span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream (17)</button></span>
+        <div class="source-meta"><span><span class="k">Licence</span>Apache-2.0, per skill</span><span><span class="k">Pinned at</span><code>c82f95b</code></span><span><a href="#">anthropics/skills</a></span></div>
+      </div>
+      <ul class="skills">
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" checked aria-label="frontend-design"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">frontend-design</span></div>
+            <p class="skill-desc">Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.</p>
+            <button class="btn-link read-more" data-open="sheet-reader">Read more</button>
+          </div>
+          <div class="skill-side">
+            <span class="chip chip-installed">Installed</span>
+            <span class="chip chip-unmanaged">Conflict</span>
+            <button class="btn btn-sm" title="Park: move it where no agent reads it (drafted)">Park</button>
+          </div>
+          <div class="issue">
+            <div class="callout callout-danger">
+              <span class="callout-mark"></span>
+              <div>
+                <b>Claude loads this skill twice.</b> The Claude plugin <code>frontend-design@claude-plugins-official</code> is on and provides the same skill. Codex and Gemini are not affected.
+                <div class="actions">
+                  <button data-open="dlg-generic-steps" class="btn btn-sm">Turn the plugin off</button>
+                  <button class="btn btn-sm">Untick this skill</button>
+                  <button class="btn btn-sm btn-ghost">Keep both</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- unslop -->
+    <section class="source" aria-label="heydamir/unslop">
+      <div class="source-head">
+        <input type="checkbox" checked aria-label="Select all from unslop (1)">
+        <span class="source-name">heydamir/unslop</span>
+        <span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream</button></span>
+        <div class="source-meta"><span><span class="k">Licence</span>CC-BY-4.0</span><span><span class="k">Pinned at</span><code>896748a</code></span></div>
+      </div>
+      <ul class="skills">
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" checked aria-label="unslop"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">unslop</span></div>
+            <p class="skill-desc">Remediation pass for screens that read as generated: finds the templated tells in an existing UI and rewrites them into deliberate choices.</p>
+            <button class="btn-link read-more" data-open="sheet-reader">Read more</button>
+          </div>
+          <div class="skill-side">
+            <span class="chip chip-installed">Installed</span>
+            <span class="chip chip-behind" title="Installed 71c2e09, pin 896748a">Behind pin</span>
+            <button data-open="dlg-generic-steps" class="btn btn-sm">Update</button>
+            <button class="btn btn-sm">Park</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- open-design -->
+    <section class="source" aria-label="Open Design">
+      <div class="source-head">
+        <input type="checkbox" data-indeterminate aria-label="Select all from Open Design (3), some selected">
+        <span class="source-name">Open Design</span>
+        <span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream (170)</button></span>
+        <div class="source-meta"><span><span class="k">Licence</span>Apache-2.0</span><span><span class="k">Pinned at</span><code>b7b1fc1</code></span></div>
+      </div>
+      <ul class="skills">
+        <li class="skill d-unpark">
+          <span class="gutter" aria-hidden="true" title="Draft: unpark">^</span>
+          <span class="check"><input type="checkbox" checked aria-label="design-brief"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">design-brief</span> <span class="draft-note">Unpark drafted</span></div>
+            <p class="skill-desc">Turns a short brief or a set of references into a DESIGN.md your agents follow: audience, tone, palette, type and layout rules.</p>
+            <button class="btn-link read-more" data-open="sheet-reader-parked">Read more (from the park store)</button>
+          </div>
+          <div class="skill-side">
+            <span class="chip chip-parked">Parked by hand</span>
+            <button class="btn btn-sm">Undo</button>
+          </div>
+        </li>
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" aria-label="reference-design-contract"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">reference-design-contract</span></div>
+            <p class="skill-desc">Extracts a design contract from reference screenshots or sites: the rules a new screen must keep to look like it belongs.</p>
+            <button class="btn-link read-more" data-open="sheet-reader-remote">Read more</button>
+          </div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span></div>
+        </li>
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" disabled aria-label="pptx-html-fidelity-audit"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">pptx-html-fidelity-audit</span></div>
+            <p class="skill-desc">Audits an HTML deck against its PPTX source for layout and text fidelity. Needs python-pptx.</p>
+            <button class="btn-link read-more" data-open="sheet-reader-remote">Read more</button>
+          </div>
+          <div class="skill-side">
+            <span class="chip chip-unmanaged">Not managed</span>
+            <button class="btn btn-sm" data-open="dlg-adopt">Adopt</button>
+          </div>
+          <div class="issue">
+            <p class="small muted">A folder with this name already exists in <code>~/.claude/skills</code> and hashstack did not put it there, so it won't install over it. Adopt lets hashstack manage that copy at this pin; or rename yours and tick this one.</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- astryx -->
+    <section class="source" aria-label="Astryx">
+      <div class="source-head">
+        <input type="checkbox" aria-label="Select all from Astryx (1)">
+        <span class="source-name">Astryx</span>
+        <span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream</button></span>
+        <div class="source-meta"><span><span class="k">Licence</span>MIT</span><span><span class="k">Pinned at</span><code>a04378d</code></span></div>
+        <div class="needs"><span class="need-label">Needs</span><span class="need-miss">The Astryx CLI: <code>astryx</code> not found on PATH</span><a href="#" class="small">How to install</a></div>
+      </div>
+      <ul class="skills">
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" aria-label="astryx"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">astryx</span></div>
+            <p class="skill-desc">Points the agent at the Astryx design system CLI to generate and check components against your system.</p>
+            <button class="btn-link read-more" data-open="sheet-reader-remote">Read more</button>
+          </div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span></div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- ui-ux-pro-max: drafts + near-duplicate -->
+    <section class="source" aria-label="UI UX Pro Max">
+      <div class="source-head">
+        <input type="checkbox" class="draft-check" data-indeterminate aria-label="Select all from UI UX Pro Max (4), 2 selected">
+        <span class="source-name">UI UX Pro Max</span>
+        <span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream (7)</button></span>
+        <div class="source-meta"><span><span class="k">Licence</span>MIT</span><span><span class="k">Pinned at</span><code>8b1c526</code></span><span class="faint">Descriptions read at the pin, cached</span></div>
+        <div class="needs"><span class="need-label">Needs</span><span class="need-ok">Python 3 on PATH: 3.13.1 found</span></div>
+      </div>
+      <ul class="skills">
+        <li class="skill d-add">
+          <span class="gutter" aria-hidden="true" title="Draft: install">+</span>
+          <span class="check"><input type="checkbox" class="draft-check" checked aria-label="ui-ux-pro-max"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">ui-ux-pro-max</span> <span class="draft-note">Install drafted</span></div>
+            <p class="skill-desc">UI/UX design intelligence for web, mobile, and desktop. This skill should be used when designing, building, reviewing, or fixing interfaces, including pages, components, design systems, accessibility, interaction, responsive layout, typography, color, charts, and stack-specific UI implementation. Searchable local data: 80 searchable styles (51 active), 194 product palettes and reasoning profiles&hellip;</p>
+            <button class="btn-link read-more" data-open="sheet-reader-remote">Read more</button>
+          </div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span><span class="chip chip-plain">Similar</span></div>
+          <div class="issue">
+            <div class="callout">
+              <span class="callout-mark"></span>
+              <div>
+                <b>Overlaps frontend-design</b> <span class="muted">(descriptions 58% alike).</span> Both give general design direction; with both on, your agent gets two style guides that can disagree. Usually keep one.
+                <div class="actions">
+                  <button class="btn btn-sm">Untick ui-ux-pro-max</button>
+                  <button class="btn btn-sm">Park frontend-design instead</button>
+                  <button class="btn btn-sm btn-ghost">Keep both</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </li>
+        <li class="skill d-add">
+          <span class="gutter" aria-hidden="true" title="Draft: install">+</span>
+          <span class="check"><input type="checkbox" class="draft-check" checked aria-label="design-system"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">design-system</span> <span class="draft-note">Install drafted</span></div>
+            <p class="skill-desc">Token architecture, component specifications, and slide generation. Three-layer tokens (primitive&rarr;semantic&rarr;component), CSS variables, spacing/typography scales, component specs, strategic slide creation. Use for design tokens, systematic design, brand-compliant presentations.</p>
+            <button class="btn-link read-more" data-open="sheet-reader-remote">Read more</button>
+          </div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span></div>
+        </li>
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" aria-label="ui-styling"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">ui-styling</span></div>
+            <p class="skill-desc">Create beautiful, accessible user interfaces with shadcn/ui components (built on Radix UI + Tailwind), Tailwind CSS utility-first styling, and canvas-based visual designs. Use when building user interfaces, implementing design systems, creating responsive layouts, adding accessible components&hellip;</p>
+            <button class="btn-link read-more" data-open="sheet-reader-remote">Read more</button>
+          </div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span></div>
+        </li>
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" aria-label="banner-design"></span>
+          <div>
+            <div class="skill-line"><span class="skill-name">banner-design</span></div>
+            <p class="skill-desc">Design banners for social media, ads, website heroes, creative assets, and print. Multiple art direction options with optional generated or supplied visuals. Actions: design, create, generate banner. Platforms: Facebook, Twitter/X, LinkedIn, YouTube, Instagram, Google Display, website hero, print.</p>
+            <button class="btn-link read-more" data-open="sheet-reader-remote">Read more</button>
+          </div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span></div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- stitch: descriptions not fetched, same-folder pair (illustrative) -->
+    <section class="source" aria-label="Stitch skills">
+      <div class="source-head">
+        <input type="checkbox" aria-label="Select all from Stitch skills (6)">
+        <span class="source-name">Stitch skills</span>
+        <span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream</button></span>
+        <div class="source-meta"><span><span class="k">Licence</span>Apache-2.0</span><span><span class="k">Pinned at</span><code>953d8f8</code></span></div>
+        <div class="needs"><span class="need-label">Needs</span><span class="muted">The Stitch MCP server and a Stitch API key, set up in your agent.</span><span class="faint small">Can't be checked from here.</span><a href="#" class="small">Setup docs</a></div>
+        <div class="source-note callout"><span class="callout-mark"></span><div>Descriptions for these six aren't fetched yet. <button class="btn btn-sm">Fetch from google-labs-code/stitch-skills at 953d8f8</button> <span class="faint tiny">Reads the listing once and caches it by commit; nothing is installed.</span></div></div>
+      </div>
+      <ul class="skills">
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" aria-label="stitch::generate-design"></span>
+          <div><div class="skill-line"><span class="skill-name">stitch::generate-design</span></div><p class="skill-desc none">No description yet.</p><button class="btn-link read-more" data-open="sheet-reader-remote">Read the SKILL.md at 953d8f8</button></div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span></div>
+        </li>
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" aria-label="design-md"></span>
+          <div><div class="skill-line"><span class="skill-name">design-md</span> <span class="chip chip-plain">Shares a folder</span></div><p class="skill-desc none">No description yet.</p><button class="btn-link read-more" data-open="sheet-reader-remote">Read the SKILL.md at 953d8f8</button></div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span></div>
+          <div class="issue">
+            <p class="small muted">Installs into the folder <code>design-md</code>, the same as <b>design-md</b> from Open Design's upstream list. Only one can be installed, so ticking this one unticks that one, and the steps say which was kept.</p>
+          </div>
+        </li>
+        <li class="skill">
+          <span class="gutter" aria-hidden="true"></span>
+          <span class="check"><input type="checkbox" aria-label="stitch::manage-design-system"></span>
+          <div><div class="skill-line"><span class="skill-name">stitch::manage-design-system</span></div><p class="skill-desc none">No description yet.</p><button class="btn-link read-more" data-open="sheet-reader-remote">Read the SKILL.md at 953d8f8</button></div>
+          <div class="skill-side"><span class="chip chip-absent">Not installed</span></div>
+        </li>
+      </ul>
+      <details class="more-skills">
+        <summary class="disclose">3 more: enhance-prompt, stitch-loop, stitch::react-components</summary>
+        <ul class="skills">
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" aria-label="enhance-prompt"></span><div><span class="skill-name">enhance-prompt</span><p class="skill-desc none">No description yet.</p><button class="btn-link read-more" data-open="sheet-reader-remote">Read the SKILL.md at 953d8f8</button></div><div class="skill-side"><span class="chip chip-absent">Not installed</span></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" aria-label="stitch-loop"></span><div><span class="skill-name">stitch-loop</span><p class="skill-desc none">No description yet.</p><button class="btn-link read-more" data-open="sheet-reader-remote">Read the SKILL.md at 953d8f8</button></div><div class="skill-side"><span class="chip chip-absent">Not installed</span></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" aria-label="stitch::react-components"></span><div><span class="skill-name">stitch::react-components</span><p class="skill-desc none">No description yet.</p><button class="btn-link read-more" data-open="sheet-reader-remote">Read the SKILL.md at 953d8f8</button></div><div class="skill-side"><span class="chip chip-absent">Not installed</span></div></li>
+        </ul>
+      </details>
+    </section>
+
+    <div class="manual-box">
+      <div class="spread"><span><span class="chip chip-plain">Listed</span> <b>Open Design app</b></span><a href="#" class="small">github.com/nexu-io/open-design</a></div>
+      <p class="small muted">A desktop app, not a skill set. Its standalone skills are offered above.</p>
+    </div>
+  </article>
+
+  <!-- ---------- Coding workflow ---------- -->
+  <article class="category is-on has-draft" id="cat-coding" aria-labelledby="cat-coding-t">
+    <div class="cat-head">
+      <div>
+        <h2 class="cat-title" id="cat-coding-t">Coding workflow</h2>
+        <p class="cat-q">Do you build software features beyond quick scripts?</p>
+        <p class="cat-desc">Spec-driven development: write specs, implement in passes, review, refactor clean, write docs and tests.</p>
+      </div>
+      <div class="cat-controls">
+        <label class="sr-only" for="coding-preset">Coding workflow preset</label>
+        <select class="select" id="coding-preset"><option>dzhng/skills workflow (recommended)</option><option selected>Custom: 10 skills (draft)</option><option>Off</option></select>
+        <div class="mode-line"><span><span class="was">dzhng/skills workflow</span> &nbsp;Custom, 10</span><button class="btn-link" data-open="dlg-compare">Compare presets</button></div>
+      </div>
+    </div>
+    <div class="cat-tools"><span class="grp"><span>Whole category</span><button class="btn btn-sm">Select all 11</button><button class="btn btn-sm">Deselect all</button></span></div>
+    <section class="source" aria-label="dzhng/skills">
+      <div class="source-head">
+        <input type="checkbox" data-indeterminate aria-label="Select all from dzhng/skills (11), 10 selected">
+        <span class="source-name">dzhng/skills</span>
+        <span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream</button></span>
+        <div class="source-meta"><span><span class="k">Licence</span>MIT</span><span><span class="k">Pinned at</span><code>c363ed3</code></span></div>
+      </div>
+      <ul class="skills">
+        <li class="skill">
+          <span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="write-spec"></span>
+          <div><span class="skill-name">write-spec</span><p class="skill-desc">Break large features into independently verifiable, human-reviewable slices under a feature directory in specs/. Use for risky or multi-step feature work that needs upfront questioning, API seams, browser-playable checkpoints&hellip;</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div>
+          <div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Park</button></div>
+        </li>
+        <li class="skill">
+          <span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="code-review"></span>
+          <div><span class="skill-name">code-review</span><p class="skill-desc">Review changed code for naming, stale references, unnecessary complexity, and comment quality. Use after completing implementation work, before committing, or when the user asks to review or audit code.</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div>
+          <div class="skill-side"><span class="chip chip-installed">Installed</span><span class="chip chip-unmanaged">Same name</span><button class="btn btn-sm">Park</button></div>
+          <div class="issue">
+            <div class="callout callout-danger"><span class="callout-mark"></span><div>
+              <b>Claude sees two skills called code-review.</b> The plugin <code>code-review@claude-plugins-official</code> has its own <code>code-review:code-review</code> (it reviews a pull request; this one reviews a local diff). Claude picks between them by description.
+              <div class="actions"><button data-open="dlg-generic-steps" class="btn btn-sm">Turn the plugin off</button><button class="btn btn-sm">Untick this skill</button><button class="btn btn-sm btn-ghost">Keep both, they differ</button></div>
+            </div></div>
+          </div>
+        </li>
+        <li class="skill d-park">
+          <span class="gutter" title="Draft: park">&minus;</span><span class="check"><input type="checkbox" class="draft-check" aria-label="explore-unknowns"></span>
+          <div><div class="skill-line"><span class="skill-name">explore-unknowns</span> <span class="draft-note">Park drafted</span></div><p class="skill-desc">Guide the user through a quadrant walk that maps the unknowns of a task: open by listing the known knowns, then work through known unknowns, unknown knowns, and unknown unknowns one stage at a time&hellip;</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div>
+          <div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Undo</button></div>
+        </li>
+      </ul>
+      <details class="more-skills" open>
+        <summary class="disclose">8 more, all installed</summary>
+        <ul class="skills">
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="implement-spec"></span><div><span class="skill-name">implement-spec</span><p class="skill-desc">Implement an existing spec through committed passes. Use for long or multi-pass specs that need maintenance checkpoints to periodically clean code, handoffs, priorities, and plan bloat before drift accumulates.</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Park</button></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="close-spec"></span><div><span class="skill-name">close-spec</span><p class="skill-desc">When a spec under specs/&lt;feature&gt;/ is done shipping, archive it to specs/done/ and rewrite it from a build-plan into a durable rationale: the why, the principles, the invariants.</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Park</button></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="review"></span><div><span class="skill-name">review</span><p class="skill-desc">Closeout pass on a finished substantive change: sequence refactor-change (shape), code-review (diff), and write-docs (docs) so all three run, in the order where each feeds the next.</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Park</button></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="refactor-change"></span><div><span class="skill-name">refactor-change</span><p class="skill-desc">Refactor cleanly instead of layering sediment. Use for rename requests, stale or misleading names, legacy leftovers, changed scope, or when a change reveals duplicated concepts&hellip;</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Park</button></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="write-docs"></span><div><span class="skill-name">write-docs</span><p class="skill-desc">Write and edit project docs (README/markdown) as a glossary of principles, not a mirror of the code. Use when creating or revising a README&hellip;</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><span class="chip chip-behind">Behind pin</span><button class="btn btn-sm" data-open="dlg-generic-steps">Update</button><button class="btn btn-sm">Park</button></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="write-tests"></span><div><span class="skill-name">write-tests</span><p class="skill-desc">Write tests that pin real behavior instead of implementation details, config values, or lucky samples. Use when adding tests for new behavior, writing a regression test, fixing a brittle or flaky test&hellip;</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Park</button></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="screenshot-critique"></span><div><span class="skill-name">screenshot-critique</span><p class="skill-desc">Use the unprimed sub agent as a second set of eyes before accepting visual work; primed eyes pass defects fresh eyes catch.</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Park</button></div></li>
+          <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="compare-screenshots"></span><div><span class="skill-name">compare-screenshots</span><p class="skill-desc">Compare screenshots against the intended design, distinguishing approved references from historical baselines. Use for iterative implementation matching, before/after visual review&hellip;</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><button class="btn btn-sm">Park</button></div></li>
+        </ul>
+      </details>
+    </section>
+  </article>
+
+  <!-- ---------- off categories, collapsed ---------- -->
+  <details class="category cat-collapsed" id="cat-hardware">
+    <summary>
+      <span><span class="cat-title serif">Hardware / PCB</span><br><span class="cat-q">Do you do electronics, PCB design, or embedded work?</span></span>
+      <span class="row-flex"><span class="chip chip-plain">Off</span><span class="small muted">3 presets</span></span>
+    </summary>
+    <p class="cat-desc">KiCad schematic and PCB review, EMC pre-compliance, SPICE, BOM and parts sourcing; firmware simulation.</p>
+    <div class="cat-tools"><select class="select" aria-label="Hardware preset"><option>Off</option><option>kicad-happy (recommended), 6 skills</option><option>Wokwi simulation, 4 skills</option><option>kicad-happy + Wokwi + board debugger, 10 skills + 1 by hand</option></select><button class="btn-link" data-open="dlg-compare">Compare presets</button></div>
+    <section class="source">
+      <div class="source-head"><input type="checkbox" aria-label="Select all from kicad-happy (11)"><span class="source-name">aklofas/kicad-happy</span><span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream</button></span>
+        <div class="source-meta"><span><span class="k">Licence</span>MIT</span><span><span class="k">Pinned at</span><code>6b9767e</code></span><span>11 skills, descriptions not fetched yet</span></div></div>
+    </section>
+    <section class="source">
+      <div class="source-head"><input type="checkbox" aria-label="Select all from wokwi (4)"><span class="source-name">wokwi/skills</span><span class="source-links"></span>
+        <div class="source-meta"><span><span class="k">Licence</span>MIT</span><span><span class="k">Pinned at</span><code>9088be3</code></span></div>
+        <div class="needs"><span class="need-label">Needs</span><span class="need-ok">wokwi-cli 0.29+: 0.31.0 found</span><span class="need-miss">WOKWI_CLI_TOKEN not set in your shell</span></div></div>
+    </section>
+    <div class="manual-box"><div class="spread"><span><span class="chip chip-plain">By hand</span> <b>embedded-debugger-mcp</b> <span class="faint small">MIT</span></span><a href="#" class="small">Install guide</a></div><p class="small muted">Flash and debug real boards over probe-rs: follow the README to add the MCP server to your agent. Part of the board debugger preset.</p></div>
+  </details>
+
+  <details class="category cat-collapsed" id="cat-academic">
+    <summary><span><span class="cat-title serif">Academic / thesis</span><br><span class="cat-q">Are you writing a thesis, paper, or doing academic research?</span></span><span class="row-flex"><span class="chip chip-plain">Off</span><span class="small muted">thesis-skills, 7 skills</span></span></summary>
+    <p class="cat-desc">Thesis writing, literature review, research design, citations, LaTeX, presentations, PDF conversion.</p>
+  </details>
+
+  <details class="category cat-collapsed" id="cat-scraping">
+    <summary><span><span class="cat-title serif">Web scraping &amp; data</span><br><span class="cat-q">Do you scrape websites or collect web data?</span></span><span class="row-flex"><span class="chip chip-plain">Off</span><span class="small need-miss">Python 3.10+ with scrapling</span></span></summary>
+    <p class="cat-desc">Scraping that escalates from plain fetches to stealth browsers, through Scrapling.</p>
+  </details>
+
+  <div class="category cat-collapsed" id="cat-release">
+    <div class="spread"><span><span class="cat-title serif">Release &amp; deploy</span><br><span class="cat-desc">Per-platform release toolkits (Linux channels, macOS notarization, Windows package managers, Android, web). Tracked for a future release.</span></span><span class="chip chip-plain">Coming soon</span></div>
+  </div>
+</section>
+
+<!-- ================================================================ AGENTS -->
+<section class="view" data-view="agents" hidden>
+  <div class="view-head">
+    <h1>Agents</h1>
+    <p>The coding agents on this machine, whether they're signed in, and whether their rule file carries hashstack's core rules.</p>
+  </div>
+  <div class="panel">
+    <div class="panel-row">
+      <div class="row-flex"><span class="agent-logo">C</span><div><div class="title">Claude Code</div><div class="facts"><span><span class="k">Rules</span><span class="state-ok">Wired</span> in <code>~/.claude/CLAUDE.md</code></span><span><span class="k">Signed in</span>Yes</span></div></div></div>
+      <div class="row-flex"><button class="btn btn-sm" data-open="dlg-rewire">Refresh rules</button></div>
+    </div>
+    <div class="panel-row">
+      <div class="row-flex"><span class="agent-logo">X</span><div><div class="title">Codex</div><div class="facts"><span><span class="k">Rules</span><span class="state-bad">Not wired</span> in <code>~/.codex/AGENTS.md</code></span><span><span class="k">Signed in</span><span class="state-bad">No</span>: run <code>codex login</code> <button class="btn-link">Copy</button></span></div></div></div>
+      <div class="row-flex"><button class="btn btn-sm btn-primary" data-open="dlg-rewire">Wire Codex</button></div>
+    </div>
+    <div class="panel-row">
+      <div class="row-flex"><span class="agent-logo">G</span><div><div class="title">Gemini CLI</div><div class="facts"><span><span class="k">Rules</span><span class="state-ok">Wired</span> in <code>~/.gemini/GEMINI.md</code></span><span><span class="k">Signed in</span>Yes</span></div></div></div>
+      <div class="row-flex"><button class="btn btn-sm" data-open="dlg-rewire">Refresh rules</button></div>
+    </div>
+    <div class="panel-row">
+      <div class="row-flex"><span class="agent-logo">Cu</span><div><div class="title">Cursor</div><div class="facts"><span><span class="k">Rules</span>Live in each project; nothing to wire globally</span></div></div></div>
+      <span></span>
+    </div>
+  </div>
+  <details class="stack-y">
+    <summary class="disclose small muted">10 more agents you can install</summary>
+    <div class="panel">
+      <div class="panel-row"><div><div class="title">Antigravity (agy)</div><div class="sub">Google's agent IDE and CLI. <a href="#">Docs</a></div></div><button class="btn btn-sm" data-open="dlg-generic-steps">Install</button></div>
+      <div class="panel-row"><div><div class="title">OpenCode</div><div class="sub">Open-source terminal agent. <a href="#">Docs</a></div></div><span class="small muted">Install from its docs</span></div>
+    </div>
+  </details>
+
+  <h2 class="section-title stack-y-lg">Rule files</h2>
+  <p class="section-lede">What gets written into each agent's rule file, in order. Updates replace the core; they never touch your overlay.</p>
+  <div class="panel">
+    <div class="panel-row"><div><div class="title">Core rules <span class="faint small">783 tokens</span></div><div class="sub">Shipped with hashstack, read at its current version.</div></div><button class="btn btn-sm" data-open="dlg-core">View</button></div>
+    <div class="panel-row"><div><div class="title">Your overlay <span class="faint small">142 tokens</span></div><div class="sub"><code>~/.config/hashstack/overlay/AGENTS.md</code>, personal rules that updates never touch.</div></div><div class="row-flex"><button class="btn btn-sm" data-open="dlg-overlay">View and edit</button></div></div>
+  </div>
+</section>
+
+<!-- ================================================================ SKILLS -->
+<section class="view" data-view="skills" hidden>
+  <div class="view-head">
+    <h1>Skills</h1>
+    <p>Every skill any agent can see, in your home folder and the project folders you've added: who owns it, who reads it, and what it costs each session.</p>
+  </div>
+
+  <div class="callout callout-draft stack-y">
+    <span class="callout-mark"></span>
+    <div><b>A plugin update brought back a skill you parked.</b> <code>beta</code> from fixture-plugin is active again.
+      <div class="actions"><button data-open="dlg-generic-steps" class="btn btn-sm">Park it again</button><button class="btn btn-sm btn-ghost">Keep it</button></div></div>
+  </div>
+
+  <div class="filters stack-y">
+    <input class="input" type="search" placeholder="Search names and descriptions" aria-label="Search skills">
+    <select class="select" aria-label="Agent"><option>All agents</option><option>claude</option><option>codex</option><option>gemini</option></select>
+    <select class="select" aria-label="Owner"><option>All owners</option><option>Category</option><option>Connector</option><option>Plugin</option><option>Not picked</option><option>Yours</option></select>
+    <select class="select" aria-label="State"><option>All states</option><option>Active</option><option>Parked</option><option>Came back</option><option>Broken link</option></select>
+    <select class="select" aria-label="Folder"><option>Home and projects</option><option>Home only</option><option>~/code/site</option></select>
+    <label class="row-flex small"><input type="checkbox"> Duplicates</label>
+    <label class="row-flex small"><input type="checkbox"> Behind pin</label>
+  </div>
+
+  <div class="panel">
+    <div class="bulkbar"><b>2 selected</b><button class="btn btn-sm">Park 2</button><button data-open="dlg-generic-steps" class="btn btn-sm btn-danger">Delete 2</button><button class="btn-link">Clear</button><span class="grow"></span><span class="small muted">Both go to the staged bar first.</span></div>
+    <table class="table">
+      <thead><tr><th><input type="checkbox" data-indeterminate aria-label="Select all shown"></th><th><button>Name</button></th><th><button>Owner</button></th><th>Read by</th><th class="num" aria-sort="descending"><button>Tokens &darr;</button></th><th><button>State</button></th></tr></thead>
+      <tbody>
+        <tr class="selected"><td class="c-check"><input type="checkbox" checked aria-label="select release-notes"></td><td class="c-name"><button class="btn-link skill-name" data-open="sheet-reader">release-notes</button><div class="tiny state-bad">Duplicate in <code>.agents</code> and <code>.claude</code></div><div class="tiny muted">Draft release notes from merged pull requests.</div></td><td class="c-owner" data-label="Owner">Yours</td><td class="c-readers" data-label="Read by"><span class="readers"><span>C</span><span class="unconfirmed">G</span></span></td><td class="num c-tokens" data-label="Tokens">44</td><td class="c-state"><span class="chip chip-installed">Active</span></td></tr>
+        <tr><td class="c-check"><input type="checkbox" aria-label="select frontend-design"></td><td class="c-name"><button class="btn-link skill-name" data-open="sheet-reader">frontend-design</button><div class="tiny state-bad">Conflict with plugin frontend-design</div><div class="tiny muted">Guidance for distinctive, intentional visual design&hellip;</div></td><td class="c-owner" data-label="Owner">Design</td><td class="c-readers" data-label="Read by"><span class="readers"><span>C</span><span>X</span><span>G</span></span></td><td class="num c-tokens" data-label="Tokens">41</td><td class="c-state"><span class="chip chip-installed">Active</span></td></tr>
+        <tr class="selected"><td class="c-check"><input type="checkbox" checked aria-label="select changelog-writer"></td><td class="c-name"><button class="btn-link skill-name" data-open="sheet-reader">changelog-writer</button><div class="tiny muted">Similar to release-notes (71%)</div></td><td class="c-owner" data-label="Owner">Yours</td><td class="c-readers" data-label="Read by"><span class="readers"><span>C</span></span></td><td class="num c-tokens" data-label="Tokens">24</td><td class="c-state"><span class="chip chip-installed">Active</span></td></tr>
+        <tr><td class="c-check"><input type="checkbox" aria-label="select unslop"></td><td class="c-name"><button class="btn-link skill-name" data-open="sheet-reader">unslop</button></td><td class="c-owner" data-label="Owner">Design</td><td class="c-readers" data-label="Read by"><span class="readers"><span>C</span><span>X</span><span>G</span></span></td><td class="num c-tokens" data-label="Tokens">37</td><td class="c-state"><span class="chip chip-behind">Behind pin</span></td></tr>
+        <tr><td class="c-check"><input type="checkbox" aria-label="select design-brief"></td><td class="c-name"><button class="btn-link skill-name" data-open="sheet-reader-parked">design-brief</button></td><td class="c-owner" data-label="Owner">Design</td><td class="c-readers" data-label="Read by"><span class="faint small">No agent</span></td><td class="num c-tokens" data-label="Tokens">0</td><td class="c-state"><span class="chip chip-parked">Parked</span></td></tr>
+        <tr><td class="c-check"><input type="checkbox" aria-label="select site-deploy"></td><td class="c-name"><button class="btn-link skill-name" data-open="sheet-reader">site-deploy</button><div class="tiny muted">In ~/code/site</div></td><td class="c-owner" data-label="Owner">Yours</td><td class="c-readers" data-label="Read by"><span class="readers"><span>X</span><span>G</span></span></td><td class="num c-tokens" data-label="Tokens">17</td><td class="c-state"><span class="chip chip-installed">Active</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted stack-y">6 of 31 skills shown.</p>
+
+  <div class="two-col stack-y-lg">
+    <div>
+      <h2 class="section-title">Claude plugins</h2>
+      <div class="panel">
+        <div class="panel-row"><div><div class="title mono">frontend-design@claude-plugins-official <span class="faint small">1.1.1</span></div><div class="sub state-bad">Conflicts with the Design pick frontend-design. <button class="btn-link" data-jump="cat-design">Show</button></div></div><div class="row-flex"><button data-open="dlg-generic-steps" class="switch" role="switch" aria-checked="true" aria-label="frontend-design plugin on"></button></div></div>
+        <div class="panel-row"><div><div class="title mono">code-review@claude-plugins-official <span class="faint small">1.0.4</span></div><div class="sub">Its skills can't be parked one by one: Claude reads them from the marketplace folder. Turn the plugin off instead.</div></div><div class="row-flex"><button data-open="dlg-generic-steps" class="btn btn-sm">Update to 1.0.6</button><button data-open="dlg-generic-steps" class="switch" role="switch" aria-checked="true" aria-label="code-review plugin on"></button></div></div>
+      </div>
+    </div>
+    <div>
+      <h2 class="section-title">Project folders</h2>
+      <div class="panel">
+        <div class="panel-row"><div><div class="title mono">~/code/site</div><div class="sub">3 skills, 1 trial install (Design: Astryx)</div></div><button data-open="dlg-generic-steps" class="btn btn-sm">Remove from list</button></div>
+        <div class="panel-row"><div class="row-flex grow"><input class="input grow" placeholder="/path/to/a/project" aria-label="Project folder"></div><button data-open="dlg-generic-steps" class="btn btn-sm">Add folder</button></div>
+      </div>
+      <h2 class="section-title stack-y-lg">Deleted skills</h2>
+      <div class="panel">
+        <div class="panel-row"><div><div class="title mono">~/.gemini/skills/commit-style</div><div class="sub">Deleted 2026-12-15 12:37, backup kept</div></div><button class="btn btn-sm" data-open="dlg-generic-steps">Restore</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ CONNECTORS -->
+<section class="view" data-view="connectors" hidden>
+  <div class="view-head">
+    <h1>Connectors</h1>
+    <p>The author's own apps that plug into your agents. They're never part of a category and never turned on for you.</p>
+  </div>
+  <div class="stack-y-lg">
+    <article class="category is-on">
+      <div class="spread"><h2 class="cat-title">Android Agent Lab</h2><button class="switch" role="switch" aria-checked="true" aria-label="Android Agent Lab connected" data-open="dlg-generic-steps"></button></div>
+      <p class="cat-q">Do your agents test on Android devices or emulators?</p>
+      <p class="cat-desc">Share Android phones and emulators between agent threads: ADB claims, serialized commands, browser emulator previews.</p>
+      <section class="source">
+        <div class="source-head"><span></span><span class="source-name">hashimkarim/android-agent-lab</span><span class="source-links"><button class="btn-link" data-open="sheet-upstream">Everything upstream</button></span>
+          <div class="source-meta"><span><span class="k">Licence</span>MIT</span><span><span class="k">Pinned at</span><code>79b6d84</code></span><span>2 of 2 installed</span></div></div>
+        <ul class="skills">
+          <li class="skill"><span class="gutter"></span><span></span><div><span class="skill-name">adb-coordination</span><p class="skill-desc">Coordinate live Android phones, tablets, and emulators across Codex, Claude Code, and T3 Code threads with shared ADB claims, serialized commands, previews, and handoffs.</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><span class="faint tiny">31 tokens</span></div></li>
+          <li class="skill"><span class="gutter"></span><span></span><div><span class="skill-name">android-agent-lab-projects</span><p class="skill-desc">Add or reopen local Gradle projects in Android Agent Lab using its global command.</p><button class="btn-link read-more" data-open="sheet-reader">Read more</button></div><div class="skill-side"><span class="chip chip-installed">Installed</span><span class="faint tiny">19 tokens</span></div></li>
+        </ul>
+      </section>
+    </article>
+    <article class="category">
+      <div class="spread"><h2 class="cat-title">themespace</h2><button data-open="dlg-generic-steps" class="btn btn-sm">Mark as connected</button></div>
+      <p class="cat-q">Do you want agents to build UI in your own design system?</p>
+      <p class="cat-desc">Design a palette and design system once, export it everywhere, including a DESIGN.md + tokens package your agents can follow.</p>
+      <div class="manual-box"><span class="chip chip-plain">By hand</span> <span class="small muted">Design or remix a theme at themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file.</span> <a href="#" class="small">themespace.app</a></div>
+    </article>
+    <article class="category">
+      <div class="spread"><h2 class="cat-title">AgenticDriver</h2><button data-open="dlg-generic-steps" class="btn btn-sm">Mark as connected</button></div>
+      <p class="cat-q">Are you building an app that should run on your users' own agents?</p>
+      <p class="cat-desc">One SDK for apps to run work on model APIs or on the agent CLIs you already have installed (Codex, Claude Code, Gemini CLI).</p>
+      <div class="manual-box"><span class="chip chip-plain">By hand</span> <span class="small muted">For app builders: <code>npm install @agenticdriver/sdk</code>.</span> <a href="#" class="small">Docs</a></div>
+    </article>
+  </div>
+</section>
+
+<!-- ================================================================ PROFILES -->
+<section class="view" data-view="profiles" hidden>
+  <div class="view-head">
+    <h1>Profiles &amp; backups</h1>
+    <p>A profile is a full setup: rule files, categories, parks and plugin switches. Switching swaps them and shows the steps first.</p>
+  </div>
+  <div class="row-flex stack-y">
+    <button class="btn" data-open="dlg-generic-steps">Save current as a new profile</button>
+    <button data-open="dlg-generic-steps" class="btn">New from current, don't switch</button>
+    <button data-open="dlg-generic-steps" class="btn">New empty profile</button>
+  </div>
+  <div class="panel stack-y">
+    <div class="panel-row">
+      <div><div class="title">work <span class="chip chip-installed">Active</span></div>
+        <div class="facts"><span><span class="k">Rule files</span>claude, codex, gemini</span><span><span class="k">Categories</span>Design (Custom, 3), Coding workflow</span><span><span class="k">Parks</span>1 by hand</span><span><span class="k">Plugins</span>2 on</span></div></div>
+      <div class="row-flex"><button data-open="dlg-generic-steps" class="btn btn-sm">Save changes into it</button></div>
+    </div>
+    <div class="panel-row">
+      <div><div class="title">thesis</div>
+        <div class="facts"><span><span class="k">Rule files</span>claude</span><span><span class="k">Categories</span>Academic / thesis, Web scraping</span><span><span class="k">Plugins</span>frontend-design off</span></div></div>
+      <div class="row-flex"><button class="btn btn-sm" data-open="dlg-generic-steps">Switch</button><button data-open="dlg-generic-steps" class="btn btn-sm btn-ghost btn-danger">Remove</button></div>
+    </div>
+    <div class="panel-row">
+      <div><div class="title">Minimal <span class="chip chip-plain">Example</span></div>
+        <div class="facts"><span>Every category and connector off; hand parks released.</span></div></div>
+      <div class="row-flex"><button class="btn btn-sm" data-open="dlg-generic-steps">Switch</button></div>
+    </div>
+  </div>
+
+  <h2 class="section-title stack-y-lg">Rule-file backups</h2>
+  <div class="spread"><p class="section-lede">Taken before every write that touches rule or settings files, and whenever you ask.</p><button class="btn btn-sm" data-open="dlg-backup">Back up now</button></div>
+  <div class="panel">
+    <div class="panel-row"><div><div class="title mono">2026-12-15 09:12</div><div class="sub">8 files, before Apply (Design: Custom)</div></div><button class="btn btn-sm" data-open="dlg-generic-steps">Restore</button></div>
+    <div class="panel-row"><div><div class="title mono">2026-12-14 18:40</div><div class="sub">8 files, before switching to work</div></div><button class="btn btn-sm" data-open="dlg-generic-steps">Restore</button></div>
+    <div class="panel-row"><div><div class="title mono">2026-12-11 10:02</div><div class="sub">6 files, by hand</div></div><button class="btn btn-sm" data-open="dlg-generic-steps">Restore</button></div>
+  </div>
+</section>
+
+<!-- ================================================================ UPDATES -->
+<section class="view" data-view="updates" hidden>
+  <div class="view-head">
+    <h1>Updates</h1>
+    <p>hashstack itself, the skills that are behind their pin, and Claude plugins. Every update shows its steps first.</p>
+  </div>
+  <div class="panel">
+    <div class="panel-row"><div><div class="title">hashstack</div><div class="sub">3 commits behind origin/main. Updating pulls, rewires rule files, reapplies your categories and recounts skills behind.</div></div><button class="btn btn-primary btn-sm" data-open="dlg-generic-steps">Update hashstack</button></div>
+  </div>
+  <div class="spread stack-y-lg"><h2 class="section-title">Skills behind their pin <span class="faint small">4</span></h2><button class="btn btn-sm" data-open="dlg-generic-steps">Update all 4</button></div>
+  <div class="panel">
+    <div class="panel-row"><div><div class="title mono">unslop</div><div class="sub">Design. Installed <code>71c2e09</code>, pin <code>896748a</code>. Local edits are replaced.</div></div><button data-open="dlg-generic-steps" class="btn btn-sm">Update</button></div>
+    <div class="panel-row"><div><div class="title mono">design-brief</div><div class="sub">Design, parked. It stays parked after the update.</div></div><button data-open="dlg-generic-steps" class="btn btn-sm">Update</button></div>
+    <div class="panel-row"><div><div class="title mono">write-docs</div><div class="sub">Coding workflow. Installed <code>a1d0e7c</code>, pin <code>c363ed3</code>.</div></div><button data-open="dlg-generic-steps" class="btn btn-sm">Update</button></div>
+    <div class="panel-row"><div><div class="title mono">release-notes</div><div class="sub">Yours, tracked from a skills-cli source, no pin.</div></div><button data-open="dlg-generic-steps" class="btn btn-sm">Update from upstream</button></div>
+  </div>
+  <h2 class="section-title stack-y-lg">Claude plugins</h2>
+  <div class="panel">
+    <div class="panel-row"><div><div class="title mono">code-review@claude-plugins-official</div><div class="sub">1.0.4 to 1.0.6. Skills you parked from it are parked again afterwards.</div></div><button data-open="dlg-generic-steps" class="btn btn-sm">Update</button></div>
+  </div>
+</section>
+
+<!-- ================================================================ DEPLOY -->
+<section class="view" data-view="deploy" hidden>
+  <div class="view-head">
+    <h1>Deploy targets</h1>
+    <p>Where your projects ship, written to DEPLOY.md so agents know how to deploy. Secrets are named, never stored: each one points at where it lives.</p>
+  </div>
+  <div class="spread stack-y"><span></span><button class="btn btn-primary btn-sm" data-open="dlg-target">Add target</button></div>
+  <div class="panel">
+    <div class="panel-row">
+      <div><div class="title">home-server <span class="chip chip-plain">ssh</span></div>
+        <div class="facts"><span><span class="k">Where</span><code>deploy@10.0.0.4:22</code></span><span><span class="k">URL</span>https://lab.local</span><span><span class="k">Secrets from</span>SSH_KEY in key file, CF_TOKEN in keychain</span></div></div>
+      <div class="row-flex"><button class="btn btn-sm" data-open="dlg-deploymd">As agents read it</button><button class="btn btn-sm" data-open="dlg-target">Edit</button><button data-open="dlg-generic-steps" class="btn btn-sm btn-ghost btn-danger">Remove</button></div>
+    </div>
+  </div>
+  <details class="stack-y-lg">
+    <summary class="disclose small muted">Where secrets should live</summary>
+    <p class="small muted stack-y">Keep values in your shell environment, a GitHub secret, the system keychain or a key file. hashstack writes only the name and the place, and refuses anything that looks like a pasted secret.</p>
+  </details>
+</section>
+
+<!-- ================================================================ DOCTOR -->
+<section class="view" data-view="doctor" hidden>
+  <div class="view-head">
+    <h1>Doctor</h1>
+    <p>Health checks for your agents, rule files, skills and the requirements of what you've picked. Read-only; fixes open their steps.</p>
+  </div>
+  <div class="panel">
+    <ul class="check-list">
+      <li><span class="mark-bad">&#10005;</span><div><b>Codex rule file isn't wired</b><div class="small muted"><code>~/.codex/AGENTS.md</code> has no hashstack block.</div></div><button class="btn btn-sm" data-open="dlg-rewire">Wire Codex</button></li>
+      <li><span class="mark-bad">&#10005;</span><div><b>Claude loads frontend-design twice</b><div class="small muted">Design pick and Claude plugin both provide it.</div></div><button class="btn btn-sm" data-jump="cat-design">Resolve</button></li>
+      <li><span class="mark-info">!</span><div><b>WOKWI_CLI_TOKEN is not set</b><div class="small muted">Only matters if you turn on Wokwi simulation.</div></div><span></span></li>
+      <li><span class="mark-ok">&#10003;</span><div><b>Skills lockfile present</b><div class="small muted"><code>~/.agents/.skill-lock.json</code></div></div><span></span></li>
+      <li><span class="mark-ok">&#10003;</span><div><b>Overlay found</b><div class="small muted"><code>~/.config/hashstack/overlay/AGENTS.md</code>, 142 tokens</div></div><span></span></li>
+      <li><span class="mark-ok">&#10003;</span><div><b>Always-on bill: &asymp; 1,346 tokens</b><div class="small muted">Core rules 783, overlay 142, skills 421. Plugin skills not counted.</div></div><span></span></li>
+    </ul>
+  </div>
+  <p class="small muted stack-y">Last checked just now. <button class="btn-link">Check again</button></p>
+</section>
+
+  </main>
+</div>
+
+<!-- ============ staged changes bar ============ -->
+<div class="staged" role="region" aria-label="Staged changes">
+  <span class="staged-count">4 draft changes</span>
+  <span class="diffstat" aria-label="2 installs, 1 park, 1 unpark"><span><b>+</b>2</span><span><b>&minus;</b>1</span><span><b>^</b>1</span></span>
+  <span class="staged-list">
+    <span class="chip chip-draft">+ ui-ux-pro-max</span>
+    <span class="chip chip-draft">+ design-system</span>
+    <span class="chip chip-draft">^ design-brief</span>
+    <span class="chip chip-draft">&minus; explore-unknowns</span>
+  </span>
+  <span class="staged-actions">
+    <button class="btn">Discard all</button>
+    <button class="btn btn-draft" data-open="dlg-apply">Review 5 steps</button>
+  </span>
+</div>
+
+<!-- ============ Apply: steps first ============ -->
+<dialog id="dlg-apply" class="modal" aria-labelledby="dlg-apply-t">
+  <div class="dlg-head"><h2 id="dlg-apply-t">Apply 4 changes in 5 steps</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <p class="small muted">Read from a dry run just now. Nothing has been written yet.</p>
+    <ol class="steps">
+      <li><span class="op">&bull;</span><div class="what"><b>Back up</b> 8 rule and settings files<div class="detail">So you can restore from Profiles &amp; backups.</div></div></li>
+      <li><span class="op">^</span><div class="what"><b>Unpark</b> <code>design-brief</code> (Design)<div class="detail">Releases the hand park; it was ticked but parked.</div></div></li>
+      <li><span class="op">+</span><div class="what"><b>Install</b> <code>ui-ux-pro-max</code>, <code>design-system</code><div class="detail">From nextlevelbuilder/ui-ux-pro-max-skill at 8b1c526, into <code>~/.agents/skills</code>. About +130 tokens per session.</div></div></li>
+      <li><span class="op">&minus;</span><div class="what"><b>Park</b> <code>explore-unknowns</code> (Coding workflow)<div class="detail">Moved to the park store; the category becomes Custom.</div></div></li>
+      <li><span class="op">&bull;</span><div class="what"><b>Save</b> Design as Custom (5) and Coding workflow as Custom (10)</div></li>
+    </ol>
+    <div class="callout callout-danger stack-y"><span class="callout-mark"></span><div><b>Still unresolved:</b> Claude will load frontend-design twice while the frontend-design plugin is on. <button class="btn-link" data-close>Go back and resolve</button></div></div>
+    <div class="callout stack-y"><span class="callout-mark"></span><div>ui-ux-pro-max overlaps frontend-design. Both will be on.</div></div>
+    <details class="stack-y"><summary class="disclose small muted">Same as running</summary>
+      <code class="cmd">hashstack stack pick design open-design:design-brief ui-ux-pro-max:ui-ux-pro-max ui-ux-pro-max:design-system --add<br>hashstack stack pick coding dzhng-skills:explore-unknowns --drop</code>
+    </details>
+  </div>
+  <div class="dlg-foot"><span class="left"><input type="checkbox" checked id="ap-bk"><label for="ap-bk">Back up first</label></span><button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-open="dlg-activity">Apply 5 steps</button></div>
+</dialog>
+
+<!-- ============ Activity ============ -->
+<dialog id="dlg-activity" class="sheet" aria-labelledby="dlg-activity-t">
+  <div class="dlg-head"><div><h2 id="dlg-activity-t">Applying 5 steps</h2><p class="small muted mono">hashstack stack pick design &hellip; --yes</p></div><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+<pre class="log">backed up 8 files to ~/.config/hashstack/backups/2026-12-15T09-31
+unparked design-brief
+fetching nextlevelbuilder/ui-ux-pro-max-skill@8b1c526
+installed ui-ux-pro-max
+installed design-system
+parked explore-unknowns (park id .agents:explore-unknowns)
+saved: design custom (5), coding custom (10)
+<span class="ok">done, exit 0</span></pre>
+  </div>
+  <div class="dlg-foot"><span class="left">Finished 09:31:07</span><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<!-- ============ SKILL.md reader: installed ============ -->
+<dialog id="sheet-reader" class="sheet" aria-labelledby="rd1-t">
+  <div class="dlg-head"><div><h2 id="rd1-t" class="mono">frontend-design</h2><p class="small muted">Design, from Anthropic skills</p></div><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <dl class="sheet-facts">
+      <dt>State</dt><dd><span class="chip chip-installed">Installed</span> at the pin <code>c82f95b</code></dd>
+      <dt>Where</dt><dd><code>~/.agents/skills/frontend-design</code>, linked into <code>~/.claude/skills</code></dd>
+      <dt>Read by</dt><dd>claude, codex, gemini (documented)</dd>
+      <dt>Tokens</dt><dd>41 every session</dd>
+      <dt>Licence</dt><dd>Apache-2.0, see LICENSE.txt</dd>
+      <dt>Conflicts</dt><dd class="state-bad">Claude plugin frontend-design@claude-plugins-official provides the same skill</dd>
+    </dl>
+    <div class="reader-src"><span>SKILL.md, plain text</span><span class="mono">8.4 KB</span></div>
+<pre class="reader">---
+name: frontend-design
+description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
+license: Complete terms in LICENSE.txt
+---
+
+# Frontend Design
+
+Approach this as the design lead at a design studio known for giving every client a distinct visual identity that is not mistaken for anyone else's.
+
+## Ground your designs in the subject matter
+
+If the brief does not identify what the product or subject matter is, identify it yourself before designing, and confirm with the client. You can come up with one concrete subject, the design's audience, and the design's primary job, as a proposal.
+
+## Design principles
+
+For web designs, the hero is the first thing viewers will see. Open with the most characteristic thing in the subject's world, in the form that is most appropriate...
+
+Typography carries the personality of the page. You don't need a different typeface for display or headline text and body content: use one family or two, and if two, make them clearly distinct.
+</pre>
+  </div>
+  <div class="dlg-foot"><button class="btn btn-sm">Park</button><button class="btn btn-sm btn-danger" disabled title="Picked by Design: untick it first">Delete</button><span class="grow"></span><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<!-- ============ SKILL.md reader: not installed, read at the pin ============ -->
+<dialog id="sheet-reader-remote" class="sheet" aria-labelledby="rd2-t">
+  <div class="dlg-head"><div><h2 id="rd2-t" class="mono">ui-ux-pro-max</h2><p class="small muted">Design, from UI UX Pro Max</p></div><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <dl class="sheet-facts">
+      <dt>State</dt><dd><span class="chip chip-absent">Not installed</span> <span class="chip chip-draft">+ Install drafted</span></dd>
+      <dt>Source</dt><dd>nextlevelbuilder/ui-ux-pro-max-skill, pinned at <code>8b1c526</code></dd>
+      <dt>Licence</dt><dd>MIT</dd>
+      <dt>Needs</dt><dd><span class="need-ok">Python 3 on PATH: 3.13.1 found</span></dd>
+      <dt>Estimated cost</dt><dd>&asymp; 96 tokens every session, from the description length</dd>
+    </dl>
+    <div class="reader-src"><span>Read from GitHub at <code>8b1c526</code>, not from your disk. Cached by commit.</span><span class="mono">22.1 KB</span></div>
+<pre class="reader">---
+name: ui-ux-pro-max
+description: UI/UX design intelligence for web, mobile, and desktop. This skill should be used when designing, building, reviewing, or fixing interfaces, including pages, components, design systems, accessibility, interaction, responsive layout, typography, color, charts, and stack-specific UI implementation. Searchable local data: 80 searchable styles (51 active), 194 product palettes and reasoning profiles, ...
+---
+
+# UI UX Pro Max
+
+## How to use
+
+Run the search script before choosing a style:
+
+    python3 scripts/search.py "&lt;product type&gt; &lt;mood&gt;" --domain style
+
+...</pre>
+  </div>
+  <div class="dlg-foot"><span class="left">Ticking it on the card drafts the install.</span><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<!-- ============ SKILL.md reader: parked, from the park store ============ -->
+<dialog id="sheet-reader-parked" class="sheet" aria-labelledby="rd3-t">
+  <div class="dlg-head"><div><h2 id="rd3-t" class="mono">design-brief</h2><p class="small muted">Design, from Open Design</p></div><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <dl class="sheet-facts">
+      <dt>State</dt><dd><span class="chip chip-parked">Parked by hand</span>, still ticked in Design <span class="chip chip-behind">Behind pin</span></dd>
+      <dt>Park id</dt><dd><code>.agents:design-brief</code></dd>
+      <dt>Read by</dt><dd>No agent while parked</dd>
+    </dl>
+    <div class="reader-src"><span>Read from the park store; no agent sees this copy.</span><span class="mono">5.2 KB</span></div>
+<pre class="reader">---
+name: design-brief
+description: Turns a short brief or a set of references into a DESIGN.md ...
+---
+
+# Design brief
+...</pre>
+  </div>
+  <div class="dlg-foot"><button data-open="dlg-generic-steps" class="btn btn-sm">Update to pin</button><span class="grow"></span><button class="btn" data-close>Close</button><button class="btn btn-draft">Draft unpark</button></div>
+</dialog>
+
+<!-- ============ Upstream list ============ -->
+<dialog id="sheet-upstream" class="sheet" aria-labelledby="up-t">
+  <div class="dlg-head"><div><h2 id="up-t">Everything in Open Design</h2><p class="small muted">170 skills at <code>b7b1fc1</code>. Curated ones are marked; the rest aren't reviewed.</p></div><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <div class="filters"><input class="input" type="search" placeholder="Filter 170 skills" aria-label="Filter upstream"><button class="btn btn-sm" disabled title="Select all works on up to 64 at a time">Select all 170</button></div>
+    <p class="tiny muted">Select all works on up to 64 at a time. Filter the list first.</p>
+    <ul class="skills">
+      <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" checked aria-label="design-brief"></span><div><div class="skill-line"><span class="skill-name">design-brief</span> <span class="chip chip-plain">Curated</span></div><p class="skill-desc">Turns a short brief or a set of references into a DESIGN.md your agents follow.</p></div><div class="skill-side"><span class="chip chip-parked">Parked</span></div></li>
+      <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" aria-label="design-md upstream"></span><div><div class="skill-line"><span class="skill-name">design-md</span> <span class="chip chip-upstream">Upstream</span> <span class="chip chip-plain">Shares a folder</span></div><p class="skill-desc">Writes and maintains DESIGN.md for a project.</p><p class="tiny muted">Same folder as Stitch's design-md; ticking one unticks the other.</p></div><div class="skill-side"><span class="chip chip-absent">Not installed</span></div></li>
+      <li class="skill"><span class="gutter"></span><span class="check"><input type="checkbox" aria-label="moodboard"></span><div><div class="skill-line"><span class="skill-name">moodboard</span> <span class="chip chip-upstream">Upstream</span></div><p class="skill-desc">Collects reference images into a moodboard and names the shared traits.</p></div><div class="skill-side"><span class="chip chip-absent">Not installed</span></div></li>
+    </ul>
+  </div>
+  <div class="dlg-foot"><span class="left">Ticks here are drafts too.</span><button class="btn" data-close>Done</button></div>
+</dialog>
+
+<!-- ============ Compare presets ============ -->
+<dialog id="dlg-compare" class="modal-wide" aria-labelledby="cmp-t">
+  <div class="dlg-head"><h2 id="cmp-t">Compare Design presets</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <table class="cmp">
+      <thead><tr><th></th><th>frontend-design + unslop <span class="faint small">recommended</span></th><th>Open Design</th><th>Astryx</th><th>UI UX Pro Max</th></tr></thead>
+      <tbody>
+        <tr><th>Skills, tokens</th>
+          <td data-preset="frontend-design + unslop" class="current"><ul><li><span>frontend-design</span><span>41</span></li><li><span>unslop</span><span>37</span></li></ul></td>
+          <td data-preset="Open Design"><ul><li><span>design-brief</span><span>&asymp;34</span></li><li><span>reference-design-contract</span><span>&asymp;30</span></li></ul></td>
+          <td data-preset="Astryx"><ul><li><span>astryx</span><span>&asymp;28</span></li></ul></td>
+          <td data-preset="UI UX Pro Max"><ul><li><span>ui-ux-pro-max</span><span>&asymp;96</span></li></ul></td></tr>
+        <tr><th>Needs</th><td data-preset="frontend-design + unslop" class="current">Nothing</td><td data-preset="Open Design">Nothing</td><td data-preset="Astryx"><span class="need-miss">Astryx CLI</span></td><td data-preset="UI UX Pro Max"><span class="need-ok">Python 3</span></td></tr>
+        <tr><th>Licence</th><td data-preset="frontend-design + unslop" class="current">Apache-2.0, CC-BY-4.0</td><td data-preset="Open Design">Apache-2.0</td><td data-preset="Astryx">MIT</td><td data-preset="UI UX Pro Max">MIT</td></tr>
+        <tr><th>Checked</th><td data-preset="frontend-design + unslop" class="current">2026-12-15, pins match</td><td data-preset="Open Design">2026-12-15, pin matches</td><td data-preset="Astryx">2026-12-15, pin matches</td><td data-preset="UI UX Pro Max">2026-12-15, pin matches</td></tr>
+        <tr><th>With your picks</th><td data-preset="frontend-design + unslop" class="current state-bad">Claude plugin conflict</td><td data-preset="Open Design">No conflicts</td><td data-preset="Astryx">No conflicts</td><td data-preset="UI UX Pro Max">Overlaps frontend-design</td></tr>
+        <tr><th></th><td data-preset="frontend-design + unslop" class="current"><span class="small muted">Current</span></td><td data-preset="Open Design"><button class="btn btn-sm">Draft this</button></td><td data-preset="Astryx"><button class="btn btn-sm">Draft this</button></td><td data-preset="UI UX Pro Max"><button class="btn btn-sm">Draft this</button></td></tr>
+      </tbody>
+    </table>
+    <p class="tiny muted stack-y">Stitch is left out to fit; <button class="btn-link">choose presets to compare</button>.</p>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-open="dlg-try">Try one in a project</button><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<!-- ============ Try in a project ============ -->
+<dialog id="dlg-try" class="modal" aria-labelledby="try-t">
+  <div class="dlg-head"><h2 id="try-t">Try in one project</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body stack-y">
+    <p class="small muted">Installs into that project's folder only. Your home setup doesn't change.</p>
+    <label class="field"><span>What to try</span><select class="select"><option>Preset: UI UX Pro Max</option><option>Just the skills I've drafted: ui-ux-pro-max, design-system</option><option>Preset: Astryx</option></select></label>
+    <label class="field"><span>Project folder</span><input class="input" value="~/code/site" aria-label="Project folder"></label>
+    <div class="row-flex small"><span class="muted">Recent</span><button class="btn btn-sm">~/code/site</button><button class="btn btn-sm">~/code/hashstack</button><button class="btn btn-sm">~/thesis</button></div>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-open="dlg-generic-steps">Show the steps</button></div>
+</dialog>
+
+<!-- ============ Adopt ============ -->
+<dialog id="dlg-adopt" class="modal" aria-labelledby="ad-t">
+  <div class="dlg-head"><h2 id="ad-t">Adopt pptx-html-fidelity-audit</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <ol class="steps">
+      <li><span class="op">&bull;</span><div class="what"><b>Record</b> <code>~/.claude/skills/pptx-html-fidelity-audit</code> as managed by Design<div class="detail">Your copy stays where it is.</div></div></li>
+      <li><span class="op">~</span><div class="what"><b>Mark it</b> behind the pin <code>b7b1fc1</code><div class="detail">Updating later replaces your local edits with the pinned copy.</div></div></li>
+    </ol>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-close>Adopt</button></div>
+</dialog>
+
+<!-- ============ Rewire ============ -->
+<dialog id="dlg-rewire" class="modal" aria-labelledby="rw-t">
+  <div class="dlg-head"><h2 id="rw-t">Wire Codex</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <ol class="steps">
+      <li><span class="op">&bull;</span><div class="what"><b>Back up</b> <code>~/.codex/AGENTS.md</code></div></li>
+      <li><span class="op">+</span><div class="what"><b>Add</b> the hashstack block (core rules, then your overlay) to <code>~/.codex/AGENTS.md</code><div class="detail">Your own text in the file is kept above the block.</div></div></li>
+    </ol>
+    <label class="row-flex small stack-y"><input type="checkbox"> Refresh every agent's rule file instead</label>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-open="dlg-activity">Wire Codex</button></div>
+</dialog>
+
+<!-- ============ Core rules viewer ============ -->
+<dialog id="dlg-core" class="sheet" aria-labelledby="core-t">
+  <div class="dlg-head"><div><h2 id="core-t">Core rules</h2><p class="small muted">783 tokens. Shipped with hashstack; updates replace it.</p></div><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+<pre class="reader"># Core agent rules (hashstack)
+
+These rules apply in every session, for every agent (Claude Code, Codex,
+Gemini, Cursor). Project rule files override them where they conflict.
+
+## Proof of done
+
+- Never say "done", "fixed", or "passing" without naming the command that
+  proved it and where it ran.
+...</pre>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<!-- ============ Overlay editor ============ -->
+<dialog id="dlg-overlay" class="sheet" aria-labelledby="ov-t">
+  <div class="dlg-head"><div><h2 id="ov-t">Your overlay</h2><p class="small muted mono">~/.config/hashstack/overlay/AGENTS.md</p></div><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <label class="sr-only" for="ov-text">Overlay text</label>
+    <textarea id="ov-text" class="input mono" rows="16">## Personal
+
+- Prefer Rust or TypeScript for new tooling.
+- Use shieldcn badges in READMEs.
+
+Deploy targets: see ~/.config/hashstack/DEPLOY.md</textarea>
+  </div>
+  <div class="dlg-foot"><span class="left">Saving shows the steps: write the file, then rewire 3 agents.</span><button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-open="dlg-generic-steps">Review steps</button></div>
+</dialog>
+
+<!-- ============ Backup now ============ -->
+<dialog id="dlg-backup" class="modal" aria-labelledby="bk-t">
+  <div class="dlg-head"><h2 id="bk-t">Back up rule and settings files</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body"><ol class="steps"><li><span class="op">&bull;</span><div class="what"><b>Copy</b> 8 files into a new backup<div class="detail">CLAUDE.md, AGENTS.md (codex), GEMINI.md, 3 settings files, stack.json, the overlay.</div></div></li></ol></div>
+  <div class="dlg-foot"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-open="dlg-activity">Back up 8 files</button></div>
+</dialog>
+
+<!-- ============ Generic steps (connect, switch profile, restore, update...) ============ -->
+<dialog id="dlg-generic-steps" class="modal" aria-labelledby="gs-t">
+  <div class="dlg-head"><h2 id="gs-t">Review the steps</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <p class="small muted">Stand-in for every writing action outside the Stack drafts (connect, switch, restore, update, remove). Example shown: switching to the thesis profile.</p>
+    <ol class="steps">
+      <li><span class="op">&bull;</span><div class="what"><b>Back up</b> 8 rule and settings files</div></li>
+      <li><span class="op">~</span><div class="what"><b>Swap</b> rule files for claude<div class="detail">codex and gemini keep theirs; thesis doesn't hold them.</div></div></li>
+      <li><span class="op">&minus;</span><div class="what"><b>Park</b> 12 skills from Design and Coding workflow</div></li>
+      <li><span class="op">+</span><div class="what"><b>Install</b> 7 from thesis-skills, 1 from Scrapling</div></li>
+      <li><span class="op">~</span><div class="what"><b>Turn off</b> the Claude plugin frontend-design</div></li>
+      <li><span class="op">^</span><div class="what"><b>Release</b> 1 hand park (design-brief)</div></li>
+    </ol>
+    <div class="callout callout-danger stack-y"><span class="callout-mark"></span><div><b>Your 4 draft changes</b> belong to work and will be discarded. <button class="btn-link">Apply them to work first</button></div></div>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-open="dlg-activity">Switch, 6 steps</button></div>
+</dialog>
+
+<!-- ============ Deploy target ============ -->
+<dialog id="dlg-target" class="modal" aria-labelledby="tg-t">
+  <div class="dlg-head"><h2 id="tg-t">Deploy target</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body stack-y">
+    <div class="field-grid">
+      <label class="field"><span>Name</span><input class="input" value="home-server" readonly></label>
+      <label class="field"><span>Kind</span><select class="select"><option>ssh</option><option>static host</option></select></label>
+      <label class="field"><span>User and host</span><input class="input" value="deploy@10.0.0.4"></label>
+      <label class="field"><span>Port</span><input class="input" value="22"></label>
+      <label class="field"><span>URL</span><input class="input" value="https://lab.local"></label>
+    </div>
+    <label class="field"><span>Notes for agents</span><textarea class="input" rows="2">Restart the service with systemctl after copying.</textarea></label>
+    <div class="field"><span>Secrets: the name, and where the value lives</span>
+      <div class="secret-row"><input class="input mono" value="SSH_KEY" aria-label="Secret name"><select class="select" aria-label="Where it lives"><option>Key file</option></select><input class="input mono" value="~/.ssh/home-server" aria-label="Reference"><button class="btn btn-icon btn-ghost" aria-label="Remove">&#10005;</button></div>
+      <div class="secret-row"><input class="input mono" value="CF_TOKEN" aria-label="Secret name"><select class="select" aria-label="Where it lives"><option>Keychain</option></select><input class="input mono" value="hashstack/cf" aria-label="Reference"><button class="btn btn-icon btn-ghost" aria-label="Remove">&#10005;</button></div>
+      <button class="btn btn-sm">Add a secret</button>
+    </div>
+    <ol class="steps">
+      <li><span class="op">~</span><div class="what"><b>Write</b> home-server to <code>DEPLOY.md</code> (replaces the saved target)</div></li>
+      <li><span class="op">+</span><div class="what"><b>Add</b> a pointer line to your overlay<div class="detail">Only the first time; it tells agents where DEPLOY.md is.</div></div></li>
+      <li><span class="op">~</span><div class="what"><b>Rewire</b> 3 agents' rule files</div></li>
+    </ol>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-open="dlg-activity">Save, 3 steps</button></div>
+</dialog>
+
+<!-- ============ DEPLOY.md as agents read it ============ -->
+<dialog id="dlg-deploymd" class="sheet" aria-labelledby="dm-t">
+  <div class="dlg-head"><div><h2 id="dm-t">home-server, as agents read it</h2><p class="small muted mono">~/.config/hashstack/DEPLOY.md</p></div><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+<pre class="reader">## home-server (ssh)
+
+- Host: deploy@10.0.0.4, port 22
+- URL: https://lab.local
+- Secrets:
+  - SSH_KEY: key file ~/.ssh/home-server
+  - CF_TOKEN: keychain hashstack/cf
+- Notes: Restart the service with systemctl after copying.</pre>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<!-- ============ Setup ============ -->
+<dialog id="dlg-setup" class="modal" aria-labelledby="su-t">
+  <div class="dlg-head"><h2 id="su-t">Set up hashstack</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <div class="setup-rail"><span class="done">1 Agents</span><span class="done">2 Rules</span><span class="now">3 Categories</span><span>4 Connectors</span><span>5 Ready</span></div>
+    <p class="small muted">Answer for what you do; each turns on the recommended preset. You'll see the steps before anything installs.</p>
+    <div class="stack-y">
+      <label class="pick-card"><input type="checkbox" checked><span><b>Do you build user interfaces?</b><br><span class="small muted">Design: frontend-design + unslop, 2 skills</span></span></label>
+      <label class="pick-card"><input type="checkbox" checked><span><b>Do you build software features beyond quick scripts?</b><br><span class="small muted">Coding workflow: dzhng/skills workflow, 11 skills</span></span></label>
+      <label class="pick-card"><input type="checkbox"><span><b>Do you do electronics, PCB design, or embedded work?</b><br><span class="small muted">Hardware / PCB: kicad-happy, 6 skills</span></span></label>
+      <label class="pick-card"><input type="checkbox"><span><b>Are you writing a thesis, paper, or doing academic research?</b><br><span class="small muted">Academic / thesis: thesis-skills, 7 skills</span></span></label>
+      <label class="pick-card"><input type="checkbox"><span><b>Do you scrape websites or collect web data?</b><br><span class="small muted">Web scraping &amp; data: Scrapling, 1 skill. <span class="need-miss">Needs Python 3.10+ with scrapling</span></span></span></label>
+    </div>
+  </div>
+  <div class="dlg-foot"><span class="left"><button class="btn-link" data-close>Skip setup</button></span><button class="btn">Back</button><button class="btn btn-primary" data-open="dlg-generic-steps">Review 13 installs</button></div>
+</dialog>
+
+<!-- ============ bill (narrow screens) ============ -->
+<dialog id="dlg-bill" class="modal" aria-labelledby="bl-t">
+  <div class="dlg-head"><h2 id="bl-t">Loaded into every session</h2><button class="btn btn-icon btn-ghost" data-close aria-label="Close">&#10005;</button></div>
+  <div class="dlg-body">
+    <p class="bill-total">&asymp; 1,346 <span class="small muted">tokens</span></p>
+    <div class="bill-bar" aria-hidden="true"><i class="seg-core w-58"></i><i class="seg-overlay w-11"></i><i class="seg-own w-6"></i><i class="seg-design w-6"></i><i class="seg-coding w-15"></i><i class="seg-conn w-4"></i></div>
+    <ul class="bill-list">
+      <li><i class="dot seg-core"></i>Core rules<span>783</span></li>
+      <li><i class="dot seg-overlay"></i>Your overlay<span>142</span></li>
+      <li><i class="dot seg-own"></i>Your own skills<span>77</span></li>
+      <li><i class="dot seg-design"></i>Design<span>78</span></li>
+      <li><i class="dot seg-coding"></i>Coding workflow<span>216</span></li>
+      <li><i class="dot seg-conn"></i>Android Agent Lab<span>50</span></li>
+    </ul>
+    <p class="tiny draft-note stack-y">After Apply: &asymp; 1,457</p>
+  </div>
+  <div class="dlg-foot"><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<script>
+/* Mockup wiring only: tabs, dialogs, theme. No state engine, no element.style. */
+(function () {
+  var root = document.documentElement;
+  document.querySelectorAll('[data-indeterminate]').forEach(function (el) { el.indeterminate = true; });
+
+  function showTab(name) {
+    document.querySelectorAll('.view').forEach(function (v) { v.hidden = v.dataset.view !== name; });
+    document.querySelectorAll('.tab').forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === name)); });
+    window.scrollTo(0, 0);
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-tab],[data-open],[data-close],[data-jump],[data-theme-toggle]');
+    if (!t) return;
+    if (t.hasAttribute('data-theme-toggle')) { root.classList.toggle('light'); root.classList.toggle('dark'); return; }
+    if (t.dataset.tab) { document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); }); showTab(t.dataset.tab); return; }
+    if (t.dataset.jump) {
+      document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); });
+      showTab('stack');
+      var el = document.getElementById(t.dataset.jump);
+      if (el) { if (el.tagName === 'DETAILS') el.open = true; el.scrollIntoView({ block: 'start' }); }
+      return;
+    }
+    if (t.hasAttribute('data-close')) { var d = t.closest('dialog'); if (d) d.close(); return; }
+    if (t.dataset.open) {
+      e.preventDefault();
+      var cur = t.closest('dialog');
+      if (cur) cur.close();
+      var dlg = document.getElementById(t.dataset.open);
+      if (dlg && !dlg.open) dlg.showModal();
+    }
+  });
+
+  /* click on the backdrop closes */
+  document.querySelectorAll('dialog').forEach(function (d) {
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  });
+})();
+</script>
+</body>
+</html>
