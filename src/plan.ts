@@ -60,8 +60,8 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
   const claimed = new Set<string>();
   const parkedByHand = new Set(want.parked.map(idOf));
   // Managed skills nobody selects, by folder id: this plan parks them, so they don't block a pick for the same folder.
-  const leaving = new Map<string, SkillRef>();
-  for (const [ref, rec] of Object.entries(record)) if (!want.skills.some((d) => d.ref === ref)) leaving.set(idOf(recordKey(rec)), ref);
+  const leaving = new Map<string, SkillRef[]>();
+  for (const [ref, rec] of Object.entries(record)) if (!want.skills.some((d) => d.ref === ref)) leaving.set(idOf(recordKey(rec)), [...(leaving.get(idOf(recordKey(rec))) ?? []), ref]);
   // A leaving pick frees its folder only when nothing of it is live there, or this plan parks the live copy (see the park loop below).
   const freed = (id: string) => {
     if (!leaving.has(id)) return false;
@@ -80,7 +80,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     const p = parks.get(id);
     if (rec) wanted.add(id);
     if (p && rec && (!p.managed || p.managed === d.ref)) {
-      const out = leaving.get(id);
+      const out = leaving.get(id)?.[0];
       if (out && p.managed && (p.status === "both" || p.status === "swapping")) ops.push({ op: "swap", parkId: id, out });
       else if (p.status === "both") both(p);
       else if (p.status === "empty") warnings.add(`${d.ref} is parked as ${p.parkId}, but the park has no files.`);
@@ -89,7 +89,7 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     }
     if (rec && live(byId.get(id))) continue;
     // A slot holding another managed pick's park doesn't block: the folder is free, and that pick can come back by a swap.
-    if (p && !(p.managed && p.managed !== d.ref && leaving.get(id) === p.managed)) { warnings.add(`${d.ref}: the folder ${dir} belongs to the parked skill ${label(p.key)} (park ${p.parkId}); delete or unpark that first.`); continue; }
+    if (p && !(p.managed && p.managed !== d.ref && leaving.get(id)?.includes(p.managed))) { warnings.add(`${d.ref}: the folder ${dir} belongs to the parked skill ${label(p.key)} (park ${p.parkId}); delete or unpark that first.`); continue; }
     // Nothing is installed over another skill, in any root: the skills CLI writes links into agents' folders too.
     const blocker = rows.find((r) => live(r) && r.where.scope === "global" && r.where.root !== "plugin" && r.dir === dir && !(rec && r.id === id) && !freed(r.id));
     if (blocker) {
@@ -126,8 +126,8 @@ export function plan(want: Want, rows: SkillRow[], parked: Parked[], record: Ins
     if (!p) { if (live(row)) ops.push({ op: "park", key }); continue; }
     if ("plugin" in key) { if (row?.state === "drifted") ops.push({ op: "park", key }); continue; } // a plugin update brought it back
     if (p.status === "unfinished" || p.status === "back") ops.push({ op: "park", key });
-    else if (p.status === "both" && p.managed && leaving.has(id) && leaving.get(id) !== p.managed) {
-      warnings.add(`${leaving.get(id)} can't be parked: the folder's park slot holds the parked copy of ${p.managed} (park ${p.parkId}). \`hashstack delete ${p.parkId}\` deletes that copy, keeping a backup; then apply again.`);
+    else if (p.status === "both" && p.managed && leaving.get(id)?.some((r) => r !== p.managed)) {
+      warnings.add(`${leaving.get(id)!.find((r) => r !== p.managed)} can't be parked: the folder's park slot holds the parked copy of ${p.managed} (park ${p.parkId}). \`hashstack delete ${p.parkId}\` deletes that copy, keeping a backup; then apply again.`);
     } else if (p.status === "both") both(p);
   }
 

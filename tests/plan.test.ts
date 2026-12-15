@@ -142,6 +142,10 @@ test("two picks for one folder swap: the first switch parks the old pick and ins
   const off = plan(want({}), [row(agents("x"))], both, record);
   assert.deepEqual(off.ops, []);
   assert.match(off.warnings[0], /b:x can't be parked: the folder's park slot holds the parked copy of a:x/);
+  // The same whichever order the record lists the pair in.
+  const reversed = plan(want({}), [row(agents("x"))], both, { "b:x": rec("x"), "a:x": rec("x") });
+  assert.deepEqual(reversed.ops, []);
+  assert.match(reversed.warnings[0], /b:x can't be parked: the folder's park slot holds the parked copy of a:x/);
 });
 
 test("a folder hashstack installed for another pick isn't installed over while the planner can't park it", () => {

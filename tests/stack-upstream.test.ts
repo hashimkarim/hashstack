@@ -133,6 +133,24 @@ test("two picks for one folder swap through apply, offline, each apply leaving n
   assert.ok(!existsSync(AGENTS(h, "unslop")));
 });
 
+test("a profile keeps a show-all pick that shares a folder: switching profiles swaps the pair, offline", () => {
+  const h = home();
+  ok(cli(h, ["sources", "open-design", "--all"]));
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  ok(cli(h, ["stack", "pick", "design", "open-design:frontend-design", "--add", "--yes"]));
+  ok(cli(h, ["profile", "save", "open"]));
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  ok(cli(h, ["profile", "save", "plain"]));
+  const skill = () => read(join(AGENTS(h, "frontend-design"), "SKILL.md"));
+  const calls = npxCalls(h).length;
+  assert.match(ok(cli(h, ["profile", "use", "open", "--yes"])), /swap /);
+  assert.match(skill(), /a second frontend skill/);
+  assert.ok(design(h).picks.includes("open-design:frontend-design"), "the show-all pick came back with the profile");
+  assert.match(ok(cli(h, ["profile", "use", "plain", "--yes"])), /swap /);
+  assert.match(skill(), /design-judgment/);
+  assert.equal(npxCalls(h).length, calls, "no skills CLI run either way");
+});
+
 test("compare gives each preset's skills, count, cost, needs, licence, check and conflicts, plus the greyed app entry", () => {
   const h = home();
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
@@ -173,7 +191,7 @@ test("try installs into one project only: HOME and a sibling project stay byte-i
   const h = home();
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   // The global stack as stack --json shows it, less the project list Try adds to.
-  const globalState = () => { const { projects: _projects, ...rest } = JSON.parse(ok(cli(h, ["stack", "--json"]))); return rest; };
+  const globalState = () => JSON.parse(ok(cli(h, ["stack", "--json"])));
   const globalStack = globalState();
   const projects = mkdtempSync(join(tmpdir(), "hs-projects-"));
   const project = join(projects, "site");

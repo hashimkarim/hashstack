@@ -101,8 +101,9 @@ Calls the slice didn't make:
   of park ids no longer being row ids.
 - **Show everything is a view toggle in the page, not saved:** nothing reads
   config `showAll` (a show-all pick is valid by cache membership, not by the
-  toggle), so this slice doesn't write it. Slice 11 decides whether profiles
-  carry it.
+  toggle), so this slice doesn't write it. Slice 11's profiles copy the field
+  as it is; a profile with a show-all pick that shares a folder switches by a
+  swap, offline (tested).
 - **The cache holds the parsed listing;** `curated` is added when served. A
   cleared cache doesn't drop an installed show-all pick: its install record
   vouches for it. A new pick needs the cache.
