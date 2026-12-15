@@ -62,6 +62,9 @@ const STATES: [SkillRow["state"], string][] = [
 ]
 const ALL = "all"
 const live = (r: SkillRow) => r.state !== "parked" && r.state !== "missing"
+/** The agent folder a row sits in, short: ".claude" for ~/.claude/skills/x. */
+const home = (s: State, r: SkillRow) =>
+  r.where.path ? tilde(s.home, r.where.path.slice(0, r.where.path.lastIndexOf("/"))).replace(/^~\//, "").replace(/\/skills$/, "") : "the park store"
 
 function ownerText(s: State, r: SkillRow): string {
   const o = r.owner
@@ -190,19 +193,15 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
     )
   }
   function unpark() {
-    const offering = ref ? s.stack.categories.filter((c) => !c.comingSoon && c.sources.some((x) => x.id === ref.slice(0, ref.indexOf(":")))) : []
     act(
       {
         title: `Unpark ${r.name}?`,
         body: (
           <>
             <p>It goes back where it was, and agents load it from their next session.</p>
-            {o.kind === "managed-unselected" &&
-              (offering.length === 1 ? (
-                <p>Unparking ticks it again in {offering[0].title}.</p>
-              ) : (
-                <p>No category picks it, so the next Apply parks it again. Tick it in a category to keep it.</p>
-              ))}
+            {o.kind === "managed-unselected" && (
+              <p>No category picks it now. If exactly one category offers it, unparking ticks it there again; otherwise the next Apply parks it again.</p>
+            )}
           </>
         ),
         ok: "Unpark",
@@ -264,7 +263,7 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
         )}
         {plugin && (
           <Group>
-            <PluginRow p={plugin} />
+            <PluginRow p={plugin} onRun={() => onOpen("")} />
           </Group>
         )}
         <dl className="divide-y divide-border text-sm">
@@ -326,7 +325,8 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
   )
 }
 
-function PluginRow({ p }: { p: PluginListed }) {
+/** `onRun`: called once the switch is confirmed, before the command runs (the sheet closes, so its output shows). */
+function PluginRow({ p, onRun }: { p: PluginListed; onRun?: () => void }) {
   const { run, confirm, running } = usePanel()
   const on = p.enabled === true
   async function toggle() {
@@ -336,7 +336,9 @@ function PluginRow({ p }: { p: PluginListed }) {
       body: `hashstack runs claude plugin ${on ? "disable" : "enable"} ${p.id}. Claude Code ${on ? "stops loading" : "loads"} its skills, commands and hooks from its next session.`,
       ok: on ? "Turn off" : "Turn on",
     })
-    if (ok != null) run("plugin-set", null, { id: p.id, enabled: !on })
+    if (ok == null) return
+    onRun?.()
+    run("plugin-set", null, { id: p.id, enabled: !on })
   }
   return (
     <li className="flex items-center gap-3 px-4 py-2.5 text-sm">
@@ -532,7 +534,7 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
                     <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground">
                       {r.where.scope !== "global" && <span className="shrink-0">In {tilde(s.home, r.where.scope.project)}</span>}
                       {/* Same-name rows differ only by where they live, so say where. */}
-                      {r.duplicates.length > 0 && <span className="shrink-0 text-warn">Duplicate in {r.where.path ? tilde(s.home, r.where.path.slice(0, r.where.path.lastIndexOf("/"))) : "the park store"}</span>}
+                      {r.duplicates.length > 0 && <span className="shrink-0 text-warn">Duplicate in {home(s, r)}</span>}
                       {r.near.length > 0 && <span className="shrink-0">Similar</span>}
                       <span className="truncate">{r.description}</span>
                     </span>

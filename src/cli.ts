@@ -492,8 +492,11 @@ function listSkillStore() {
   for (const b of deleted) console.log(`  ${b.backupId}  ${b.origin}`);
 }
 
-/** The row a `hashstack skills` id names now, from a fresh scan. */
-const rowOf = (id: string) => (PARK_ID.test(id) ? skillRows(claudePlugins).find((r) => r.id === id) : undefined);
+/** The row a `hashstack skills` id, or a `<root>:<folder>` address, names now, from a fresh scan. */
+function rowOf(id: string) {
+  const want = PARK_ID.test(id) ? id : idOf(parseAddress(id));
+  return skillRows(claudePlugins).find((r) => r.id === want);
+}
 
 /** A skill named by its `hashstack skills` id (which is also its park id) or by `<root>:<folder>`. */
 function keyFor(id: string): ParkKey {
@@ -529,11 +532,13 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
   }
   try {
     // Explorer actions agree with apply: a category's pick is unticked or ticked rather than parked behind its back.
+    // Picks and connectors are global; a project row is only ever parked or deleted itself.
     if (cmd === "park" || cmd === "delete") {
-      const owner = rowOf(id)?.owner;
+      const row = rowOf(id);
+      const owner = row?.where.scope === "global" ? row.owner : undefined;
       if (cmd === "park" && owner?.kind === "category") return await pickOne(owner.category, owner.ref, false, `park ${id}`, assumeYes);
-      if (owner?.kind === "category") throw new Error(`${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`);
-      if (owner?.kind === "connector") throw new Error(`this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`);
+      if (cmd === "delete" && owner?.kind === "category") throw new Error(`${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`);
+      if (cmd === "delete" && owner?.kind === "connector") throw new Error(`this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`);
     }
     const ref = cmd === "unpark" ? listParked(HOME).find((m) => m.parkId === parkedId(id))?.managed : undefined;
     let unpicked = false;

@@ -239,9 +239,11 @@ test("parking a category's pick unticks it there (Custom); unparking ticks it ag
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   const { id } = cliRow(h, "frontend-design");
 
-  const del = cli(h, ["delete", id, "--yes"]);
-  assert.equal(del.status, 1);
-  assert.match(del.stderr, /picked in design, so apply would install it again; park it first/);
+  for (const name of [id, "agents:frontend-design"]) {
+    const del = cli(h, ["delete", name, "--yes"]);
+    assert.equal(del.status, 1, name);
+    assert.match(del.stderr, /picked in design, so apply would install it again; park it first/);
+  }
 
   const out = ok(cli(h, ["park", id, "--yes"]));
   assert.match(out, /parking it unticks it there, so .* becomes Custom/);
@@ -252,8 +254,26 @@ test("parking a category's pick unticks it there (Custom); unparking ticks it ag
 
   ok(cli(h, ["unpark", id, "--yes"]));
   assert.deepEqual(load(h).categories.design, { custom: ["unslop:unslop", "anthropic-skills:frontend-design"] });
+  // The address spelling takes the same route.
+  ok(cli(h, ["park", "agents:unslop", "--yes"]));
+  assert.deepEqual(load(h).categories.design, { custom: ["anthropic-skills:frontend-design"] });
+  nothingToDo(h);
+  ok(cli(h, ["unpark", cliRow(h, "unslop").id, "--yes"]));
   assert.equal(cliRow(h, "frontend-design").state, "active");
   assert.equal(JSON.parse(ok(cli(h, ["stack", "--json"]))).categories.find((c: { id: string }) => c.id === "design").mode.preset, "frontend-design-unslop");
   nothingToDo(h);
 });
 const load = (h: string) => JSON.parse(read(join(h, ".config", "hashstack", "config.json")));
+
+test("a connector's skill can be parked (an explicit park wins, with a warning) but not deleted while it is connected", () => {
+  const h = tempHome();
+  mkdirSync(join(h, ".claude"));
+  ok(cli(h, ["connect", "android-agent-lab", "--yes"]));
+  const row = (JSON.parse(ok(cli(h, ["skills", "--json"]))) as (Row & { owner: { connector?: string } })[]).find((r) => r.owner.kind === "connector")!;
+  const del = cli(h, ["delete", row.id, "--yes"]);
+  assert.equal(del.status, 1);
+  assert.match(del.stderr, /comes with the connector android-agent-lab, so apply would install it again; disconnect android-agent-lab first/);
+  ok(cli(h, ["park", row.id, "--yes"]));
+  assert.equal(cliRow(h, row.name).state, "parked");
+  nothingToDo(h);
+});
