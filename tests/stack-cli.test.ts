@@ -4,7 +4,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -439,4 +439,19 @@ test("an explicit park is kept in config, so stack apply doesn't undo it; unpark
   assert.deepEqual(parked(), [{ root: "agents", name: "alpha-one" }]);
   assert.equal(cli("unpark", "agents:alpha-one", "--yes").status, 0);
   assert.deepEqual(parked(), []);
+});
+
+test("unparking a project skill only puts it back in the project: no category is ticked and nothing is installed globally", () => {
+  const h = home();
+  const project = realpathSync(mkdtempSync(join(tmpdir(), "hs-project-")));
+  ok(cli(h, ["try", "scraping", "scrapling", "--project", project, "--yes"]));
+  const id = idOf({ project, root: "agents", name: "scrapling-official" });
+  ok(cli(h, ["park", id, "--yes"]));
+  const calls = npxCalls(h);
+  const out = ok(cli(h, ["unpark", id, "--yes"]));
+  assert.ok(existsSync(join(project, ".agents", "skills", "scrapling-official", "SKILL.md")), out);
+  assert.deepEqual(load(h).categories, {}, "a global category was ticked");
+  assert.equal(npxCalls(h), calls, "unpark ran the skills CLI");
+  assert.ok(!exists(AGENTS(h, "scrapling-official")), "the skill was installed globally");
+  assert.deepEqual(parks(h), []);
 });

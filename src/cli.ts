@@ -585,7 +585,9 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
       if (cmd === "delete" && owner?.kind === "category") throw new Error(`${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`);
       if (cmd === "delete" && owner?.kind === "connector") throw new Error(`this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`);
     }
-    const ref = cmd === "unpark" ? listParked(HOME).find((m) => m.parkId === parkedId(id))?.managed : undefined;
+    // Picks are global: only a global folder park can tick one. A project's or a plugin's park just unparks.
+    const slot = cmd === "unpark" ? listParked(HOME).find((m) => m.parkId === parkedId(id)) : undefined;
+    const ref = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
     let unpicked = false;
     if (ref) {
       const { selected, connected } = owners(loadStack(HOME));
