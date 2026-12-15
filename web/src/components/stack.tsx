@@ -77,7 +77,7 @@ export function PlanBody({ p, empty }: { p: Preview; empty: string }) {
         const lines = p.lines.filter((_, i) => p.ops[i].op === op).map((l) => l.replace(/^(by hand|\w+)\s+/, ""))
         if (!lines.length) return null
         return (
-          <div key={op} id={`plan-${op}`}>
+          <div key={op} id={`plan-${op}`} className="text-left">
             <p className="font-medium text-foreground">{label}</p>
             <ul className="list-disc pl-5">
               {lines.map((l) => (
@@ -85,7 +85,7 @@ export function PlanBody({ p, empty }: { p: Preview; empty: string }) {
                   {/* Wrap at spaces only, so a hyphenated skill name never splits across lines. */}
                   {/* A long path or repo@commit breaks after a slash (anywhere, as a last resort) rather than overflow. */}
                   {l.split(/(\s+)/).map((w, i) =>
-                    !w.trim() ? w : w.length > 40 ? <span key={i} className="wrap-anywhere">{w.split(/(?<=\/)/).map((part, j) => <span key={j}>{j > 0 && <wbr />}{part}</span>)}</span> : <span key={i} className="whitespace-nowrap">{w}</span>,
+                    !w.trim() ? w : w.length > 40 ? <span key={i} className="wrap-anywhere">{w.split(/(?<=\/)/).map((part, j) => <span key={j} className={cn(part.length <= 40 && "whitespace-nowrap")}>{j > 0 && <wbr />}{part}</span>)}</span> : <span key={i} className="whitespace-nowrap">{w}</span>,
                   )}
                 </li>
               ))}
@@ -94,7 +94,7 @@ export function PlanBody({ p, empty }: { p: Preview; empty: string }) {
         )
       })}
       {[...p.warnings, ...p.notices].map((w) => (
-        <p key={w} className="flex gap-1.5 text-warn">
+        <p key={w} className="flex gap-1.5 text-left text-warn">
           <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
           {w}
         </p>

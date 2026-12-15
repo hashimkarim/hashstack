@@ -28,8 +28,8 @@ const ROWS: [string, (p: Column) => ReactNode][] = [
     (p) => (
       <ul className="flex flex-col gap-0.5">
         {p.skills.map((s) => (
-          <li key={s.ref} className="font-mono text-[13px]">
-            {/* Break only after a hyphen or ::, never inside a word. */}
+          <li key={s.ref} className="pl-4 -indent-4 font-mono text-[13px]">
+            {/* Break only after a hyphen or ::, never inside a word; a continued name is indented, so it doesn't read as a second skill. */}
             {s.name.split(/(?<=-|::)/).map((part, i) => (
               <span key={i}>
                 {i > 0 && <wbr />}
@@ -54,7 +54,7 @@ const ROWS: [string, (p: Column) => ReactNode][] = [
       <ul className="flex flex-col gap-0.5">
         {[...new Map(p.skills.map((s) => [s.credit, s])).values()].map((s) => (
           <li key={s.credit}>
-            <CreditLink credit={s.credit} /> · {s.licence}
+            <CreditLink credit={s.credit} /> · <span className="whitespace-nowrap">{s.licence}</span>
           </li>
         ))}
       </ul>
@@ -285,7 +285,7 @@ export function CompareDialog({ c, projects, onUse, onClose }: { c: Category; pr
                         <span className="sr-only">Preset</span>
                       </th>
                       {data.presets.map((p) => (
-                        <th key={p.id} scope="col" className={cn("px-3 py-2 text-left font-normal", isCurrent(p) && "bg-muted/50")}>
+                        <th key={p.id} scope="col" className={cn("px-3 py-2 text-left font-normal", isCurrent(p) && "bg-muted/50 dark:bg-white/[0.06]")}>
                           <Title p={p} current={isCurrent(p)} />
                         </th>
                       ))}
@@ -298,7 +298,7 @@ export function CompareDialog({ c, projects, onUse, onClose }: { c: Category; pr
                           {label}
                         </th>
                         {data.presets.map((p) => (
-                          <td key={p.id} className={cn("px-3 py-2.5 break-words", isCurrent(p) && "bg-muted/50")}>
+                          <td key={p.id} className={cn("px-3 py-2.5 break-words", isCurrent(p) && "bg-muted/50 dark:bg-white/[0.06]")}>
                             {cell(p)}
                           </td>
                         ))}
@@ -307,7 +307,7 @@ export function CompareDialog({ c, projects, onUse, onClose }: { c: Category; pr
                     <tr className="align-top">
                       <td />
                       {data.presets.map((p) => (
-                        <td key={p.id} className={cn("px-3 py-3", isCurrent(p) && "bg-muted/50")}>
+                        <td key={p.id} className={cn("px-3 py-3", isCurrent(p) && "bg-muted/50 dark:bg-white/[0.06]")}>
                           <Actions p={p} current={isCurrent(p)} onUse={() => use(p)} onTry={() => setTrying(p)} />
                         </td>
                       ))}
@@ -317,7 +317,7 @@ export function CompareDialog({ c, projects, onUse, onClose }: { c: Category; pr
               </div>
               <ul id="compare-cards" className="flex flex-col gap-3 md:hidden">
                 {data.presets.map((p) => (
-                  <li key={p.id} className={cn("flex flex-col gap-2.5 rounded-lg border border-border p-3", isCurrent(p) && "bg-muted/40")}>
+                  <li key={p.id} className={cn("flex flex-col gap-2.5 rounded-lg border border-border p-3", isCurrent(p) && "bg-muted/40 dark:bg-white/[0.06]")}>
                     <Title p={p} current={isCurrent(p)} />
                     <dl className="grid grid-cols-1 gap-2 text-sm">
                       {ROWS.map(([label, cell]) => (

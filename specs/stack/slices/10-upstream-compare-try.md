@@ -90,7 +90,13 @@ Calls the slice didn't make:
   moves the pick in place into the folder's one park slot and brings the
   parked one back (crash-safe through `incoming.json` in the slot). Turning
   the pair off while the slot already holds the other's park can't keep a
-  second parked copy: the plan warns and names the park to delete.
+  second parked copy: the plan warns and names the park to delete, and the
+  live pick stays in place. A leaving pick's folder frees a new pick only when
+  the same plan parks it (or nothing of it is live), so nothing is installed
+  over a live copy the plan can't park.
+  Of two records for one folder, the lockfile's source says which is in place:
+  `skills` lists the folder as that pick, and Compare gives the parked partner
+  no cost.
   *Provisional:* a park slot per pick would remove that warning, at the cost
   of park ids no longer being row ids.
 - **Show everything is a view toggle in the page, not saved:** nothing reads
@@ -107,16 +113,27 @@ Calls the slice didn't make:
 - **Try in the panel is per preset** (from Compare); the CLI also takes a mix
   of refs. Try skips a folder already in any project skill root, and a skill
   parked in that project.
-- **`status --json` gains `stack.projects` and `curated` on each card skill.**
-- **Two plan tests were rewritten:** they asserted the swap being blocked,
-  which was the open item this slice fixes.
+- **`status --json` gains `curated` on each card skill;** Try's recent folders
+  come from the top-level `projects` slice 09 added. `sources --json` serves each
+  skill's `dir`, so the page has no copy of the folder rule.
+- **Plan tests:** "a folder held by another parked skill" now covers an
+  unmanaged park; "isn't offered for adoption" asserted the blocked swap (the
+  open item) and was replaced by the swap test, and its "already holds a
+  skill" assertion now covers the case where the plan can't park the live copy.
 - **A synthetic `frontend-design` was added to the open-design fixture source**
   for the same-folder tests.
 
-Verified: `node --test "tests/*.test.ts"`, the panel bundle check, the
-desktop build and Tauri e2e, `check-pins --recorded`, compare-screenshots
-(before-10 vs after-10: only the intended links differ) and an unprimed
-screenshot critique, whose findings on dialog stacking, path wrapping, header
-alignment, the "Your choice" button and narrow link placement were fixed.
-Left as is: skill names in Compare wrap after a hyphen; the repeated "Show
-everything upstream" link per source. Not run: the weekly network e2e.
+Verified after merging main (slices 09 and 11): `node --test "tests/*.test.ts"`,
+the panel bundle check, `scripts/build.ts`, Tauri `cargo build`, `cargo test`
+and e2e, the gpui `cargo test` set CI runs, `check-pins --recorded`,
+compare-screenshots (before-10, shot from main, vs after-10: only the intended
+links differ) and two unprimed screenshot critiques. Fixed from them: dialog
+stacking, path wrapping, header alignment, narrow link placement, the confirm's
+centred step list on a phone, continued skill names (now indented), split
+licences, and the current column's tint in dark. Left as is: the repeated
+"Show everything upstream" link per source; "Your choice" reads like a
+disabled button; the confirm's one-bullet install line and its narrow
+subtitle (shared with Apply's confirm); no scroll hint at the foot of the
+upstream list and the narrow Compare. Not run: the network e2e (its
+project-install case now also checks a sibling project) and the Tauri
+screenshots.
