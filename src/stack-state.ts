@@ -10,10 +10,10 @@ import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Man
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
-import { idOf, NO_PLUGINS, scan, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
+import { idOf, NO_PLUGINS, scan, type tokenBill, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
 import { inPlace, parkStatus, pluginParkRefusal, readParkStore } from "./park.ts";
-import { describe, live, plan, slotKey, type Want } from "./plan.ts";
+import { describe, live, plan, slotKey, STEP_ORDER, stepText, type Want } from "./plan.ts";
 import { lockOf, lockSources } from "./skills-cli.ts";
 import { cached, cachedAvailable, inListing, isPickable, type UpstreamSkill } from "./upstream.ts";
 import type { Runner } from "./run.ts";
@@ -204,6 +204,35 @@ export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[
 /** The sources a category offers: those its presets use, then its extra sources. */
 export const sourcesOf = (c: Category) => new Set([...Object.values(c.presets).flatMap((x) => [...x.picks.map((r) => splitRef(r).source), ...(x.manual ?? [])]), ...(c.sources ?? [])]);
 
+/** What a category's current choice is called: "Off", "Custom" or the preset's title. */
+const modeTitle = (c: Category, mode: Resolved["modes"][string]) => (mode === "off" ? "Off" : mode === "custom" ? "Custom" : c.presets[mode.preset].title);
+
+export type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; skills: number | null };
+
+/**
+ * `status --json`'s `layers`: always-on bytes grouped by who put them there,
+ * base first: the core, the overlay, then each category, connector or "your
+ * own skills" (plugin skills and unselected managed ones included), largest
+ * first. A folder belongs to whoever owns its token-bill row.
+ */
+export function layers(p: Pick<StackPlan, "manifest" | "connectors">, bill: ReturnType<typeof tokenBill>, core: { bytes: number; overlayBytes: number }): Layer[] {
+  const groups = new Map<string, Layer>();
+  for (const { owner: o, bytes } of bill) {
+    const at: Pick<Layer, "kind" | "name" | "label"> =
+      o.kind === "category" ? { kind: "category", name: o.category, label: p.manifest.categories[o.category]?.title ?? o.category }
+      : o.kind === "connector" ? { kind: "connector", name: o.connector, label: p.connectors[o.connector]?.title ?? o.connector }
+      : { kind: "own", label: "Your own skills" };
+    const key = `${at.kind}:${at.name ?? ""}`;
+    const g = groups.get(key) ?? { ...at, bytes: 0, skills: 0 };
+    g.bytes += bytes;
+    g.skills = (g.skills ?? 0) + 1;
+    groups.set(key, g);
+  }
+  const base: Layer[] = [{ kind: "core", label: "Core rules", bytes: core.bytes, skills: null }];
+  if (core.overlayBytes) base.push({ kind: "overlay", label: "Your overlay", bytes: core.overlayBytes, skills: null });
+  return base.concat([...groups.values()].sort((a, b) => b.bytes - a.bytes));
+}
+
 /** `status --json`'s `stack`, and `stack --json`: everything a category card shows. */
 export function stackState(p: StackPlan) {
   return {
@@ -221,6 +250,7 @@ export function stackState(p: StackPlan) {
         comingSoon: Boolean(c.comingSoon),
         choice: p.cfg.categories[id] ?? "off",
         mode: p.resolved.modes[id],
+        modeTitle: modeTitle(c, p.resolved.modes[id]),
         picks,
         manual: p.resolved.manual.filter((m) => m.category === id).map((m) => m.source),
         presets: Object.entries(c.presets).map(([preset, x]) => ({ id: preset, title: x.title, recommended: Boolean(x.recommended), picks: x.picks, manual: x.manual ?? [], check: x.check ?? null })),
@@ -235,9 +265,15 @@ export function stackState(p: StackPlan) {
   };
 }
 
-/** The steps as data: what `--dry-run --json` prints and the panel's Apply confirm shows. */
-export const preview = (p: Pick<StackPlan, "ops" | "origin" | "resolved" | "warnings" | "notices">) =>
-  ({ ops: p.ops, lines: p.ops.map((op) => describe(op, p.origin)), warnings: [...p.resolved.warnings.map((w) => `${w.refs.join(" + ")}: ${w.why}`), ...p.warnings], notices: p.notices });
+/** The steps as data: what `--dry-run --json` prints and the panel's Apply confirm shows. `steps` is each step's kind and text without its verb, `order` the order a preview groups the kinds in. */
+export const preview = (p: Pick<StackPlan, "ops" | "origin" | "warnings" | "notices"> & { resolved?: Pick<Resolved, "warnings"> }) => ({
+  ops: p.ops,
+  lines: p.ops.map((op) => describe(op, p.origin)),
+  steps: p.ops.map((op) => ({ op: op.op, text: stepText(op, p.origin) })),
+  order: STEP_ORDER,
+  warnings: [...(p.resolved?.warnings ?? []).map((w) => `${w.refs.join(" + ")}: ${w.why}`), ...p.warnings],
+  notices: p.notices,
+});
 
 // ---------------------------------------------------------------- compare and sources
 

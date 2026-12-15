@@ -326,7 +326,7 @@ Updating (slice 12), `hashstack skill update <id>`, and the panel's `skill-updat
 and the plan preview) and a token count computed from active rows. Parked rows
 count zero. There is no `bundles` key.
 
-## `status --json` (owner `src/stack-state.ts` for `stack` and `connectors`, assembled by `src/cli.ts`; the panel and the gpui app read only this)
+## `status --json` (owner `src/stack-state.ts` for `stack`, `connectors` and `layers`, assembled by `src/cli.ts`; the panel and the gpui app read only this)
 
 ```ts
 type SkillState = "installed" | "parked" | "unmanaged" | "absent";   // unmanaged: a same-folder skill in ~/.agents/skills that hashstack didn't install
@@ -337,6 +337,7 @@ type CardSource =
 type CategoryState = {
   id: string; title: string; description: string; question: string; comingSoon: boolean;
   choice: Choice; mode: Mode; picks: SkillRef[]; manual: string[];
+  modeTitle: string;            // what the current choice is called: "Off", "Custom" or the preset's title; every surface shows this one
   presets: { id: string; title: string; recommended: boolean; picks: SkillRef[]; manual: string[]; check: Check | null }[];
   sources: CardSource[];        // the sources its presets use, its `sources`, and the source of any current pick, in that order
   listed: Listing[];
@@ -348,9 +349,21 @@ type Status = {
   projects: string[];          // config.projects that pass checkProjectDir; also Try's recent folders
   deleted: { id: string; origin: string; deletedAt: string }[];   // skill backups, for Restore
   connectors: { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }[];
-  // …agents, rules, core, skills (token bill), deploy, deployRules, setup: unchanged
+  skills: { name: string; bytes: number }[];   // the token bill: one entry per active folder name, first in scan order
+  layers: Layer[];             // the bill grouped by owner, so no surface rebuilds owners
+  // …agents, rules, core, deploy, deployRules, setup: unchanged
 };
-type Preview = { ops: Op[]; lines: string[]; warnings: string[]; notices: string[] };   // lines[i] describes ops[i]
+// Core rules, your overlay (when there is one), then each category, connector, or "Your own skills" (plugin skills and
+// unselected managed ones included), largest first. A folder's owner is its bill row's `owner`.
+type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; skills: number | null };
+type Preview = {
+  ops: Op[];
+  lines: string[];                          // lines[i] describes ops[i]: the verb, then steps[i].text
+  steps: { op: Op["op"]; text: string }[];  // each step's kind and what it acts on, so a preview groups without parsing lines
+  order: Op["op"][];                        // the order to group the kinds in
+  warnings: string[]; notices: string[];
+};
+// Token counts everywhere are bytes / 4, rounded (`tokensOf`).
 ```
 
 A licence and credit set on an offer override its source's. A config that

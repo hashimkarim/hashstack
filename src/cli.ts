@@ -16,7 +16,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
-import { idOf, keyOf, sameScope, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
+import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS, type AgentId } from "./readers.ts";
 import { picksOf, toggle, type Choice } from "./selection.ts";
 import { COMMIT, offerOf, refOf, splitRef, type SkillRef } from "./manifest.ts";
@@ -27,7 +27,7 @@ import { checkProjectDir, load as loadStack, save as saveStack, type StackConfig
 import { describe, planInto, recordKey } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, managedIn, record } from "./install-record.ts";
-import { checkPick, compareState, deleteRefusal, listedRow, manualChanges, ownersRecord, parkRefusal, pinsOf, planOf, preview, readState, sourceListings, sourcesOf, stackState, cardSource, type Place, type StackPlan } from "./stack-state.ts";
+import { checkPick, compareState, deleteRefusal, listedRow, manualChanges, ownersRecord, parkRefusal, pinsOf, planOf, preview, readState, sourceListings, sourcesOf, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
 import { spawnRunner } from "./run.ts";
 import { installed as installedPlugins, setEnabled, switchVerb, update as updatePlugin } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
@@ -248,6 +248,8 @@ function state() {
   const agents = Object.keys(AGENTS).map((name) => ({ name, found: detected[name], rules: detected[name] ? rulesState(name) : null }));
   const r = stackRead(cfg);
   const p = planOf(r);
+  const bill = tokenBill(r.rows());
+  const core = { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0 };
   return {
     // First run is derived, not only recorded: a machine already set up by
     // hand or by the CLI never sees the setup wizard.
@@ -258,8 +260,9 @@ function state() {
       profiles: profileList(),
       backups: backups(BACKUP_DIR).map((b) => ({ id: b.id, files: b.present.length })),
     },
-    core: { bytes: read(SHIPPED_CORE).length, overlayBytes: existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES).length : 0, overlay: OVERLAY_RULES },
-    skills: tokenBill(r.rows()),
+    core: { ...core, overlay: OVERLAY_RULES },
+    skills: bill.map(({ name, bytes }) => ({ name, bytes })),
+    layers: layers(p, bill, core),
     stack: stackState(p),
     home: HOME,
     projects: r.projects.dirs,
@@ -297,11 +300,11 @@ function cmdStatus() {
   console.log("agents :", Object.keys(detected).filter((k) => detected[k]).join(", ") || "none detected");
   console.log("connected:", cfg.connected.join(", ") || "none");
   console.log("\ncategories:");
-  for (const c of stackState(p).categories) console.log(`  ${c.id.padEnd(10)} ${modeLabel(p, c).padEnd(28)} ${c.title}`);
+  for (const c of stackState(p).categories) console.log(`  ${c.id.padEnd(10)} ${modeLabel(c).padEnd(28)} ${c.title}`);
   for (const n of p.notices) console.log(`note: ${n}`);
   const rows = tokenBill(r.rows());
   const total = rows.reduce((s, r) => s + r.bytes, 0);
-  console.log(`\ncontext bill: ~${total} bytes (~${Math.floor(total / 4)} tokens) of always-on skill descriptions`);
+  console.log(`\ncontext bill: ~${total} bytes (~${tokensOf(total)} tokens) of always-on skill descriptions`);
   for (const r of rows.slice(0, 5)) console.log(`  ${String(r.bytes).padStart(6)}  ${r.name}`);
   if (rows.length > 5) console.log(`  ...and ${rows.length - 5} more (hashstack doctor shows all)`);
 }
@@ -790,15 +793,14 @@ function printPlan(p: StackPlan) {
   for (const op of p.ops) console.log(`  ${describe(op, p.origin)}`);
 }
 
-/** "off", "Custom", "coming soon", or the preset's title. */
-const modeLabel = (p: StackPlan, c: ReturnType<typeof stackState>["categories"][number]) =>
-  c.comingSoon ? "coming soon" : c.mode === "off" ? "off" : c.mode === "custom" ? "Custom" : p.manifest.categories[c.id].presets[c.mode.preset].title;
+/** The CLI's lower-case "off" and "coming soon", else the category's mode title. */
+const modeLabel = (c: ReturnType<typeof stackState>["categories"][number]) => (c.comingSoon ? "coming soon" : c.mode === "off" ? "off" : c.modeTitle);
 
 function cmdStackShow(json: boolean) {
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
   if (json) return console.log(JSON.stringify(stackState(p), null, 2));
   for (const c of stackState(p).categories) {
-    console.log(`  ${c.id.padEnd(10)} ${modeLabel(p, c)}${c.mode === "custom" ? `: ${c.picks.join(", ")}` : ""}${c.manual.length ? `  (+ by hand: ${c.manual.join(", ")})` : ""}`);
+    console.log(`  ${c.id.padEnd(10)} ${modeLabel(c)}${c.mode === "custom" ? `: ${c.picks.join(", ")}` : ""}${c.manual.length ? `  (+ by hand: ${c.manual.join(", ")})` : ""}`);
   }
   console.log("");
   printPlan(p);
@@ -1031,12 +1033,12 @@ async function cmdTry(rest: string[], mode: Mode) {
     const held = (folder: string) => PROJECT_ROOTS.map((r) => join(project, ROOTS[r], folder)).find((p) => existsSync(p));
     const { ops, warnings } = planInto(project, desired, managedIn(HOME, { project }), new Set(readParkStore(HOME).parked.map((m) => m.parkId)), held, manual);
     const origin = () => undefined;
-    const lines = ops.map((op) => describe(op, origin));
-    if (mode.json) return console.log(JSON.stringify({ ops, lines, warnings, notices: [] }, null, 2));
+    const shown = preview({ ops, origin, warnings, notices: [] });
+    if (mode.json) return console.log(JSON.stringify(shown, null, 2));
     for (const w of warnings) console.log(`warning  ${w}`);
     if (!ops.length) return console.log(`nothing to install into ${project}`);
     console.log(`${plural(ops.length, "step")}, into ${project} only:`);
-    for (const l of lines) console.log(`  ${l}`);
+    for (const l of shown.lines) console.log(`  ${l}`);
     if (mode.dryRun) return console.log("dry run: nothing saved or changed");
     if (!(await confirm(`Install into ${project}? Your global setup is untouched.`, mode.assumeYes))) return;
     const cfg = loadStack(HOME);
@@ -1118,7 +1120,7 @@ async function cmdProfileUse(name: string, mode: Mode) {
   const planFor = (was: StackConfig, t: NonNullable<typeof target>) => stackPlan(t.next, { plugins: claudePlugins, before: was });
   const p = target && planFor(before, target);
   if (mode.json) {
-    const v = p ? preview(p) : { ops: [], lines: [], warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] };
+    const v = preview(p ?? { ops: [], origin: () => undefined, warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] });
     return console.log(JSON.stringify({ ...v, warnings: [...(target?.warnings ?? []), ...v.warnings], notices: [...(target?.notices ?? []), ...v.notices] }, null, 2));
   }
   console.log(`rules    switch the rule files to ${name}`);

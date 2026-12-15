@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { PlanBody } from "@/components/stack"
-import { AGENT_NAMES, fmt, layers, PROFILE_RE, plural, previewAction, tokens, type Layer, type Preview, type State } from "@/lib/hashstack"
+import { AGENT_NAMES, fmt, PROFILE_RE, plural, previewAction, tokens, type Layer, type Preview, type State } from "@/lib/hashstack"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -40,10 +40,10 @@ const SWATCH: Record<Layer["kind"], string> = {
 const CATEGORY_SHADES = ["bg-category", "bg-category/55", "bg-category/75", "bg-category/35", "bg-category/85", "bg-category/45"]
 
 function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
-  const ls = layers(s)
+  const ls = s.layers
   const total = ls.reduce((n, l) => n + l.bytes, 0)
   // Keyed by the category's place in the manifest, so a category keeps its shade as sizes change.
-  const shade = (l: Layer) => CATEGORY_SHADES[Math.max(0, s.stack.categories.findIndex((c) => `category-${c.id}` === l.target)) % CATEGORY_SHADES.length]
+  const shade = (l: Layer) => CATEGORY_SHADES[Math.max(0, s.stack.categories.findIndex((c) => c.id === l.name)) % CATEGORY_SHADES.length]
   const swatch = (l: Layer) => (l.kind === "category" ? shade(l) : SWATCH[l.kind])
   return (
     <section aria-labelledby="stack-title" className="flex flex-col gap-3">
@@ -64,14 +64,14 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
           <li key={l.label} className="flex items-center gap-2 py-0.5">
             <span className={cn("size-2 shrink-0 rounded-[3px]", swatch(l))} />
             <span className="min-w-0 flex-1 truncate">
-              {l.target ? (
-                <button type="button" className="hover:underline underline-offset-3" onClick={() => onJump(l.target!)}>
+              {l.name ? (
+                <button type="button" className="hover:underline underline-offset-3" onClick={() => onJump(`${l.kind}-${l.name}`)}>
                   {l.label}
                 </button>
               ) : (
                 l.label
               )}
-              {l.count != null && <span className="text-muted-foreground"> {plural(l.count, "skill")}</span>}
+              {l.skills != null && <span className="text-muted-foreground"> {plural(l.skills, "skill")}</span>}
             </span>
             <span className="text-muted-foreground tabular-nums">{fmt(tokens(l.bytes))}</span>
           </li>

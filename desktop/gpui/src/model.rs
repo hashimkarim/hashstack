@@ -1,6 +1,6 @@
-//! What the window shows, as plain data: parsed from `hashstack status --json`
-//! and grouped the same way the web panel groups it. No UI code here, so all
-//! of it is covered by `cargo test`.
+//! What the window shows, as plain data: parsed from `hashstack status --json`,
+//! which already names each category's mode and groups the token bill. No UI
+//! code here, so all of it is covered by `cargo test`.
 
 use serde_json::Value;
 
@@ -25,7 +25,7 @@ pub struct Entry {
     pub description: String,
     pub coming_soon: bool,
     pub on: bool,
-    /// A category's current choice as the web panel names it: a preset's title, "Custom" or "Off".
+    /// A category's current choice as the CLI names it (`modeTitle`): a preset's title, "Custom" or "Off".
     pub mode: String,
     /// A category's recommended preset (id, title): what its switch turns on.
     pub recommended: Option<(String, String)>,
@@ -43,6 +43,7 @@ pub struct State {
     pub skills: Vec<(String, u64)>,
     pub categories: Vec<Entry>,
     pub connectors: Vec<Entry>,
+    pub layers: Vec<Layer>,
 }
 
 fn s(v: &Value) -> String {
@@ -63,11 +64,6 @@ fn categories(v: &Value) -> Vec<Entry> {
         .map(|c| {
             let picks: Vec<&str> = list(&c["picks"]).filter_map(Value::as_str).collect();
             let presets: Vec<&Value> = list(&c["presets"]).collect();
-            let mode = match &c["mode"] {
-                Value::String(m) if m == "custom" => "Custom".to_owned(),
-                Value::Object(m) => presets.iter().find(|p| p["id"] == m["preset"]).map(|p| s(&p["title"])).unwrap_or_default(),
-                _ => "Off".to_owned(),
-            };
             Entry {
                 kind: Kind::Category,
                 name: s(&c["id"]),
@@ -75,7 +71,7 @@ fn categories(v: &Value) -> Vec<Entry> {
                 description: s(&c["description"]),
                 coming_soon: c["comingSoon"] == true,
                 on: c["mode"] != "off",
-                mode,
+                mode: s(&c["modeTitle"]),
                 recommended: presets.iter().find(|p| p["recommended"] == true).map(|p| (s(&p["id"]), s(&p["title"]))),
                 installs_something: true,
                 skills: list(&c["sources"]).flat_map(|src| skills_of(src, |sk| picks.contains(&sk["ref"].as_str().unwrap_or_default()))).collect(),
@@ -104,6 +100,17 @@ fn connectors(v: &Value) -> Vec<Entry> {
         .collect()
 }
 
+fn layer(l: &Value) -> Layer {
+    let kind = match l["kind"].as_str() {
+        Some("core") => LayerKind::Core,
+        Some("overlay") => LayerKind::Overlay,
+        Some("category") => LayerKind::Category,
+        Some("connector") => LayerKind::Connector,
+        _ => LayerKind::Own,
+    };
+    Layer { label: s(&l["label"]), kind, bytes: l["bytes"].as_u64().unwrap_or(0), skills: l["skills"].as_u64().map(|n| n as usize) }
+}
+
 pub fn parse(json: &str) -> Result<State, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("hashstack status --json returned something unreadable: {e}"))?;
     if !v["stack"]["categories"].is_array() {
@@ -116,6 +123,7 @@ pub fn parse(json: &str) -> Result<State, String> {
         skills: list(&v["skills"]).map(|sk| (s(&sk["name"]), sk["bytes"].as_u64().unwrap_or(0))).collect(),
         categories: categories(&v["stack"]["categories"]),
         connectors: connectors(&v["connectors"]),
+        layers: list(&v["layers"]).map(layer).collect(),
     })
 }
 
@@ -138,35 +146,9 @@ pub struct Layer {
 
 /// Always-on bytes grouped by who put them there, base first: the core, the
 /// overlay, then each category, connector or "your own skills", largest first.
+/// The CLI groups them (`status --json` `layers`); this only hands them out.
 pub fn layers(state: &State) -> Vec<Layer> {
-    let mut groups: Vec<Layer> = Vec::new();
-    for (name, bytes) in &state.skills {
-        // The token bill counts installed folders; only what is on and installed has an owner.
-        let owner = state
-            .categories
-            .iter()
-            .chain(&state.connectors)
-            .find(|e| e.on && e.skills.iter().any(|(dir, installed)| dir == name && *installed));
-        let (label, kind) = match owner {
-            Some(e) if e.kind == Kind::Category => (e.title.clone(), LayerKind::Category),
-            Some(e) => (e.title.clone(), LayerKind::Connector),
-            None => ("Your own skills".to_owned(), LayerKind::Own),
-        };
-        match groups.iter_mut().find(|g| g.label == label && g.kind == kind) {
-            Some(g) => {
-                g.bytes += bytes;
-                g.skills = g.skills.map(|n| n + 1);
-            }
-            None => groups.push(Layer { label, kind, bytes: *bytes, skills: Some(1) }),
-        }
-    }
-    groups.sort_by(|a, b| b.bytes.cmp(&a.bytes));
-    let mut out = vec![Layer { label: "Core rules".into(), kind: LayerKind::Core, bytes: state.core_bytes, skills: None }];
-    if state.overlay_bytes > 0 {
-        out.push(Layer { label: "Your overlay".into(), kind: LayerKind::Overlay, bytes: state.overlay_bytes, skills: None });
-    }
-    out.extend(groups);
-    out
+    state.layers.clone()
 }
 
 /// A rough token count: about four bytes of English per token.

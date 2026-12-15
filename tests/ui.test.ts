@@ -156,7 +156,7 @@ test("a stack change is previewed by the CLI without saving, then runs as one co
 test("a profile switch is previewed first; the shipped example can be previewed before it exists, and only saved names or examples pass", async () => {
   const preview = await call("/api/preview", { method: "POST", body: { action: "profile-use", name: "minimal" } });
   assert.equal(preview.status, 200, preview.body);
-  assert.deepEqual(Object.keys(JSON.parse(preview.body)), ["ops", "lines", "warnings", "notices"]);
+  assert.deepEqual(Object.keys(JSON.parse(preview.body)), ["ops", "lines", "steps", "order", "warnings", "notices"]);
   const state = JSON.parse((await call("/api/state")).body);
   assert.deepEqual(state.rules.profiles.examples, ["minimal"], "previewing created nothing");
   assert.equal((await call("/api/preview", { method: "POST", body: { action: "profile-use", name: "nope" } })).status, 400);

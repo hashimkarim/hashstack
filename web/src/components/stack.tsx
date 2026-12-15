@@ -42,26 +42,26 @@ function actionFor(c: Category, d: Choice): { action: string; extra: Record<stri
   return { action: "stack-pick", extra: { category: c.id, add: now.filter((r) => !c.picks.includes(r)), drop: c.picks.filter((r) => !now.includes(r)) } }
 }
 
-const STEP_NAMES: [string, string][] = [
-  ["unpark", "Unpark"],
-  ["park", "Park"],
-  ["swap", "Swap"],
-  ["install", "Install"],
-  ["plugin", "Claude plugin"],
-  ["manual", "By hand"],
-]
+const STEP_NAMES: Record<Preview["order"][number], string> = {
+  unpark: "Unpark",
+  park: "Park",
+  swap: "Swap",
+  install: "Install",
+  plugin: "Claude plugin",
+  manual: "By hand",
+}
 
 /** The dry run's steps, grouped: what Apply will install, park and unpark. */
 export function PlanBody({ p, empty }: { p: Preview; empty: string }) {
   return (
     <>
       {p.ops.length === 0 && empty && <p>{empty}</p>}
-      {STEP_NAMES.map(([op, label]) => {
-        const lines = p.lines.filter((_, i) => p.ops[i].op === op).map((l) => l.replace(/^(by hand|\w+)\s+/, ""))
+      {p.order.map((op) => {
+        const lines = p.steps.filter((x) => x.op === op).map((x) => x.text)
         if (!lines.length) return null
         return (
           <div key={op} id={`plan-${op}`} className="text-left">
-            <p className="font-medium text-foreground">{label}</p>
+            <p className="font-medium text-foreground">{STEP_NAMES[op]}</p>
             <ul className="list-disc pl-5">
               {lines.map((l) => (
                 <li key={l} className="break-words">

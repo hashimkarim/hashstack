@@ -234,7 +234,7 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
     const bytes = Buffer.byteLength(fm.block, "utf8");
     const row: SkillRow = {
       id: "", name: fm.name || dir, dir, description: fm.description ?? "",
-      bytes, tokens: Math.round(bytes / 4),
+      bytes, tokens: tokensOf(bytes),
       where, owner: ownerOf(dir, where, g.plugin),
       readers: g.file ? readersOf(g.entries) : [],
       state: g.file ? "active" : "missing",
@@ -303,16 +303,19 @@ function nearPairs(rows: SkillRow[]): [SkillRow, SkillRow, number][] {
  * scan order (Claude's folder before .agents), active rows only. Parked and
  * missing rows cost nothing.
  */
-export function tokenBill(rows: SkillRow[]): { name: string; bytes: number }[] {
+export function tokenBill(rows: SkillRow[]): { name: string; bytes: number; owner: Owner }[] {
   const seen = new Set<string>();
-  const bill: { name: string; bytes: number }[] = [];
+  const bill: { name: string; bytes: number; owner: Owner }[] = [];
   for (const r of rows) {
     if ((r.state !== "active" && r.state !== "drifted") || seen.has(r.dir)) continue;
     seen.add(r.dir);
-    bill.push({ name: r.dir, bytes: r.bytes });
+    bill.push({ name: r.dir, bytes: r.bytes, owner: r.owner });
   }
   return bill.sort((a, b) => b.bytes - a.bytes);
 }
+
+/** About four bytes of English per token, rounded: the one token count every view uses. */
+export const tokensOf = (bytes: number) => Math.round(bytes / 4);
 
 /** `~/…` for paths under home, for display. */
 export const tilde = (home: string, p: string) => (p === home || p.startsWith(home + "/") || p.startsWith(home + "\\") ? "~" + p.slice(home.length) : p);

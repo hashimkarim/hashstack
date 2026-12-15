@@ -191,14 +191,21 @@ export function planInto(project: string, picks: Desired[], record: InstallRecor
   return { ops: [...installs.values(), ...manual.map((m): Op => ({ op: "manual", ...m }))], warnings };
 }
 
-/** One line per step, for previews and progress. `origin` names a park by where it came from. */
-export function describe(op: Op, origin: (parkId: string) => string | undefined = () => undefined): string {
+/** The kinds of step in the order a preview groups them. */
+export const STEP_ORDER: Op["op"][] = ["unpark", "park", "swap", "install", "plugin", "manual"];
+
+/** What a step acts on, without its verb: a preview lists these under the step's kind. `origin` names a park by where it came from. */
+export function stepText(op: Op, origin: (parkId: string) => string | undefined = () => undefined): string {
   switch (op.op) {
-    case "unpark": return `unpark   ${origin(op.parkId) ?? op.parkId}`;
-    case "park": return `park     ${label(op.key)}`;
-    case "swap": return `swap     ${origin(op.parkId) ?? op.parkId}: park ${op.out}, bring back its parked partner`;
-    case "install": return `install  ${op.names.join(", ")} from ${op.repo}@${op.ref.slice(0, 12)}${op.scope === "global" ? "" : ` into ${op.scope.project}`}`;
-    case "plugin": return `plugin   ${op.id} ${op.enabled ? "on" : "off"}`;
-    case "manual": return `by hand  ${op.source}: ${op.note}`;
+    case "unpark": return origin(op.parkId) ?? op.parkId;
+    case "park": return label(op.key);
+    case "swap": return `${origin(op.parkId) ?? op.parkId}: park ${op.out}, bring back its parked partner`;
+    case "install": return `${op.names.join(", ")} from ${op.repo}@${op.ref.slice(0, 12)}${op.scope === "global" ? "" : ` into ${op.scope.project}`}`;
+    case "plugin": return `${op.id} ${op.enabled ? "on" : "off"}`;
+    case "manual": return `${op.source}: ${op.note}`;
   }
 }
+
+/** One line per step, for previews and progress: the verb, then `stepText`. */
+export const describe = (op: Op, origin?: (parkId: string) => string | undefined): string =>
+  `${(op.op === "manual" ? "by hand" : op.op).padEnd(9)}${stepText(op, origin)}`;

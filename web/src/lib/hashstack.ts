@@ -39,7 +39,8 @@ export type Category = {
 /** `names`: an install's skills; `enabled`: what a plugin step switches it to. */
 export type Op = { op: "install" | "park" | "unpark" | "swap" | "plugin" | "manual"; names?: string[]; enabled?: boolean }
 /** What `--dry-run --json` prints: the steps, each described, and what to know first. */
-export type Preview = { ops: Op[]; lines: string[]; warnings: string[]; notices: string[] }
+/** `steps`: each step's kind and what it acts on; `order`: the order to group the kinds in. */
+export type Preview = { ops: Op[]; lines: string[]; steps: { op: Op["op"]; text: string }[]; order: Op["op"][]; warnings: string[]; notices: string[] }
 export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }
 export type Target = {
   name: string
@@ -62,6 +63,7 @@ export type State = {
   stack: { categories: Category[]; conflicts: { refs: string[]; why: string }[]; plan: Preview; notices: string[] }
   connectors: Connector[]
   skills: { name: string; bytes: number }[]
+  layers: Layer[]
   core: { bytes: number; overlayBytes: number }
   deploy: Target[]
   deployRules: { looksSecret: string; name: string; secretKey: string; refs: { pattern: string }[] }
@@ -218,39 +220,13 @@ export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" :
 /** `~/…` for a path under home, for display. */
 export const tilde = (home: string, p: string) => (p === home || p.startsWith(home + "/") || p.startsWith(home + "\\") ? "~" + p.slice(home.length) : p)
 
+/** Always-on bytes by who put them there (`status --json` `layers`), the core first. `name` is the category or connector. */
 export type Layer = {
-  label: string
   kind: "core" | "overlay" | "category" | "connector" | "own"
+  name?: string
+  label: string
   bytes: number
-  count: number | null
-  target?: string | null
-}
-
-/** Group always-on bytes by who put them there: core, overlay, each category or connector, or you. */
-export function layers(s: State): Layer[] {
-  // Keyed by installed folder: the token bill counts folders.
-  const owner = new Map<string, { kind: "category" | "connector"; name: string; title: string }>()
-  for (const c of s.stack.categories)
-    for (const src of c.sources)
-      if (src.kind === "skills-cli")
-        for (const sk of src.skills) if (c.picks.includes(sk.ref) && sk.state === "installed") owner.set(sk.dir, { kind: "category", name: c.id, title: c.title })
-  for (const c of s.connectors)
-    if (c.on && c.source.kind === "skills-cli") for (const sk of c.source.skills) owner.set(sk.dir, { kind: "connector", name: c.name, title: c.title })
-  const groups = new Map<string, Layer>()
-  const add = (key: string, label: string, kind: Layer["kind"], bytes: number, target: string | null) => {
-    const g = groups.get(key) ?? { label, kind, bytes: 0, count: 0, target }
-    g.bytes += bytes
-    g.count = (g.count ?? 0) + 1
-    groups.set(key, g)
-  }
-  for (const sk of s.skills) {
-    const o = owner.get(sk.name)
-    if (o) add(`${o.kind}:${o.name}`, o.title, o.kind, sk.bytes, `${o.kind}-${o.name}`)
-    else add("own", "Your own skills", "own", sk.bytes, null)
-  }
-  const out: Layer[] = [{ label: "Core rules", kind: "core", bytes: s.core.bytes, count: null }]
-  if (s.core.overlayBytes) out.push({ label: "Your overlay", kind: "overlay", bytes: s.core.overlayBytes, count: null })
-  return out.concat([...groups.values()].sort((a, b) => b.bytes - a.bytes))
+  skills: number | null
 }
 
 export const SOURCES = [

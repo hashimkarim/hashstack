@@ -82,6 +82,35 @@
       "bytes": 74
     }
   ],
+  "layers": [
+    {
+      "kind": "core",
+      "label": "Core rules",
+      "bytes": 3133,
+      "skills": null
+    },
+    {
+      "kind": "connector",
+      "name": "android-agent-lab",
+      "label": "Android Agent Lab",
+      "bytes": 242,
+      "skills": 2
+    },
+    {
+      "kind": "category",
+      "name": "design",
+      "label": "Design",
+      "bytes": 177,
+      "skills": 2
+    },
+    {
+      "kind": "category",
+      "name": "coding",
+      "label": "Coding workflow",
+      "bytes": 156,
+      "skills": 2
+    }
+  ],
   "stack": {
     "categories": [
       {
@@ -96,6 +125,7 @@
         "mode": {
           "preset": "frontend-design-unslop"
         },
+        "modeTitle": "frontend-design + unslop",
         "picks": [
           "anthropic-skills:frontend-design",
           "unslop:unslop"
@@ -424,6 +454,7 @@
           ]
         },
         "mode": "custom",
+        "modeTitle": "Custom",
         "picks": [
           "dzhng-skills:write-spec",
           "dzhng-skills:review"
@@ -569,6 +600,7 @@
         "comingSoon": false,
         "choice": "off",
         "mode": "off",
+        "modeTitle": "Off",
         "picks": [],
         "manual": [],
         "presets": [
@@ -810,6 +842,7 @@
         "comingSoon": false,
         "choice": "off",
         "mode": "off",
+        "modeTitle": "Off",
         "picks": [],
         "manual": [],
         "presets": [
@@ -916,6 +949,7 @@
         "comingSoon": false,
         "choice": "off",
         "mode": "off",
+        "modeTitle": "Off",
         "picks": [],
         "manual": [],
         "presets": [
@@ -973,6 +1007,7 @@
         "comingSoon": true,
         "choice": "off",
         "mode": "off",
+        "modeTitle": "Off",
         "picks": [],
         "manual": [],
         "presets": [],
