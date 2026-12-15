@@ -341,3 +341,35 @@ stands until they answer).
 - **Visual review (non-blocking):** before/after shots in `assets/before-09/`,
   `assets/after-09/`; compared and critiqued unprimed (two passes), fixes
   landed. Accepted on the evidence.
+
+## Slice 10: upstream, Compare, Try in one project (integration)
+
+- **Turning a same-folder pair Off when the park slot already holds one
+  pick's copy leaves the live pick in place; the planner warns and names the
+  park to delete.** *Provisional:* one park slot per pick would remove the
+  warning but break "park id = row id". Rare (needs a hand park plus a swap).
+- **A pick that is leaving frees its folder only when the same plan parks it
+  or nothing of it is live;** otherwise apply would install over a live
+  folder. The lockfile decides which pick owns a swapped folder. *Sound;*
+  repro tests fail without the fix.
+- **"Show everything upstream" is a view toggle, not saved state.** A
+  show-all pick is valid because it is in the cached listing (or the install
+  record vouches for it). *Sound.*
+- **The listing cache never expires;** refresh is explicit. *Sound.*
+- **Project (trial) installs are recorded under `projects` in
+  `installed.json`,** so apply never parks a trial. *Sound.*
+- **Compare shows a token cost only for skills on disk.** *Sound.*
+- **Try in the panel works per preset from Compare;** the CLI also takes a
+  mix of refs. Recent folders: the last five shown, none dropped. *Sound.*
+- **`checkProjectDir` refuses agents' and hashstack's own folders under HOME
+  (real path) and paths over 1024 characters.** *Sound.*
+- **`sources --json` carries each skill's folder name,** so the page has no
+  copy of the folder rule. *Sound.*
+- **One plan test that asserted the old same-folder blocking was replaced by
+  the swap test;** its remaining check moved to the "can't park the live
+  copy" case. *Sound:* the contract it pinned is the one this slice changes.
+- **Visual review (non-blocking):** shots in `assets/before-10/`,
+  `assets/after-10/`; compared and critiqued unprimed twice, fixes landed.
+  Leftovers (repeated "Show everything upstream" link, "Your choice" reads
+  as disabled, the shared confirm groups installs in one bullet, no scroll
+  hint) are left for the whole-spec review. Accepted on the evidence.
