@@ -656,6 +656,7 @@ async function cmdSkillUpdate(id: string | undefined, assumeYes: boolean) {
     const row = rowOf(id);
     if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
     if (row.owner.kind === "plugin") return await updatePluginOf(row.owner.plugin, assumeYes);
+    if (row.where.scope !== "global") throw new Error(`${row.name} is in a project folder; hashstack updates only global skills, and a project install (Try) stays at the commit it was tried at`);
     // A parked folder's own record names its skill; two picks that share the folder are both recorded.
     // Only a global park: the install record's managed set is global, and a project's park names a project record.
     const slot = row.state === "parked" ? listParked(HOME).find((m) => m.parkId === row.id) : undefined;

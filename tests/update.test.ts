@@ -283,7 +283,7 @@ test("a project's copy of a skill that is also installed globally: update and pa
   clear(h);
   const parked = cli(h, ["skill", "update", id, "--yes"]);
   assert.equal(parked.status, 1, parked.stdout + parked.stderr);
-  assert.match(parked.stderr, /parked; unpark it to update it/);
+  assert.match(parked.stderr, /in a project folder; hashstack updates only global skills/);
   assert.deepEqual(npxCalls(h), [], "nothing was installed");
   assert.ok(existsSync(join(globalCopy, "SKILL.md")), "the global copy was parked or replaced");
   assert.deepEqual(json(RECORD(h)).skills["scrapling:scrapling-official"], before, "the global record moved");
@@ -292,6 +292,7 @@ test("a project's copy of a skill that is also installed globally: update and pa
   ok(cli(h, ["unpark", id, "--yes"]));
   clear(h);
   const live = cli(h, ["skill", "update", id, "--yes"]);
+  assert.match(live.stderr, /in a project folder; hashstack updates only global skills/);
   assert.deepEqual(json(RECORD(h)).skills["scrapling:scrapling-official"], before, `the global record moved: ${live.stdout}${live.stderr}`);
   assert.ok(npxCalls(h).every((a) => !a.includes("-g")), "a global install ran");
 });

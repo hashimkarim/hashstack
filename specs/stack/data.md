@@ -313,6 +313,9 @@ Updating (slice 12), `hashstack skill update <id>`, and the panel's `skill-updat
 - A **plugin** skill runs `claude plugin update <plugin>`, then the drift
   check: skills of that plugin that were parked and came back with the new
   version are parked again at once. The row shows Claude's version.
+- A skill in a **project** folder (Try), live or parked, is refused: it
+  stays at the commit it was tried at, and the global copy of the same skill
+  is never touched on its behalf.
 - `hashstack update` (pull and rewire) prints how many skills are behind and
   updates none of them.
 
