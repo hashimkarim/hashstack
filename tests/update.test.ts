@@ -8,7 +8,8 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { idOf } from "../src/inventory.ts";
@@ -266,4 +267,31 @@ test("a connector's skill updates to the connector's pin", () => {
   assert.equal(call[2], "add");
   assert.equal(json(RECORD(h)).skills[ref].ref, r.behind!.pin);
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
+});
+
+test("a project's copy of a skill that is also installed globally: update and parked update touch only the project's copy, never the global one", () => {
+  const h = home();
+  const project = realpathSync(mkdtempSync(join(tmpdir(), "hs-project-")));
+  ok(cli(h, ["stack", "set", "scraping", "scrapling", "--yes"]));
+  installedAt(h, "scrapling:scrapling-official", OLD);
+  ok(cli(h, ["try", "scraping", "scrapling", "--project", project, "--yes"]));
+  const globalCopy = AGENTS(h, "scrapling-official");
+  const before = json(RECORD(h)).skills["scrapling:scrapling-official"];
+  const id = idOf({ project, root: "agents", name: "scrapling-official" });
+
+  ok(cli(h, ["park", id, "--yes"]));
+  clear(h);
+  const parked = cli(h, ["skill", "update", id, "--yes"]);
+  assert.equal(parked.status, 1, parked.stdout + parked.stderr);
+  assert.match(parked.stderr, /parked; unpark it to update it/);
+  assert.deepEqual(npxCalls(h), [], "nothing was installed");
+  assert.ok(existsSync(join(globalCopy, "SKILL.md")), "the global copy was parked or replaced");
+  assert.deepEqual(json(RECORD(h)).skills["scrapling:scrapling-official"], before, "the global record moved");
+  assert.ok(!existsSync(join(project, ".agents", "skills", "scrapling-official")), "the project's copy stays parked");
+
+  ok(cli(h, ["unpark", id, "--yes"]));
+  clear(h);
+  const live = cli(h, ["skill", "update", id, "--yes"]);
+  assert.deepEqual(json(RECORD(h)).skills["scrapling:scrapling-official"], before, `the global record moved: ${live.stdout}${live.stderr}`);
+  assert.ok(npxCalls(h).every((a) => !a.includes("-g")), "a global install ran");
 });

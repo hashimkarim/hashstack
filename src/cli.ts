@@ -648,8 +648,10 @@ async function cmdSkillUpdate(id: string | undefined, assumeYes: boolean) {
     if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
     if (row.owner.kind === "plugin") return await updatePluginOf(row.owner.plugin, assumeYes);
     // A parked folder's own record names its skill; two picks that share the folder are both recorded.
-    const parkedRef = row.state === "parked" ? listParked(HOME).find((m) => m.parkId === row.id)?.managed : undefined;
-    if (parkedRef && managed(HOME)[parkedRef]) return await updateManaged(row, parkedRef, assumeYes);
+    // Only a global park: the install record's managed set is global, and a project's park names a project record.
+    const slot = row.state === "parked" ? listParked(HOME).find((m) => m.parkId === row.id) : undefined;
+    const parkedRef = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
+    if (parkedRef && managed(HOME)[parkedRef]?.scope === "global") return await updateManaged(row, parkedRef, assumeYes);
     const hit = row.where.root === "agents" && !row.where.link
       ? Object.entries(ownersRecord()).find(([, s]) => s.dir === row.dir && JSON.stringify(s.scope) === JSON.stringify(row.where.scope))
       : undefined;
