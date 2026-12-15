@@ -1,0 +1,112 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { parseManifest, type Manifest } from "../src/manifest.ts";
+import { displayMode, resolve, toggle, type Choice } from "../src/selection.ts";
+
+const SHA = "1".repeat(40);
+const many = Array.from({ length: 65 }, (_, i) => ({ name: `big-${i + 1}` }));
+const m = parseManifest({
+  sources: {
+    big: { repo: "fixture-org/big", ref: SHA, licence: "MIT", credit: "Big", offer: [...many, { name: "alpha-one" }] },
+    alpha: { repo: "fixture-org/alpha-skills", ref: "2".repeat(40), licence: "MIT", credit: "Alpha", offer: [{ name: "alpha-one" }, { name: "alpha-two" }, { name: "fx::colon-skill" }] },
+    tool: { kind: "manual", url: "https://example.com/tool", note: "By hand.", credit: "Tool" },
+  },
+  categories: {
+    design: {
+      title: "Design", description: "d", question: "q?",
+      presets: {
+        alpha: { title: "Alpha", recommended: true, picks: ["alpha:alpha-one", "alpha:alpha-two"] },
+        big: { title: "Big", picks: ["big:big-1", "big:big-2"], check: { date: "2026-12-15", commits: { big: SHA }, note: "n" } },
+        tooled: { title: "Tooled", picks: ["alpha:alpha-two"], manual: ["tool"], check: { date: "2026-12-15", commits: {}, note: "n" } },
+      },
+    },
+    coding: { title: "Coding", description: "d", question: "q?", presets: { colon: { title: "Colon", recommended: true, picks: ["alpha:fx::colon-skill"] } } },
+  },
+  conflicts: [
+    { refs: ["alpha:alpha-two", "big:big-2"], why: "They give opposite advice." },
+    { refs: ["alpha:alpha-one"], plugin: "alpha@fixture-mkt", why: "The plugin provides it too." },
+  ],
+}) as Manifest;
+assert.ok(!Array.isArray(m), JSON.stringify(m));
+const design = m.categories.design;
+const refs = (choices: Record<string, Choice>, ctx = {}) => resolve(m, choices, ctx).desired.map((d) => d.ref).sort();
+
+test("a preset gives its picks, with each source's repo and pin", () => {
+  const r = resolve(m, { design: { preset: "alpha" } });
+  assert.deepEqual(r.desired, [
+    { ref: "alpha:alpha-one", repo: "fixture-org/alpha-skills", pin: "2".repeat(40), name: "alpha-one" },
+    { ref: "alpha:alpha-two", repo: "fixture-org/alpha-skills", pin: "2".repeat(40), name: "alpha-two" },
+  ]);
+  assert.deepEqual(r.modes, { design: { preset: "alpha" }, coding: "off" });
+});
+
+test("custom mixes sources: 1 skill of 65 from one next to picks from another", () => {
+  const r = resolve(m, { design: { custom: ["big:big-37", "alpha:alpha-two"] } });
+  assert.deepEqual(r.desired.map((d) => d.ref).sort(), ["alpha:alpha-two", "big:big-37"]);
+  assert.equal(r.modes.design, "custom");
+});
+
+test("off, a missing entry and an empty custom list all select nothing", () => {
+  assert.deepEqual(refs({ design: "off" }), []);
+  assert.deepEqual(refs({}), []);
+  assert.equal(displayMode({ custom: [] }, design), "off");
+});
+
+test("a custom list equal to a preset's picks shows as that preset", () => {
+  assert.deepEqual(displayMode({ custom: ["alpha:alpha-two", "alpha:alpha-one"] }, design), { preset: "alpha" });
+  // A preset with manual steps can't be matched by skills alone.
+  assert.equal(displayMode({ custom: ["alpha:alpha-two"] }, design), "custom");
+});
+
+test("toggling starts from the current picks and turns the choice custom", () => {
+  const off = toggle({ preset: "alpha" }, design, "alpha:alpha-two", false);
+  assert.deepEqual(off, { custom: ["alpha:alpha-one"] });
+  const back = toggle(off, design, "alpha:alpha-two", true);
+  assert.deepEqual(displayMode(back, design), { preset: "alpha" }, "re-ticking returns to the preset");
+  assert.deepEqual(toggle("off", design, "big:big-5", true), { custom: ["big:big-5"] });
+});
+
+test("a manifest conflict warns and never blocks", () => {
+  const r = resolve(m, { design: { custom: ["alpha:alpha-two", "big:big-2"] } });
+  assert.deepEqual(r.desired.map((d) => d.ref).sort(), ["alpha:alpha-two", "big:big-2"]);
+  assert.deepEqual(r.warnings, [{ kind: "conflict", refs: ["alpha:alpha-two", "big:big-2"], why: "They give opposite advice." }]);
+});
+
+test("a plugin conflict warns only while the plugin is enabled", () => {
+  const choices = { design: { preset: "alpha" } } as const;
+  assert.deepEqual(resolve(m, choices).warnings, []);
+  assert.deepEqual(resolve(m, choices, { plugins: { "alpha@fixture-mkt": false } }).warnings, []);
+  assert.deepEqual(resolve(m, choices, { plugins: { "alpha@fixture-mkt": true } }).warnings, [
+    { kind: "plugin", refs: ["alpha:alpha-one"], plugin: "alpha@fixture-mkt", why: "The plugin provides it too." },
+  ]);
+});
+
+test("a preset's manual sources show as selected (manual) and install nothing", () => {
+  const r = resolve(m, { design: { preset: "tooled" } });
+  assert.deepEqual(r.manual, [{ category: "design", source: "tool" }]);
+  assert.deepEqual(r.desired.map((d) => d.ref), ["alpha:alpha-two"]);
+});
+
+test("same-folder picks warn, and ticking one unticks the other (radio pair)", () => {
+  const both = resolve(m, { design: { custom: ["alpha:alpha-one", "big:alpha-one"] } });
+  assert.deepEqual(both.warnings.map((w) => [w.kind, w.refs]), [["same-name", ["alpha:alpha-one", "big:alpha-one"]]]);
+  assert.deepEqual(toggle({ preset: "alpha" }, design, "big:alpha-one", true), { custom: ["alpha:alpha-two", "big:alpha-one"] });
+});
+
+test("show-all refs count in Custom only when the listing has them", () => {
+  const choices = { design: { custom: ["big:upstream-only"] } };
+  assert.deepEqual(refs(choices), []);
+  assert.deepEqual(resolve(m, choices).ignored, ["design: big:upstream-only is not offered"]);
+  assert.deepEqual(refs(choices, { listed: (r: string) => r === "big:upstream-only" }), ["big:upstream-only"]);
+  assert.deepEqual(refs({ design: { custom: ["big:bad;name"] } }, { listed: () => true }), [], "a listed name still has to pass SKILL_NAME");
+});
+
+test("choices naming what the manifest no longer has are ignored, and say so", () => {
+  const r = resolve(m, { design: { preset: "gone" }, nope: "off" });
+  assert.equal(r.modes.design, "off");
+  assert.deepEqual(r.ignored, ["design: no preset gone", "nope: no such category"]);
+});
+
+test("Stitch-style :: names resolve and keep their full name", () => {
+  assert.deepEqual(resolve(m, { coding: { preset: "colon" } }).desired.map((d) => d.name), ["fx::colon-skill"]);
+});

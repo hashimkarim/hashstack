@@ -1,0 +1,101 @@
+/**
+ * Category choices → the skills wanted, how each category displays, and what
+ * to warn about. Pure: no fs, no spawn. Shapes: specs/stack/data.md.
+ */
+import { SKILL_NAME, splitRef, type Category, type Manifest, type SkillRef } from "./manifest.ts";
+
+/** What config.json stores per category. A category that isn't listed is "off". */
+export type Choice = "off" | { preset: string } | { custom: SkillRef[] };
+/** What the panel shows: a custom list equal to a preset's picks shows as that preset. */
+export type Mode = "off" | "custom" | { preset: string };
+export type Desired = { ref: SkillRef; repo: string; pin: string; name: string };
+export type Warning = { kind: "conflict" | "plugin" | "same-name"; refs: SkillRef[]; why: string; plugin?: string };
+export type Resolved = {
+  desired: Desired[];
+  modes: Record<string, Mode>;
+  /** Manual sources of the chosen presets: shown as "selected (manual)", never installed. */
+  manual: { category: string; source: string }[];
+  warnings: Warning[];
+  /** Choices that name something the manifest no longer has, and so count for nothing. */
+  ignored: string[];
+};
+export type Context = {
+  /** Claude plugins' enabled state; a plugin conflict warns only when its plugin is on. */
+  plugins?: Record<string, boolean>;
+  /** Show-all refs (slice 10): accepted in Custom only when the source's cached listing has them. */
+  listed?: (ref: SkillRef) => boolean;
+};
+
+/** The folder the skills CLI installs a skill into: `stitch::generate-design` → `stitch-generate-design`. */
+export const folderOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9._]+/g, "-").replace(/^-+|-+$/g, "");
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set([...a, ...b]).size === a.length;
+
+/** The skills a choice selects, before validation. */
+export function picksOf(choice: Choice | undefined, category: Category): SkillRef[] {
+  if (!choice || choice === "off") return [];
+  if ("preset" in choice) return category.presets[choice.preset]?.picks ?? [];
+  return choice.custom;
+}
+
+export function displayMode(choice: Choice | undefined, category: Category): Mode {
+  if (!choice || choice === "off") return "off";
+  if ("preset" in choice) return category.presets[choice.preset] ? { preset: choice.preset } : "off";
+  if (!choice.custom.length) return "off";
+  const match = Object.entries(category.presets).find(([, p]) => !p.manual?.length && sameSet(p.picks, choice.custom));
+  return match ? { preset: match[0] } : "custom";
+}
+
+/**
+ * Any tick or untick makes the choice Custom, starting from what it picks
+ * now. Ticking a skill unticks any pick that installs into the same folder:
+ * the two act as a radio pair.
+ */
+export function toggle(choice: Choice | undefined, category: Category, ref: SkillRef, on: boolean): Choice {
+  const current = picksOf(choice, category);
+  if (!on) return { custom: current.filter((r) => r !== ref) };
+  const dir = folderOf(splitRef(ref).name);
+  return { custom: [...current.filter((r) => r !== ref && folderOf(splitRef(r).name) !== dir), ref] };
+}
+
+export function resolve(manifest: Manifest, choices: Record<string, Choice>, ctx: Context = {}): Resolved {
+  const desired = new Map<SkillRef, Desired>();
+  const modes: Record<string, Mode> = {};
+  const manual: Resolved["manual"] = [];
+  const ignored: string[] = [];
+
+  for (const [id, category] of Object.entries(manifest.categories)) {
+    const choice = choices[id];
+    modes[id] = displayMode(choice, category);
+    if (choice && choice !== "off" && "preset" in choice && !category.presets[choice.preset]) ignored.push(`${id}: no preset ${choice.preset}`);
+    if (choice && choice !== "off" && "preset" in choice) for (const source of category.presets[choice.preset]?.manual ?? []) manual.push({ category: id, source });
+    for (const ref of picksOf(choice, category)) {
+      const { source, name } = splitRef(ref);
+      const s = manifest.sources[source];
+      const offered = s?.kind === "skills-cli" && s.offer.some((o) => o.name === name);
+      const listed = s?.kind === "skills-cli" && choice !== undefined && choice !== "off" && "custom" in choice && SKILL_NAME.test(name) && ctx.listed?.(ref) === true;
+      if (!s || s.kind !== "skills-cli" || !(offered || listed)) { ignored.push(`${id}: ${ref} is not offered`); continue; }
+      desired.set(ref, { ref, repo: s.repo, pin: s.ref, name });
+    }
+  }
+  for (const id of Object.keys(choices)) if (!manifest.categories[id]) ignored.push(`${id}: no such category`);
+
+  const picked = new Set(desired.keys());
+  const warnings: Warning[] = [];
+  for (const c of manifest.conflicts) {
+    const hit = c.refs.filter((r) => picked.has(r));
+    if (c.plugin) { if (hit.length && ctx.plugins?.[c.plugin] === true) warnings.push({ kind: "plugin", refs: hit, plugin: c.plugin, why: c.why }); }
+    else if (hit.length >= 2) warnings.push({ kind: "conflict", refs: hit, why: c.why });
+  }
+  // A curated conflict already explains a same-name pair in its own words.
+  const covered = (refs: SkillRef[]) => warnings.some((w) => w.kind === "conflict" && refs.every((r) => w.refs.includes(r)));
+  warnings.push(...sameName([...desired.values()]).filter((w) => !covered(w.refs)));
+  return { desired: [...desired.values()], modes, manual, warnings, ignored };
+}
+
+/** Picks that would install into the same folder. Nothing is ever installed over another skill. */
+export function sameName(desired: Desired[]): Warning[] {
+  const byDir = new Map<string, SkillRef[]>();
+  for (const d of desired) byDir.set(folderOf(d.name), [...(byDir.get(folderOf(d.name)) ?? []), d.ref]);
+  return [...byDir].filter(([, refs]) => refs.length > 1).map(([dir, refs]) => ({ kind: "same-name", refs, why: `Both install into the folder ${dir}; only one can be installed.` }));
+}
