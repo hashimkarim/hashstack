@@ -148,7 +148,7 @@ export type Listing = {
   ref: string
   state: "curated" | "cached" | "failed" | "empty"
   error?: string
-  skills: { name: string; description: string; curated: boolean }[]
+  skills: { name: string; dir: string; description: string; curated: boolean }[]
 }
 export const upstream = async (source: string) => (await (await api(`/api/upstream?source=${encodeURIComponent(source)}`)).json()) as Listing
 
@@ -172,10 +172,6 @@ export type Compared = {
 }
 export const compare = async (category: string) => (await (await api(`/api/compare?category=${encodeURIComponent(category)}`)).json()) as Compared
 
-/** The folder the skills CLI installs a skill into; the same rule as src/selection.ts `folderOf`. */
-export const folderOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9._]+/g, "-").replace(/^-+|-+$/g, "")
-/** A ref's skill name: everything after the first colon. */
-export const nameOf = (ref: string) => ref.slice(ref.indexOf(":") + 1)
 
 export const tokens = (bytes: number) => Math.round(bytes / 4)
 export const fmt = (n: number) => n.toLocaleString("en")

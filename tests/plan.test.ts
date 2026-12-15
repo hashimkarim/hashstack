@@ -144,6 +144,14 @@ test("two picks for one folder swap: the first switch parks the old pick and ins
   assert.match(off.warnings[0], /b:x can't be parked: the folder's park slot holds the parked copy of a:x/);
 });
 
+test("a folder hashstack installed for another pick isn't installed over while the planner can't park it", () => {
+  // a:x is live, and the slot already holds a different parked copy of a:x: nothing parks the live one, so b:x stays out.
+  const theirs = { ...row(agents("x")), owner: { kind: "managed-unselected" as const, ref: "a:x" } };
+  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [theirs], [parkedAs(agents("x"), "both", "a:x")], { "a:x": rec("x") });
+  assert.deepEqual(ops, []);
+  assert.ok(warnings.some((w) => /b:x: \/home\/x\/x already holds a skill named x; not installing over it/.test(w)), warnings.join("\n"));
+});
+
 test("a park made outside categories (config parked) parks that skill, managed or not", () => {
   const mine = { root: "claude" as const, name: "mine" };
   const { ops } = plan(want({ parked: [mine] }), [row(mine)], [], {});

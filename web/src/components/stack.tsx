@@ -11,7 +11,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { CompareDialog } from "@/components/compare"
 import { CopyButton, CreditLink, PanelHead } from "@/components/panels"
 import { UpstreamList, UpstreamProvider, useUpstream } from "@/components/upstream"
-import { folderOf, nameOf, plural, previewAction, short, type CardSkill, type CardSource, type Category, type Preview, type State } from "@/lib/hashstack"
+import { plural, previewAction, short, type CardSkill, type CardSource, type Category, type Preview, type State } from "@/lib/hashstack"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -43,11 +43,12 @@ function shown(c: Category, d: Draft): string {
 const same = (c: Category, a: Draft, b: Draft) => shown(c, a) === shown(c, b) && (shown(c, a) !== "custom" || sameSet(picksOf(c, a), picksOf(c, b)))
 
 /** Any tick makes the draft Custom; ticking a skill unticks any pick that installs into the same folder. */
-function tick(c: Category, d: Draft, ref: string, on: boolean): Draft {
+function tick(c: Category, d: Draft, ref: string, dir: string, on: boolean): Draft {
   const now = picksOf(c, d)
   if (!on) return { kind: "custom", picks: now.filter((r) => r !== ref) }
-  const dir = folderOf(nameOf(ref))
-  return { kind: "custom", picks: [...now.filter((r) => r !== ref && folderOf(nameOf(r)) !== dir), ref] }
+  // Every pick is a card skill, so the card knows its folder.
+  const dirs = new Map(c.sources.flatMap((s) => (s.kind === "skills-cli" ? s.skills.map((k) => [k.ref, k.dir] as const) : [])))
+  return { kind: "custom", picks: [...now.filter((r) => r !== ref && dirs.get(r) !== dir), ref] }
 }
 
 /** The one CLI command for a draft: `stack set` for a preset or Off, else `stack pick` with what changed. */
@@ -140,7 +141,7 @@ function Needs({ src }: { src: CardSource }) {
   )
 }
 
-function SourceGroup({ c, src, picks, onTick }: { c: Category; src: Extract<CardSource, { kind: "skills-cli" }>; picks: string[]; onTick: (ref: string, on: boolean) => void }) {
+function SourceGroup({ c, src, picks, onTick }: { c: Category; src: Extract<CardSource, { kind: "skills-cli" }>; picks: string[]; onTick: (ref: string, dir: string, on: boolean) => void }) {
   const { running } = usePanel()
   const upstream = useUpstream()
   const key = `${c.id}:${src.id}`
@@ -169,7 +170,7 @@ function SourceGroup({ c, src, picks, onTick }: { c: Category; src: Extract<Card
         {src.skills.map((sk) => (
           <li key={sk.ref} id={`skill-${c.id}-${sk.dir}`} data-state={sk.state}>
             <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm has-disabled:cursor-default">
-              <Checkbox checked={picks.includes(sk.ref)} disabled={running} onCheckedChange={(v) => onTick(sk.ref, v === true)} aria-label={`${sk.name} from ${src.id}`} />
+              <Checkbox checked={picks.includes(sk.ref)} disabled={running} onCheckedChange={(v) => onTick(sk.ref, sk.dir, v === true)} aria-label={`${sk.name} from ${src.id}`} />
               <span className="min-w-0 truncate font-mono text-[13px]">{sk.name}</span>
               {sk.licence !== src.licence && <span className="text-xs text-muted-foreground">{sk.licence}</span>}
               {!sk.curated && (
@@ -330,7 +331,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
         )}
         {c.sources.map((src) =>
           src.kind === "skills-cli" ? (
-            <SourceGroup key={src.id} c={c} src={src} picks={picks} onTick={(ref, on) => setDraft(tick(c, draft, ref, on))} />
+            <SourceGroup key={src.id} c={c} src={src} picks={picks} onTick={(ref, dir, on) => setDraft(tick(c, draft, ref, dir, on))} />
           ) : (
             <ManualSource key={src.id} src={src} selected={manualNow.has(src.id)} />
           ),

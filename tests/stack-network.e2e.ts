@@ -89,15 +89,20 @@ test("park: a parked skill survives update, same-name folders survive, unpark tr
   assert.ok(JSON.parse(skills(home, ["list", "-g", "--json"])).some((s: { name: string }) => s.name === "write-docs"));
 });
 
-test("add -p writes into the project and leaves HOME as it was", { skip }, () => {
+test("add -p writes into the project and leaves HOME and a sibling project as they were", { skip }, () => {
   const home = tempHome();
   mkdirSync(join(home, ".claude"));
   const project = mkdtempSync(join(tmpdir(), "hs-proj-"));
+  const sibling = mkdtempSync(join(tmpdir(), "hs-proj-"));
+  mkdirSync(join(sibling, ".agents", "skills"), { recursive: true });
+  writeFileSync(join(sibling, "AGENTS.md"), "a sibling project\n");
+  const siblingBefore = snapshot(sibling);
   skills(home, ["add", SOURCE, "-l"]); // warms npm's cache and gh's state, which the snapshot ignores
   const before = snapshot(home);
   const got = install(home, { repo: "dzhng/skills", ref: PIN, names: ["write-tests"], scope: { project } }, real(home), isolatedEnv(home));
   assert.deepEqual(got, [{ name: "write-tests", dir: "write-tests" }]);
   assert.deepEqual(snapshot(home), before);
+  assert.deepEqual(snapshot(sibling), siblingBefore);
   assert.ok(existsSync(join(project, "skills-lock.json")));
   assert.equal(JSON.parse(readFileSync(join(project, "skills-lock.json"), "utf8")).version, 2);
 });

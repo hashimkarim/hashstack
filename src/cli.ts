@@ -29,7 +29,7 @@ import { cached, cachedAvailable, type UpstreamSkill } from "./upstream.ts";
 import { spawnRunner } from "./run.ts";
 import { installed as installedPlugins, setEnabled, switchVerb } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
-import { listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, parkStatus, parkStore, parseAddress, readParkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
+import { inPlace, listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, parkStatus, parkStore, parseAddress, readParkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -207,10 +207,16 @@ async function wireRules(assumeYes: boolean, all = false, freshBackup = false) {
  */
 let pluginRecords: PluginRecord[] | undefined;
 const claudePlugins: PluginPort = { installed: () => (pluginRecords ??= installedPlugins(HOME, spawnRunner)) };
+/** The install record as a scan sees it: of two picks that share a folder, only the one in place owns it. */
+const ownersRecord = (all = managed(HOME)) => Object.fromEntries(Object.entries(all).filter(([ref, s]) => {
+  if (Object.values(all).filter((o) => o.dir === s.dir).length < 2) return true;
+  const here = inPlace(HOME, s.dir, process.env);
+  return here === undefined || here === ref;
+}));
 const skillRows = (plugins: PluginPort = NO_PLUGINS) => {
   const cfg = loadStack(HOME);
   const { selected, connected } = owners(cfg);
-  return scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, cfg).dirs, installRecord: managed(HOME), selected, connected });
+  return scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, cfg).dirs, installRecord: ownersRecord(), selected, connected });
 };
 
 // ---------------------------------------------------------------- state (machine-readable)
@@ -576,7 +582,7 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
   const { selected, connected, fixed, unknown, all } = owners(cfg);
   const store = readParkStore(HOME);
   const projects = projectDirs(HOME, cfg);
-  const rows = scan(HOME, { projects: projects.dirs, installRecord, selected, connected, parked: store.parked.map((m) => m.key), plugins: opts.plugins ?? NO_PLUGINS });
+  const rows = scan(HOME, { projects: projects.dirs, installRecord: ownersRecord(installRecord), selected, connected, parked: store.parked.map((m) => m.key), plugins: opts.plugins ?? NO_PLUGINS });
   const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(HOME, m, process.env) }));
   const { ops, warnings } = plan({ skills: [...resolved.desired, ...fixed], parked: cfg.parked, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
   const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
@@ -852,11 +858,11 @@ function cmdSources(rest: string[]) {
   const listings = (id ? [id] : ids).map((sid): SourceListing => {
     const s = manifest.sources[sid] as Extract<Source, { kind: "skills-cli" }>;
     const base = { id: sid, repo: s.repo, ref: s.ref };
-    const offers = s.offer.map((o) => ({ name: o.name, description: "", curated: true }));
+    const offers = s.offer.map((o) => ({ name: o.name, dir: folderOf(o.name), description: "", curated: true }));
     try {
       const listed = all ? cachedAvailable(HOME, s.repo, s.ref, spawnRunner) : cached(HOME, s.repo, s.ref);
       if (!listed) return { ...base, state: "curated", skills: offers };
-      return { ...base, state: listed.length ? "cached" : "empty", skills: listed.map((l) => ({ ...l, curated: s.offer.some((o) => o.name === l.name) })) };
+      return { ...base, state: listed.length ? "cached" : "empty", skills: listed.map((l) => ({ ...l, dir: folderOf(l.name), curated: s.offer.some((o) => o.name === l.name) })) };
     } catch (e) {
       return { ...base, state: "failed", error: (e as Error).message, skills: offers };
     }
@@ -892,7 +898,9 @@ function compareState(cat: string, wanted: string[]) {
   const tokensOf = (ref: SkillRef, name: string): number | null => {
     const rec = installRecord[ref];
     const row = rec ? byId.get(idOf(recordKey(rec))) : rows.find((r) => live(r) && r.where.scope === "global" && r.where.root === "agents" && r.dir === folderOf(name) && r.name === name);
-    return live(row) ? row.tokens : null;
+    // The folder's live copy may be a same-folder partner's, with this pick parked.
+    const owner = row && "ref" in row.owner ? row.owner.ref : undefined;
+    return live(row) && (owner === undefined || owner === ref) ? row.tokens : null;
   };
   const presets = Object.entries(c.presets).filter(([id]) => !wanted.length || wanted.includes(id)).map(([id, p]) => {
     const skills = p.picks.map((ref) => {

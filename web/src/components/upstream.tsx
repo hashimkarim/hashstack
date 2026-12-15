@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { CircleAlert, LoaderCircle } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { folderOf, short, upstream, type CardSource, type Listing } from "@/lib/hashstack"
+import { short, upstream, type CardSource, type Listing } from "@/lib/hashstack"
 import { usePanel } from "@/lib/panel"
 
 type Entry = { state: "loading" } | { state: "done"; listing: Listing } | { state: "error"; message: string }
@@ -43,7 +43,7 @@ export function UpstreamProvider({ children }: { children: ReactNode }) {
 type Src = Extract<CardSource, { kind: "skills-cli" }>
 
 /** The rest of a source's listing: what the curated checklist above doesn't already show. */
-export function UpstreamList({ category, src, picks, onTick }: { category: string; src: Src; picks: string[]; onTick: (ref: string, on: boolean) => void }) {
+export function UpstreamList({ category, src, picks, onTick }: { category: string; src: Src; picks: string[]; onTick: (ref: string, dir: string, on: boolean) => void }) {
   const { running } = usePanel()
   const entry = useUpstream().entry(src.id)
   const [filter, setFilter] = useState("")
@@ -93,9 +93,9 @@ export function UpstreamList({ category, src, picks, onTick }: { category: strin
         {hits.map((sk) => {
           const ref = `${src.id}:${sk.name}`
           return (
-            <li key={sk.name} id={`upstream-skill-${category}-${folderOf(sk.name)}`}>
+            <li key={sk.name} id={`upstream-skill-${category}-${sk.dir}`}>
               <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1 py-1.5 hover:bg-muted/60 has-disabled:cursor-default">
-                <Checkbox className="mt-0.5" checked={picks.includes(ref)} disabled={running} onCheckedChange={(v) => onTick(ref, v === true)} aria-label={`${sk.name} from ${src.id}`} />
+                <Checkbox className="mt-0.5" checked={picks.includes(ref)} disabled={running} onCheckedChange={(v) => onTick(ref, sk.dir, v === true)} aria-label={`${sk.name} from ${src.id}`} />
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-mono text-[13px]">{sk.name}</span>
                   {sk.description && <span className="line-clamp-2 text-xs text-muted-foreground" title={sk.description}>{sk.description}</span>}

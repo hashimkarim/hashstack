@@ -186,6 +186,12 @@ function ownerOf(home: string, k: FolderKey, scope: Scope, hit: { entry: unknown
   const source = (hit?.entry as { source?: unknown } | undefined)?.source;
   return (mine.length > 1 ? mine.find(([, s]) => s.repo === source) : mine[0])?.[0];
 }
+/** Of the global records that share folder `dir`, the one in place; undefined when the lockfile can't tell. */
+export function inPlace(home: string, dir: string, env: NodeJS.ProcessEnv): SkillRef | undefined {
+  let hit: { entry: unknown } | undefined;
+  try { hit = findLockEntry(lockOf(home, "global", env), dir); } catch { return undefined; }
+  return ownerOf(home, { root: CANONICAL, name: dir }, "global", hit);
+}
 const occupied = (origin: string, copy: string) => new Error(`${origin} is taken, and the parked copy is at ${copy}. Compare the two, remove the one you don't want, then retry.`);
 /**
  * The skill is in place and parked at once (an interrupted move, or a

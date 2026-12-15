@@ -57,6 +57,7 @@ test("sources lists curated skills offline; --all fetches the whole listing once
   const all = JSON.parse(ok(cli(h, ["sources", "open-design", "--all", "--json"])));
   assert.equal(all.state, "cached");
   assert.equal(all.skills.length, 170);
+  assert.ok(all.skills.every((s: { name: string; dir: string }) => s.dir && !s.dir.includes("/")), "each skill carries the folder it installs into");
   assert.deepEqual(all.skills.filter((s: { curated: boolean }) => s.curated).map((s: { name: string }) => s.name).sort(), ["design-brief", "pptx-html-fidelity-audit", "reference-design-contract"]);
   ok(cli(h, ["sources", "open-design", "--all"]));
   assert.equal(npxCalls(h).length, 1, "the listing is cached by commit");
@@ -104,6 +105,11 @@ test("two picks for one folder swap through apply, offline, each apply leaving n
   clean();
   const states = () => Object.fromEntries(design(h).sources.flatMap((s: { skills?: { ref: string; state: string }[] }) => s.skills ?? []).filter((s: { ref: string }) => s.ref.endsWith(":frontend-design")).map((s: { ref: string; state: string }) => [s.ref, s.state]));
   assert.deepEqual(states(), { "anthropic-skills:frontend-design": "parked", "open-design:frontend-design": "installed" });
+  // The live folder is open-design's: skills lists it as that pick, and compare doesn't give the parked partner its cost.
+  const rows = JSON.parse(ok(cli(h, ["skills", "--json"]))) as { dir: string; state: string; owner: { ref?: string } }[];
+  assert.equal(rows.find((r) => r.dir === "frontend-design" && r.state !== "parked")?.owner.ref, "open-design:frontend-design");
+  const cmp = JSON.parse(ok(cli(h, ["compare", "design", "frontend-design-unslop", "--json"])));
+  assert.equal(cmp.presets[0].skills.find((x: { ref: string }) => x.ref === "anthropic-skills:frontend-design").tokens, null);
 
   // Back: a swap, with no skills CLI run.
   const calls = npxCalls(h).length;

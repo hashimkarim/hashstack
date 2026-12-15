@@ -322,7 +322,7 @@ same type the manifest's sources use, and is never part of a category.
 ## Upstream list (owners `src/skills-cli.ts` for listing, `src/upstream.ts` for the cache)
 
 ```ts
-type UpstreamSkill = { name: string; description: string; curated: boolean };
+type UpstreamSkill = { name: string; dir: string; description: string; curated: boolean };
 // cache: ~/.cache/hashstack/upstream/<owner>__<repo>@<sha>.json, never expires (the key is a commit)
 // The file holds the parsed listing ({ name, description }[]); `curated` is added when served, from the manifest's offers.
 ```
