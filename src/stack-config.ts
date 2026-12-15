@@ -22,6 +22,8 @@ export type StackConfig = {
   showAll: Record<string, boolean>;
   /** Parks made outside categories. */
   parked: ParkKey[];
+  /** Hand parks a profile switch let go of and apply hasn't unparked yet (its unpark failed or was blocked). */
+  releasing: ParkKey[];
   /** Only the plugins switched through hashstack. */
   plugins: Record<string, boolean>;
   projects: string[];
@@ -45,7 +47,7 @@ const isChoice = (v: unknown): v is Choice =>
 const isKey = (v: unknown): v is ParkKey =>
   isObj(v) && (isStr(v.plugin) ? isStr(v.skill) : isStr(v.root) && isStr(v.name) && (v.project === undefined || isStr(v.project)));
 
-export const EMPTY: StackConfig = { setupDone: false, connected: [], categories: {}, showAll: {}, parked: [], plugins: {}, projects: [] };
+export const EMPTY: StackConfig = { setupDone: false, connected: [], categories: {}, showAll: {}, parked: [], releasing: [], plugins: {}, projects: [] };
 
 /** One line for `status` when the file is there but isn't `version: 2`, so it counts for nothing. */
 export function notice(home: string): string | null {
@@ -94,13 +96,15 @@ export function load(home: string): StackConfig {
   const where = configPath(home);
   if (r.setupDone !== undefined && typeof r.setupDone !== "boolean") throw new Error(`${where}: setupDone must be true or false`);
   if (r.projects !== undefined && !(Array.isArray(r.projects) && r.projects.every(isStr))) throw new Error(`${where}: projects must be a list of folder paths`);
-  return { setupDone: r.setupDone === true, ...stackFields(r, where), projects: (r.projects as string[] | undefined) ?? [] };
+  if (r.releasing !== undefined && !(Array.isArray(r.releasing) && r.releasing.every(isKey))) throw new Error(`${where}: releasing must be a list of park keys`);
+  return { setupDone: r.setupDone === true, ...stackFields(r, where), releasing: (r.releasing as ParkKey[] | undefined) ?? [], projects: (r.projects as string[] | undefined) ?? [] };
 }
 
-/** Writes `version: 2` and exactly these fields; anything else in the file is dropped. */
+/** Writes `version: 2` and exactly these fields (`releasing` only when it lists something); anything else in the file is dropped. */
 export function save(home: string, cfg: StackConfig): void {
   const p = configPath(home);
-  const next = { version: 2, ...cfg };
+  const { releasing, ...rest } = cfg;
+  const next = { version: 2, ...rest, ...(releasing?.length ? { releasing } : {}) };
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(`${p}.part`, JSON.stringify(next, null, 2) + "\n");
   renameSync(`${p}.part`, p);

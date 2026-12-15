@@ -4,7 +4,7 @@
 // example are the real ones.
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { installedFile } from "../src/plugins.ts";
@@ -166,4 +166,27 @@ test("a profile with rule files only (profile split's) swaps the rules and leave
   assert.match(ok(cli(h, ["profile", "use", "blank"])), /rule files only; your skills stay as they are/);
   assert.equal(read(join(h, ".config", "hashstack", "config.json")), cfg);
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
+});
+
+test("a switch whose release of a hand park can't run yet finishes it later: using the profile again, or stack apply", () => {
+  for (const finish of [["profile", "use", "b", "--yes"], ["stack", "apply", "--yes"]]) {
+    const h = home();
+    ownSkill(h, "mine");
+    ok(cli(h, ["park", "claude:mine", "--yes"]));
+    ok(cli(h, ["profile", "save", "a"]));
+    mkdirSync(PROFILES(h, "b"), { recursive: true });
+    writeFileSync(join(PROFILES(h, "b"), "stack.json"), JSON.stringify({ version: 1, parked: [] }));
+    // Something else holds the place, so the release can't put the parked copy back yet.
+    ownSkill(h, "mine");
+    writeFileSync(join(h, ".claude", "skills", "mine", "SKILL.md"), "---\nname: mine\ndescription: a different copy\n---\n");
+    const first = cli(h, ["profile", "use", "b", "--yes"]);
+    assert.match(first.stdout, /in place and parked, and the two copies differ/, first.stdout + first.stderr);
+    assert.deepEqual(load(h).parked, []);
+    rmSync(join(h, ".claude", "skills", "mine"), { recursive: true });
+    const out = ok(cli(h, finish));
+    assert.match(out, /unpark/, `${finish.join(" ")}: ${out}`);
+    assert.match(read(join(h, ".claude", "skills", "mine", "SKILL.md")), /my own mine/, finish.join(" "));
+    assert.deepEqual(readdirSync(join(h, ".config", "hashstack", "parked")), [], finish.join(" "));
+    assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /nothing to do/, "the release is settled");
+  }
 });

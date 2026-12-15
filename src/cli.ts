@@ -823,7 +823,7 @@ function owners(cfg: StackConfig) {
  * The desired stack against the disk. `plugins` is asked only by the stack
  * commands: `status` doesn't start `claude`, so it plans no plugin steps.
  */
-function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want["manual"]; released?: ParkKey[] } = {}) {
+function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want["manual"] } = {}) {
   const manifest = loadManifest(ROOT);
   const records = opts.plugins?.installed();
   const pluginsOn = records && Object.fromEntries(records.flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
@@ -834,7 +834,7 @@ function stackPlan(cfg: StackConfig, opts: { plugins?: PluginPort; manual?: Want
   const projects = projectDirs(HOME, cfg);
   const rows = scan(HOME, { projects: projects.dirs, installRecord: ownersRecord(installRecord), selected, connected, parked: store.parked.map((m) => m.key), plugins: opts.plugins ?? NO_PLUGINS });
   const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(HOME, m, process.env) }));
-  const { ops, warnings } = plan({ skills: [...resolved.desired, ...fixed], parked: cfg.parked, released: opts.released, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
+  const { ops, warnings } = plan({ skills: [...resolved.desired, ...fixed], parked: cfg.parked, released: cfg.releasing, plugins: cfg.plugins, manual: opts.manual ?? [] }, rows, parked, installRecord, records);
   const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const parkedBy = new Map(store.parked.map((m) => [m.parkId, m.managed]));
@@ -980,13 +980,28 @@ const stackAdapters = () => adapters(HOME, process.env, spawnRunner, claudePlugi
  * command that finishes the job.
  */
 function runSteps(p: Pick<StackPlan, "ops" | "origin">, opts: { held?: boolean; rerun?: string } = {}) {
-  const run = opts.held ? { ...stackAdapters(), lock: () => () => {} } : stackAdapters();
-  const r = apply(p.ops, run, { stream: (op) => console.log(describe(op, p.origin)) });
+  const release = opts.held ? () => {} : acquireLock(HOME, "stack apply");
+  let r: ReturnType<typeof apply>;
+  try {
+    r = apply(p.ops, { ...stackAdapters(), lock: () => () => {} }, { stream: (op) => console.log(describe(op, p.origin)) });
+    settleReleasing();
+  } finally {
+    release();
+  }
   if (!r.failed) return console.log(`applied  ${r.done.length} step${r.done.length === 1 ? "" : "s"}`);
   console.error(`failed   ${describe(r.failed.op, p.origin)}: ${r.failed.error}`);
   if (r.remaining.length) console.error(`not done:\n${r.remaining.map((op) => `  ${describe(op, p.origin)}`).join("\n")}`);
   console.error(`your choices are saved; \`${opts.rerun ?? "hashstack stack apply"}\` finishes the job once the problem is fixed`);
   process.exitCode = 1;
+}
+
+/** Under the writer lock: forgets each released hand park that is unparked now (gone from the park store) or parked by hand again. */
+function settleReleasing() {
+  const cfg = loadStack(HOME);
+  if (!cfg.releasing.length) return;
+  const stored = new Set(listParked(HOME).map((m) => m.parkId));
+  const releasing = cfg.releasing.filter((k) => stored.has(idOf(k)) && !cfg.parked.some((x) => idOf(x) === idOf(k)));
+  if (releasing.length !== cfg.releasing.length) saveStack(HOME, { ...cfg, releasing });
 }
 
 type Mode = { assumeYes: boolean; dryRun: boolean; json: boolean };
@@ -1371,7 +1386,9 @@ function profileConfig(cfg: StackConfig, prof: StackProfile) {
   const plugins = Object.fromEntries(Object.entries(prof.plugins).filter(([id]) => installed.some((r) => r.id === id)));
   const later = installed.filter((r) => !(r.id in prof.plugins)).map((r) => r.id);
   const notices = later.length ? [`not in this profile, so left as they are: ${later.join(", ")}`] : [];
-  const next: StackConfig = { ...cfg, categories, connected: prof.connected, parked: prof.parked, plugins, showAll: prof.showAll };
+  // Hand parks this switch lets go of, and any an earlier switch couldn't unpark yet: apply unparks them, and settleReleasing forgets each once it is gone.
+  const releasing = [...cfg.releasing, ...cfg.parked].filter((k, i, all) => !prof.parked.some((x) => idOf(x) === idOf(k)) && all.findIndex((x) => idOf(x) === idOf(k)) === i);
+  const next: StackConfig = { ...cfg, categories, connected: prof.connected, parked: prof.parked, releasing, plugins, showAll: prof.showAll };
   return { next, warnings, notices };
 }
 
@@ -1389,8 +1406,7 @@ async function cmdProfileUse(name: string, mode: Mode) {
   const prof = saved ? readStack(PROFILES_DIR, name) : shipped;
   const before = loadStack(HOME);
   const target = prof && profileConfig(before, prof);
-  const planFor = (was: StackConfig, t: NonNullable<typeof target>) =>
-    stackPlan(t.next, { plugins: claudePlugins, manual: manualChanges(was, t.next), released: was.parked.filter((k) => !t.next.parked.some((x) => idOf(x) === idOf(k))) });
+  const planFor = (was: StackConfig, t: NonNullable<typeof target>) => stackPlan(t.next, { plugins: claudePlugins, manual: manualChanges(was, t.next) });
   const p = target && planFor(before, target);
   if (mode.json) {
     const v = p ? preview(p) : { ops: [], lines: [], warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] };

@@ -114,7 +114,8 @@ Rules, checked by `validateManifest()` and its tests:
   "showAll": { "open-design": true },
   "parked": [ { "root": "claude", "name": "old-thing" }, { "plugin": "example-plugin@example-market", "skill": "example-skill" } ],
   "plugins": { "frontend-design@claude-plugins-official": false },
-  "projects": ["/home/me/Git/site"]
+  "projects": ["/home/me/Git/site"],
+  "releasing": [ { "root": "claude", "name": "was-parked-in-work" } ]   // only while a switch's unpark is pending
 }
 ```
 
@@ -130,6 +131,12 @@ Rules, checked by `validateManifest()` and its tests:
   aren't listed here.
 - `plugins` lists only the plugins the user toggled through hashstack. A
   plugin that isn't listed is left as Claude has it.
+- `releasing` lists hand parks a profile switch let go of that aren't
+  unparked yet. It is saved with the target config, before any step runs, so
+  a switch whose unpark failed or was blocked is finished by any later apply
+  (`profile use` again or `stack apply`). After the steps, under the writer
+  lock, a key is dropped once its park is gone from the store or it is in
+  `parked` again. Absent when empty.
 - `projects` lists the project folders the explorer scans, and Try adds to it.
   hashstack never crawls for projects. The panel shows the last five as recent
   folders; nothing is ever dropped from the list by that.
@@ -469,7 +476,9 @@ type Op =
   choices, which is how a failed switch is finished.
 - A key that the old config parked by hand and the new one doesn't is
   unparked, unless something else still parks it (a managed skill nobody
-  selects).
+  selects). Such keys, with any still pending from an earlier switch, go
+  into config `releasing`, so the unpark is finished later if it can't run
+  now.
 - The shipped example is `stack/profiles/minimal.json`: everything off, nothing
   connected, no parks, no plugin keys, and core-only rules. `profile use
   minimal` creates it on first use, so `status` stays read-only; until then

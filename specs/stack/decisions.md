@@ -405,3 +405,10 @@ stands until they answer).
   created before its holder writes its pid, so that window looked abandoned;
   of the two fixes (link a complete temp file into place, or read an
   unnamed lock as busy) this is the one a test can pin.
+- **A switch's pending unparks live in config `releasing`,** saved with the
+  target before any step and pruned under the lock once each park is gone.
+  *Sound:* the release list was computed from the old config, which the
+  switch overwrites, so a blocked or failed unpark was never retried. The
+  other fix, unparking any store park that isn't in `parked` or a managed
+  unselected record, was rejected: it would unpark a hand park whose config
+  write was interrupted, contradicting "what may be parked".
