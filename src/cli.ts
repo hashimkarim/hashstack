@@ -15,12 +15,13 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
-import { NO_PLUGINS, scan, tilde, tokenBill, type SkillRow } from "./inventory.ts";
+import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type SkillRow } from "./inventory.ts";
 import { READERS, type AgentId } from "./readers.ts";
+import { folderOf } from "./selection.ts";
 import { SKILLS_CLI } from "./skills-cli.ts";
 import { viaShell, withOwnNodeFirst } from "./run.ts";
 import { acquireLock } from "./lock.ts";
-import { keyOf, listParked, listSkillBackups, park, PARK_ID, parkIdOf, parkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
+import { listParked, listSkillBackups, park, PARK_ID, parkStore, parseAddress, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -415,8 +416,9 @@ function cmdDisable(name: string, kind: Kind = BUNDLES) {
   const manual = installs.filter((e) => e.kind !== "skills-cli");
   console.log(`disabled: ${name}`);
   if (skills.length) {
-    console.log("to remove its skills (and their context cost), run:");
-    console.log(`  npx skills remove -g ${skills.join(" ")}`);
+    // Not `skills remove`: it also deletes same-name folders in other agents' roots.
+    console.log("to stop loading its skills (and their context cost), park them:");
+    for (const s of skills) console.log(`  hashstack park agents:${folderOf(s)}`);
   }
   if (manual.length) {
     console.log("installed by hand or by plugin — uninstall the same way:");
@@ -545,18 +547,27 @@ function listSkillStore() {
   for (const b of deleted) console.log(`  ${b.backupId}  ${b.origin}`);
 }
 
-/** park|unpark|delete take `<root>:<folder>` (e.g. agents:write-docs); unpark and delete also take a park id, restore a skill backup id. */
+/** A skill named by its `hashstack skills` id (which is also its park id) or by `<root>:<folder>`. */
+function keyFor(id: string): ParkKey {
+  if (!PARK_ID.test(id)) return parseAddress(id);
+  const row = skillRows().find((r) => r.id === id);
+  if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
+  return keyOf(row);
+}
+const parkedId = (id: string) => (PARK_ID.test(id) ? id : idOf(parseAddress(id)));
+
+/** park takes a `hashstack skills` id or `<root>:<folder>` (e.g. agents:write-docs); unpark and delete also take a park id, restore a skill backup id. */
 async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: string | undefined, assumeYes: boolean) {
   if (!id) {
-    console.log(`usage: hashstack ${cmd} <id>   (<root>:<folder>, e.g. agents:write-docs${cmd === "park" ? "" : ", or an id listed below"})\n`);
+    console.log(`usage: hashstack ${cmd} <id>   (an id from hashstack skills, or <root>:<folder> such as agents:write-docs${cmd === "park" ? "" : ", or an id listed below"})\n`);
     listSkillStore();
     if (cmd !== "park") process.exitCode = 1;
     return;
   }
   try {
     const prompt = {
-      park: () => (keyOf(id), `Park ${id}? Its folder moves to ${parkStore(HOME)}; agents stop loading it from their next session.`),
-      unpark: () => `Put parked skill ${PARK_ID.test(id) ? id : parkIdOf(keyOf(id))} back where it was?`,
+      park: () => (keyFor(id), `Park ${id}? Its folder moves to ${parkStore(HOME)}; agents stop loading it from their next session.`),
+      unpark: () => `Put parked skill ${parkedId(id)} back where it was?`,
       delete: () => `Delete ${id}? It is kept as a backup in ${skillBackups(HOME)} first.`,
       restore: () => `Put deleted skill ${id} back where it was?`,
     }[cmd]();
@@ -564,13 +575,13 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
     const release = acquireLock(HOME, `${cmd} ${id}`);
     try {
       if (cmd === "park") {
-        const { meta, changed } = park(HOME, keyOf(id), process.env);
+        const { meta, changed } = park(HOME, keyFor(id), process.env);
         console.log(changed ? `parked  ${meta.origin} as ${meta.parkId}${meta.links.length ? `, with ${meta.links.length} link${meta.links.length === 1 ? "" : "s"}` : ""}${meta.lockEntry ? "; its skills lockfile entry is kept with it" : ""}` : `ok      ${meta.origin} is already parked (${meta.parkId})`);
       } else if (cmd === "unpark") {
-        const meta = unpark(HOME, PARK_ID.test(id) ? id : parkIdOf(keyOf(id)), process.env);
+        const meta = unpark(HOME, parkedId(id), process.env);
         console.log(`unparked ${meta.origin}`);
       } else if (cmd === "delete") {
-        const b = remove(HOME, PARK_ID.test(id) ? id : keyOf(id), process.env);
+        const b = remove(HOME, PARK_ID.test(id) && listParked(HOME).some((m) => m.parkId === id) ? id : keyFor(id), process.env);
         console.log(`deleted ${b.origin}; backup ${b.backupId} (hashstack restore ${b.backupId})`);
       } else {
         const b = restoreSkill(HOME, id, process.env);

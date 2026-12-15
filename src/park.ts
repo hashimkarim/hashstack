@@ -10,21 +10,14 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, re
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { forget, managed, record, type InstalledSkill } from "./install-record.ts";
 import type { SkillRef } from "./manifest.ts";
-import { findLockEntry, lockOf, putLockEntry, readLockEntry, takeLockEntry, type Scope } from "./skills-cli.ts";
+import { idOf, type ParkKey, type Scope } from "./inventory.ts";
+import { ROOTS, type ReaderRoot } from "./readers.ts";
+import { findLockEntry, lockOf, putLockEntry, readLockEntry, takeLockEntry } from "./skills-cli.ts";
 
-// Skill folders, relative to HOME or to a project. Slice 04's src/readers.ts
-// owns this table (ROOTS, same shape); built in parallel, this copy is replaced
-// by an import when the two slices meet.
-const ROOTS = { agents: ".agents/skills", claude: ".claude/skills", codex: ".codex/skills", gemini: ".gemini/skills", cursor: ".cursor/skills" } as const;
-export type ReaderRoot = keyof typeof ROOTS;
 export const READER_ROOTS = Object.keys(ROOTS) as ReaderRoot[];
 /** The root the skills CLI keeps real folders in. Its lockfile tracks only those. */
 const CANONICAL: ReaderRoot = "agents";
 
-export type ParkKey =
-  | { root: ReaderRoot; name: string }
-  | { project: string; root: ReaderRoot; name: string }
-  | { plugin: string; skill: string };
 type FolderKey = Exclude<ParkKey, { plugin: string }>;
 
 export type ParkMeta = {
@@ -51,18 +44,11 @@ export const parkStore = (home: string) => join(home, ".config", "hashstack", "p
 export const skillBackups = (home: string) => join(home, ".config", "hashstack", "backups", "skills");
 export const rootDir = (base: string, root: ReaderRoot) => join(base, ...ROOTS[root].split("/"));
 
-const canonical = (v: unknown): string =>
-  Array.isArray(v) ? `[${v.map(canonical).join(",")}]`
-  : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(",")}}`
-  : JSON.stringify(v);
-/** Stable across temp HOMEs: the key holds no home path. */
-export const parkIdOf = (key: ParkKey) => createHash("sha256").update(canonical(key)).digest("hex").slice(0, 12);
-
 /**
- * The CLI's skill address, until slice 04's ids: `<root>:<name>` for a skill
+ * A skill address typed by hand: `<root>:<name>` for a skill
  * folder or link in a global root, e.g. `agents:write-docs` or `claude:mine`.
  */
-export function keyOf(id: string): FolderKey {
+export function parseAddress(id: string): FolderKey {
   const i = id.indexOf(":");
   const root = id.slice(0, i) as ReaderRoot;
   const name = id.slice(i + 1);
@@ -183,7 +169,7 @@ const occupied = (origin: string, copy: string) => new Error(`${origin} is taken
 export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io = {}): { meta: ParkMeta; changed: boolean } {
   const k = checkKey(key);
   const at = locate(home, k);
-  const parkId = parkIdOf(k);
+  const parkId = idOf(k);
   const metaPath = join(parkStore(home), parkId, "meta.json");
   const stored = join(parkStore(home), parkId, "files", k.name);
   checkStore(home, at.base);

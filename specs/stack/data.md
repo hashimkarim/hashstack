@@ -161,6 +161,7 @@ writer.lock                           {pid, command, startedAt} while a command 
 ```
 
 ```ts
+// Declared in src/inventory.ts (a row's id is idOf(its ParkKey)); park.ts moves what it names.
 type ParkKey =
   | { root: ReaderRoot; name: string }                    // a global skill folder, e.g. root "agents" | "claude" | "codex" | "gemini" | "cursor"
   | { project: string; root: ReaderRoot; name: string }   // a project skill

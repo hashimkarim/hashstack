@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { COMMIT, REPO, SKILL_NAME } from "./manifest.ts";
+import type { Scope } from "./inventory.ts";
 import type { Runner } from "./run.ts";
 import { folderOf } from "./selection.ts";
 
@@ -42,8 +43,6 @@ export function parseListing(text: string): Listed[] {
 
 // ---------------------------------------------------------------- install
 
-/** Where a skill is installed: user-wide, or into one project folder. */
-export type Scope = "global" | { project: string };
 export type InstallSpec = { repo: string; ref: string; names: string[]; scope: Scope };
 /** A skill as it landed: its frontmatter name and the folder that appeared. */
 export type Installed = { name: string; dir: string };

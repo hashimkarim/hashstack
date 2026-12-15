@@ -94,3 +94,70 @@ stands until they answer).
   slice 05 still records the folder that actually appears.
 - **A curated conflict suppresses the computed same-name warning for the
   same pair.** *Sound.* One warning, in the curator's words.
+
+## Slice 04
+
+- **A parked key that matches a skill on disk marks it `drifted`, not
+  `parked`.** *Sound.* Parking moves the folder out, so a match means it came
+  back (a plugin or `skills update`). A parked key with nothing on disk is a
+  zero-byte `parked` row, so `--parked` still lists it.
+- **`bytes` is the UTF-8 size of the frontmatter block, not name +
+  description.** *Sound.* It keeps today's `status` totals exactly; data.md
+  says so.
+- **`tokenBill` counts each folder name once, first in scan order, active and
+  drifted rows only.** *Sound.* The old rule, extended to every root.
+- **`scan` takes `selected` (which category picks each skill) rather than the
+  manifest.** *Sound.* Keeps inventory below selection in the dependency
+  order; slice 07 passes `resolve()`'s result.
+- **Only a real folder in `.agents` can match the install record.** *Sound.*
+  A same-name folder elsewhere stays "yours" (the slice 01 data-loss case).
+- **Every user root inside HOME is scanned, including Antigravity's and
+  `~/.claude/skills/synced`; `/etc/codex/skills` isn't.** *Sound.*
+- **Disabled plugins produce no rows.** *Sound.* No agent reads them.
+- **Near-duplicates: word-pair similarity of descriptions, threshold 0.5.**
+  *Provisional.* One synthetic paraphrase scores 0.56, the closest unrelated
+  pair 0.19; real-world false positives unmeasured.
+- **`connector` owner and `modified` state aren't produced yet.**
+  *Provisional:* connectors join in slice 08, `modified` needs the hashes
+  slice 12 keeps.
+
+## Slice 05
+
+- **Delete = park, then move the park folder into `backups/skills/<stamp>-<parkId>/`
+  with its install record; restore reverses it.** *Sound.* One mechanism, a
+  byte-identical round trip.
+- **`lockEntry.index` keeps the entry's position, and the file's indent and
+  final newline are preserved.** *Sound.* Park then unpark leaves the
+  lockfile byte-identical. data.md updated.
+- **Only a real folder in the `agents` root is matched against the lockfile
+  (`folderOf(name) === dir`).** *Sound.* Parking a same-name folder elsewhere
+  must not take the skills CLI's entry.
+- **An unknown lockfile version refuses every `agents`-root park**, even of
+  untracked skills. *Sound.* Conservative; the message says why.
+- **Park refuses when a skill root, or any folder between HOME and the park
+  store, is a link.** *Sound.*
+- **After an install, a folder that already existed counts only if the
+  lockfile now records this repo and commit for it.** *Sound.* The CLI skips
+  unknown names and still exits 0.
+- **`enable` keeps its own npx call.** *Provisional, removed in slice 08* with
+  `enable`.
+- **The writer lock holds `{pid, command, startedAt}`; a dead holder is
+  reported with the path to delete, never taken over.** *Sound.*
+- **Plugin keys are refused until slice 06; project keys work in the module
+  but not the CLI until `checkProjectDir` (slice 07).** *Provisional.*
+- **Every park operation takes `env`**, because the lockfile location follows
+  `XDG_STATE_HOME`. *Sound.* Modules never read `process.env` themselves.
+
+## Integrating 04 and 05
+
+- **`ParkKey`, `Scope` and `idOf` live in `src/inventory.ts`; `park.ts` and
+  `skills-cli.ts` import them. `ROOTS` lives only in `src/readers.ts`.**
+  *Sound.* Both slices had declared copies; the fixed dependency direction
+  (adapters → inventory → readers) decides the owner. `park.ts` now knows all
+  eight roots, so links in Antigravity's and synced roots are found too.
+- **`park <id>` accepts the id `hashstack skills` prints, or `<root>:<folder>`.**
+  *Sound.* A row's id is its park id, so `unpark` and `delete` take the same id.
+- **`disable` now suggests `hashstack park agents:<folder>` instead of
+  `npx skills remove -g …`.** *Sound.* The old hint pointed users at the
+  command that deletes other agents' same-name folders. Found by the slice 05
+  agent; outside slice 05's brief, fixed at integration.

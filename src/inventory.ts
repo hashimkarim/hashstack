@@ -11,7 +11,7 @@ import type { SkillRef } from "./manifest.ts";
 import { READERS, ROOTS, type AgentId, type Confidence, type ReaderRoot } from "./readers.ts";
 
 export type Scope = "global" | { project: string };
-// ParkKey and the install record are owned by park.ts and install-record.ts (slice 05); these are the shapes scan reads.
+/** What park.ts moves: a folder in a reader root, or a skill inside a Claude plugin. A row's id is idOf(its key). */
 export type ParkKey =
   | { root: ReaderRoot; name: string }
   | { project: string; root: ReaderRoot; name: string }
@@ -53,7 +53,7 @@ export type ScanOptions = {
   plugins?: PluginPort;
 };
 
-/** Same formula as ParkMeta.parkId, so a row's id is its park id. */
+/** A skill's stable id, and its park id: holds no home path, so it is the same across temp HOMEs. */
 export function idOf(key: ParkKey): string {
   return createHash("sha256").update(JSON.stringify(key, Object.keys(key).sort())).digest("hex").slice(0, 12);
 }

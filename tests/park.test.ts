@@ -8,7 +8,8 @@ import { isAbsolute, join, relative } from "node:path";
 import { test } from "node:test";
 import { managed, record } from "../src/install-record.ts";
 import { lockPath } from "../src/lock.ts";
-import { listParked, listSkillBackups, park, parkIdOf, parkStore, READER_ROOTS, remove, restore, rootDir, skillBackups, treeHash, unpark, type ParkKey } from "../src/park.ts";
+import { idOf } from "../src/inventory.ts";
+import { listParked, listSkillBackups, park, parkStore, READER_ROOTS, remove, restore, rootDir, skillBackups, treeHash, unpark, type ParkKey } from "../src/park.ts";
 import { install, lockOf } from "../src/skills-cli.ts";
 import { CLI, ROOT, fakeBin, fakeRunner, isolatedEnv, tempHome } from "./helpers.ts";
 
@@ -228,7 +229,7 @@ test("parking a parked skill changes nothing", () => {
   const again = park(home, key("alpha-one"), env);
   assert.equal(again.changed, false);
   assert.deepEqual({ meta: read(metaFile), lock: read(LOCK(home)), files: treeHash(parkStore(home)) }, before);
-  assert.equal(first.meta.parkId, parkIdOf(key("alpha-one")));
+  assert.equal(first.meta.parkId, idOf(key("alpha-one")));
 });
 
 test("an unknown lockfile version or entry shape refuses before anything moves", () => {
@@ -326,7 +327,7 @@ test("park, unpark, delete and restore from the command line, each asking first"
 
   const p = cli(home, ["park", "agents:alpha-one", "--yes"]);
   assert.equal(p.status, 0, p.stderr);
-  const id = parkIdOf(key("alpha-one"));
+  const id = idOf(key("alpha-one"));
   assert.match(p.stdout, new RegExp(`parked  ~/.agents/skills/alpha-one as ${id}`));
   assert.match(cli(home, ["park", "agents:alpha-one", "--yes"]).stdout, /already parked/);
   assert.match(cli(home, ["park"]).stdout, new RegExp(`${id}  ~/.agents/skills/alpha-one`));
@@ -373,4 +374,24 @@ test("a rule-file backup id still restores rule files, untouched by skill restor
   const r = cli(home, ["restore", id, "--yes"]);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, new RegExp(`restored ${id}`));
+});
+
+test("park takes the id hashstack skills prints, and leaves a same-name folder elsewhere alone", () => {
+  const home = tempHome("installed");
+  const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home) });
+  const rows = JSON.parse(cli("skills", "--json").stdout) as { id: string; where: { root: string }; name: string }[];
+  const row = rows.find((r) => r.name === "alpha-one" && r.where.root === "agents")!;
+  const r = cli("park", row.id, "--yes");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(home, ".agents", "skills", "alpha-one")));
+  assert.ok(existsSync(join(home, ".codex", "skills", "alpha-one", "SKILL.md")), "the user's own copy in another root stays");
+  assert.equal(cli("unpark", row.id, "--yes").status, 0);
+  assert.ok(existsSync(join(home, ".agents", "skills", "alpha-one", "SKILL.md")));
+});
+
+test("disable points at hashstack park, never at skills remove", () => {
+  const r = spawnSync(process.execPath, [CLI, "disable", "coding"], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(tempHome()) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /hashstack park agents:write-spec/);
+  assert.doesNotMatch(r.stdout, /skills remove/);
 });
