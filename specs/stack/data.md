@@ -1,0 +1,277 @@
+# Data shapes
+
+Every shape the feature stores or serves, with its owner. Slices refer here
+instead of restating them.
+
+## Identity
+
+- **SkillRef** = `"<sourceId>:<name>"`. `name` is the skill's frontmatter name,
+  exactly what the skills CLI's `-s` accepts, so it may contain `::` (Stitch).
+- **dir** = the folder it installs to. The skills CLI sanitises the name
+  (`stitch::generate-design` installs as `stitch-generate-design`). hashstack
+  records the folder that actually appeared after an install; it never assumes
+  dir = name.
+- Installs are flat by `dir`, so two sources can collide. A collision is a
+  `same-name` conflict: a warning, and the two ticks act as a radio pair.
+  Nothing is ever installed over another skill.
+
+## Manifest: `stack/manifest.json` (owner `src/manifest.ts`)
+
+Replaces `bundles/bundles.json`. `bundles/connectors.json` moves to
+`stack/connectors.json` in slice 08.
+
+```jsonc
+{
+  "_comment": "Installed from upstream, pinned, credited; never vendored.",
+  "sources": {
+    "anthropic-skills": {
+      "repo": "anthropics/skills", "ref": "<40-hex commit>", "licence": "Apache-2.0 (per skill)",
+      "credit": "Anthropic — https://github.com/anthropics/skills",
+      "offer": [ { "name": "frontend-design" } ]
+    },
+    "stitch": {
+      "repo": "google-labs-code/stitch-skills", "ref": "<sha>", "licence": "Apache-2.0", "credit": "…",
+      "offer": [ { "name": "stitch::generate-design" } ],
+      "requires": [ { "label": "Stitch MCP server and a Stitch API key, set up in your agent", "docs": "https://…" } ]
+    },
+    "open-design": {
+      "repo": "nexu-io/open-design", "ref": "<sha>", "licence": "Apache-2.0", "credit": "…",
+      "offer": [ { "name": "reference-design-contract", "licence": "Apache-2.0", "credit": "…" } ]
+    }
+  },
+  "categories": {
+    "design": {
+      "title": "Design", "description": "…", "question": "Do you build user interfaces?",
+      "presets": {
+        "frontend-design-unslop": {
+          "title": "frontend-design + unslop", "recommended": true,
+          "picks": ["anthropic-skills:frontend-design", "unslop:unslop"],
+          "check": { "date": "2026-12-15", "commits": { "anthropic-skills": "<sha>", "unslop": "<sha>" },
+                     "note": "Design judgment for new UI, plus a pass that fixes generic-looking screens." }
+        },
+        "stitch": {
+          "title": "Stitch", "picks": ["stitch:stitch::generate-design"],
+          "check": { "date": "2026-12-15", "commits": { "stitch": "<sha>" },
+                     "note": "Generates designs through Google Stitch. Needs the Stitch MCP server and an API key." }
+        }
+      },
+      "listed": [ { "title": "Open Design app", "note": "A desktop app, not a skill set. Its standalone skills are offered above.", "url": "https://github.com/nexu-io/open-design" } ]
+    },
+    "release": { "title": "Release & deploy", "description": "…", "question": "…", "presets": {}, "comingSoon": true }
+  },
+  "conflicts": [
+    { "refs": ["open-design:frontend-design", "anthropic-skills:frontend-design"], "why": "Same skill name; only one can be installed." }
+  ]
+}
+```
+
+Sources have a `kind`:
+
+- **`"skills-cli"`** (the default) installs exact skills at a pin. It has
+  `repo`, `ref` and `offer[]`.
+- **`"manual"`** is for things the skills CLI can't install, such as MCP
+  servers or tools with their own installers. It has `url`, `note`, `credit`
+  and no `offer`.
+
+A preset lists manual sources in `"manual": ["<sourceId>"]`:
+- Selecting it prints the steps and records the choice as "selected (manual)".
+- Unselecting prints how to remove it.
+- Nothing is moved.
+
+Slice 02 converts today's manual entries to `skills-cli` wherever the pinned
+CLI installs them. unslop is probed to work. Check kicad-happy, wokwi,
+thesis-skills and Scrapling. Only what can't be installed stays manual.
+Connectors use the same `Source` type.
+
+A conflict can also name a **plugin**:
+`{ "refs": ["anthropic-skills:frontend-design"], "plugin": "frontend-design@claude-plugins-official", "why": "The Claude plugin provides the same skill." }`.
+When that plugin is enabled, the apply confirm warns, and offers to switch the
+plugin off, since Claude would otherwise load the skill twice.
+
+Rules, checked by `validateManifest()` and its tests:
+
+- Every `ref` is a 40-hex commit.
+- Every preset pick resolves to an `offer`. Show-all picks are allowed in
+  Custom only (slice 10).
+- Every source in a category is used by at least one of its presets, or listed
+  in `category.sources` (optional, for show-all-only sources).
+- Every non-recommended preset has a `check`. Exactly one preset per category
+  may be `recommended`.
+- `requires` holds labels and docs links only, never a value.
+- Licence and credit are per source, and can be overridden per offer.
+
+## Config v2: `~/.config/hashstack/config.json` (owner `src/stack-config.ts`)
+
+```jsonc
+{
+  "version": 2,
+  "setupDone": true,
+  "connected": ["android-agent-lab"],
+  "categories": {
+    "design": { "preset": "frontend-design-unslop" },
+    "coding": { "custom": ["dzhng-skills:write-spec", "dzhng-skills:review", "open-design:design-brief"] },
+    "academic": "off"
+  },
+  "showAll": { "open-design": true },
+  "parked": [ { "root": "claude", "name": "old-thing" }, { "plugin": "example-plugin@example-market", "skill": "example-skill" } ],
+  "plugins": { "frontend-design@claude-plugins-official": false },
+  "projects": ["/home/me/Git/site"]
+}
+```
+
+- A file without `"version": 2` reads as empty, and `status` prints one notice
+  line. There is no migration.
+- A category that isn't listed counts as `"off"`.
+- Custom is stored as the list of picks. The display derives the mode: a
+  `custom` list equal to a preset's picks shows as that preset.
+- `parked` lists parks made outside categories (from the explorer). Category
+  members that are unselected are parked because they're unselected; they
+  aren't listed here.
+- `plugins` lists only the plugins the user toggled through hashstack. A
+  plugin that isn't listed is left as Claude has it.
+- `projects` lists the project folders the explorer scans, and Try adds to it.
+  hashstack never crawls for projects.
+
+## Install record: `~/.config/hashstack/installed.json` (owner `src/install-record.ts`)
+
+What hashstack itself installed. It defines the managed set and keeps
+provenance after a park drops the lockfile entry.
+
+```jsonc
+{ "version": 1, "skills": {
+  "dzhng-skills:review": { "repo": "dzhng/skills", "ref": "<sha>", "dir": "review", "scope": "global", "installedAt": "…" },
+  "open-design:design-brief": { "repo": "nexu-io/open-design", "ref": "<sha>", "dir": "design-brief",
+                                 "scope": { "project": "/home/me/Git/site" }, "installedAt": "…" }
+} }
+```
+
+- `dir` is the folder that appeared: the install diffs the root before and
+  after. If more than one folder appears, the install fails loudly.
+- A skill on disk that matches an offer but isn't recorded shows as **present,
+  not managed**. It offers *Adopt* (record it) or *Park*. Apply never touches
+  it on its own.
+
+## Park store: `~/.config/hashstack/parked/` (owner `src/park.ts`)
+
+```
+parked/<parkId>/meta.json
+parked/<parkId>/files/<dir>/          the moved folder, or the moved link
+backups/skills/<stamp>-<parkId>/      a copy taken before a delete, plus meta.json
+```
+
+```ts
+type ParkKey =
+  | { root: ReaderRoot; name: string }                    // a global skill folder, e.g. root "agents" | "claude" | "codex" | "gemini" | "cursor"
+  | { project: string; root: ReaderRoot; name: string }   // a project skill
+  | { plugin: string; skill: string };                    // a skill inside a Claude plugin (id is "plugin@marketplace")
+
+type ParkMeta = {
+  parkId: string;            // sha256(canonical JSON of key).slice(0, 12): stable across plugin versions and temp HOMEs
+  key: ParkKey;
+  origin: string;            // "~/…" for global roots, absolute for projects
+  entry: "folder" | "link";  // a link into, say, a git checkout is parked as the link only; its target is never touched
+  links: { path: string; target: string }[];   // other agents' links to it, removed on park and recreated on unpark
+  managed?: SkillRef;        // set if installed.json owns it
+  plugin?: { id: string; version: string; installPath: string };
+  folderHash: string;
+  parkedAt: string;
+};
+```
+
+- The park folder is asserted to sit outside every reader root, and its parents
+  must not be symlinks.
+- A move uses `rename`. On `EXDEV` it copies without following links, verifies
+  the hash, then removes, so one complete copy always exists.
+- Parking an already parked key does nothing. Unparking onto an occupied path
+  refuses and shows both copies.
+
+## Inventory: `hashstack skills --json` (owner `src/inventory.ts`)
+
+```ts
+type SkillRow = {
+  id: string;                     // stable id derived from physical identity; the API accepts ids only, never paths
+  name: string; dir: string; description: string;
+  bytes: number;                  // UTF-8 bytes of name + description
+  tokens: number;                 // bytes / 4, rounded
+  where: { scope: "global" | { project: string }; root: ReaderRoot | "plugin"; path: string; link?: string };
+  owner: { kind: "category"; category: string; ref: SkillRef }
+       | { kind: "connector"; connector: string }
+       | { kind: "plugin"; plugin: string }
+       | { kind: "managed-unselected"; ref: SkillRef }   // hashstack installed it; no category selects it now
+       | { kind: "yours" };
+  readers: { agent: string; confidence: "documented" | "probed" | "unconfirmed" }[];
+  state: "active" | "parked" | "drifted" | "modified" | "missing";
+  duplicates: string[];           // ids with the same name elsewhere
+  near: { id: string; score: number }[];   // similar descriptions (shingles), advisory
+  behind?: { have: string; pin: string };  // slice 12
+};
+```
+
+`status --json` gains `stack` (categories with mode, resolved picks, conflicts
+and the plan preview) and a token count computed from active rows. Parked rows
+count zero.
+
+## Upstream list (owners `src/skills-cli.ts` for listing, `src/upstream.ts` for the cache)
+
+```ts
+type UpstreamSkill = { name: string; description: string; curated: boolean };
+// cache: ~/.cache/hashstack/upstream/<owner>__<repo>@<sha>.json, never expires (the key is a commit)
+```
+
+## Plan steps (owner `src/plan.ts`)
+
+```ts
+type Op =
+  | { op: "unpark"; parkId: string }
+  | { op: "park"; key: ParkKey }
+  | { op: "install"; repo: string; ref: string; names: string[]; scope: "global" | { project: string } }
+  | { op: "plugin"; id: string; enabled: boolean }
+  | { op: "rules"; profile: string }
+  | { op: "manual"; source: string; note: string };   // printed, never run
+```
+
+- **Order:** rules, unpark, park, install (one `npx` per repo, ref and scope),
+  plugin, manual.
+- **Unselecting** always gives `park`. Removal happens only through an explicit
+  Delete, which isn't a plan step.
+- **The executor** stops at the first failure and returns
+  `{ done, failed?, remaining }`. Running it again converges.
+
+## Stack profile: `~/.config/hashstack/profiles/<name>/stack.json` (I/O `src/profiles.ts`, apply `src/apply.ts`)
+
+```jsonc
+{ "version": 1,
+  "categories": { /* same shape as config */ },
+  "connected": ["…"],
+  "parked": [ /* ParkKey */ ],
+  "plugins": { "frontend-design@claude-plugins-official": true },   // every installed plugin's state when saved
+  "showAll": { } }
+```
+
+- The rule files stay beside it, exactly as `profiles.ts` stores them today.
+- The shipped example is `stack/profiles/minimal.json`: everything off, nothing
+  connected, no parks, no plugin keys, and core-only rules. `profile use
+  minimal` creates it on first use, so `status` stays read-only.
+- **Plugins:** applying a profile toggles only the plugins it names that are
+  still installed. Plugins installed later are left as they are and listed as
+  "not in this profile".
+- **Unknown preset:** a preset that no longer exists falls back to Custom with
+  the saved picks, and a warning is shown.
+
+## Panel API additions (`src/ui.ts`)
+
+The allowlist gains these actions, each validated against current state before
+the CLI runs:
+- `stack-set {category, preset | "off"}`
+- `stack-pick {category, add: SkillRef[], drop: SkillRef[]}`
+- `stack-apply`
+- `skill-park {id}`, `skill-unpark {id}`, `skill-delete {id}`, `skill-restore {backup}`, `skill-update {id}`
+- `plugin-set {id, enabled}`
+- `try {category, preset | picks, project}`
+- `profile-*`, which keeps today's names
+
+New reads, each running the CLI with the token required:
+- `GET /api/skills`
+- `GET /api/skill?id=` returns SKILL.md as plain text, capped at 256 KB.
+- `GET /api/upstream?source=`
+- `GET /api/compare?category=&presets=`
