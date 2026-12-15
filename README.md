@@ -111,6 +111,7 @@ write to rule files by hand, and put no secrets in the chat (see
 | `rewire [--all] [--backup]` | Refresh rule files after editing your overlay; `--all` also writes them for Claude Code, Codex and Gemini/Antigravity before they're installed; `--backup` backs up first |
 | `backup [list]`, `restore <id>` | Back up your agents' rule and settings files, list backups, put one back |
 | `park` / `unpark <id>`, `delete <id>`, `restore <backup>` | Turn a skill off without losing it, bring it back, or delete it with a backup first ([below](#parking-and-deleting-skills)) |
+| `plugin on\|off <id>` | Turn a Claude plugin on or off, through Claude's own `claude plugin` ([below](#skills-inside-claude-plugins)) |
 | `profile list\|use\|save\|new\|remove <name>` | Switch between named sets of rule files |
 | `ui` | Open a local control panel in your browser: first-run setup, what loads into every session, bundles, connectors, deploy targets |
 | `agents [--json]`, `agents install <name>` | Coding agents: installed, signed in, rules wired; install one with its official installer |
@@ -182,6 +183,32 @@ Each of these asks before it changes anything (`--yes` skips the question).
 They run one at a time: if one is already running, the next reports that
 hashstack is busy. A lock left behind by a process that died is reported
 for you to clear, never taken over.
+
+### Skills inside Claude plugins
+
+Claude Code owns plugin folders. hashstack reads them, but it never edits
+Claude's settings, its list of installed plugins or its marketplaces.
+
+- **`plugin off` is the switch Claude supports.** `hashstack plugin off <id>`
+  runs `claude plugin disable <id>` and then checks that the plugin really is
+  off; `plugin on` does the reverse.
+- **You can park a single skill inside a plugin.** Only that skill's folder
+  moves; the plugin's other skills, commands, hooks and manifest stay.
+  hashstack needs `claude` on your PATH for this, to see where Claude reads
+  the plugin from.
+- **Official plugins auto-update.** An update installs a fresh copy of the
+  plugin, so a parked plugin skill comes back until hashstack next runs
+  `apply`. `hashstack skills` shows it as drifted in the meantime, and
+  parking it again keeps the new version's copy in place of the old one.
+  hashstack has no background process: drift is noticed when hashstack runs.
+- Some plugins are read straight from their marketplace folder, a git
+  checkout that Claude updates. Moving a skill there wouldn't hide it, so
+  hashstack refuses: "park not supported for this plugin; turn the plugin
+  off instead".
+- Unparking puts the skill into the plugin's current version. If the plugin
+  has been updated since and that version no longer has the skill, hashstack
+  reports it "moved or removed upstream" and keeps the parked copy. If the
+  current version already has the skill again, the parked copy is dropped.
 
 ### The control panel
 

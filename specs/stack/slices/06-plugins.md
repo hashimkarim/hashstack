@@ -68,3 +68,49 @@ hashing them before and after).
 
 ## Feedback that would change this
 The user prefers whole-plugin on/off only after seeing drift in practice.
+
+## Outcome
+
+Built as specified, with these calls where the slice was silent:
+
+- **`skillDirs(record)` lives in `src/inventory.ts`, not `plugins.ts`.**
+  Inventory lists plugin skills and must not import an adapter, and park must
+  move exactly what inventory lists, so the one implementation sits at the
+  lower layer. `plugins.ts` owns listing and on/off only.
+- **Manifest-declared paths:** an entry that holds a `SKILL.md` is one skill
+  (its unit is the `SKILL.md`); otherwise each subfolder with a `SKILL.md` is
+  a skill (its unit is the folder). A root skill is named by its frontmatter
+  `name`, else by the plugin, so its key holds across versions. Claude's docs
+  describe these layouts; slice 01 probed only `skills/<name>/`, so the
+  root and declared-path cases are **unprobed against real Claude**.
+- **No `installed_plugins.json`, no plugins:** `installed()` then returns
+  nothing without starting `claude`. It keeps every test that doesn't set up
+  plugins away from a real `claude` on the PATH, and `status` stays fast.
+- **`claude` missing, failing, or printing something other than a list** all
+  fall back to `installed_plugins.json` with `enabled: "unknown"`. Unknown
+  plugins are listed (they may be loaded) but their skills can't be parked:
+  the file doesn't say whether Claude reads the plugin from `readFromFolder`.
+- **One record per plugin id**; an enabled record wins over a disabled one.
+- **Re-park is `park()`**: parking a key whose skill is back on disk writes
+  the new `meta.plugin` first, then replaces the stored copy. Apply (slice 07)
+  calls `park()` for each drifted key.
+- **Unpark uses the current version only, never the parked-from folder**
+  (Claude ignores an orphaned folder). Into the current version when it is
+  the parked version and the skill's parent folder exists there; "moved or
+  removed upstream" when the version differs and lacks the skill (an update
+  writes every skill upstream still has, per the probe); and when the current
+  version already has the skill again, the older parked copy is dropped and
+  unpark reports it.
+- **Delete of a parked plugin skill re-parks it first**, so a copy an update
+  brought back is deleted too; restore goes through unpark and reports the
+  same three outcomes.
+- **`ParkMeta.entry` gains `"file"`** for a `SKILL.md`-only unit (data.md).
+- **`hashstack skills` and the park commands use the real plugin port;
+  `status`, `doctor` and the panel's token count still don't count plugin
+  skills,** as the README said before this slice. Plugin records are read
+  once per run.
+- **`plugin on|off` asks first and holds the writer lock**, like park.
+  Recording toggles in config `plugins` waits for config v2 (slice 07).
+
+**Minimum Claude Code version:** 2.1.346, the version slice 01 probed. Nothing
+older is verified.

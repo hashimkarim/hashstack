@@ -33,7 +33,8 @@ export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const COMMIT = /^[0-9a-f]{40}$/;
 export const REPO = /^[\w.-]+\/[\w.-]+$/;
-const PLUGIN = /^[\w.-]+@[\w.-]+$/;
+/** A Claude plugin id, `<plugin>@<marketplace>`. */
+export const PLUGIN = /^[\w.-]+@[\w.-]+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const URL_RE = /^https:\/\/\S+$/;
 

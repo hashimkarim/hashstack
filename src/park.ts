@@ -3,14 +3,16 @@
  * (or link) moves to ~/.config/hashstack/parked/, where no agent reads, with
  * everything needed to put it back offline. Rules and shapes:
  * specs/stack/data.md ("Park store"). Never follows a link it doesn't own,
- * never calls `skills remove`.
+ * never calls `skills remove`. A skill inside a Claude plugin parks as that
+ * skill's folder only (or its SKILL.md, see skillDirs); the rest of the plugin,
+ * and Claude's own records, are never touched.
  */
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { forget, managed, record, type InstalledSkill } from "./install-record.ts";
-import type { SkillRef } from "./manifest.ts";
-import { idOf, type ParkKey, type Scope } from "./inventory.ts";
+import { PLUGIN, type SkillRef } from "./manifest.ts";
+import { idOf, NO_PLUGINS, skillDirs, type ParkKey, type PluginPort, type PluginRecord, type Scope } from "./inventory.ts";
 import { ROOTS, type ReaderRoot } from "./readers.ts";
 import { findLockEntry, lockOf, putLockEntry, readLockEntry, takeLockEntry } from "./skills-cli.ts";
 
@@ -19,22 +21,26 @@ export const READER_ROOTS = Object.keys(ROOTS) as ReaderRoot[];
 const CANONICAL: ReaderRoot = "agents";
 
 type FolderKey = Exclude<ParkKey, { plugin: string }>;
+type PluginKey = Extract<ParkKey, { plugin: string }>;
 
 export type ParkMeta = {
   parkId: string;
   key: ParkKey;
   origin: string;
-  entry: "folder" | "link";
+  entry: "folder" | "link" | "file";
   links: { path: string; target: string }[];
   managed?: SkillRef;
   lockEntry?: { lock: "global" | "project"; name: string; entry: unknown; index: number };
+  plugin?: { id: string; version: string; installPath: string };
   folderHash: string;
   parkedAt: string;
 };
 /** A deleted skill: its park, moved under backups/skills/, plus its install record. */
 export type BackupMeta = ParkMeta & { backupId: string; deletedAt: string; record?: InstalledSkill };
-/** `rename` is replaceable so tests can simulate a cross-device move. */
-export type Io = { rename?: (from: string, to: string) => void };
+/** What park reaches outside its store: `rename` (replaceable, so tests can simulate a cross-device move) and Claude's plugin records. */
+export type Io = { rename?: (from: string, to: string) => void; plugins?: PluginPort };
+/** A plugin read from its marketplace folder: moving a skill out of the cache wouldn't hide it (probes.md). */
+export const NOT_PARKABLE = "park not supported for this plugin; turn the plugin off instead";
 
 export const PARK_ID = /^[0-9a-f]{12}$/;
 export const SKILL_BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{12}$/;
@@ -59,12 +65,15 @@ export function parseAddress(id: string): FolderKey {
 const lexists = (p: string) => lstatSync(p, { throwIfNoEntry: false }) !== undefined;
 const isLink = (p: string) => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
 
-function checkKey(key: ParkKey): FolderKey {
-  if ("plugin" in key) throw new Error("parking a skill inside a Claude plugin isn't supported yet");
+function checkKey(key: FolderKey): FolderKey {
   if (!READER_ROOTS.includes(key.root) || !FOLDER.test(key.name)) throw new Error(`not a skill address: ${JSON.stringify(key)}`);
   if ("project" in key && (!isAbsolute(key.project) || !lstatSync(key.project, { throwIfNoEntry: false })?.isDirectory())) throw new Error(`not a project folder: ${key.project}`);
   return key;
 }
+
+/** `~/…` for a path under home, else the path. */
+const labelOf = (home: string, p: string) => (inside(home, p) ? `~/${relative(home, p).split(sep).join("/")}` : p);
+const pathOf = (home: string, label: string) => (label.startsWith("~/") ? join(home, ...label.slice(2).split("/")) : label);
 
 /** Where a key lives on disk. */
 function locate(home: string, key: FolderKey) {
@@ -72,7 +81,7 @@ function locate(home: string, key: FolderKey) {
   const dir = rootDir(base, key.root);
   const origin = join(dir, key.name);
   const scope: Scope = "project" in key ? { project: key.project } : "global";
-  const label = "project" in key ? origin : `~/${relative(home, origin).split(sep).join("/")}`;
+  const label = "project" in key ? origin : labelOf(home, origin);
   return { base, dir, origin, scope, label };
 }
 
@@ -160,6 +169,8 @@ const writeMeta = (p: string, m: unknown) => {
   writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
 };
 const sameScope = (a: Scope, b: Scope) => (a === "global" ? b === "global" : b !== "global" && a.project === b.project);
+/** Where a park keeps its files: `files/<the moved folder, link or file>`. */
+const storedOf = (dir: string, meta: ParkMeta) => join(dir, "files", "plugin" in meta.key ? basename(meta.origin) : meta.key.name);
 const occupied = (origin: string, copy: string) => new Error(`${origin} is taken, and the parked copy is at ${copy}. Compare the two, remove the one you don't want, then retry.`);
 
 /**
@@ -167,6 +178,7 @@ const occupied = (origin: string, copy: string) => new Error(`${origin} is taken
  * again finishes an interrupted park; parking a parked skill changes nothing.
  */
 export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io = {}): { meta: ParkMeta; changed: boolean } {
+  if ("plugin" in key) return parkPluginSkill(home, key, io);
   const k = checkKey(key);
   const at = locate(home, k);
   const parkId = idOf(k);
@@ -219,7 +231,7 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
 
 /** Everything unpark needs is free: the origin, every link path, and the lockfile entry's name. */
 function checkUnpark(home: string, meta: ParkMeta, stored: string, env: NodeJS.ProcessEnv) {
-  const at = locate(home, checkKey(meta.key));
+  const at = locate(home, checkKey(meta.key as FolderKey));
   noLinkedParents(at.base, at.dir);
   if (lexists(at.origin) && lexists(stored)) throw occupied(at.origin, stored);
   for (const l of meta.links) {
@@ -232,13 +244,19 @@ function checkUnpark(home: string, meta: ParkMeta, stored: string, env: NodeJS.P
   return at;
 }
 
-/** Puts a parked skill back, offline: its folder or link, other agents' links, and its lockfile entry. */
-export function unpark(home: string, parkId: string, env: NodeJS.ProcessEnv, io: Io = {}): ParkMeta {
+/**
+ * Puts a parked skill back, offline: its folder or link, other agents' links,
+ * and its lockfile entry. A plugin skill goes into the plugin's current
+ * version; `dropped` says that version already had it again, so the parked
+ * copy was let go instead.
+ */
+export function unpark(home: string, parkId: string, env: NodeJS.ProcessEnv, io: Io = {}): ParkMeta & { dropped?: true } {
   if (!PARK_ID.test(parkId)) throw new Error(`not a park id: ${JSON.stringify(parkId)}`);
   const dir = join(parkStore(home), parkId);
   const meta = readMeta(join(dir, "meta.json"));
   if (!meta) throw new Error(`nothing is parked as ${parkId}`);
-  const stored = join(dir, "files", (meta.key as FolderKey).name);
+  if ("plugin" in meta.key) return unparkPluginSkill(home, meta, dir, io);
+  const stored = storedOf(dir, meta);
   const at = checkUnpark(home, meta, stored, env);
   if (lexists(stored)) move(stored, at.origin, io);
   else if (!lexists(at.origin)) throw new Error(`parked ${parkId} has no files, and ${at.label} is gone`);
@@ -260,9 +278,12 @@ export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEn
   const parkId = typeof id === "string" ? id : park(home, id, env, io).meta.parkId;
   if (!PARK_ID.test(parkId)) throw new Error(`not a park id: ${JSON.stringify(parkId)}`);
   const from = join(parkStore(home), parkId);
-  const meta = readMeta(join(from, "meta.json"));
+  let meta = readMeta(join(from, "meta.json"));
   if (!meta) throw new Error(`nothing is parked as ${parkId}`);
-  if (!lexists(join(from, "files", (meta.key as FolderKey).name))) throw new Error(`park ${parkId} is incomplete; run park again first`);
+  // A plugin update may have brought the skill back since it was parked: park it again, so the live copy goes too.
+  const key = meta.key;
+  if (typeof id === "string" && "plugin" in key && (io.plugins ?? NO_PLUGINS).installed().some((p) => p.id === key.plugin)) meta = park(home, key, env, io).meta;
+  if (!lexists(storedOf(from, meta))) throw new Error(`park ${parkId} is incomplete; run park again first`);
   checkStore(home, home);
   let backupId = `${new Date().toISOString().replace(/[:.]/g, "-")}-${parkId}`;
   while (existsSync(join(skillBackups(home), backupId))) backupId = `${new Date(Date.now() + 1).toISOString().replace(/[:.]/g, "-")}-${parkId}`;
@@ -274,19 +295,103 @@ export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEn
   return backup;
 }
 
-/** Puts a deleted skill back where it was, through the park store, and records it as installed again. */
-export function restore(home: string, backupId: string, env: NodeJS.ProcessEnv, io: Io = {}): BackupMeta {
+/**
+ * Puts a deleted skill back where it was, through the park store, and records
+ * it as installed again. A plugin skill goes where unpark puts it; `dropped`
+ * as for unpark.
+ */
+export function restore(home: string, backupId: string, env: NodeJS.ProcessEnv, io: Io = {}): BackupMeta & { dropped?: true } {
   if (!SKILL_BACKUP_ID.test(backupId)) throw new Error(`not a skill backup id: ${JSON.stringify(backupId)}`);
   const from = join(skillBackups(home), backupId);
   const meta = readMeta<BackupMeta>(join(from, "meta.json"));
   if (!meta) throw new Error(`no skill backup ${backupId}`);
   const to = join(parkStore(home), meta.parkId);
   if (existsSync(to)) throw new Error(`${meta.origin} is parked again (${meta.parkId}); unpark or delete that first`);
-  checkUnpark(home, meta, join(from, "files", (meta.key as FolderKey).name), env);
+  if (!("plugin" in meta.key)) checkUnpark(home, meta, storedOf(from, meta), env); // a plugin skill is checked by unpark; if that refuses, it stays parked
   move(from, to, io);
-  unpark(home, meta.parkId, env, io);
+  const back = unpark(home, meta.parkId, env, io);
   if (meta.managed && meta.record) record(home, meta.managed, meta.record);
-  return meta;
+  return { ...meta, origin: back.origin, ...(back.dropped ? { dropped: true as const } : {}) };
+}
+
+// ---------------------------------------------------------------- skills inside Claude plugins
+
+/** The plugin's current record, if a skill in it can be parked: Claude must have said where it reads the plugin from. */
+function parkablePlugin(home: string, key: PluginKey, io: Io): PluginRecord {
+  if (!PLUGIN.test(key.plugin) || !FOLDER.test(key.skill)) throw new Error(`not a skill address: ${JSON.stringify(key)}`);
+  const rec = (io.plugins ?? NO_PLUGINS).installed().find((p) => p.id === key.plugin);
+  if (!rec) throw new Error(`${key.plugin} isn't an installed Claude plugin (claude plugin list)`);
+  if (rec.readFromFolder) throw new Error(NOT_PARKABLE);
+  if (rec.enabled === "unknown") throw new Error(`\`claude plugin list\` didn't answer, so hashstack can't tell where Claude reads ${key.plugin} from; parking a plugin skill needs \`claude\` on your PATH`);
+  if (inside(join(home, ".claude", "plugins", "marketplaces"), rec.installPath)) throw new Error(NOT_PARKABLE);
+  return rec;
+}
+
+/**
+ * Parks one skill of a plugin: its folder (or SKILL.md) moves; the plugin's
+ * other files stay. When an update has brought a parked skill back (drift),
+ * parking it again replaces the stored copy with the current version's.
+ */
+function parkPluginSkill(home: string, key: PluginKey, io: Io): { meta: ParkMeta; changed: boolean } {
+  const rec = parkablePlugin(home, key, io);
+  checkStore(home, home);
+  const parkId = idOf(key);
+  const dir = join(parkStore(home), parkId);
+  const old = readMeta(join(dir, "meta.json"));
+  const found = skillDirs(rec).find((s) => s.skill === key.skill);
+  if (!found) {
+    if (old && lexists(storedOf(dir, old))) return { meta: old, changed: false };
+    throw new Error(`${key.plugin} ${rec.version} has no skill ${key.skill}`);
+  }
+  noLinkedParents(rec.installPath, dirname(found.unit));
+  const st = lstatSync(found.unit);
+  const meta: ParkMeta = {
+    parkId, key: { plugin: key.plugin, skill: key.skill }, origin: labelOf(home, found.unit),
+    entry: st.isSymbolicLink() ? "link" : st.isDirectory() ? "folder" : "file",
+    links: [],
+    plugin: { id: rec.id, version: rec.version, installPath: rec.installPath },
+    folderHash: treeHash(found.unit),
+    parkedAt: new Date().toISOString(),
+  };
+  // The record is written first, so an interrupted re-park finishes when run again.
+  writeMeta(join(dir, "meta.json"), meta);
+  rmSync(join(dir, "files"), { recursive: true, force: true }); // drift: an older version's copy, replaced by this one
+  try {
+    move(found.unit, storedOf(dir, meta), io);
+  } catch (e) {
+    if (!old) rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  return { meta, changed: true };
+}
+
+/**
+ * Puts a plugin skill back into the plugin's current version, at the same
+ * place inside it. The old version folder may be gone (Claude sweeps it), so
+ * that folder is never the target. A version that differs from the parked one
+ * and lacks the skill means upstream moved or removed it: the park stays.
+ */
+function unparkPluginSkill(home: string, meta: ParkMeta, dir: string, io: Io): ParkMeta & { dropped?: true } {
+  const key = meta.key as PluginKey;
+  const was = meta.plugin!;
+  const stored = storedOf(dir, meta);
+  if (!lexists(stored)) throw new Error(`parked ${meta.parkId} has no files`);
+  const rec = (io.plugins ?? NO_PLUGINS).installed().find((p) => p.id === key.plugin);
+  if (!rec) throw new Error(`${key.plugin} isn't installed any more; the parked copy stays at ${stored}`);
+  const target = join(rec.installPath, relative(was.installPath, pathOf(home, meta.origin)));
+  const rel = relative(rec.installPath, target);
+  if (rel === "" || !inside(rec.installPath, target)) throw new Error(`parked ${meta.parkId} doesn't point inside ${key.plugin}`);
+  if (lexists(target)) {
+    rmSync(dir, { recursive: true }); // the current version has the skill again; an older copy has nothing to add
+    return { ...meta, origin: labelOf(home, target), dropped: true };
+  }
+  if (rec.version !== was.version || !lstatSync(dirname(target), { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`${key.skill} moved or removed upstream: ${key.plugin} ${rec.version} doesn't have it. The parked copy stays at ${stored}.`);
+  }
+  noLinkedParents(rec.installPath, dirname(target));
+  move(stored, target, io);
+  rmSync(dir, { recursive: true });
+  return { ...meta, origin: labelOf(home, target) };
 }
 
 export const listParked = (home: string): ParkMeta[] =>

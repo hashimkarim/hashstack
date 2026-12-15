@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join, relative } from "node:path";
 import type { SkillRef } from "./manifest.ts";
 import { READERS, ROOTS, type AgentId, type Confidence, type ReaderRoot } from "./readers.ts";
 
@@ -17,9 +17,14 @@ export type ParkKey =
   | { project: string; root: ReaderRoot; name: string }
   | { plugin: string; skill: string };
 export type InstallRecordView = Record<SkillRef, { dir: string; scope: Scope }>;
-/** A record from `claude plugin list --json` (tests/fixtures/stack/plugin-list.json). */
-export type PluginRecord = { id: string; version: string; enabled: boolean; installPath: string; readFromFolder?: string };
-/** Read-only view of Claude's installed plugins. Slice 06 implements it in plugins.ts. */
+/**
+ * A record from `claude plugin list --json` (tests/fixtures/stack/plugin-list.json).
+ * `enabled` is "unknown" when it was read from installed_plugins.json because `claude` couldn't answer.
+ */
+export type PluginRecord = { id: string; version: string; enabled: boolean | "unknown"; installPath: string; readFromFolder?: string };
+/** A skill inside a plugin. `path` is its folder; `unit` is what park moves: that folder, or only its SKILL.md when the folder is the plugin's root or a path its manifest declares. */
+export type PluginSkill = { skill: string; path: string; unit: string };
+/** Read-only view of Claude's installed plugins; plugins.ts implements it. */
 export interface PluginPort {
   installed(): PluginRecord[];
 }
@@ -88,11 +93,48 @@ function frontmatter(text: string): { block: string; name?: string; description?
 }
 
 type Entry = { scope: Scope; root: ReaderRoot | "plugin"; path: string; link?: string };
-type Group = { file?: string; entries: Entry[]; plugin?: string };
+type Group = { file?: string; entries: Entry[]; plugin?: string; skill?: string };
 
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const isFile = (p: string) => { try { return statSync(p).isFile(); } catch { return false; } };
 const list = (dir: string) => { try { return readdirSync(dir).sort(); } catch { return []; } };
+
+/**
+ * The skills Claude loads from a plugin folder (`readFromFolder`, else
+ * `installPath`): `skills/<name>/`, the manifest's `skills` paths (a skill
+ * folder itself, or a folder of them), and a root SKILL.md when there are
+ * neither. Nothing outside the plugin folder counts, even through a link.
+ * A root skill is named by its frontmatter, else by the plugin, never by the
+ * version folder, so its key holds across updates.
+ */
+export function skillDirs(record: Pick<PluginRecord, "id" | "installPath" | "readFromFolder">): PluginSkill[] {
+  const folder = record.readFromFolder ?? record.installPath;
+  let root: string;
+  try { root = realpathSync(folder); } catch { return []; }
+  let declared: string[] = [];
+  try {
+    const s = JSON.parse(readFileSync(join(folder, ".claude-plugin", "plugin.json"), "utf8")).skills;
+    declared = (Array.isArray(s) ? s : [s]).filter((p): p is string => typeof p === "string");
+  } catch {}
+  const found = new Map<string, PluginSkill>(); // by real path: a folder declared twice is one skill
+  const take = (path: string, own: boolean) => {
+    if (!isFile(join(path, "SKILL.md"))) return;
+    const real = realpathSync(path);
+    const rel = relative(root, real);
+    if (rel.startsWith("..") || isAbsolute(rel) || found.has(real)) return;
+    const skill = rel === "" ? frontmatter(readFileSync(join(path, "SKILL.md"), "utf8")).name || record.id.split("@")[0] : basename(path);
+    found.set(real, { skill, path, unit: own ? join(path, "SKILL.md") : path });
+  };
+  for (const dir of list(join(folder, "skills"))) take(join(folder, "skills", dir), false);
+  for (const p of declared) {
+    const dir = join(folder, p);
+    if (isFile(join(dir, "SKILL.md"))) take(dir, true);
+    else for (const sub of list(dir)) take(join(dir, sub), false);
+  }
+  if (!isDir(join(folder, "skills")) && !declared.length) take(folder, true);
+  return [...found.values()];
+}
+
 const STRENGTH: Record<Confidence, number> = { probed: 3, documented: 2, unconfirmed: 1 };
 
 function readersOf(entries: Entry[]): SkillRow["readers"] {
@@ -111,17 +153,13 @@ const sameScope = (a: Scope, b: Scope) => (a === "global" || b === "global" ? a 
 /** Every skill any agent can see under `home`, plus thin rows for parked keys. */
 export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
   const groups = new Map<string, Group>();
-  const add = (identity: string, file: string | undefined, entry: Entry, plugin?: string) => {
-    const g = groups.get(identity) ?? { file, entries: [], plugin };
+  const add = (identity: string, file: string | undefined, entry: Entry, plugin?: string, skill?: string) => {
+    const g = groups.get(identity) ?? { file, entries: [], plugin, skill };
     g.entries.push(entry);
     groups.set(identity, g);
   };
-  const pluginSkills = (folder: string, plugin: string) => {
-    for (const dir of list(join(folder, "skills"))) {
-      const path = join(folder, "skills", dir);
-      if (!isFile(join(path, "SKILL.md"))) continue;
-      add(realpathSync(path), join(path, "SKILL.md"), { scope: "global", root: "plugin", path }, plugin);
-    }
+  const pluginSkills = (record: Pick<PluginRecord, "id" | "installPath" | "readFromFolder">) => {
+    for (const s of skillDirs(record)) add(realpathSync(s.path), join(s.path, "SKILL.md"), { scope: "global", root: "plugin", path: s.path }, record.id, s.skill);
   };
   const walk = (base: string, scope: Scope, roots: ReaderRoot[]) => {
     for (const root of roots) {
@@ -141,7 +179,7 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
           // A skills-dir plugin: Claude loads it as a plugin, not as one skill.
           let name = dir;
           try { name = JSON.parse(readFileSync(manifest, "utf8")).name || dir; } catch {}
-          pluginSkills(real, name);
+          pluginSkills({ id: name, installPath: real });
           continue;
         }
         if (!isDir(real) || !isFile(join(real, "SKILL.md"))) continue;
@@ -155,7 +193,7 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
   const projectRoots = (Object.keys(ROOTS) as ReaderRoot[]).filter((r) => keys("project").includes(r));
   walk(home, "global", userRoots);
   for (const project of opts.projects ?? []) walk(project, { project }, projectRoots);
-  for (const p of (opts.plugins ?? NO_PLUGINS).installed()) if (p.enabled) pluginSkills(p.readFromFolder ?? p.installPath, p.id);
+  for (const p of (opts.plugins ?? NO_PLUGINS).installed()) if (p.enabled !== false) pluginSkills(p); // "unknown" may be loaded, so it is listed
 
   const ownerOf = (dir: string, where: Entry, plugin?: string): Owner => {
     if (plugin) return { kind: "plugin", plugin };
@@ -174,7 +212,7 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
   const byKey = new Map<string, SkillRow>(); // every entry's key, so a parked key matches a link to the skill too
   for (const g of groups.values()) {
     const where = g.entries.find((e) => !e.link) ?? g.entries[0];
-    const dir = basename(where.path);
+    const dir = g.skill ?? basename(where.path);
     const fm = g.file ? frontmatter(readFileSync(g.file, "utf8")) : { block: "" };
     const bytes = Buffer.byteLength(fm.block, "utf8");
     const row: SkillRow = {
@@ -187,7 +225,7 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
     };
     row.id = idOf(keyOf(row));
     rows.push(row);
-    for (const e of g.entries) byKey.set(idOf(keyOf({ where: e, owner: row.owner, dir: basename(e.path) })), row);
+    for (const e of g.entries) byKey.set(idOf(keyOf({ where: e, owner: row.owner, dir: g.skill ?? basename(e.path) })), row);
   }
 
   for (const key of opts.parked ?? []) {

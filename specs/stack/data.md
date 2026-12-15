@@ -171,11 +171,11 @@ type ParkMeta = {
   parkId: string;            // sha256(canonical JSON of key).slice(0, 12): stable across plugin versions and temp HOMEs
   key: ParkKey;
   origin: string;            // "~/…" for global roots, absolute for projects
-  entry: "folder" | "link";  // a link into, say, a git checkout is parked as the link only; its target is never touched
+  entry: "folder" | "link" | "file";  // a link into, say, a git checkout is parked as the link only; its target is never touched. "file": a plugin skill whose folder is the plugin root or a manifest-declared path parks as its SKILL.md alone
   links: { path: string; target: string }[];   // other agents' links to it, removed on park and recreated on unpark
   managed?: SkillRef;        // set if installed.json owns it
   lockEntry?: { lock: "global" | "project"; name: string; entry: unknown; index: number };  // taken out of the skills lockfile on park, put back verbatim at `index` on unpark
-  plugin?: { id: string; version: string; installPath: string };
+  plugin?: { id: string; version: string; installPath: string };   // the version parked from; re-parking a drifted skill updates it
   folderHash: string;
   parkedAt: string;
 };

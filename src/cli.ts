@@ -4,7 +4,7 @@
  *
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
  * Commands: init, status, skills, enable, disable, connectors, connect, disconnect,
- * deploy, doctor, update, rewire, secrets, park, unpark, delete.
+ * deploy, doctor, update, rewire, secrets, park, unpark, delete, plugin.
  * Nothing is changed without confirmation; status, skills and doctor are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -15,13 +15,14 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
-import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type SkillRow } from "./inventory.ts";
+import { idOf, keyOf, NO_PLUGINS, scan, tilde, tokenBill, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
 import { READERS, type AgentId } from "./readers.ts";
 import { folderOf } from "./selection.ts";
 import { SKILLS_CLI } from "./skills-cli.ts";
-import { viaShell, withOwnNodeFirst } from "./run.ts";
+import { spawnRunner, viaShell, withOwnNodeFirst } from "./run.ts";
+import { installed as installedPlugins, setEnabled } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
-import { listParked, listSkillBackups, park, PARK_ID, parkStore, parseAddress, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
+import { listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, parkStore, parseAddress, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -248,7 +249,14 @@ async function runInstall(e: Install, assumeYes: boolean): Promise<boolean> {
 }
 
 // ---------------------------------------------------------------- skills on disk
-const skillRows = () => scan(HOME, { plugins: NO_PLUGINS });
+/**
+ * Claude's plugins, as `claude plugin list --json` reports them, asked once per
+ * run (parking a skill doesn't change them). Only `skills` and the park
+ * commands ask; `status` doesn't count plugin skills.
+ */
+let pluginRecords: PluginRecord[] | undefined;
+const claudePlugins: PluginPort = { installed: () => (pluginRecords ??= installedPlugins(HOME, spawnRunner)) };
+const skillRows = (plugins: PluginPort = NO_PLUGINS) => scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key) });
 
 // ---------------------------------------------------------------- state (machine-readable)
 /** A rule file's text without hashstack's own lines: the marked block and the core and overlay imports. */
@@ -349,7 +357,7 @@ function cmdStatus() {
 
 const OWNERS: SkillRow["owner"]["kind"][] = ["category", "connector", "plugin", "managed-unselected", "yours"];
 
-/** Every skill any agent can see (read-only). Plugins arrive in slice 06, project folders with config v2. */
+/** Every skill any agent can see (read-only). Project folders arrive with config v2. */
 function cmdSkills(rest: string[]) {
   const flag = (f: string) => { const i = rest.indexOf(f); return i < 0 ? undefined : rest[i + 1] ?? ""; };
   const agent = flag("--agent");
@@ -359,7 +367,8 @@ function cmdSkills(rest: string[]) {
     process.exitCode = 1;
     return;
   }
-  const rows = skillRows().filter((r) =>
+  const records = claudePlugins.installed();
+  const rows = skillRows(claudePlugins).filter((r) =>
     (agent === undefined || r.readers.some((x) => x.agent === (agent as AgentId))) &&
     (owner === undefined || r.owner.kind === owner) &&
     (!rest.includes("--parked") || r.state === "parked") &&
@@ -372,6 +381,8 @@ function cmdSkills(rest: string[]) {
     console.log(`${String(r.tokens).padStart(6)}  ${r.name}${flags ? `  [${flags}]` : ""}`);
     console.log(`        ${owned} · ${tilde(HOME, r.where.path)}${r.where.link ? ` -> ${tilde(HOME, r.where.link)}` : ""}`);
     console.log(`        read by: ${r.readers.map((x) => (x.confidence === "documented" ? x.agent : `${x.agent} (${x.confidence})`)).join(", ") || "no agent"}`);
+    const owner = r.owner;
+    if (owner.kind === "plugin" && records.find((p) => p.id === owner.plugin)?.readFromFolder) console.log(`        ${NOT_PARKABLE} (hashstack plugin off ${owner.plugin})`);
   }
 }
 
@@ -550,7 +561,7 @@ function listSkillStore() {
 /** A skill named by its `hashstack skills` id (which is also its park id) or by `<root>:<folder>`. */
 function keyFor(id: string): ParkKey {
   if (!PARK_ID.test(id)) return parseAddress(id);
-  const row = skillRows().find((r) => r.id === id);
+  const row = skillRows(claudePlugins).find((r) => r.id === id);
   if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
   return keyOf(row);
 }
@@ -575,18 +586,41 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
     const release = acquireLock(HOME, `${cmd} ${id}`);
     try {
       if (cmd === "park") {
-        const { meta, changed } = park(HOME, keyFor(id), process.env);
+        const { meta, changed } = park(HOME, keyFor(id), process.env, { plugins: claudePlugins });
         console.log(changed ? `parked  ${meta.origin} as ${meta.parkId}${meta.links.length ? `, with ${meta.links.length} link${meta.links.length === 1 ? "" : "s"}` : ""}${meta.lockEntry ? "; its skills lockfile entry is kept with it" : ""}` : `ok      ${meta.origin} is already parked (${meta.parkId})`);
       } else if (cmd === "unpark") {
-        const meta = unpark(HOME, parkedId(id), process.env);
-        console.log(`unparked ${meta.origin}`);
+        const meta = unpark(HOME, parkedId(id), process.env, { plugins: claudePlugins });
+        console.log(meta.dropped ? `ok      ${meta.origin} is back in ${meta.plugin?.id}'s current version; dropped the parked copy` : `unparked ${meta.origin}`);
       } else if (cmd === "delete") {
-        const b = remove(HOME, PARK_ID.test(id) && listParked(HOME).some((m) => m.parkId === id) ? id : keyFor(id), process.env);
+        const b = remove(HOME, PARK_ID.test(id) && listParked(HOME).some((m) => m.parkId === id) ? id : keyFor(id), process.env, { plugins: claudePlugins });
         console.log(`deleted ${b.origin}; backup ${b.backupId} (hashstack restore ${b.backupId})`);
       } else {
-        const b = restoreSkill(HOME, id, process.env);
-        console.log(`restored ${b.origin}`);
+        const b = restoreSkill(HOME, id, process.env, { plugins: claudePlugins });
+        console.log(b.dropped ? `ok      ${b.origin} is back in ${b.plugin?.id}'s current version; dropped the restored copy` : `restored ${b.origin}`);
       }
+    } finally {
+      release();
+    }
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
+  }
+}
+
+/** `plugin on|off <id>`: Claude's own switch, `claude plugin enable|disable`, checked before and after. */
+async function cmdPlugin(rest: string[], assumeYes: boolean) {
+  const [verb, id] = rest.filter((a) => !a.startsWith("-"));
+  if ((verb !== "on" && verb !== "off") || !id) {
+    console.error("usage: hashstack plugin on|off <plugin>@<marketplace>");
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    if (!(await confirm(`Turn the Claude plugin ${id} ${verb}? hashstack runs \`claude plugin ${verb === "on" ? "enable" : "disable"} ${id}\`.`, assumeYes))) return;
+    const release = acquireLock(HOME, `plugin ${verb} ${id}`);
+    try {
+      const { changed } = setEnabled(id, verb === "on", spawnRunner);
+      console.log(changed ? `plugin  ${id} is ${verb}` : `ok      ${id} is already ${verb}`);
     } finally {
       release();
     }
@@ -765,6 +799,7 @@ const USAGE = `usage: hashstack <command> [--yes]
   backup [list] | restore <id>   agents' rule and settings files
   park | unpark <id>       turn a skill off without deleting it, or back on
   delete <id>              delete a skill, keeping a backup (restore <id> puts it back)
+  plugin on|off <id>       turn a Claude plugin on or off, through claude plugin
   profile list|use|save|new|remove <name>   switch between sets of rule files
   ui [--port N] [--no-open] local control panel in your browser
     [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
@@ -821,6 +856,7 @@ async function main() {
     case "park":
     case "unpark":
     case "delete": await cmdSkill(cmd, arg, yes); break;
+    case "plugin": await cmdPlugin(rest, yes); break;
     case "connectors": cmdConnectors(); break;
     case "deploy": await deploy(rest, yes); break;
     case "enable": arg ? await cmdEnable(arg, yes) : need("bundle"); break;
