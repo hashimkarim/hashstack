@@ -65,7 +65,34 @@ export type State = {
   deploy: Target[]
   deployRules: { looksSecret: string; name: string; secretKey: string; refs: { pattern: string }[] }
   setup: { done: boolean }
+  home: string
+  /** Project folders whose skills are listed too. */
+  projects: string[]
+  /** Deleted skills, kept as backups. */
+  deleted: { id: string; origin: string; deletedAt: string }[]
 }
+/** One row of `hashstack skills --json` (specs/stack/data.md, SkillRow). */
+export type SkillRow = {
+  id: string
+  name: string
+  dir: string
+  description: string
+  tokens: number
+  where: { scope: "global" | { project: string }; root: string; path: string; link?: string }
+  owner:
+    | { kind: "category"; category: string; ref: string }
+    | { kind: "connector"; connector: string }
+    | { kind: "plugin"; plugin: string }
+    | { kind: "managed-unselected"; ref: string }
+    | { kind: "yours" }
+  readers: { agent: string; confidence: "documented" | "probed" | "unconfirmed" }[]
+  state: "active" | "parked" | "drifted" | "modified" | "missing"
+  duplicates: string[]
+  near: { id: string; score: number }[]
+  /** Why park would refuse it; set only for plugin skills. */
+  parkRefused?: string
+}
+export type PluginListed = { id: string; version: string; enabled: boolean | "unknown"; parkRefused?: string }
 export type CatalogAgent = {
   id: string
   label: string
@@ -147,6 +174,8 @@ export const fmt = (n: number) => n.toLocaleString("en")
 export const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
 export const short = (ref?: string) => (ref ? ref.slice(0, 7) : null)
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+/** `~/…` for a path under home, for display. */
+export const tilde = (home: string, p: string) => (p === home || p.startsWith(home + "/") || p.startsWith(home + "\\") ? "~" + p.slice(home.length) : p)
 
 export type Layer = {
   label: string

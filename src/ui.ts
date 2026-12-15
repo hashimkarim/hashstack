@@ -3,8 +3,9 @@
  *
  * The page never changes anything itself. Every action runs the same CLI
  * command a person would type, in a child process, one at a time, and the
- * page shows its output. State comes only from `hashstack status --json`
- * and `hashstack agents --json`.
+ * page shows its output. State comes only from `hashstack status --json`,
+ * `agents --json`, `skills --json`, `plugin list --json` and
+ * `skills show <id> --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
@@ -16,11 +17,13 @@ import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname, extname, join } from "node:path";
+import { dirname, extname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalog } from "./agents.ts";
 import { checkProfile, type Profile } from "./deploy.ts";
 import { PROFILE_NAME } from "./profiles.ts";
+import { PLUGIN } from "./manifest.ts";
+import { PARK_ID, SKILL_BACKUP_ID } from "./park.ts";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
@@ -39,7 +42,8 @@ const SECURITY_HEADERS = {
   "cache-control": "no-store",
 };
 
-type Running = { out: string; code: number };
+/** `out` is stdout and stderr as they came; `stdout` is stdout alone. */
+type Running = { out: string; stdout: string; code: number };
 
 function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Running> {
   return new Promise((resolve) => {
@@ -47,14 +51,18 @@ function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Runnin
     // nothing here is ever interpreted by a shell either way.
     const child = spawn(process.execPath, ["--no-warnings", CLI, ...args], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
-    const take = (b: Buffer) => {
-      const s = b.toString();
+    let stdout = "";
+    const take = (s: string) => {
       out += s;
       onOut?.(s);
     };
-    child.stdout.on("data", take);
-    child.stderr.on("data", take);
-    child.on("close", (code) => resolve({ out, code: code ?? 1 }));
+    // Decoded as streams, so a character split across two chunks stays whole.
+    child.stdout.setEncoding("utf8").on("data", (s: string) => {
+      stdout += s;
+      take(s);
+    });
+    child.stderr.setEncoding("utf8").on("data", take);
+    child.on("close", (code) => resolve({ out, stdout, code: code ?? 1 }));
   });
 }
 
@@ -141,6 +149,27 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
     if (typeof name !== "string" || !names.includes(name)) return { error: "unknown connector" };
     return { args: [action, name, "--yes"], shown: `${action} ${name} --yes`, preview: [action, name, "--dry-run", "--json"] };
   }
+  // The explorer: ids only, never a <root>:<folder> address or a path. The CLI looks each up again in a fresh scan.
+  if (action === "skill-park" || action === "skill-unpark" || action === "skill-delete") {
+    if (typeof body.id !== "string" || !PARK_ID.test(body.id)) return { error: "unknown skill" };
+    const cmd = action.slice("skill-".length);
+    return { args: [cmd, body.id, "--yes"], shown: `${cmd} ${body.id} --yes` };
+  }
+  if (action === "skill-restore") {
+    if (typeof body.backup !== "string" || !SKILL_BACKUP_ID.test(body.backup)) return { error: "unknown backup" };
+    return { args: ["restore", body.backup, "--yes"], shown: `restore ${body.backup} --yes` };
+  }
+  if (action === "plugin-set") {
+    if (typeof body.id !== "string" || !PLUGIN.test(body.id) || typeof body.enabled !== "boolean") return { error: "unknown plugin" };
+    const verb = body.enabled ? "on" : "off";
+    return { args: ["plugin", verb, body.id, "--yes"], shown: `plugin ${verb} ${body.id} --yes` };
+  }
+  // The one action that takes a path: its shape here, the rest by checkProjectDir in the CLI.
+  if (action === "project-add") {
+    const dir = body.dir;
+    if (typeof dir !== "string" || dir.length > 1024 || !isAbsolute(dir) || dir.includes("\0")) return { error: "a project folder is an absolute path" };
+    return { args: ["projects", "add", dir, "--yes"], shown: `projects add ${dir} --yes` };
+  }
   if (action === "deploy-remove") {
     const names = (await readState()).deploy.map((e) => e.name);
     if (typeof name !== "string" || !names.includes(name)) return { error: "unknown deploy target" };
@@ -203,6 +232,21 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
       if (req.method === "GET" && path === "/api/state") {
         const { out, code } = await runCli(["status", "--json"]);
         return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, out);
+      }
+      if (req.method === "GET" && path === "/api/skills") {
+        const [skills, plugins] = await Promise.all([runCli(["skills", "--json"]), runCli(["plugin", "list", "--json"])]);
+        if (skills.code !== 0 || plugins.code !== 0) return send(res, 500, "couldn't list skills\n");
+        return send(res, 200, JSON.stringify({ skills: JSON.parse(skills.stdout), plugins: JSON.parse(plugins.stdout) }), "application/json");
+      }
+      if (req.method === "GET" && path === "/api/skill") {
+        // Plain text, never HTML; errors are fixed strings, so nothing read from disk leaks through them.
+        const id = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("id") ?? "";
+        if (!PARK_ID.test(id)) return send(res, 400, "unknown skill\n");
+        const { stdout, code } = await runCli(["skills", "show", id, "--json"]);
+        if (code !== 0) return send(res, 404, "no readable SKILL.md for that id\n");
+        const shown = JSON.parse(stdout) as { text: string; bytes: number; truncated: boolean };
+        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/plain; charset=utf-8", ...(shown.truncated ? { "x-hashstack-truncated": String(shown.bytes) } : {}) });
+        return res.end(shown.text);
       }
       if (req.method === "GET" && path === "/api/agents") {
         const { out, code } = await runCli(["agents", "--json"]);

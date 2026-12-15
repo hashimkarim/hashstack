@@ -36,9 +36,15 @@ const SWATCH: Record<Layer["kind"], string> = {
   own: "bg-own",
 }
 
+// Each category gets its own shade of the category colour, so neighbours in the bar stay apart.
+const CATEGORY_SHADES = ["bg-category", "bg-category/55", "bg-category/75", "bg-category/35", "bg-category/85", "bg-category/45"]
+
 function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
   const ls = layers(s)
   const total = ls.reduce((n, l) => n + l.bytes, 0)
+  // Keyed by the category's place in the manifest, so a category keeps its shade as sizes change.
+  const shade = (l: Layer) => CATEGORY_SHADES[Math.max(0, s.stack.categories.findIndex((c) => `category-${c.id}` === l.target)) % CATEGORY_SHADES.length]
+  const swatch = (l: Layer) => (l.kind === "category" ? shade(l) : SWATCH[l.kind])
   return (
     <section aria-labelledby="stack-title" className="flex flex-col gap-3">
       <h2 id="stack-title" className="text-xs font-medium text-muted-foreground">
@@ -50,13 +56,13 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
       {/* One bar, the core first: each layer is as wide as its share of the bill. */}
       <div id="bar" aria-hidden="true" className="flex h-2 gap-px overflow-hidden rounded-full bg-muted">
         {ls.map((l) => (
-          <span key={l.label} className={SWATCH[l.kind]} style={{ flexGrow: l.bytes }} title={`${l.label}: ≈ ${fmt(tokens(l.bytes))} tokens`} />
+          <span key={l.label} className={swatch(l)} style={{ flexGrow: l.bytes }} title={`${l.label}: ≈ ${fmt(tokens(l.bytes))} tokens`} />
         ))}
       </div>
       <ol id="column" aria-label={`About ${fmt(tokens(total))} tokens loaded into every session`} className="flex flex-col gap-0.5 text-sm">
         {ls.map((l) => (
           <li key={l.label} className="flex items-center gap-2 py-0.5">
-            <span className={cn("size-2 shrink-0 rounded-[3px]", SWATCH[l.kind])} />
+            <span className={cn("size-2 shrink-0 rounded-[3px]", swatch(l))} />
             <span className="min-w-0 flex-1 truncate">
               {l.target ? (
                 <button type="button" className="hover:underline underline-offset-3" onClick={() => onJump(l.target!)}>

@@ -2,7 +2,8 @@
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
  * (WebDriver; Linux and Windows only): the panel loads and its setup can be
  * walked without installing anything, a category's preset applies through
- * the fake skills CLI (no network), the window refuses
+ * the fake skills CLI (no network), a skill of your own opens and parks and
+ * unparks from the Skills tab, the window refuses
  * to leave the local panel, the page can't reach Tauri, and quitting stops
  * the server. Writes a screenshot to $SHOTS when set.
  *
@@ -25,7 +26,8 @@ import { fakeBin, isolatedEnv } from "../../../tests/helpers.ts";
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = process.env.HASHSTACK_APP ?? join(APP, "target", "debug", process.platform === "win32" ? "hashstack-app.exe" : "hashstack-app");
 const HOME = mkdtempSync(join(tmpdir(), "hs-tauri-"));
-mkdirSync(join(HOME, ".claude"));
+mkdirSync(join(HOME, ".claude", "skills", "e2e-notes"), { recursive: true });
+writeFileSync(join(HOME, ".claude", "skills", "e2e-notes", "SKILL.md"), "---\nname: e2e-notes\ndescription: A skill of your own, for the e2e.\n---\n\n<b>Shown as text.</b>\n");
 const DRIVER = "http://127.0.0.1:4444";
 
 let session = "";
@@ -122,6 +124,40 @@ try {
   assert.equal(await run(`return document.getElementById("preset-academic").value`), "thesis-skills");
   assert.equal(readFileSync(LOG, "utf8").trim().split("\n").length, 1, "one pinned install through the fake skills CLI");
   await click(`//button[@id="activity-close"]`);
+
+  // The Skills tab: open your own skill, read its SKILL.md as text, park it, then unpark it.
+  const row = `//table[@id="skills"]//tr[.//button[.="e2e-notes"]]`;
+  const finished = async (command: RegExp) => {
+    // The confirm and the sheet fade out before they unmount; until then they cover the page.
+    await waitFor(`//body[not(.//*[@id="confirm"]) and not(.//*[@id="skill-detail"])]`, "the confirm and the sheet to close");
+    for (let i = 0; (await text(`//*[@id="activity-title"]`)) !== "Finished"; i++) {
+      if (i > 100) throw new Error(`the action never finished: ${await text(`//*[@id="activity-title"]`)}`);
+      await sleep(200);
+    }
+    assert.match(await text(`//*[@id="activity-command"]`), command);
+    await click(`//button[@id="activity-close"]`);
+  };
+  const rowState = async (want: string) => {
+    for (let i = 0; (await run(`return document.evaluate(${JSON.stringify(row)}, document, null, 9, null).singleNodeValue?.dataset.state ?? ""`)) !== want; i++) {
+      if (i > 50) throw new Error(`e2e-notes never showed ${want}`);
+      await sleep(200);
+    }
+  };
+  await click(`//button[@id="tab-skills"]`);
+  await waitFor(row, "your skill in the Skills tab");
+  await click(`${row}//button`);
+  await waitFor(`//pre[@id="skill-text"]`, "the SKILL.md reader");
+  assert.match(await text(`//pre[@id="skill-text"]`), /<b>Shown as text\.<\/b>/);
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-explorer-reader.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+  await click(`//button[@id="skill-park"]`);
+  await click(`//button[@id="confirm-ok"]`);
+  await finished(/^hashstack park [0-9a-f]{12} --yes$/);
+  await rowState("parked");
+  await click(`${row}//button`);
+  await click(`//button[@id="skill-unpark"]`);
+  await click(`//button[@id="confirm-ok"]`);
+  await finished(/^hashstack unpark [0-9a-f]{12} --yes$/);
+  await rowState("active");
 
   // The deploy form, then the narrow layout, both drawn by the system web view.
   await click(`//button[@id="tab-deploy"]`);

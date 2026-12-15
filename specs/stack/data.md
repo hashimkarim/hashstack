@@ -239,7 +239,23 @@ type SkillRow = {
   near: { id: string; score: number }[];   // similar descriptions (shingles), advisory
   behind?: { have: string; pin: string };  // slice 12
 };
+// `skills --json` adds, per row, why park would refuse it (park.ts decides; set only for plugin skills):
+type ListedRow = SkillRow & { parkRefused?: string };
+// `skills show <id> --json`: the row's SKILL.md, read up to 256 KB. Live rows only; a parked or missing row is refused.
+type SkillText = { id: string; text: string; bytes: number; truncated: boolean };
+// `plugin list --json`: every installed plugin, on or off (disabled plugins have no rows).
+type PluginListed = { id: string; version: string; enabled: boolean | "unknown"; parkRefused?: string };
 ```
+
+Explorer actions agree with apply: after any of them, `stack apply --dry-run`
+has nothing to do.
+- Parking a skill a category picks unticks it there (`stack pick … --drop`),
+  so the category becomes Custom; nothing is added to config `parked`.
+- Unparking a managed skill that no category picks ticks it again when
+  exactly one released category offers it; otherwise it is a plain unpark,
+  and the next apply parks it again (the CLI says so).
+- Deleting a skill a category picks, or a connected connector brings, is
+  refused: apply would install it again.
 
 `status --json` carries `stack` (categories with mode, resolved picks, conflicts
 and the plan preview) and a token count computed from active rows. Parked rows
@@ -263,6 +279,9 @@ type CategoryState = {
 };
 type Status = {
   stack: { categories: CategoryState[]; conflicts: Warning[]; plan: Preview; notices: string[] };
+  home: string;                // for showing paths as ~/…
+  projects: string[];          // config.projects that pass checkProjectDir
+  deleted: { id: string; origin: string; deletedAt: string }[];   // skill backups, for Restore
   connectors: { name: string; title: string; description: string; question: string; on: boolean; source: CardSource }[];
   // …agents, rules, core, skills (token bill), deploy, deployRules, setup: unchanged
 };
@@ -396,8 +415,20 @@ the CLI runs:
 `--dry-run --json` (which saves and changes nothing) and returns its
 `Preview`. The panel's Apply confirm shows it.
 
+- `project-add {dir}`: the one action that takes a path. The server checks
+  only that it is an absolute string of at most 1024 characters; `projects
+  add` validates it with `checkProjectDir`.
+
+The `skill-*` actions take ids only (a park id, or a skill backup id for
+restore), never a `<root>:<folder>` address or a path; `plugin-set` takes a
+`<plugin>@<marketplace>` id. The CLI looks each id up again in a fresh scan
+and refuses a stale one.
+
 New reads, each running the CLI with the token required:
-- `GET /api/skills`
-- `GET /api/skill?id=` returns SKILL.md as plain text, capped at 256 KB.
+- `GET /api/skills` returns `{ skills: ListedRow[]; plugins: PluginListed[] }`
+  from `skills --json` and `plugin list --json`.
+- `GET /api/skill?id=` returns SKILL.md as plain text, capped at 256 KB
+  (`x-hashstack-truncated: <file bytes>` when cut). Errors are fixed strings,
+  never the CLI's output.
 - `GET /api/upstream?source=`
 - `GET /api/compare?category=&presets=`
