@@ -1549,7 +1549,7 @@ const USAGE = `usage: hashstack <command> [--yes]
   park | unpark <id>       turn a skill off without deleting it, or back on
   park                     with no id: list parked and deleted skills with their ids
   delete <id>              delete a skill, keeping a backup
-  plugin list | on|off <id>  Claude plugins; turn one on or off, through claude plugin
+  plugin list [--json] | on|off <id>  Claude plugins; turn one on or off, through claude plugin
   profile list|use|save|new|remove <name>   save and switch whole setups: rule files,
                            categories, parked skills, plugins (new --empty: start blank)
   profile split            your rule files become one profile, hashstack's rules another

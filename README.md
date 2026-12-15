@@ -84,8 +84,8 @@ with `--yes` once they agree. Offer them two ways:
    categories marked `comingSoon`.
 3. With their go-ahead, run `node src/cli.ts rewire --yes` to wire the core,
    then `node src/cli.ts stack set <category> <preset> --yes` for each
-   category they chose. Add `--dry-run` first to see the steps without
-   changing anything.
+   category they chose. Run each `stack set` with `--dry-run` first to see
+   its steps without changing anything (`rewire` has no dry run).
 4. `stack set` installs the preset's skills itself, through the pinned
    `npx skills add -g`. A preset that names a `manual` source only prints its
    steps. Show those steps to the user, and run them yourself only if they
@@ -144,9 +144,9 @@ flagged as near-duplicates, as a hint only. Where agents read skills is a
 table with a confidence mark per agent: documented, confirmed by probe, or
 unconfirmed. The command only reads. Parked rows come from hashstack's own
 park record, not from the park folder, so they show no description or cost.
-`status` counts the same rows except skills inside Claude plugins. A
-plugin skill that can't be parked says why, in the list and as
-`parkRefused` in `--json`.
+`status` adds up the always-on cost of active and drifted rows, leaving out
+skills inside Claude plugins. A plugin skill that can't be parked says why,
+in the list and as `parkRefused` in `--json`.
 
 `hashstack skills show <id>` prints a skill's `SKILL.md`, up to its first
 256 KB. Project folders are added with `hashstack projects add <folder>`: an
@@ -170,6 +170,8 @@ Every category starts off.
 - **Turning a skill off parks it**, so switching back is instant and works
   offline. Nothing is deleted by a change of choice; `delete` is the only way
   to remove a skill.
+- **Two skills that install into the same folder can't both be on.** The
+  plan warns, and the panel unticks one when you tick the other.
 - **hashstack only touches the skills it installed.** A skill that is already
   on disk but wasn't installed by hashstack is shown as "present, not
   managed" and left alone; `stack adopt <id>` hands it to hashstack, and
