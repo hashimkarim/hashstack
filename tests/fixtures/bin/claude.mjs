@@ -4,8 +4,8 @@
 // folder); `plugin enable|disable <id>` flip `enabled` there. `plugin update
 // <id>` moves the plugin to the version staged for it in
 // ~/.claude/fake-plugin-next.json (`{ "<id>": { "version", "installPath" } }`;
-// the test writes the version folder), or reports it is up to date. Every
-// call is appended to $HASHSTACK_FAKE_LOG as one JSON line.
+// the test writes the version folder), or reports it is up to date. While
+// ~/.claude/fake-hold exists, enable and disable wait. Every call is appended to $HASHSTACK_FAKE_LOG as one JSON line.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +21,9 @@ const [group, cmd, id] = argv;
 if (group !== "plugin") fail(`fake claude: unsupported command ${argv.join(" ")}`);
 if (cmd === "list" && argv.includes("--json")) console.log(JSON.stringify(load(), null, 2));
 else if (cmd === "enable" || cmd === "disable") {
+  // Test lever: while ~/.claude/fake-hold exists, the switch waits, so a test can hold an action open.
+  const hold = join(homedir(), ".claude", "fake-hold");
+  while (existsSync(hold)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   const raw = existsSync(state) ? JSON.parse(readFileSync(state, "utf8")) : [];
   const p = raw.find((x) => x.id === id);
   if (!p) fail(`Plugin "${id}" not found`);

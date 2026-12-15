@@ -528,6 +528,11 @@ New reads, each running the CLI with the token required:
   whole listing, fetched once per pin and cached.
 - `GET /api/compare?category=&presets=` runs `compare <category> [presets…] --json`.
 
+Failures:
+- An action body that isn't a JSON object is refused (400). Only the action
+  that took the one-at-a-time slot frees it, so a request that fails while
+  an action runs doesn't let a second one start.
+
 ## Compare: `hashstack compare <category> [presets…] --json` (owner `src/cli.ts`)
 
 ```ts

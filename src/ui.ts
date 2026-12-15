@@ -313,6 +313,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         } catch {
           return send(res, 400, "bad request\n"); // a parse error would quote the body, which may hold a pasted value
         }
+        if (typeof body !== "object" || body === null || Array.isArray(body)) return send(res, 400, "bad request\n");
         const plan = await planAction(body);
         if ("error" in plan) return send(res, 400, `${plan.error}\n`);
         if (path === "/api/preview") {
@@ -325,15 +326,17 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         // One at a time: the skills lockfile and rule files are not safe to write concurrently.
         if (busy) return send(res, 409, "another action is running\n");
         busy = true;
-        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "application/x-ndjson" });
-        res.write(JSON.stringify({ command: `hashstack ${plan.shown}` }) + "\n");
-        const { code } = await runCli(plan.args, (out) => res.write(JSON.stringify({ out }) + "\n"));
-        busy = false;
-        return res.end(JSON.stringify({ exit: code }) + "\n");
+        try {
+          res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "application/x-ndjson" });
+          res.write(JSON.stringify({ command: `hashstack ${plan.shown}` }) + "\n");
+          const { code } = await runCli(plan.args, (out) => res.write(JSON.stringify({ out }) + "\n"));
+          return res.end(JSON.stringify({ exit: code }) + "\n");
+        } finally {
+          busy = false; // only the request that took the slot frees it
+        }
       }
       return send(res, 404, "not found\n");
     } catch (err) {
-      busy = false;
       if (!res.headersSent) return send(res, 400, "bad request\n");
       res.end();
     }
