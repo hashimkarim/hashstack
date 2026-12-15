@@ -6,16 +6,16 @@
  * the same skill can be in HOME and in projects at once and apply, which
  * plans the global stack, never sees them.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { parseJson } from "./json-file.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { configDir, parseJson, writeJson } from "./store.ts";
 import type { SkillRef } from "./manifest.ts";
 import type { Scope } from "./inventory.ts";
 
 export type InstalledSkill = { repo: string; ref: string; dir: string; scope: Scope; installedAt: string };
 type File = { version: 1; skills: Record<SkillRef, InstalledSkill>; projects?: Record<string, Record<SkillRef, InstalledSkill>> };
 
-const recordPath = (home: string) => join(home, ".config", "hashstack", "installed.json");
+const recordPath = (home: string) => join(configDir(home), "installed.json");
 
 function load(home: string): File {
   const p = recordPath(home);
@@ -26,10 +26,7 @@ function load(home: string): File {
 }
 
 function save(home: string, f: File) {
-  const p = recordPath(home);
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(`${p}.part`, JSON.stringify(f, null, 2) + "\n");
-  renameSync(`${p}.part`, p);
+  writeJson(recordPath(home), f);
 }
 
 /** The entries for one scope, as stored (a fresh object for a project with none). */

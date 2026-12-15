@@ -6,7 +6,7 @@
  * read the targets on demand instead of paying for them in every session.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { parseJson } from "./json-file.ts";
+import { parseJson } from "./store.ts";
 
 export type Profile = {
   host?: string;

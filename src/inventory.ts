@@ -85,7 +85,7 @@ export function keyOf(row: Pick<SkillRow, "where" | "owner" | "dir">): ParkKey {
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/; // skills checked out on Windows have CRLF
 
 /** name and description from YAML frontmatter: plain, quoted or block (`>`, `|`) values. */
-function frontmatter(text: string): { block: string; name?: string; description?: string } {
+export function frontmatter(text: string): { block: string; name?: string; description?: string } {
   const m = text.match(FRONTMATTER);
   if (!m) return { block: "" };
   const lines = m[1].split(/\r?\n/);

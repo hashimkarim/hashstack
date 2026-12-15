@@ -8,12 +8,13 @@
  * This module owns the whole file. One without `version: 2` reads as empty
  * (there is no migration), and a save writes exactly these fields.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { parseJson } from "./json-file.ts";
+import { configDir, parseJson, writeJson } from "./store.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
 import type { Choice } from "./selection.ts";
 import type { ParkKey } from "./inventory.ts";
+import { isParkKey } from "./park.ts";
 
 export type StackConfig = {
   setupDone: boolean;
@@ -30,7 +31,7 @@ export type StackConfig = {
   projects: string[];
 };
 
-export const configPath = (home: string) => join(home, ".config", "hashstack", "config.json");
+export const configPath = (home: string) => join(configDir(home), "config.json");
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === "string" && v !== "";
@@ -45,8 +46,6 @@ function raw(home: string): Record<string, unknown> {
 
 const isChoice = (v: unknown): v is Choice =>
   v === "off" || (isObj(v) && Object.keys(v).length === 1 && (isStr(v.preset) || (Array.isArray(v.custom) && v.custom.every(isStr))));
-const isKey = (v: unknown): v is ParkKey =>
-  isObj(v) && (isStr(v.plugin) ? isStr(v.skill) : isStr(v.root) && isStr(v.name) && (v.project === undefined || isStr(v.project)));
 
 export const EMPTY: StackConfig = { setupDone: false, connected: [], categories: {}, showAll: {}, parked: [], releasing: [], plugins: {}, projects: [] };
 
@@ -86,7 +85,7 @@ export function stackFields<C extends SavedChoice = Choice>(r: Record<string, un
     connected: list("connected", isStr, "connector names"),
     categories: record("categories", (saved ? isSaved : isChoice) as (v: unknown) => v is C, `"off", {"preset": …} or {"custom": […]}`),
     showAll: record("showAll", (v): v is boolean => typeof v === "boolean", "true or false"),
-    parked: list("parked", isKey, "park keys"),
+    parked: list("parked", isParkKey, "park keys"),
     plugins,
   };
 }
@@ -97,7 +96,7 @@ export function load(home: string): StackConfig {
   const where = configPath(home);
   if (r.setupDone !== undefined && typeof r.setupDone !== "boolean") throw new Error(`${where}: setupDone must be true or false`);
   if (r.projects !== undefined && !(Array.isArray(r.projects) && r.projects.every(isStr))) throw new Error(`${where}: projects must be a list of folder paths`);
-  if (r.releasing !== undefined && !(Array.isArray(r.releasing) && r.releasing.every(isKey))) throw new Error(`${where}: releasing must be a list of park keys`);
+  if (r.releasing !== undefined && !(Array.isArray(r.releasing) && r.releasing.every(isParkKey))) throw new Error(`${where}: releasing must be a list of park keys`);
   return { setupDone: r.setupDone === true, ...stackFields(r, where), releasing: (r.releasing as ParkKey[] | undefined) ?? [], projects: (r.projects as string[] | undefined) ?? [] };
 }
 
@@ -106,9 +105,7 @@ export function save(home: string, cfg: StackConfig): void {
   const p = configPath(home);
   const { releasing, ...rest } = cfg;
   const next = { version: 2, ...rest, ...(releasing?.length ? { releasing } : {}) };
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(`${p}.part`, JSON.stringify(next, null, 2) + "\n");
-  renameSync(`${p}.part`, p);
+  writeJson(p, next);
 }
 
 /** Folders in HOME that agents or hashstack own: a project can't be one of them or inside one. */

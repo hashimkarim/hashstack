@@ -1,0 +1,35 @@
+/**
+ * hashstack's own files: where they live (`configDir`), reading and writing
+ * them as JSON, and the timestamp ids backups are named by. A syntax error
+ * names only the file: the parser's own message quotes the file's text, and
+ * that can travel to the panel in a notice or an error.
+ */
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+/** `~/.config/hashstack`: config, the install record, parks, backups, profiles and the writer lock. */
+export const configDir = (home: string) => join(home, ".config", "hashstack");
+
+/** Parses a JSON file hashstack reads; `where` names it in the error. */
+export function parseJson(text: string, where: string): any {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${where}: not valid JSON`);
+  }
+}
+
+/** Writes `value` as indented JSON with a final newline, through a `.part` file and a rename, so a crash never leaves half a file. */
+export function writeJson(path: string, value: unknown): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(`${path}.part`, JSON.stringify(value, null, 2) + "\n");
+  renameSync(`${path}.part`, path);
+}
+
+/** A timestamp id (`2026-12-15T10-00-00-000Z`, plus `suffix`) that no entry in `dir` has yet. */
+export function stampId(dir: string, suffix = ""): string {
+  const at = (ms: number) => `${new Date(ms).toISOString().replace(/[:.]/g, "-")}${suffix}`;
+  let id = at(Date.now());
+  while (existsSync(join(dir, id))) id = at(Date.now() + 1);
+  return id;
+}

@@ -8,10 +8,10 @@
  * and Claude's own records, are never touched.
  */
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { forget, managedIn, record, type InstalledSkill } from "./install-record.ts";
-import { parseJson } from "./json-file.ts";
+import { configDir, parseJson, stampId, writeJson } from "./store.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
 import { idOf, NO_PLUGINS, skillDirs, type ParkKey, type ParkStatus, type PluginPort, type PluginRecord, type Scope } from "./inventory.ts";
 import { CLI_ROOT, ROOTS, type ReaderRoot } from "./readers.ts";
@@ -45,8 +45,8 @@ export const PARK_ID = /^[0-9a-f]{12}$/;
 export const SKILL_BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{12}$/;
 const FOLDER = /^(?!\.\.?$)[^/\\\0]{1,255}$/;
 
-export const parkStore = (home: string) => join(home, ".config", "hashstack", "parked");
-export const skillBackups = (home: string) => join(home, ".config", "hashstack", "backups", "skills");
+export const parkStore = (home: string) => join(configDir(home), "parked");
+export const skillBackups = (home: string) => join(configDir(home), "backups", "skills");
 export const rootDir = (base: string, root: ReaderRoot) => join(base, ...ROOTS[root].split("/"));
 
 /**
@@ -163,10 +163,6 @@ function linksTo(base: string, origin: string): { path: string; target: string }
 }
 
 const readMeta = <T = ParkMeta>(p: string): T | null => (existsSync(p) ? parseJson(readFileSync(p, "utf8"), p) : null);
-const writeMeta = (p: string, m: unknown) => {
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
-};
 /** Where a park keeps its files: `files/<the moved folder, link or file>`. */
 const storedOf = (dir: string, meta: ParkMeta) => join(dir, "files", "plugin" in meta.key ? basename(meta.origin) : meta.key.name);
 /** A swap in progress keeps the incoming park beside the outgoing one until it is finished. */
@@ -239,7 +235,7 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
       folderHash: treeHash(at.origin),
       parkedAt: new Date().toISOString(),
     };
-    writeMeta(metaPath, meta);
+    writeJson(metaPath, meta);
     changed = true;
   }
   settleTwoCopies(at.origin, stored);
@@ -327,12 +323,11 @@ export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEn
   }
   if (!lexists(storedOf(from, meta))) throw new Error(`park ${parkId} is incomplete; run park again first`);
   checkStore(home, home);
-  let backupId = `${new Date().toISOString().replace(/[:.]/g, "-")}-${parkId}`;
-  while (existsSync(join(skillBackups(home), backupId))) backupId = `${new Date(Date.now() + 1).toISOString().replace(/[:.]/g, "-")}-${parkId}`;
+  const backupId = stampId(skillBackups(home), `-${parkId}`);
   const scope: Scope = "project" in key ? { project: key.project } : "global";
   const rec = meta.managed ? managedIn(home, scope)[meta.managed] : undefined;
   const backup: BackupMeta = { ...meta, backupId, deletedAt: new Date().toISOString(), ...(rec ? { record: rec } : {}) };
-  writeMeta(join(from, "meta.json"), backup);
+  writeJson(join(from, "meta.json"), backup);
   move(from, join(skillBackups(home), backupId), io);
   if (meta.managed) forget(home, meta.managed, scope);
   return backup;
@@ -370,7 +365,7 @@ export function swap(home: string, parkId: string, out: SkillRef, env: NodeJS.Pr
       ...(hit ? { lockEntry: { lock: lock.kind, ...hit } } : {}),
       folderHash: treeHash(at.origin), parkedAt: new Date().toISOString(),
     };
-    writeMeta(incomingOf(slot), next);
+    writeJson(incomingOf(slot), next);
   }
   if (!next.moved) {
     // The parked copy steps aside, the one in place takes its files/ folder, then its links and lockfile entry go.
@@ -379,7 +374,7 @@ export function swap(home: string, parkId: string, out: SkillRef, env: NodeJS.Pr
     for (const l of next.links) if (isLink(l.path) && readlinkSync(l.path) === l.target) unlinkSync(l.path);
     if (next.lockEntry) takeLockEntry(lock, next.lockEntry.name);
     next = { ...next, moved: true };
-    writeMeta(incomingOf(slot), next);
+    writeJson(incomingOf(slot), next);
   }
   if (lexists(aside)) {
     if (lexists(at.origin)) throw occupied(at.origin, aside);
@@ -392,7 +387,7 @@ export function swap(home: string, parkId: string, out: SkillRef, env: NodeJS.Pr
   }
   if (back.lockEntry) putLockEntry(lock, back.lockEntry.name, back.lockEntry.entry, back.lockEntry.index);
   const { moved: _moved, ...meta } = next;
-  writeMeta(join(slot, "meta.json"), meta); // the slot now holds the outgoing skill; the marker goes last
+  writeJson(join(slot, "meta.json"), meta); // the slot now holds the outgoing skill; the marker goes last
   rmSync(join(slot, "outgoing"), { recursive: true, force: true });
   rmSync(incomingOf(slot));
   return back;
@@ -465,7 +460,7 @@ function parkPluginSkill(home: string, key: PluginKey, io: Io): { meta: ParkMeta
     parkedAt: new Date().toISOString(),
   };
   // The record is written first, so an interrupted re-park finishes when run again.
-  writeMeta(join(dir, "meta.json"), meta);
+  writeJson(join(dir, "meta.json"), meta);
   rmSync(join(dir, "files"), { recursive: true, force: true }); // drift: an older version's copy, replaced by this one
   try {
     move(found.unit, storedOf(dir, meta), io);
@@ -505,7 +500,8 @@ function unparkPluginSkill(home: string, meta: ParkMeta, dir: string, io: Io): P
   return { ...meta, origin: labelOf(home, target) };
 }
 
-const isParkKey = (k: unknown): k is ParkKey => {
+/** A park key as hashstack writes it: a known reader root and a plain folder name, an absolute project, or a plugin id and skill folder. */
+export const isParkKey = (k: unknown): k is ParkKey => {
   if (typeof k !== "object" || k === null) return false;
   const o = k as Record<string, unknown>;
   if ("plugin" in o) return typeof o.plugin === "string" && PLUGIN.test(o.plugin) && typeof o.skill === "string" && FOLDER.test(o.skill);

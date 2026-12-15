@@ -22,6 +22,7 @@ import { picksOf, toggle, type Choice } from "./selection.ts";
 import { COMMIT, offerOf, refOf, splitRef, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
+import { configDir } from "./store.ts";
 import { checkProjectDir, load as loadStack, save as saveStack, type StackConfig } from "./stack-config.ts";
 import { describe, planInto, recordKey } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
@@ -35,7 +36,7 @@ import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = homedir();
-const CONFIG_DIR = join(HOME, ".config", "hashstack");
+const CONFIG_DIR = configDir(HOME);
 const OVERLAY = join(CONFIG_DIR, "overlay");
 const OVERLAY_RULES = join(OVERLAY, "AGENTS.md");
 const SHIPPED_CORE = join(ROOT, "core", "AGENTS.md");

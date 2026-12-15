@@ -547,7 +547,7 @@ Failures never carry file contents to the browser:
   which is why a JSON file hashstack reads (config, the install record,
   skills lockfiles, park records, profiles and their index, backup
   manifests, deploy targets) reports a syntax error by its path only
-  (`src/json-file.ts`): the parser's own message quotes the file.
+  (`src/store.ts`): the parser's own message quotes the file.
 - An action body that isn't a JSON object is refused (400). Only the action
   that took the one-at-a-time slot frees it, so a request that fails while
   an action runs doesn't let a second one start.

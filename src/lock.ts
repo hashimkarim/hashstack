@@ -6,8 +6,9 @@
  */
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { configDir } from "./store.ts";
 
-export const lockPath = (home: string) => join(home, ".config", "hashstack", "writer.lock");
+export const lockPath = (home: string) => join(configDir(home), "writer.lock");
 type Holder = { pid: number; command: string; startedAt: string };
 
 const alive = (pid: number) => {
@@ -17,7 +18,7 @@ const alive = (pid: number) => {
 /** Takes the lock for `command` and returns the function that releases it; throws if another process holds it. */
 export function acquireLock(home: string, command: string): () => void {
   const path = lockPath(home);
-  mkdirSync(join(home, ".config", "hashstack"), { recursive: true });
+  mkdirSync(configDir(home), { recursive: true });
   let fd: number;
   try {
     fd = openSync(path, "wx");

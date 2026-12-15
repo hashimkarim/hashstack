@@ -9,9 +9,9 @@
 // sign-in tokens (.claude/.credentials.json, .codex/auth.json,
 // .gemini/oauth_creds.json), chat history or caches.
 
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parseJson } from "./json-file.ts";
+import { parseJson, stampId, writeJson } from "./store.ts";
 import { stackFields, type SavedChoice, type StackConfig, type StackFields } from "./stack-config.ts";
 import type { Manifest } from "./manifest.ts";
 import type { Choice } from "./selection.ts";
@@ -37,13 +37,11 @@ const copy = (from: string, to: string) => {
 
 // ---------------------------------------------------------------- backups
 export function backup(home: string, dir: string): BackupManifest {
-  let id = new Date().toISOString().replace(/[:.]/g, "-");
-  while (existsSync(join(dir, id))) id = new Date(Date.now() + 1).toISOString().replace(/[:.]/g, "-");
+  const id = stampId(dir);
   const present = BACKED_UP.filter((p) => existsSync(join(home, p)));
   for (const p of present) copy(join(home, p), join(dir, id, "files", p));
   const m: BackupManifest = { id, created: new Date().toISOString(), present, absent: BACKED_UP.filter((p) => !present.includes(p)) };
-  mkdirSync(join(dir, id), { recursive: true });
-  writeFileSync(join(dir, id, "manifest.json"), JSON.stringify(m, null, 2) + "\n");
+  writeJson(join(dir, id, "manifest.json"), m);
   return m;
 }
 
@@ -73,10 +71,7 @@ export function restore(home: string, dir: string, id: string): void {
 type Meta = { active: string | null };
 const metaPath = (dir: string) => join(dir, "profiles.json");
 const readMeta = (dir: string): Meta => (existsSync(metaPath(dir)) ? parseJson(readFileSync(metaPath(dir), "utf8"), metaPath(dir)) : { active: null });
-const writeMeta = (dir: string, m: Meta) => {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(metaPath(dir), JSON.stringify(m, null, 2) + "\n");
-};
+const writeMeta = (dir: string, m: Meta) => writeJson(metaPath(dir), m);
 const checkName = (name: string) => {
   if (!PROFILE_NAME.test(name)) throw new Error(`profile names are lowercase letters, digits and dashes: ${JSON.stringify(name)}`);
 };
@@ -116,9 +111,7 @@ export function readStack(dir: string, name: string): StackProfile | null {
 }
 
 function writeStack(dir: string, name: string, stack: StackProfile) {
-  const p = stackPath(dir, name);
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, JSON.stringify({ version: 1, ...stack }, null, 2) + "\n");
+  writeJson(stackPath(dir, name), { version: 1, ...stack });
 }
 
 /** The shipped example profiles (stack/profiles/<name>.json), by name. */

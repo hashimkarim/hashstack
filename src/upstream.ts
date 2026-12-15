@@ -6,10 +6,11 @@
  * `cachedAvailable` runs the CLI, and it writes the cache only when the
  * listing parsed. Shapes: specs/stack/data.md ("Upstream list").
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { COMMIT, offerOf, REPO, SKILL_NAME, type Manifest, type SkillRef } from "./manifest.ts";
 import type { Runner } from "./run.ts";
+import { writeJson } from "./store.ts";
 import { listAvailable, type Listed } from "./skills-cli.ts";
 
 export type UpstreamSkill = Listed & { curated: boolean };
@@ -36,10 +37,7 @@ export function cachedAvailable(home: string, repo: string, ref: string, run: Ru
   const have = cached(home, repo, ref);
   if (have) return have;
   const listed = listAvailable(repo, ref, run);
-  const p = cachePath(home, repo, ref);
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(`${p}.part`, JSON.stringify(listed, null, 2) + "\n");
-  renameSync(`${p}.part`, p);
+  writeJson(cachePath(home, repo, ref), listed);
   return listed;
 }
 

@@ -5,11 +5,11 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
-import { parseJson } from "./json-file.ts";
+import { parseJson } from "./store.ts";
 import { COMMIT, folderOf, REPO, SKILL_NAME } from "./manifest.ts";
-import type { Scope } from "./inventory.ts";
+import { frontmatter, type Scope } from "./inventory.ts";
 import { CLI_ROOT, ROOTS } from "./readers.ts";
-import type { Runner } from "./run.ts";
+import type { Runner, RunOpts } from "./run.ts";
 
 // Pinned like the skills themselves. Unpinned, npm quietly picks an older
 // release on an older Node (22.18 got 1.5.18, which can't clone a pinned
@@ -52,11 +52,7 @@ export type Installed = { name: string; dir: string };
 export const skillsRoot = (home: string, scope: Scope) => join(scope === "global" ? home : scope.project, ROOTS[CLI_ROOT]);
 
 const folders = (root: string) => (existsSync(root) ? readdirSync(root) : []);
-const frontmatterName = (file: string): string | undefined => {
-  if (!existsSync(file)) return undefined;
-  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, "utf8"))?.[1] ?? "";
-  return /^name:\s*["']?(.+?)["']?\s*$/m.exec(fm)?.[1];
-};
+const frontmatterName = (file: string): string | undefined => (existsSync(file) ? frontmatter(readFileSync(file, "utf8")).name : undefined);
 
 /** Checked before anything is spawned: these values reach a shell on Windows. */
 function checkSource(repo: string, ref: string, names: string[]) {
@@ -105,11 +101,14 @@ export function install(home: string, spec: InstallSpec, run: Runner, env: NodeJ
 }
 
 /** Every skill the CLI would install from a repo at a commit (`add <url> -l`). */
-export function listAvailable(repo: string, ref: string, run: Runner): Listed[] {
+export const listAvailable = (repo: string, ref: string, run: Runner): Listed[] => parseListing(rawListing(repo, ref, run));
+
+/** The CLI's own `add <url> -l` output, unparsed: the maintainer scripts record it as a fixture. */
+export function rawListing(repo: string, ref: string, run: Runner, opts?: RunOpts): string {
   checkSource(repo, ref, []);
-  const r = run("npx", ["-y", SKILLS_CLI, "add", treeUrl(repo, ref), "-l"]);
+  const r = run("npx", ["-y", SKILLS_CLI, "add", treeUrl(repo, ref), "-l"], opts);
   if (r.code !== 0) throw new Error(`skills add -l exited ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
-  return parseListing(r.stdout);
+  return r.stdout;
 }
 
 /**

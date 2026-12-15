@@ -11,11 +11,12 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { COMMIT, REPO } from "../src/manifest.ts";
 import { parseListing } from "../src/skills-cli.ts";
 import { rawListing, recordingName } from "./listing.ts";
 
 const [repo, ref] = process.argv.slice(2);
-if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") || !/^[0-9a-f]{40}$/.test(ref ?? "")) {
+if (!REPO.test(repo ?? "") || !COMMIT.test(ref ?? "")) {
   console.error("usage: node scripts/curate.ts <owner/repo> <40-hex sha> [--record]");
   process.exit(1);
 }
