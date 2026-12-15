@@ -329,7 +329,7 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
           ) : r.tracked ? (
             <Fact label="Upstream">
               <code className="font-mono text-xs">{r.tracked.source}</code>
-              <span className="block text-xs text-muted-foreground">Not pinned by hashstack. Update runs skills update, which follows its skills lockfile entry.</span>
+              <span className="block text-xs text-muted-foreground">Not pinned by hashstack. Update runs <code>skills update</code>, which follows its skills lockfile entry.</span>
             </Fact>
           ) : (
             o.kind === "yours" && <Fact label="Upstream">Upstream unknown</Fact>
