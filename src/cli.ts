@@ -15,6 +15,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, freeName, newProfile, profiles, PROFILE_NAME, removeProfile, restore, RULE_FILES, saveProfile, useProfile } from "./profiles.ts";
+import { SKILLS_CLI } from "./skills-cli.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -70,11 +71,6 @@ function saveConfig(cfg: Config) {
 // starts only through a shell. Every argument passed this way comes from the
 // curated manifest (repo names, commit URLs, skill names), never from input.
 const viaShell = process.platform === "win32";
-
-// The skills CLI, pinned like the skills themselves. Unpinned, npm quietly
-// picks an older release on an older Node (22.18 got 1.5.18, which can't
-// clone a pinned commit). 1.11.0 needs Node 22.20, hence the CLI's floor.
-const SKILLS_CLI = "skills@1.11.0";
 
 // npx from the Node running this CLI, not whichever is first on PATH: an app
 // may run the CLI on a newer Node than the system one, and npx would

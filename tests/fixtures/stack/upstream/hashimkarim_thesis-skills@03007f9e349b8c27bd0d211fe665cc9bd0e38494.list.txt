@@ -1,0 +1,44 @@
+
+│
+●   claude-code_2-1-346_agent  Agent detected — installing non-interactively
+[?25l│
+◇  Source: https://github.com/hashimkarim/thesis-skills.git @ 03007f9e349b8c27bd0d211fe665cc9bd0e38494
+[?25h[?25l│
+◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◇  Repository cloned
+[?25h[?25l│
+[1G[J◇  Found 7 skills
+[?25h
+│
+◇  Available Skills
+│
+│    convert-pdfs-to-markdown
+│
+│      Convert scholarly or technical PDFs into local Markdown reading copies with extracted images and traceable sources, or diagnose and repair poor PDF extraction.
+│
+│    thesis-citations
+│
+│      Audit thesis claims and citations, verify bibliography metadata and source passages, and repair unsupported attribution without inventing references.
+│
+│    thesis-latex
+│
+│      Edit, build, and troubleshoot a LaTeX thesis, including bibliography integration, figures, tables, cross-references, and submission formatting within the existing template.
+│
+│    thesis-literature-review
+│
+│      Build a thesis literature search, reading matrix, or related-work synthesis from traceable sources, with explicit comparison criteria and research gaps.
+│
+│    thesis-presentation
+│
+│      Plan, revise, or rehearse a thesis defense or research presentation, including the narrative, slide content, visual briefs, speaker notes, and evidence-based answers.
+│
+│    thesis-research
+│
+│      Develop thesis research questions, study designs, experimental comparisons, evidence plans, and limitations, or review whether results answer the stated question.
+│
+│    thesis-writing
+│
+│      Plan, draft, restructure, or review thesis prose, chapter storylines, explanations, abstracts, and captions while preserving the author's voice and evidence boundaries.
+
+│
+└  Use --skill <name> to install specific skills
+

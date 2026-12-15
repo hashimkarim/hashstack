@@ -7,7 +7,9 @@ and which conflicts to warn about.
 
 ## Seam
 `src/selection.ts`, with no fs and no spawn:
-- `resolve(manifest, categories) → { desired: { ref: SkillRef, repo: string, pin: string, name: string }[], modes: Record<cat, {preset} | "custom" | "off">, warnings: Conflict[] }`
+- `resolve(manifest, categories, {plugins?, listed?}) → { desired: { ref, repo, pin, name }[], modes: Record<cat, {preset} | "custom" | "off">, manual: {category, source}[], warnings, ignored: string[] }`.
+  `ignored` names choices that point at something the manifest no longer has
+  (a renamed preset, an unoffered ref); they select nothing.
 - `displayMode(catChoice, category)`: a custom list equal to a preset's picks
   shows as that preset.
 - `toggle(catChoice, category, ref, on)`: any tick or untick turns the choice

@@ -137,3 +137,44 @@ file count, body; the drafts' counts vary by about 5):
   [Scrapling agent skill](https://github.com/D4Vinci/Scrapling/tree/47eb841fe5c8873d629f9dc5b5a09dddedc0f259/agent-skill),
   if it validates.
 - **Release:** stays "coming soon".
+
+## Curation (slice 02, read at the pins)
+
+What `stack/manifest.json` offers, and why. Listings are recorded in
+`tests/fixtures/stack/upstream/`; re-read a source with
+`node scripts/curate.ts <owner/repo> <sha>`.
+
+- **open-design** offers `design-brief`, `reference-design-contract` and
+  `pptx-html-fidelity-audit`: originals (no `upstream:` key) that write files
+  without the app. Excluded: `research-decision-room` and
+  `release-notes-one-pager` (they end in the app's `<artifact>` wrapper and
+  assume its "active DESIGN.md"), `pr-feedback-quality-gate` (Open Design's
+  own contributor workflow), `brand-extract` (drives the app's browser and
+  daemon). The 144 entries with an `upstream:` key are copies; offer those
+  from their real upstream if ever wanted.
+- **kicad-happy** installs through the skills CLI (11 skills). Every skill
+  except `kicad` and `datasheets` reaches those two through a shared skills
+  folder, so every preset includes both. Distributor skills other than LCSC
+  need an API key.
+- **wokwi/skills** installs (4 skills); needs `wokwi-cli` and ESP-IDF, and
+  `verify-esp-idf-build` needs `WOKWI_CLI_TOKEN`.
+- **thesis-skills** installs (7 skills); `install.py` only copies the same
+  folders. PDF conversion needs Python 3.10+ and `uvx`.
+- **Scrapling** installs its agent skill `scrapling-official` from
+  `agent-skill/`; needs Python 3.10+ and the `scrapling` package.
+- **embedded-debugger-mcp** stays a manual source (an MCP server).
+- **ui-ux-pro-max:** the preset is `ui-ux-pro-max` alone (Python 3 only).
+  `design-system`, `ui-styling` and `banner-design` are offered for Custom.
+  `slides` needs `design-system` beside it and `design` needs image-API keys,
+  so neither is offered.
+- **Stitch:** the preset is the six skills that work through the Stitch MCP
+  server and need each other (`generate-design`, `manage-design-system`,
+  `design-md`, `enhance-prompt`, `stitch-loop`, `react-components`). Setup:
+  [Stitch MCP](https://stitch.withgoogle.com/docs/mcp/setup/).
+- **Licences:** every source has a root licence file except
+  anthropics/skills, which has one per skill (`skills/frontend-design/LICENSE.txt`).
+- **Name collisions** among *offered* skills: none. Every upstream collision
+  involves open-design's copies (`frontend-design`, `design-md`,
+  `enhance-prompt`, `ui-ux-pro-max`, `remotion`, `shadcn-ui`, `stitch-loop`,
+  `slides`, and nine anthropics skills), which only show-all could pick. The
+  selection resolver warns about those by folder.

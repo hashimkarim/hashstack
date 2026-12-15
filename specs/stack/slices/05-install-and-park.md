@@ -20,8 +20,9 @@
   - Tests reach the fake `npx` the way `tests/cli.test.ts` already does: a
     copy of Node with the fakes beside it (`fakeBin` in slice 01), because
     `withOwnNodeFirst()` puts Node's own folder first on PATH.
-  - `SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/` guards every argument
-    that came from outside the manifest.
+  - `SKILL_NAME` (defined in `src/manifest.ts` since slice 02) guards every
+    name before spawn.
+  - Already there from slice 02: `SKILLS_CLI`, `treeUrl`, `parseListing`.
 - `src/run.ts`: the `Runner` port, `(cmd, args, {cwd, env, stream}) → {code, stdout, stderr}`.
   Production uses `spawn` with `withOwnNodeFirst()`.
 - `src/install-record.ts`: `record`, `forget`, `managed(home)`.

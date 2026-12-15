@@ -9,6 +9,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
+import { SKILLS_CLI } from "../src/skills-cli.ts";
 import { isolatedEnv, tempHome } from "./helpers.ts";
 
 const skip = process.env.HASHSTACK_E2E_NETWORK !== "1" && "set HASHSTACK_E2E_NETWORK=1 to run";
@@ -16,7 +17,7 @@ const PIN = "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a"; // dzhng/skills, the cod
 const SOURCE = `https://github.com/dzhng/skills/tree/${PIN}`;
 
 function skills(home: string, args: string[], cwd = home) {
-  const r = spawnSync("npx", ["-y", "skills@1.11.0", ...args], { cwd, encoding: "utf8", env: isolatedEnv(home), shell: process.platform === "win32", timeout: 5 * 60_000 });
+  const r = spawnSync("npx", ["-y", SKILLS_CLI, ...args], { cwd, encoding: "utf8", env: isolatedEnv(home), shell: process.platform === "win32", timeout: 5 * 60_000 });
   assert.equal(r.status, 0, `skills ${args.join(" ")}\n${r.stdout}\n${r.stderr}`);
   return r.stdout;
 }

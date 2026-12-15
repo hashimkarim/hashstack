@@ -62,6 +62,10 @@ the Design alternatives and their dated check notes.
 ## Must stay green
 The old bundle model is untouched; everything still reads `bundles.json`.
 
+## Outcome (2026-12-15)
+Done. Curation results are in [research.md](../research.md#curation-slice-02-read-at-the-pins);
+calls in [decisions.md](../decisions.md).
+
 ## Feedback that would change this
 The user wants a different recommended preset, or more alternatives per
 category.

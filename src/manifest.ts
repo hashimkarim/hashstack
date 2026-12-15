@@ -1,0 +1,196 @@
+/**
+ * The stack manifest (`stack/manifest.json`): where skills come from, how
+ * they're grouped into categories and presets, and which ones collide.
+ * Pure: nothing else parses the file. Shapes and rules: specs/stack/data.md.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** `"<sourceId>:<name>"`; the name is the skill's frontmatter name and may contain `::`. */
+export type SkillRef = string;
+export type Offer = { name: string; licence?: string; credit?: string };
+/** Something a source needs that hashstack doesn't install. Labels and docs links only, never a value. */
+export type Requirement = { label: string; docs?: string };
+export type SkillsCliSource = { kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; offer: Offer[]; requires?: Requirement[] };
+export type ManualSource = { kind: "manual"; url: string; note: string; credit: string; licence?: string; requires?: Requirement[] };
+export type Source = SkillsCliSource | ManualSource;
+export type Check = { date: string; commits: Record<string, string>; note: string };
+export type Preset = { title: string; recommended?: boolean; picks: SkillRef[]; manual?: string[]; check?: Check };
+export type Listing = { title: string; note: string; url: string };
+export type Category = {
+  title: string; description: string; question: string;
+  presets: Record<string, Preset>;
+  /** Sources offered in this category's Custom picker beyond those its presets use. */
+  sources?: string[];
+  listed?: Listing[];
+  comingSoon?: boolean;
+};
+export type Conflict = { refs: SkillRef[]; plugin?: string; why: string };
+export type Manifest = { sources: Record<string, Source>; categories: Record<string, Category>; conflicts: Conflict[] };
+
+/** A name the skills CLI accepts for `-s`. Every name that reaches the CLI passes this. */
+export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const COMMIT = /^[0-9a-f]{40}$/;
+const REPO = /^[\w.-]+\/[\w.-]+$/;
+const PLUGIN = /^[\w.-]+@[\w.-]+$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const URL_RE = /^https:\/\/\S+$/;
+
+export const refOf = (source: string, name: string): SkillRef => `${source}:${name}`;
+/** Splits at the first colon: source ids never contain one, skill names may. */
+export function splitRef(ref: SkillRef): { source: string; name: string } {
+  const i = ref.indexOf(":");
+  return i < 0 ? { source: ref, name: "" } : { source: ref.slice(0, i), name: ref.slice(i + 1) };
+}
+
+/** The validated manifest, or every problem found. */
+export function parseManifest(json: unknown): Manifest | string[] {
+  const errors: string[] = [];
+  const err = (path: string, msg: string) => errors.push(`${path}: ${msg}`);
+  const isObj = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const str = (v: unknown, path: string, re?: RegExp) => {
+    if (typeof v !== "string" || !v.trim()) err(path, "must be a non-empty string");
+    else if (re && !re.test(v)) err(path, `doesn't match ${re}`);
+  };
+  const only = (o: Record<string, unknown>, path: string, allowed: string[]) => {
+    for (const k of Object.keys(o)) if (!allowed.includes(k)) err(`${path}.${k}`, "unknown key");
+  };
+  const requires = (v: unknown, path: string) => {
+    if (v === undefined) return;
+    if (!Array.isArray(v)) return err(path, "must be a list");
+    v.forEach((r, i) => {
+      if (!isObj(r)) return err(`${path}[${i}]`, "must be an object");
+      only(r, `${path}[${i}]`, ["label", "docs"]); // a value has nowhere to go
+      str(r.label, `${path}[${i}].label`);
+      if (r.docs !== undefined) str(r.docs, `${path}[${i}].docs`, URL_RE);
+    });
+  };
+
+  if (!isObj(json)) return ["manifest: must be an object"];
+  only(json, "manifest", ["_comment", "sources", "categories", "conflicts"]);
+  if (!isObj(json.sources)) return [...errors, "sources: must be an object"];
+  if (!isObj(json.categories)) return [...errors, "categories: must be an object"];
+
+  const sources: Record<string, Source> = {};
+  for (const [id, s] of Object.entries(json.sources)) {
+    const path = `sources.${id}`;
+    if (!ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
+    if (!isObj(s)) { err(path, "must be an object"); continue; }
+    const kind = s.kind ?? "skills-cli";
+    if (kind === "skills-cli") {
+      only(s, path, ["kind", "repo", "ref", "licence", "credit", "offer", "requires"]);
+      str(s.repo, `${path}.repo`, REPO);
+      str(s.ref, `${path}.ref`, COMMIT);
+      str(s.licence, `${path}.licence`);
+      str(s.credit, `${path}.credit`);
+      if (!Array.isArray(s.offer) || !s.offer.length) err(`${path}.offer`, "must list at least one skill");
+      else {
+        const seen = new Set<string>();
+        s.offer.forEach((o: unknown, i: number) => {
+          const op = `${path}.offer[${i}]`;
+          if (!isObj(o)) return err(op, "must be an object");
+          only(o, op, ["name", "licence", "credit"]);
+          str(o.name, `${op}.name`, SKILL_NAME);
+          if (seen.has(o.name)) err(op, `offers ${o.name} twice`);
+          seen.add(o.name);
+          if (o.licence !== undefined) str(o.licence, `${op}.licence`);
+          if (o.credit !== undefined) str(o.credit, `${op}.credit`);
+        });
+      }
+    } else if (kind === "manual") {
+      only(s, path, ["kind", "url", "note", "credit", "licence", "requires"]);
+      str(s.url, `${path}.url`, URL_RE);
+      str(s.note, `${path}.note`);
+      str(s.credit, `${path}.credit`);
+      if (s.licence !== undefined) str(s.licence, `${path}.licence`);
+    } else err(`${path}.kind`, `must be "skills-cli" or "manual"`);
+    requires(s.requires, `${path}.requires`);
+    sources[id] = { ...s, kind } as Source;
+  }
+
+  const offered = (ref: unknown): boolean => {
+    if (typeof ref !== "string") return false;
+    const { source, name } = splitRef(ref);
+    const s = sources[source];
+    return s?.kind === "skills-cli" && Array.isArray(s.offer) && s.offer.some((o) => o?.name === name);
+  };
+  const used = new Set<string>();
+
+  for (const [id, c] of Object.entries(json.categories)) {
+    const path = `categories.${id}`;
+    if (!ID.test(id)) err(path, "id must be lowercase letters, digits and dashes");
+    if (!isObj(c)) { err(path, "must be an object"); continue; }
+    only(c, path, ["title", "description", "question", "presets", "sources", "listed", "comingSoon"]);
+    for (const k of ["title", "description", "question"]) str(c[k], `${path}.${k}`);
+    if (!isObj(c.presets)) { err(`${path}.presets`, "must be an object"); continue; }
+    if (c.comingSoon === true && Object.keys(c.presets).length) err(`${path}.presets`, "a coming-soon category has no presets");
+    let recommended = 0;
+    for (const [pid, p] of Object.entries(c.presets)) {
+      const pp = `${path}.presets.${pid}`;
+      if (!ID.test(pid)) err(pp, "id must be lowercase letters, digits and dashes");
+      if (!isObj(p)) { err(pp, "must be an object"); continue; }
+      only(p, pp, ["title", "recommended", "picks", "manual", "check"]);
+      str(p.title, `${pp}.title`);
+      if (p.recommended === true) recommended++;
+      if (!Array.isArray(p.picks)) err(`${pp}.picks`, "must be a list");
+      else for (const r of p.picks) {
+        if (!offered(r)) err(`${pp}.picks`, `${String(r)} is not offered by its source`);
+        else used.add(splitRef(r).source);
+      }
+      for (const m of p.manual ?? []) {
+        if (sources[m]?.kind !== "manual") err(`${pp}.manual`, `${m} is not a manual source`);
+        else used.add(m);
+      }
+      if (Array.isArray(p.picks) && !p.picks.length && !(p.manual ?? []).length) err(pp, "picks nothing");
+      if (p.check === undefined) { if (p.recommended !== true) err(`${pp}.check`, "every preset that isn't recommended needs a dated check"); }
+      else if (!isObj(p.check)) err(`${pp}.check`, "must be an object");
+      else {
+        only(p.check, `${pp}.check`, ["date", "commits", "note"]);
+        str(p.check.date, `${pp}.check.date`, DATE);
+        str(p.check.note, `${pp}.check.note`);
+        if (!isObj(p.check.commits)) err(`${pp}.check.commits`, "must be an object");
+        else for (const [sid, sha] of Object.entries(p.check.commits)) {
+          if (!sources[sid]) err(`${pp}.check.commits.${sid}`, "unknown source");
+          str(sha, `${pp}.check.commits.${sid}`, COMMIT);
+        }
+      }
+    }
+    if (recommended > 1) err(`${path}.presets`, "at most one preset may be recommended");
+    for (const sid of c.sources ?? []) {
+      if (sources[sid]?.kind !== "skills-cli") err(`${path}.sources`, `${sid} is not a skills-cli source`);
+      else used.add(sid);
+    }
+    (c.listed ?? []).forEach((l: unknown, i: number) => {
+      const lp = `${path}.listed[${i}]`;
+      if (!isObj(l)) return err(lp, "must be an object");
+      only(l, lp, ["title", "note", "url"]);
+      str(l.title, `${lp}.title`);
+      str(l.note, `${lp}.note`);
+      str(l.url, `${lp}.url`, URL_RE);
+    });
+  }
+  for (const id of Object.keys(sources)) if (!used.has(id)) err(`sources.${id}`, "no category uses it");
+
+  const conflicts = json.conflicts ?? [];
+  if (!Array.isArray(conflicts)) err("conflicts", "must be a list");
+  else conflicts.forEach((c: unknown, i: number) => {
+    const path = `conflicts[${i}]`;
+    if (!isObj(c)) return err(path, "must be an object");
+    only(c, path, ["refs", "plugin", "why"]);
+    str(c.why, `${path}.why`);
+    if (!Array.isArray(c.refs) || !c.refs.length) return err(`${path}.refs`, "must list skills");
+    for (const r of c.refs) if (!offered(r)) err(`${path}.refs`, `${String(r)} is not offered by its source`);
+    if (c.plugin !== undefined) str(c.plugin, `${path}.plugin`, PLUGIN);
+    else if (c.refs.length < 2) err(`${path}.refs`, "a conflict between skills names at least two");
+  });
+
+  if (errors.length) return errors;
+  return { sources, categories: json.categories as Record<string, Category>, conflicts: conflicts as Conflict[] };
+}
+
+export function loadManifest(root: string): Manifest {
+  const m = parseManifest(JSON.parse(readFileSync(join(root, "stack", "manifest.json"), "utf8")));
+  if (Array.isArray(m)) throw new Error(`stack/manifest.json is invalid:\n  ${m.join("\n  ")}`);
+  return m;
+}

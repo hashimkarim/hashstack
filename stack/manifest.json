@@ -1,0 +1,533 @@
+{
+  "_comment": "hashstack stack manifest. Third-party skills are INSTALLED FROM UPSTREAM at the pinned commit, never copied into this repo. Each category offers presets; Custom ticks any offered skill. Shapes and rules: specs/stack/data.md.",
+  "sources": {
+    "anthropic-skills": {
+      "repo": "anthropics/skills",
+      "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "licence": "Apache-2.0 (per skill)",
+      "credit": "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills",
+      "offer": [
+        {
+          "name": "frontend-design"
+        }
+      ]
+    },
+    "unslop": {
+      "repo": "heydamir/unslop",
+      "ref": "896748a3220f50b16070b065941d9abba9e9b4f3",
+      "licence": "CC-BY-4.0",
+      "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop",
+      "offer": [
+        {
+          "name": "unslop"
+        }
+      ]
+    },
+    "open-design": {
+      "repo": "nexu-io/open-design",
+      "ref": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b",
+      "licence": "Apache-2.0",
+      "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
+      "offer": [
+        {
+          "name": "design-brief"
+        },
+        {
+          "name": "reference-design-contract"
+        },
+        {
+          "name": "pptx-html-fidelity-audit"
+        }
+      ]
+    },
+    "astryx": {
+      "repo": "meta/astryx",
+      "ref": "a04378dd5aeb1db79ed529207b18e926e90ade8a",
+      "licence": "MIT",
+      "credit": "Astryx (MIT) — https://github.com/meta/astryx",
+      "offer": [
+        {
+          "name": "astryx"
+        }
+      ],
+      "requires": [
+        {
+          "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+          "docs": "https://github.com/meta/astryx"
+        }
+      ]
+    },
+    "ui-ux-pro-max": {
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "ref": "8b1c52645dde6310ec1e2635b26ee59cd54a28c1",
+      "licence": "MIT",
+      "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "offer": [
+        {
+          "name": "ui-ux-pro-max"
+        },
+        {
+          "name": "design-system"
+        },
+        {
+          "name": "ui-styling"
+        },
+        {
+          "name": "banner-design"
+        }
+      ],
+      "requires": [
+        {
+          "label": "Python 3 on PATH",
+          "docs": "https://www.python.org/downloads/"
+        }
+      ]
+    },
+    "stitch": {
+      "repo": "google-labs-code/stitch-skills",
+      "ref": "953d8f86cb1d19517afc93350e376b56778ee73e",
+      "licence": "Apache-2.0",
+      "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
+      "offer": [
+        {
+          "name": "stitch::generate-design"
+        },
+        {
+          "name": "stitch::manage-design-system"
+        },
+        {
+          "name": "design-md"
+        },
+        {
+          "name": "enhance-prompt"
+        },
+        {
+          "name": "stitch-loop"
+        },
+        {
+          "name": "stitch::react-components"
+        }
+      ],
+      "requires": [
+        {
+          "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
+          "docs": "https://stitch.withgoogle.com/docs/mcp/setup/"
+        }
+      ]
+    },
+    "dzhng-skills": {
+      "repo": "dzhng/skills",
+      "ref": "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a",
+      "licence": "MIT",
+      "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
+      "offer": [
+        {
+          "name": "write-spec"
+        },
+        {
+          "name": "implement-spec"
+        },
+        {
+          "name": "close-spec"
+        },
+        {
+          "name": "review"
+        },
+        {
+          "name": "code-review"
+        },
+        {
+          "name": "refactor-change"
+        },
+        {
+          "name": "write-docs"
+        },
+        {
+          "name": "write-tests"
+        },
+        {
+          "name": "explore-unknowns"
+        },
+        {
+          "name": "screenshot-critique"
+        },
+        {
+          "name": "compare-screenshots"
+        }
+      ]
+    },
+    "kicad-happy": {
+      "repo": "aklofas/kicad-happy",
+      "ref": "6b9767e19979cdef91631573753b1547efdbeab9",
+      "licence": "MIT",
+      "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
+      "offer": [
+        {
+          "name": "kicad"
+        },
+        {
+          "name": "datasheets"
+        },
+        {
+          "name": "bom"
+        },
+        {
+          "name": "emc"
+        },
+        {
+          "name": "spice"
+        },
+        {
+          "name": "jlcpcb"
+        },
+        {
+          "name": "lcsc"
+        },
+        {
+          "name": "pcbway"
+        },
+        {
+          "name": "digikey"
+        },
+        {
+          "name": "mouser"
+        },
+        {
+          "name": "element14"
+        }
+      ]
+    },
+    "wokwi": {
+      "repo": "wokwi/skills",
+      "ref": "9088be33feac37f19150ae8ed1c29632a5aec7b7",
+      "licence": "MIT",
+      "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
+      "offer": [
+        {
+          "name": "debug-esp32-firmware"
+        },
+        {
+          "name": "find-memory-leaks"
+        },
+        {
+          "name": "test-lvgl-ui"
+        },
+        {
+          "name": "verify-esp-idf-build"
+        }
+      ],
+      "requires": [
+        {
+          "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+          "docs": "https://wokwi.com/dashboard/ci"
+        }
+      ]
+    },
+    "embedded-debugger-mcp": {
+      "kind": "manual",
+      "url": "https://github.com/Adancurusul/embedded-debugger-mcp",
+      "note": "Flash and debug real boards over probe-rs: follow the README to add the MCP server to your agent.",
+      "credit": "embedded-debugger-mcp (MIT) — https://github.com/Adancurusul/embedded-debugger-mcp",
+      "licence": "MIT"
+    },
+    "thesis-skills": {
+      "repo": "hashimkarim/thesis-skills",
+      "ref": "03007f9e349b8c27bd0d211fe665cc9bd0e38494",
+      "licence": "MIT",
+      "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
+      "offer": [
+        {
+          "name": "thesis-writing"
+        },
+        {
+          "name": "thesis-research"
+        },
+        {
+          "name": "thesis-literature-review"
+        },
+        {
+          "name": "thesis-citations"
+        },
+        {
+          "name": "thesis-latex"
+        },
+        {
+          "name": "thesis-presentation"
+        },
+        {
+          "name": "convert-pdfs-to-markdown"
+        }
+      ]
+    },
+    "scrapling": {
+      "repo": "D4Vinci/Scrapling",
+      "ref": "47eb841fe5c8873d629f9dc5b5a09dddedc0f259",
+      "licence": "BSD-3-Clause",
+      "credit": "D4Vinci/Scrapling (BSD-3-Clause) — https://github.com/D4Vinci/Scrapling",
+      "offer": [
+        {
+          "name": "scrapling-official"
+        }
+      ],
+      "requires": [
+        {
+          "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
+          "docs": "https://github.com/D4Vinci/Scrapling"
+        }
+      ]
+    }
+  },
+  "categories": {
+    "design": {
+      "title": "Design",
+      "description": "Design judgment for new UI, and passes that fix generic-looking screens.",
+      "question": "Do you build user interfaces?",
+      "presets": {
+        "frontend-design-unslop": {
+          "title": "frontend-design + unslop",
+          "recommended": true,
+          "picks": [
+            "anthropic-skills:frontend-design",
+            "unslop:unslop"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "anthropic-skills": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+              "unslop": "896748a3220f50b16070b065941d9abba9e9b4f3"
+            },
+            "note": "Design judgment for new UI, plus a remediation pass that makes existing screens look less generic. unslop's optional story videos need Playwright and ffmpeg."
+          }
+        },
+        "open-design": {
+          "title": "Open Design (standalone subset)",
+          "picks": [
+            "open-design:design-brief",
+            "open-design:reference-design-contract"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "open-design": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b"
+            },
+            "note": "Writes a DESIGN.md and design contract from a brief or references. Only the skills that work without the Open Design app are offered; the PPTX audit needs python-pptx."
+          }
+        },
+        "astryx": {
+          "title": "Astryx",
+          "picks": [
+            "astryx:astryx"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "astryx": "a04378dd5aeb1db79ed529207b18e926e90ade8a"
+            },
+            "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill, which shows as modified locally."
+          }
+        },
+        "ui-ux-pro-max": {
+          "title": "UI UX Pro Max",
+          "picks": [
+            "ui-ux-pro-max:ui-ux-pro-max"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "ui-ux-pro-max": "8b1c52645dde6310ec1e2635b26ee59cd54a28c1"
+            },
+            "note": "Searches a bundled catalogue of styles, palettes and font pairings with a Python script. Needs Python 3; design-system and ui-styling add Node and shadcn tooling."
+          }
+        },
+        "stitch": {
+          "title": "Stitch",
+          "picks": [
+            "stitch:stitch::generate-design",
+            "stitch:stitch::manage-design-system",
+            "stitch:design-md",
+            "stitch:enhance-prompt",
+            "stitch:stitch-loop",
+            "stitch:stitch::react-components"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "stitch": "953d8f86cb1d19517afc93350e376b56778ee73e"
+            },
+            "note": "Generates and iterates on screens through Google Stitch, then turns them into code. Needs the Stitch MCP server and an API key, set up in your agent."
+          }
+        }
+      },
+      "listed": [
+        {
+          "title": "Open Design app",
+          "note": "A desktop app, not a skill set. Its standalone skills are offered above.",
+          "url": "https://github.com/nexu-io/open-design"
+        }
+      ]
+    },
+    "coding": {
+      "title": "Coding workflow",
+      "description": "Spec-driven development: write specs, implement in passes, review, refactor clean, write docs and tests.",
+      "question": "Do you build software features beyond quick scripts?",
+      "presets": {
+        "dzhng-skills": {
+          "title": "dzhng/skills workflow",
+          "recommended": true,
+          "picks": [
+            "dzhng-skills:write-spec",
+            "dzhng-skills:implement-spec",
+            "dzhng-skills:close-spec",
+            "dzhng-skills:review",
+            "dzhng-skills:code-review",
+            "dzhng-skills:refactor-change",
+            "dzhng-skills:write-docs",
+            "dzhng-skills:write-tests",
+            "dzhng-skills:explore-unknowns",
+            "dzhng-skills:screenshot-critique",
+            "dzhng-skills:compare-screenshots"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "dzhng-skills": "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a"
+            },
+            "note": "Spec, implement, review, refactor, docs and tests as one workflow, plus screenshot checks for UI work."
+          }
+        }
+      }
+    },
+    "hardware": {
+      "title": "Hardware / PCB",
+      "description": "KiCad schematic and PCB review, EMC pre-compliance, SPICE, BOM and parts sourcing; firmware simulation.",
+      "question": "Do you do electronics, PCB design, or embedded work?",
+      "presets": {
+        "kicad-happy": {
+          "title": "kicad-happy",
+          "recommended": true,
+          "picks": [
+            "kicad-happy:kicad",
+            "kicad-happy:datasheets",
+            "kicad-happy:bom",
+            "kicad-happy:emc",
+            "kicad-happy:spice",
+            "kicad-happy:lcsc"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "kicad-happy": "6b9767e19979cdef91631573753b1547efdbeab9"
+            },
+            "note": "KiCad analysis built around the kicad and datasheets skills, which every other kicad-happy skill needs beside it. Distributor skills other than LCSC need the distributor's API key."
+          }
+        },
+        "wokwi": {
+          "title": "Wokwi simulation",
+          "picks": [
+            "wokwi:debug-esp32-firmware",
+            "wokwi:find-memory-leaks",
+            "wokwi:test-lvgl-ui",
+            "wokwi:verify-esp-idf-build"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "wokwi": "9088be33feac37f19150ae8ed1c29632a5aec7b7"
+            },
+            "note": "Simulates and debugs ESP32 firmware in Wokwi. Needs wokwi-cli and the ESP-IDF toolchain; build checks need a WOKWI_CLI_TOKEN."
+          }
+        },
+        "boards": {
+          "title": "kicad-happy + Wokwi + board debugger",
+          "picks": [
+            "kicad-happy:kicad",
+            "kicad-happy:datasheets",
+            "kicad-happy:bom",
+            "kicad-happy:emc",
+            "kicad-happy:spice",
+            "kicad-happy:lcsc",
+            "wokwi:debug-esp32-firmware",
+            "wokwi:find-memory-leaks",
+            "wokwi:test-lvgl-ui",
+            "wokwi:verify-esp-idf-build"
+          ],
+          "manual": [
+            "embedded-debugger-mcp"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "kicad-happy": "6b9767e19979cdef91631573753b1547efdbeab9",
+              "wokwi": "9088be33feac37f19150ae8ed1c29632a5aec7b7"
+            },
+            "note": "Both skill sets, plus steps for an MCP server that flashes and debugs real boards over probe-rs."
+          }
+        }
+      }
+    },
+    "academic": {
+      "title": "Academic / thesis",
+      "description": "Thesis writing, literature review, research design, citations, LaTeX, presentations, PDF conversion.",
+      "question": "Are you writing a thesis, paper, or doing academic research?",
+      "presets": {
+        "thesis-skills": {
+          "title": "thesis-skills",
+          "recommended": true,
+          "picks": [
+            "thesis-skills:thesis-writing",
+            "thesis-skills:thesis-research",
+            "thesis-skills:thesis-literature-review",
+            "thesis-skills:thesis-citations",
+            "thesis-skills:thesis-latex",
+            "thesis-skills:thesis-presentation",
+            "thesis-skills:convert-pdfs-to-markdown"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "thesis-skills": "03007f9e349b8c27bd0d211fe665cc9bd0e38494"
+            },
+            "note": "Thesis writing from research design to presentation. PDF conversion needs Python 3.10+ and uvx."
+          }
+        }
+      }
+    },
+    "scraping": {
+      "title": "Web scraping & data",
+      "description": "Scraping that escalates from plain fetches to stealth browsers, through Scrapling.",
+      "question": "Do you scrape websites or collect web data?",
+      "presets": {
+        "scrapling": {
+          "title": "Scrapling",
+          "recommended": true,
+          "picks": [
+            "scrapling:scrapling-official"
+          ],
+          "check": {
+            "date": "2026-12-15",
+            "commits": {
+              "scrapling": "47eb841fe5c8873d629f9dc5b5a09dddedc0f259"
+            },
+            "note": "Scrapling's official agent skill. Needs Python 3.10+ and the scrapling package; browser fetching also needs scrapling install."
+          }
+        }
+      }
+    },
+    "release": {
+      "title": "Release & deploy",
+      "description": "Per-platform release toolkits (Linux channels, macOS notarization, Windows package managers, Android, web). Tracked for a future release.",
+      "question": "Do you publish apps or packages to app stores and package managers?",
+      "presets": {},
+      "comingSoon": true
+    }
+  },
+  "conflicts": [
+    {
+      "refs": [
+        "anthropic-skills:frontend-design"
+      ],
+      "plugin": "frontend-design@claude-plugins-official",
+      "why": "The Claude plugin provides the same skill, so Claude would load it twice."
+    }
+  ]
+}

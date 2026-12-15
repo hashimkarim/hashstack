@@ -1,0 +1,24 @@
+
+│
+●   claude-code_2-1-346_agent  Agent detected — installing non-interactively
+[?25l│
+◇  Source: https://github.com/hashimkarim/android-agent-lab.git @ 79b6d844096e2666d8f4c255df14543081259c5c
+[?25h[?25l│
+◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository…..[1G[J◐  Cloning repository…..[1G[J◓  Cloning repository…..[1G[J◇  Repository cloned
+[?25h[?25l│
+[1G[J◇  Found 2 skills
+[?25h
+│
+◇  Available Skills
+│
+│    adb-coordination
+│
+│      Coordinate live Android phones, tablets, and emulators across Codex, Claude Code, and T3 Code threads with shared ADB claims, serialized commands, previews, and handoffs. Use for USB or wireless device testing, Android deployment, ADB contention, and Docker emulator previews.
+│
+│    android-agent-lab-projects
+│
+│      Add or reopen local Gradle projects in Android Agent Lab using its global command. Use when the user wants the current project in the app library, or asks to open a project like code . in VS Code.
+
+│
+└  Use --skill <name> to install specific skills
+

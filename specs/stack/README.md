@@ -16,13 +16,14 @@ and plugin on/off. Switching a profile re-applies all of it.
 
 ## Next Agent Prompt
 
-*Last updated 2026-12-15. Status: slice 01 done; slice 02 is next.*
+*Last updated 2026-12-15. Status: slices 01–03 done; 04, 05 and 06 are next and can run in parallel.*
 
 You are implementing this feature in this repo. Read this README, then
 [data.md](data.md) (every data shape), [research.md](research.md) and
 [assets/probes.md](assets/probes.md) (what the real tools were recorded
-doing). Then pick up at [slice 02](slices/02-manifest.md) and do one slice at
-a time:
+doing). Then pick up at [slice 04](slices/04-inventory.md),
+[05](slices/05-install-and-park.md) and [06](slices/06-plugins.md), which
+don't depend on each other, and do one slice per pass:
 
 1. Change the docs that slice names first.
 2. Write the slice's code and tests. Tests run the CLI under `isolatedEnv()`
@@ -32,8 +33,6 @@ a time:
 4. Tick the slice in the checklist, add every call the spec didn't make to
    [decisions.md](decisions.md), and rewrite this section so the next agent
    knows where to resume.
-
-After 02, slices 03, 04, 05 and 06 can run in parallel.
 
 If a slice starts changing things outside its seam, stop and split it here
 first (write-spec: reslice when the work says so).
@@ -48,13 +47,11 @@ first (write-spec: reslice when the work says so).
   (design call 1).
 - Plugins whose `plugin list --json` record has `readFromFolder` aren't
   parkable per skill (slice 06).
-- open-design's curated subset is decided in slice 02 by reading each skill at
-  its pin. The research names candidates; it isn't a final list.
 
 **Checklist**
 - [x] 01 Test isolation, fake programs and recorded probes ([slice](slices/01-isolation-and-probes.md))
-- [ ] 02 Manifest model, `stack/manifest.json`, pin check ([slice](slices/02-manifest.md))
-- [ ] 03 Selection resolver ([slice](slices/03-selection.md))
+- [x] 02 Manifest model, `stack/manifest.json`, pin check ([slice](slices/02-manifest.md))
+- [x] 03 Selection resolver ([slice](slices/03-selection.md))
 - [ ] 04 Readers table and inventory scanner, read-only ([slice](slices/04-inventory.md))
 - [ ] 05 Installer adapter, install record and park store ([slice](slices/05-install-and-park.md))
 - [ ] 06 Plugin adapter, plugin-skill parking and drift ([slice](slices/06-plugins.md))
@@ -155,11 +152,11 @@ categories bolted on.
 
 | Concept | Owner | Rule |
 |---|---|---|
-| Manifest types and validation | `src/manifest.ts` | Pure; nothing else parses `stack/manifest.json` |
+| Manifest types and validation; skill identity (`SkillRef`, `SKILL_NAME`) | `src/manifest.ts` | Pure; nothing else parses `stack/manifest.json` |
 | Selection → desired skills, preset detection, conflicts | `src/selection.ts` | Pure |
 | Where each agent reads skills | `src/readers.ts` | Data only; one place to fix when an agent moves |
 | What is on disk (skills, owners, readers, cost, duplicates, drift) | `src/inventory.ts` | Read-only. The token count lives here and replaces `contextBill` |
-| Running the skills CLI, and listing upstream skills | `src/skills-cli.ts` | Every `npx skills` call and every untrusted skill name passes through its `SKILL_NAME` check |
+| Running the skills CLI, its pin, and parsing its output | `src/skills-cli.ts` | Every `npx skills` call goes through it, and every name it passes is checked against `SKILL_NAME` first |
 | Upstream list cache | `src/upstream.ts` | Keyed by commit, cached forever |
 | Park, unpark, delete with backup, restore | `src/park.ts` | Never follows a link it doesn't own |
 | What hashstack installed | `src/install-record.ts` | The managed set; apply never parks anything outside it unless asked |
