@@ -526,7 +526,6 @@ export function readParkStore(home: string): { parked: ParkMeta[]; broken: strin
   return { parked, broken };
 }
 
-export const listParked = (home: string): ParkMeta[] => readParkStore(home).parked;
 
 /**
  * Where a park stands. "parked": done. "unfinished": moved, but a link or the

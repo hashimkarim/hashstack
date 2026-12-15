@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { managed, record } from "../src/install-record.ts";
 import { acquireLock, lockPath } from "../src/lock.ts";
 import { idOf } from "../src/inventory.ts";
-import { listParked, listSkillBackups, park, parkStore, READER_ROOTS, remove, restore, rootDir, skillBackups, treeHash, unpark, type ParkKey } from "../src/park.ts";
+import { listSkillBackups, park, parkStore, READER_ROOTS, readParkStore, remove, restore, rootDir, skillBackups, treeHash, unpark, type ParkKey } from "../src/park.ts";
 import { install, lockOf } from "../src/skills-cli.ts";
 import { CLI, ROOT, fakeBin, fakeRunner, isolatedEnv, tempHome } from "./helpers.ts";
 
@@ -57,7 +57,7 @@ test("a folder skill parks with its links and lockfile entry, stays parked throu
   assert.equal(treeHash(AGENTS(home, "alpha-one")), hash);
   assert.equal(readlinkSync(join(home, ".claude", "skills", "alpha-one")), join("..", "..", ".agents", "skills", "alpha-one"));
   assert.equal(read(LOCK(home)), lockBefore, "the lockfile is byte-identical after park and unpark");
-  assert.deepEqual(listParked(home), []);
+  assert.deepEqual(readParkStore(home).parked, []);
 });
 
 test("a link-only skill parks as the link; what it points to is never touched", () => {
@@ -157,7 +157,7 @@ test("across devices a move copies without following links, verifies, then remov
   const fail = { rename: () => { throw Object.assign(new Error("busy"), { code: "EBUSY" }); } };
   assert.throws(() => park(home, key("alpha-one"), env, fail), /busy/);
   assert.equal(treeHash(origin), hash);
-  assert.deepEqual(listParked(home), [], "a park that didn't move isn't listed");
+  assert.deepEqual(readParkStore(home).parked, [], "a park that didn't move isn't listed");
 });
 
 test("delete keeps a backup, forgets the install, and restore puts everything back byte for byte", () => {
@@ -173,7 +173,7 @@ test("delete keeps a backup, forgets the install, and restore puts everything ba
   assert.deepEqual(b.record, rec);
   assert.ok(!exists(AGENTS(home, "alpha-one")));
   assert.ok(!exists(join(home, ".claude", "skills", "alpha-one")));
-  assert.deepEqual(listParked(home), [], "a deleted skill isn't parked");
+  assert.deepEqual(readParkStore(home).parked, [], "a deleted skill isn't parked");
   assert.deepEqual(listSkillBackups(home).map((x) => x.backupId), [b.backupId]);
   assert.equal(treeHash(join(skillBackups(home), b.backupId, "files", "alpha-one")), hash);
   assert.equal(managed(home)[ref], undefined);
@@ -401,7 +401,7 @@ test("turning a category off parks its skills, never runs skills remove", () => 
   assert.doesNotMatch(r.stdout, /skills remove/);
   const calls = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).argv[2]);
   assert.deepEqual(calls, ["add"], "the only skills CLI call was the install");
-  assert.equal(listParked(home).length, 11);
+  assert.equal(readParkStore(home).parked.length, 11);
 });
 
 test("park and delete take a skill folder only: a folder without SKILL.md, or a link to one, is refused and nothing moves", () => {
@@ -419,7 +419,7 @@ test("park and delete take a skill folder only: a folder without SKILL.md, or a 
     assert.ok(exists(join(home, ".claude", "skills", name)), name);
   }
   assert.ok(existsSync(join(synced, "one", "SKILL.md")));
-  assert.deepEqual(listParked(home), []);
+  assert.deepEqual(readParkStore(home).parked, []);
   const r = cli(home, ["park", "claude:synced", "--yes"]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /isn't a skill folder/);
@@ -445,7 +445,7 @@ test("deleting a parked skill that came back: an identical copy goes too; a diff
   put("v1");
   remove(home, meta.parkId, env);
   assert.ok(!exists(live), "the live copy is still there after delete");
-  assert.deepEqual(listParked(home), []);
+  assert.deepEqual(readParkStore(home).parked, []);
   assert.equal(listSkillBackups(home).length, 1);
 });
 

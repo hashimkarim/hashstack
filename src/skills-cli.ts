@@ -52,7 +52,6 @@ export type Installed = { name: string; dir: string };
 export const skillsRoot = (home: string, scope: Scope) => join(scope === "global" ? home : scope.project, ROOTS[CLI_ROOT]);
 
 const folders = (root: string) => (existsSync(root) ? readdirSync(root) : []);
-const frontmatterName = (file: string): string | undefined => (existsSync(file) ? frontmatter(readFileSync(file, "utf8")).name : undefined);
 
 /** Checked before anything is spawned: these values reach a shell on Windows. */
 function checkSource(repo: string, ref: string, names: string[]) {
@@ -89,7 +88,7 @@ export function install(home: string, spec: InstallSpec, run: Runner, env: NodeJ
     const predicted = folderOf(name);
     const locked = readLockEntry(lock, name) as { source?: string; ref?: string } | undefined;
     const reinstalled = before.has(predicted) && locked?.source === repo && locked.ref === ref;
-    const byName = fresh.filter((d) => frontmatterName(join(root, d, "SKILL.md")) === name);
+    const byName = fresh.filter((d) => { const f = join(root, d, "SKILL.md"); return existsSync(f) && frontmatter(readFileSync(f, "utf8")).name === name; });
     const dir = existsSync(join(root, predicted, "SKILL.md")) && (fresh.includes(predicted) || reinstalled) ? predicted : byName.length === 1 ? byName[0] : undefined;
     if (dir) out.push({ name, dir });
     else missing.push(name);

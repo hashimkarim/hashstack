@@ -31,7 +31,7 @@ import { checkPick, compareState, deleteRefusal, listedRow, manualChanges, owner
 import { spawnRunner } from "./run.ts";
 import { installed as installedPlugins, setEnabled, switchVerb, update as updatePlugin } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
-import { listParked, listSkillBackups, NOT_PARKABLE, park, PARK_ID, pluginParkRefusal, parkStore, parseAddress, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
+import { listSkillBackups, NOT_PARKABLE, park, PARK_ID, parkStore, parseAddress, pluginParkRefusal, readParkStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups, unpark } from "./park.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -511,7 +511,7 @@ async function cmdRestore(id: string | undefined, assumeYes: boolean) {
 // ---------------------------------------------------------------- parked and deleted skills
 /** Parked skills and skill backups, with the ids the commands take. */
 function listSkillStore() {
-  const parked = listParked(HOME);
+  const parked = readParkStore(HOME).parked;
   const deleted = listSkillBackups(HOME);
   console.log(parked.length ? "parked (hashstack unpark <id>):" : `nothing parked (${parkStore(HOME)})`);
   for (const m of parked) console.log(`  ${m.parkId}  ${m.origin}${m.entry === "link" ? "  (link)" : ""}`);
@@ -576,7 +576,7 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
       }
     }
     // Picks are global: only a global folder park can tick one. A project's or a plugin's park just unparks.
-    const slot = cmd === "unpark" ? listParked(HOME).find((m) => m.parkId === parkedId(id)) : undefined;
+    const slot = cmd === "unpark" ? readParkStore(HOME).parked.find((m) => m.parkId === parkedId(id)) : undefined;
     const ref = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
     let unpicked = false;
     if (ref) {
@@ -610,7 +610,7 @@ async function cmdSkill(cmd: "park" | "unpark" | "delete" | "restore", id: strin
         console.log(meta.dropped ? `ok      ${meta.origin} is back in ${meta.plugin?.id}'s current version; dropped the parked copy` : `unparked ${meta.origin}`);
         if (unpicked) console.log(`note     no category picks ${ref}, so the next stack apply parks it again; tick it in a category to keep it`);
       } else if (cmd === "delete") {
-        const b = remove(HOME, PARK_ID.test(id) && listParked(HOME).some((m) => m.parkId === id) ? id : keyFor(id), process.env, { plugins: claudePlugins });
+        const b = remove(HOME, PARK_ID.test(id) && readParkStore(HOME).parked.some((m) => m.parkId === id) ? id : keyFor(id), process.env, { plugins: claudePlugins });
         remember(b.parkId);
         console.log(`deleted ${b.origin}; backup ${b.backupId} (hashstack restore ${b.backupId})`);
       } else {
@@ -641,7 +641,7 @@ async function cmdSkillUpdate(id: string | undefined, assumeYes: boolean) {
     if (row.where.scope !== "global") throw new Error(`${row.name} is in a project folder; hashstack updates only global skills, and a project install (Try) stays at the commit it was tried at`);
     // A parked folder's own record names its skill; two picks that share the folder are both recorded.
     // Only a global park: the install record's managed set is global, and a project's park names a project record.
-    const slot = row.state === "parked" ? listParked(HOME).find((m) => m.parkId === row.id) : undefined;
+    const slot = row.state === "parked" ? readParkStore(HOME).parked.find((m) => m.parkId === row.id) : undefined;
     const parkedRef = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
     if (parkedRef && managed(HOME)[parkedRef]?.scope === "global") return await updateManaged(row, parkedRef, assumeYes);
     const hit = row.where.root === CLI_ROOT && !row.where.link ? Object.entries(ownersRecord(PLACE)).find(([, s]) => s.dir === row.dir && sameScope(s.scope, row.where.scope)) : undefined;
@@ -831,7 +831,7 @@ function runSteps(p: Pick<StackPlan, "ops" | "origin">, opts: { held?: boolean; 
 function settleReleasing() {
   const cfg = loadStack(HOME);
   if (!cfg.releasing.length) return;
-  const stored = new Set(listParked(HOME).map((m) => m.parkId));
+  const stored = new Set(readParkStore(HOME).parked.map((m) => m.parkId));
   const releasing = cfg.releasing.filter((k) => stored.has(idOf(k)) && !cfg.parked.some((x) => idOf(x) === idOf(k)));
   if (releasing.length !== cfg.releasing.length) saveStack(HOME, { ...cfg, releasing });
 }
@@ -1029,7 +1029,7 @@ async function cmdTry(rest: string[], mode: Mode) {
     const desired = picks.map((ref) => { const { source, name } = offerOf(manifest.sources, ref)!; return { ref, repo: source.repo, pin: source.ref, name }; });
     const manual = (preset?.manual ?? []).flatMap((m) => { const s = manifest.sources[m]; return s?.kind === "manual" ? [{ source: m, note: `${s.note} (${s.url})` }] : []; });
     const held = (folder: string) => PROJECT_ROOTS.map((r) => join(project, ROOTS[r], folder)).find((p) => existsSync(p));
-    const { ops, warnings } = planInto(project, desired, managedIn(HOME, { project }), new Set(listParked(HOME).map((m) => m.parkId)), held, manual);
+    const { ops, warnings } = planInto(project, desired, managedIn(HOME, { project }), new Set(readParkStore(HOME).parked.map((m) => m.parkId)), held, manual);
     const origin = () => undefined;
     const lines = ops.map((op) => describe(op, origin));
     if (mode.json) return console.log(JSON.stringify({ ops, lines, warnings, notices: [] }, null, 2));

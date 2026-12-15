@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { idOf, scan, skillDirs, type PluginPort, type PluginRecord } from "../src/inventory.ts";
-import { listParked, listSkillBackups, NOT_PARKABLE, park, parkStore, remove, restore, treeHash, unpark } from "../src/park.ts";
+import { listSkillBackups, NOT_PARKABLE, park, parkStore, readParkStore, remove, restore, treeHash, unpark } from "../src/park.ts";
 import { installed, installedFile, setEnabled } from "../src/plugins.ts";
 import { spawnRunner, type Runner } from "../src/run.ts";
 import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
@@ -84,7 +84,7 @@ function pluginHome() {
   return { home, env: isolatedEnv(home), run, plugins, untouched, calls, bin: dir };
 }
 
-const named = (home: string, plugins: PluginPort, name: string) => scan(home, { plugins, parked: listParked(home).map((m) => m.key) }).filter((r) => r.name === name);
+const named = (home: string, plugins: PluginPort, name: string) => scan(home, { plugins, parked: readParkStore(home).parked.map((m) => m.key) }).filter((r) => r.name === name);
 
 // ---------------------------------------------------------------- listing
 
@@ -183,7 +183,7 @@ test("parking a plugin skill moves its folder only; the sibling, hooks, commands
 
   unpark(home, meta.parkId, env, { plugins });
   assert.equal(read(join(v1, "skills", "alpha", "SKILL.md")), read(join(v1, "skills", "beta", "SKILL.md")).replaceAll("beta", "alpha"));
-  assert.deepEqual(listParked(home), []);
+  assert.deepEqual(readParkStore(home).parked, []);
   untouched();
 });
 
@@ -196,7 +196,7 @@ test("a plugin read from its marketplace folder, or one claude can't describe, r
   assert.throws(() => park(home, { plugin: ID, skill: "../beta" }, env, { plugins }), /not a skill address/);
   assert.throws(() => park(home, { plugin: ID, skill: "delta" }, env, { plugins }), /has no skill delta/);
   assert.ok(existsSync(join(home, ".claude/plugins/marketplaces/fixture-mkt/plugins/inline-plugin/skills/gamma/SKILL.md")));
-  assert.deepEqual(listParked(home), []);
+  assert.deepEqual(readParkStore(home).parked, []);
   untouched();
 });
 
@@ -230,7 +230,7 @@ test("unpark after the old version folder is swept: into the current version, or
     const back = unpark(home, meta.parkId, env, { plugins });
     assert.equal(back.dropped, undefined);
     assert.match(read(join(cache(home, "2.0.0"), "skills", "alpha", "SKILL.md")), /version 2\.0\.0/);
-    assert.deepEqual(listParked(home), []);
+    assert.deepEqual(readParkStore(home).parked, []);
     untouched();
   }
   // The new version dropped the skill: moved or removed upstream, and the park stays.
@@ -254,7 +254,7 @@ test("unpark after the old version folder is swept: into the current version, or
     const back = unpark(home, meta.parkId, env, { plugins });
     assert.equal(back.dropped, true);
     assert.match(read(join(cache(home, "2.0.0"), "skills", "alpha", "SKILL.md")), /version 2\.0\.0/);
-    assert.deepEqual(listParked(home), []);
+    assert.deepEqual(readParkStore(home).parked, []);
     untouched();
   }
 });
@@ -291,7 +291,7 @@ test("a plugin skill can be deleted with a backup and restored, across an update
     assert.equal(r.dropped, true);
     assert.equal(r.origin, "~/.claude/plugins/cache/fixture-mkt/fixture-plugin/2.0.0/skills/alpha");
     assert.match(read(join(cache(home, "2.0.0"), "skills", "alpha", "SKILL.md")), /version 2\.0\.0/);
-    assert.deepEqual([listParked(home), listSkillBackups(home)], [[], []]);
+    assert.deepEqual([readParkStore(home).parked, listSkillBackups(home)], [[], []]);
     untouched();
   }
 });

@@ -13,14 +13,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMMIT, REPO } from "../src/manifest.ts";
 import { parseListing } from "../src/skills-cli.ts";
-import { rawListing, recordingName } from "./listing.ts";
+import { listingText, recordingName } from "./listing.ts";
 
 const [repo, ref] = process.argv.slice(2);
 if (!REPO.test(repo ?? "") || !COMMIT.test(ref ?? "")) {
   console.error("usage: node scripts/curate.ts <owner/repo> <40-hex sha> [--record]");
   process.exit(1);
 }
-const raw = rawListing(repo, ref);
+const raw = listingText(repo, ref);
 const skills = parseListing(raw);
 if (process.argv.includes("--record")) {
   const file = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "tests", "fixtures", "stack", "upstream", recordingName(repo, ref));
