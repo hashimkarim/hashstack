@@ -161,3 +161,35 @@ stands until they answer).
   `npx skills remove -g …`.** *Sound.* The old hint pointed users at the
   command that deletes other agents' same-name folders. Found by the slice 05
   agent; outside slice 05's brief, fixed at integration.
+
+## Slice 06
+
+- **`skillDirs` lives in `inventory.ts`, not `plugins.ts`.** *Sound.*
+  Inventory must list plugin skills and can't import an adapter; park moves
+  exactly what inventory lists, so one implementation sits in the lower
+  module.
+- **No `installed_plugins.json` means no plugins, and `claude` isn't
+  started.** *Provisional.* Keeps tests and `status` from launching the real
+  `claude`; a relocated Claude config folder (`CLAUDE_CONFIG_DIR`) shows no
+  plugins.
+- **`claude` missing or failing falls back to `installed_plugins.json` with
+  `enabled: "unknown"`;** those plugins' skills are listed but not parkable
+  (the file has no `readFromFolder`). *Sound.*
+- **Skills under a manifest-declared folder park as their folder; a declared
+  skill path or a root `SKILL.md` parks as the file alone.** *Provisional.*
+  Follows Claude's docs; only `skills/<name>/` was probed.
+- **Unpark targets the current plugin version, with three outcomes**
+  (restore, "moved or removed upstream", drop the older copy). *Sound.*
+  Claude ignores an orphaned version folder. data.md updated.
+- **One record per plugin id; an enabled record wins** (a plugin in several
+  scopes shares one cache). *Sound.*
+- **Deleting a parked plugin skill re-parks it first,** so a copy an update
+  brought back is deleted too. *Sound.*
+- **`plugin on|off` asks first and holds the writer lock;** recording the
+  toggle in config waits for config v2 (slice 07). *Sound.*
+- **`status` reads the park store (for drift),** so a corrupt park
+  `meta.json` breaks `status`. *Provisional:* slice 07 should report a bad
+  meta instead of throwing.
+- **Minimum Claude Code version: 2.1.346**, the probed one. *Sound.*
+- Open for later: a drifted *folder* key still throws "occupied" (slice 07's
+  apply); `skills --json` has no "not parkable" marker (slice 09).

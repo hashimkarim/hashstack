@@ -16,12 +16,12 @@ and plugin on/off. Switching a profile re-applies all of it.
 
 ## Next Agent Prompt
 
-*Last updated 2026-12-15. Status: slices 01–05 done; slice 06 is next.*
+*Last updated 2026-12-15. Status: slices 01–06 done; slice 07 is next.*
 
 You are implementing this feature in this repo. Read this README, then
 [data.md](data.md) (every data shape), [research.md](research.md) and
 [assets/probes.md](assets/probes.md) (what the real tools were recorded
-doing). Then pick up at [slice 06](slices/06-plugins.md), and do one slice
+doing). Then pick up at [slice 07](slices/07-plan-apply-cli.md), and do one slice
 per pass:
 
 1. Change the docs that slice names first.
@@ -53,7 +53,7 @@ first (write-spec: reslice when the work says so).
 - [x] 03 Selection resolver ([slice](slices/03-selection.md))
 - [x] 04 Readers table and inventory scanner, read-only ([slice](slices/04-inventory.md))
 - [x] 05 Installer adapter, install record and park store ([slice](slices/05-install-and-park.md))
-- [ ] 06 Plugin adapter, plugin-skill parking and drift ([slice](slices/06-plugins.md))
+- [x] 06 Plugin adapter, plugin-skill parking and drift ([slice](slices/06-plugins.md))
 - [ ] 07 Planner, executor and `stack` commands, added beside the old model ([slice](slices/07-plan-apply-cli.md))
 - [ ] 08 Cutover: the bundle model is deleted; Stack tab, setup, gpui, e2e ([slice](slices/08-cutover.md))
 - [ ] 09 Explorer in the panel ([slice](slices/09-explorer.md))

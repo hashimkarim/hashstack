@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { SkillRef } from "./manifest.ts";
-import type { Scope } from "./skills-cli.ts";
+import type { Scope } from "./inventory.ts";
 
 export type InstalledSkill = { repo: string; ref: string; dir: string; scope: Scope; installedAt: string };
 type File = { version: 1; skills: Record<SkillRef, InstalledSkill> };

@@ -199,8 +199,14 @@ type BackupMeta = ParkMeta & { backupId: string; deletedAt: string; record?: Ins
   byte-identical (indent and final newline are kept too). Only the skills
   CLI's own folder (root `agents`) has an entry; a link-only park leaves the
   lockfile alone.
-- Parking an already parked key does nothing. Unparking onto an occupied path
-  refuses and shows both copies.
+- Parking an already parked folder key does nothing. Unparking a folder onto
+  an occupied path refuses and shows both copies.
+- Plugin keys differ, because Claude Code rewrites plugin folders: parking a
+  parked key whose skill came back (drifted) re-parks it, replacing the
+  stored copy with the new version's. Unpark targets the plugin's current
+  version: it restores when that is the version parked from, reports "moved
+  or removed upstream" when the skill is gone there, and drops the older
+  parked copy when the skill is already back.
 
 ## Inventory: `hashstack skills --json` (owner `src/inventory.ts`)
 
