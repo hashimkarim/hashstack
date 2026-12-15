@@ -240,7 +240,7 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
           </h3>
           <p className="mt-0.5 max-w-[60ch] text-sm text-muted-foreground">{c.description}</p>
         </div>
-        <div className="flex w-full flex-col gap-1.5 sm:w-64">
+        <div className="flex w-full flex-col gap-1.5 sm:w-80">
           <NativeSelect
             id={`preset-${c.id}`}
             aria-label={`${c.title} preset`}

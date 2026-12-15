@@ -84,3 +84,77 @@ check, and gpui CLI tests (rewritten for `stack`).
 ## Feedback that would change this
 The user finds the select-plus-checklist card too busy. The fallback is the
 select only, with the checklist behind "Customise".
+
+## Outcome
+
+Built as specified. The bundle model is gone from the CLI, the server, the
+packaging (npm `files`, Tauri resources, gpui resources), the web panel, the
+gpui window and both e2e suites. Bundle tests were rewritten as category tests
+with the same intent; none were deleted or weakened. Connectors live in
+`stack/connectors.json` and install through the plan.
+
+**Gates** (run in the slice worktree on Linux):
+- `node --test "tests/*.test.ts"`: 163 pass, 0 fail.
+- `cd web && npm ci && npm run build && git diff --exit-code -- ../src/ui`:
+  clean after the build was committed.
+- `node --no-warnings scripts/build.ts`: ok.
+- `desktop/tauri`: `cargo build` ok, `cargo test --locked` 4 pass, and
+  `node --no-warnings test/e2e.ts` ok (WebKitGTK, CSP check included, one
+  install through the fake skills CLI).
+- `desktop/gpui`: `cargo test --locked --lib --test model --test cli --test ui`
+  ok (lib 4, model 5, cli 1, ui 1). This machine lacks the
+  `libxkbcommon-x11.so` dev symlink, so the link step needed `LIBRARY_PATH`
+  pointing at a folder outside the repo holding that symlink. This is an
+  environment gap, not a code or toolchain problem.
+- `node scripts/check-pins.ts --recorded tests/fixtures/stack/upstream`: all
+  ok, including the connector source.
+- `grep -rn "bundles.json\|cmdEnable\|\"enable\"" src web/src desktop scripts`:
+  nothing.
+
+**Shots:** before shots are in `assets/before/`, after shots in
+`assets/after/`. `stack-dark`, `stack-light`, `stack-narrow`,
+`setup-categories` and `stack-apply-confirm` are as required; the extras are
+`setup-categories-light`, `setup-categories-narrow`,
+`setup-categories-narrow-end` and `stack-apply-done`. All are from a temp HOME
+with the fake skills CLI.
+- `compare-screenshots` accepted the candidate as the intended redesign. Only
+  the setup step is pixel-comparable; the stack pages changed height.
+- `screenshot-critique` (unprimed) findings:
+  - Fixed: a hover state, a checkbox mid-transition and a tab focus ring. All
+    three were capture artifacts.
+  - Fixed: the preset select truncated "(recommended)", so it is wider.
+  - Predate this slice: the narrow tab row clips "Deploy targets", the
+    activity panel overlaps the last card, and every category shares one
+    token-bar colour.
+  - Open: the confirm dialog wraps long skill lists at hyphens.
+- Human review of the shots is pending.
+
+Calls where the slice was silent (for decisions.md):
+- **The fake `npx` synthesises skills** for a pinned repo with no fixture
+  source, so any category can install offline.
+- **The e2e runs the CLI through a copy of Node** next to the fake `npx`
+  (`fakeBin`, `HASHSTACK_NODE`). Putting the fake first on PATH is not
+  enough, because the CLI runs `npx` from beside its own Node.
+- **Apply shows the real plan before it runs.** `--dry-run [--json]` gives a
+  preview, which the server serves as `POST /api/preview`.
+- **`stack pick` takes adds and drops in one call.**
+- **`connectors.json` keeps the manifest's `Source` shape.** It is keyed by id
+  (title, description, question, source), and its ids may not repeat a
+  manifest source id.
+- **Each skill in `status --json` has a state:** installed, parked, unmanaged
+  or absent. `skills` reports category and connector owners.
+- **Saving the config writes exactly the v2 fields**, so keys from an old
+  config are dropped on the first save.
+- **`init` asks per category,** then shows one preview and runs one apply.
+- **Confirm prompts word the verb through `switchVerb`.** The behaviour is
+  unchanged, and the `"enable"` grep gate holds.
+- **The categories badge counts manifest categories**, coming soon included.
+- **The checklist is always visible** (delegated density). Cards are keyed by
+  the saved choice, so a successful apply resets the draft.
+- **A gpui switch turns on the recommended preset, or Off.** Coming-soon
+  categories get no button, and the other presets are left to the web panel.
+  The confirm text column now wraps (`min_w(0)`), so a long sentence can't
+  push the button off screen.
+- **Tauri shots are not committed.** The e2e keeps the real PATH, as it did
+  before, so its shots list the agents installed on the capturing machine.
+  They were taken and reviewed outside the repo.
