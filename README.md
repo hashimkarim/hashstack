@@ -108,12 +108,13 @@ write to rule files by hand, and put no secrets in the chat (see
 |---|---|
 | `init` | Detect agents, wire core rules, interview, set categories to their recommended presets |
 | `status` / `doctor` | Agents, each category's choice, your context bill, health (read-only) |
-| `skills [--json] [--agent a] [--owner o] [--parked] [--dupes]`, `skills show <id>` | Every skill any agent can see: who reads it, who owns it, what it costs, and its duplicates; `show` prints one skill's `SKILL.md` (read-only) |
+| `skills [--json] [--agent a] [--owner o] [--parked] [--dupes] [--behind]`, `skills show <id>` | Every skill any agent can see: who reads it, who owns it, what it costs, its duplicates, and whether it is behind its pin; `show` prints one skill's `SKILL.md` (read-only) |
+| `skill update <id>` | Update one skill: a hashstack skill to the manifest's pin, your own through `skills update`, a plugin skill through `claude plugin update` ([below](#updating-skills)) |
 | `projects`, `projects add <folder>` | The project folders whose skills are listed too |
 | `stack [--json]`, `stack set <category> <preset\|off>`, `stack pick <category> <skill>… --add [<skill>… --drop]`, `stack apply`, `stack adopt <id>` | Choose skills by category, then make the disk match; `--dry-run` shows the steps and changes nothing ([below](#categories-and-presets)) |
 | `connectors`, `connect` / `disconnect <name>` | Optional apps that plug into your agents; connecting installs their skills through the same steps |
 | `deploy list\|show\|add\|remove` | Your deploy targets and where their secrets live |
-| `update` | Pull hashstack, refresh rule files, apply your categories and connectors |
+| `update` | Pull hashstack, refresh rule files, apply your categories and connectors, and say how many skills are behind their pin |
 | `rewire [--all] [--backup]` | Refresh rule files after editing your overlay; `--all` also writes them for Claude Code, Codex and Gemini/Antigravity before they're installed; `--backup` backs up first |
 | `backup [list]`, `restore <id>` | Back up your agents' rule and settings files, list backups, put one back |
 | `park` / `unpark <id>`, `delete <id>`, `restore <backup>` | Turn a skill off without losing it, bring it back, or delete it with a backup first ([below](#parking-and-deleting-skills)) |
@@ -255,6 +256,23 @@ Each of these asks before it changes anything (`--yes` skips the question).
 They run one at a time: if one is already running, the next reports that
 hashstack is busy. A lock left behind by a process that died is reported
 for you to clear, never taken over.
+
+### Updating skills
+
+Versions move only when the curated manifest moves. Nothing updates on its
+own: `hashstack skills --behind` and the panel's "Update available" filter
+list the skills hashstack installed whose pin has moved, and `hashstack
+skill update <id>` updates one of them.
+
+- **A skill hashstack installed** is installed again at the manifest's pin,
+  never past it. A parked one updates its parked copy and stays parked.
+- **Your own skill** is updated with `skills update`, unpinned: it moves to
+  whatever its skills lockfile entry names. hashstack shows "upstream
+  unknown" for one the lockfile doesn't name a source for.
+- **A skill inside a Claude plugin** updates with its plugin, through `claude
+  plugin update`. Skills of that plugin you parked stay parked.
+
+An update replaces the skill's folder, so edits you made to it are lost.
 
 ### Skills inside Claude plugins
 

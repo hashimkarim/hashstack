@@ -237,7 +237,8 @@ type SkillRow = {
   state: "active" | "parked" | "drifted" | "modified" | "missing";
   duplicates: string[];           // ids with the same name elsewhere
   near: { id: string; score: number }[];   // similar descriptions (shingles), advisory
-  behind?: { have: string; pin: string };  // slice 12
+  behind?: { have: string; pin: string };  // a skill hashstack installed, live or parked, whose installed.json commit isn't the manifest's (or connector's) pin
+  tracked?: { source: string };            // your own skill in ~/.agents/skills whose skills-lockfile entry names a source: `skills update` can move it, unpinned
 };
 // `skills --json` adds, per row, why park would refuse it (park.ts decides; set only for plugin skills):
 type ListedRow = SkillRow & { parkRefused?: string };
@@ -256,6 +257,28 @@ has nothing to do.
   and the next apply parks it again (the CLI says so).
 - Deleting a skill a category picks, or a connected connector brings, is
   refused: apply would install it again.
+
+Updating (slice 12), `hashstack skill update <id>`, and the panel's `skill-update {id}`:
+- A **managed** skill (hashstack installed it) is behind when its install
+  record's commit isn't the pin of the source that offers it now. Update
+  installs it again with `add <tree URL at the pin> -s <name>`, the same
+  call apply makes, and then records the new commit; it never runs `skills
+  update`, so it can't move past the pin. A failed install leaves the record
+  at the old commit, so the row still shows as behind. A skill already at
+  its pin runs nothing.
+- A **parked** managed skill is unparked, installed at the pin, and parked
+  again under one writer lock: the stored copy, its `lockEntry` and its
+  links are the new version's, and it stays parked.
+- **Your own** skill whose skills-lockfile entry names a source runs `skills
+  update -g <that name> -y`, which moves to whatever the entry's `ref` names
+  (unpinned by hashstack). One without a source shows "upstream unknown"
+  and can't be updated here. Parked ones have no lockfile entry, so they
+  aren't offered.
+- A **plugin** skill runs `claude plugin update <plugin>`, then the drift
+  check: skills of that plugin that were parked and came back with the new
+  version are parked again at once. The row shows Claude's version.
+- `hashstack update` (pull and rewire) prints how many skills are behind and
+  updates none of them.
 
 `status --json` carries `stack` (categories with mode, resolved picks, conflicts
 and the plan preview) and a token count computed from active rows. Parked rows

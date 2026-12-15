@@ -19,6 +19,8 @@ real profile. Versions: `skills@1.11.0`, Claude Code 2.1.346, Gemini CLI
 | `add <tree URL> -l` for the six design sources and `dzhng/skills` | Recorded raw, ANSI included, as `tests/fixtures/stack/upstream/<owner>_<repo>@<sha>.list.txt`. Installable skills: anthropics/skills 20, heydamir/unslop 1, nexu-io/open-design **170**, meta/astryx 1, ui-ux-pro-max-skill 7, stitch-skills 16, dzhng/skills 38. |
 | `add … -l --json` | Refused: "The --json flag cannot be combined with --list." |
 | ui-ux-pro-max: `-s ui-ux-pro-max` | Installs the `.claude/skills/ui-ux-pro-max/SKILL.md` copy (lock `skillPath`), not `cli/assets/skills/`. |
+| Slice 12 (2026-12-15): `add -g <tree URL at c363ed38> -s write-spec -y`, then the same at `e8208f78` (`dzhng/skills` HEAD) | One folder, `~/.agents/skills/write-spec`; the lock entry's `ref` and `commit` both move to the second commit, `installedAt` kept. A re-add at a new commit is how a managed skill updates to a moved pin. |
+| Slice 12: `add -s review` at the pin, move `review` aside, then `update -g write-spec -y` | Only `write-spec` is checked: `review` stays missing (a bare `update -g -y` would reinstall it), and `write-spec` stays at its locked commit. The named form touches one skill. |
 
 ## Agents: does a parked skill disappear?
 
