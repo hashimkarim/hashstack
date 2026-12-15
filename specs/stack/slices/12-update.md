@@ -67,6 +67,9 @@ Tests are in `tests/update.test.ts`, one per owner kind:
 - Your own skill updates through one named `skills update`.
 - A plugin update re-parks a skill it brought back, and Claude's files stay
   untouched.
+- A connector's skill updates to the connector's pin.
+- Two picks that share a folder: the one in place updates, and its parked
+  partner keeps its own record.
 - `hashstack update` counts behind skills and updates none.
 
 `tests/explorer.test.ts` covers the panel action's id check.
@@ -75,9 +78,10 @@ Calls this slice made where the spec was silent:
 - **The CLI spelling is `skill update <id>`**, singular, as the seam names
   it. It sits beside `skills show <id>` and the read-only `skills
   [--behind]`.
-- **Behind** means the commit in the install record isn't the pin of the
-  source (manifest or connector) that offers the ref now. Parked rows can be
-  behind too. Inventory still doesn't load the manifest: `cli.ts` passes
+- **Behind** means the commit in the install record isn't the current pin of
+  the ref's source (manifest or connector). A show-all pick has its source's
+  pin, like an offer; the test for slice 10's shared folder caught that.
+  Parked rows can be behind too. Inventory still doesn't load the manifest: `cli.ts` passes
   `pins` and `tracked` into `scan`.
 - **Only global installs are covered.** Try's project installs live in
   installed.json `projects`, which apply never plans, so they don't show as
@@ -88,7 +92,8 @@ Calls this slice made where the spec was silent:
   recorded, and the row stays behind. A skill already at its pin runs
   nothing.
 - **A parked update** runs unpark, install, then park, all under one writer
-  lock. A failed install is parked again in a `finally`. A crash between the
+  lock. After a failed install it is parked again, and the install's error is
+  the one reported (unverified against a real failed `add`). A crash between the
   steps leaves the skill live. The next apply parks it again because it is
   managed and unselected, or a hand park, and a category's pick is never
   parked.
@@ -156,7 +161,7 @@ Visual review:
   capture time of the deleted skill.
 - **Two unprimed critiques ran.** Fixed from them:
   - "Update available" drawn in link blue looked clickable; it is now a chip
-    in the sheet and plain text in the fact.
+    in the table row and plain text in the sheet's Version fact.
   - The primary Update button competed with the Park note; all Update buttons
     are now outline.
   - Two Unpark/Update primaries side by side on parked rows.

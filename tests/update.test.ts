@@ -228,3 +228,42 @@ test("hashstack update counts the skills behind their pin and updates none of th
   assert.equal(json(RECORD(h)).skills["unslop:unslop"].ref, OLD);
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
 });
+
+test("two picks that share a folder: update moves the one in place, and its parked partner keeps its own record", () => {
+  const h = home();
+  ok(cli(h, ["sources", "open-design", "--all"]));
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  ok(cli(h, ["stack", "pick", "design", "open-design:frontend-design", "--add", "--yes"])); // Anthropic's is parked in the folder's slot
+  installedAt(h, "open-design:frontend-design", OLD);
+  installedAt(h, "anthropic-skills:frontend-design", OLD);
+  const { repo, ref: pin } = pinOf("open-design");
+  const live = rows(h).filter((r) => r.dir === "frontend-design" && r.state !== "parked");
+  assert.equal(live.length, 1);
+  assert.deepEqual(live[0].behind, { have: OLD, pin }, "the row is the pick in place");
+
+  clear(h);
+  assert.match(ok(cli(h, ["skill", "update", live[0].id, "--yes"])), /updated open-design:frontend-design/);
+  assert.deepEqual(npxCalls(h), [["-y", "skills@1.11.0", "add", treeUrl(repo, pin), "-g", "-s", "frontend-design", "-y"]]);
+  const record = json(RECORD(h)).skills;
+  assert.equal(record["open-design:frontend-design"].ref, pin);
+  assert.equal(record["anthropic-skills:frontend-design"].ref, OLD, "the parked partner isn't touched");
+  assert.equal(json(LOCK(h)).skills["frontend-design"].source, "nexu-io/open-design");
+  assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
+});
+
+test("a connector's skill updates to the connector's pin", () => {
+  const h = home();
+  ok(cli(h, ["connect", "android-agent-lab", "--yes"]));
+  const record = json(RECORD(h)).skills;
+  const ref = Object.keys(record).find((r) => r.startsWith("android-agent-lab:"))!;
+  installedAt(h, ref, OLD);
+  const r = rows(h).find((x) => x.owner.kind === "connector" && x.behind)!;
+  assert.equal(r.behind?.have, OLD);
+  clear(h);
+  ok(cli(h, ["skill", "update", r.id, "--yes"]));
+  const [call] = npxCalls(h);
+  assert.equal(call[3], treeUrl(record[ref].repo, r.behind!.pin));
+  assert.equal(call[2], "add");
+  assert.equal(json(RECORD(h)).skills[ref].ref, r.behind!.pin);
+  assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
+});

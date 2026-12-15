@@ -216,17 +216,25 @@ const ownersRecord = (all = managed(HOME)) => Object.fromEntries(Object.entries(
 const skillRows = (plugins: PluginPort = NO_PLUGINS) => {
   const cfg = loadStack(HOME);
   const { selected, connected } = owners(cfg);
-  const pins = Object.fromEntries(Object.entries(offers()).map(([ref, o]) => [ref, o.pin]));
+  const pins = Object.fromEntries(Object.entries(pinsOf(Object.keys(managed(HOME)))).map(([ref, o]) => [ref, o.pin]));
   const tracked = lockSources(lockOf(HOME, "global", process.env));
   return scan(HOME, { plugins, parked: listParked(HOME).map((m) => m.key), projects: projectDirs(HOME, cfg).dirs, installRecord: ownersRecord(), selected, connected, pins, tracked });
 };
 
-/** Every skill the manifest and the connectors offer, with the repo and commit it is pinned at now. */
-function offers(): Record<SkillRef, { repo: string; pin: string; name: string }> {
+/**
+ * The repo and commit each ref's source (manifest or connector) is pinned at
+ * now, and the skill's name. A show-all pick has its source's pin like an
+ * offer; a ref whose source is gone, or is manual, has none.
+ */
+function pinsOf(refs: SkillRef[]): Record<SkillRef, { repo: string; pin: string; name: string }> {
   const manifest = loadManifest(ROOT);
-  const sources: [string, Source][] = [...Object.entries(manifest.sources), ...Object.entries(loadConnectors(ROOT, manifest)).map(([id, c]): [string, Source] => [id, c.source])];
+  const connected = loadConnectors(ROOT, manifest);
   const out: Record<SkillRef, { repo: string; pin: string; name: string }> = {};
-  for (const [sid, s] of sources) if (s.kind === "skills-cli") for (const o of s.offer) out[refOf(sid, o.name)] = { repo: s.repo, pin: s.ref, name: o.name };
+  for (const ref of refs) {
+    const { source, name } = splitRef(ref);
+    const s = Object.hasOwn(manifest.sources, source) ? manifest.sources[source] : Object.hasOwn(connected, source) ? connected[source].source : undefined;
+    if (s?.kind === "skills-cli") out[ref] = { repo: s.repo, pin: s.ref, name };
+  }
   return out;
 }
 
@@ -655,8 +663,8 @@ async function cmdSkillUpdate(id: string | undefined, assumeYes: boolean) {
 
 /** A skill hashstack installed, to its source's pin now. A failed install leaves the record at the old commit, so it still shows as behind. */
 async function updateManaged(row: SkillRow, ref: SkillRef, assumeYes: boolean) {
-  const offer = offers()[ref];
-  if (!offer) throw new Error(`${ref} isn't offered by the manifest any more, so there's no pin to update it to`);
+  const offer = pinsOf([ref])[ref];
+  if (!offer) throw new Error(`${ref}'s source isn't in the manifest any more, so there's no pin to update it to`);
   const was = managed(HOME)[ref];
   if (was.ref === offer.pin && was.repo === offer.repo) return console.log(`ok      ${ref} is at its pin (${offer.pin.slice(0, 12)})`);
   const parked = row.state === "parked";
@@ -665,12 +673,23 @@ async function updateManaged(row: SkillRow, ref: SkillRef, assumeYes: boolean) {
   const release = acquireLock(HOME, `skill update ${row.id}`);
   try {
     if (parked) unpark(HOME, row.id, process.env, { plugins: claudePlugins });
+    let failed: unknown;
     try {
       const [landed] = install(HOME, { repo: offer.repo, ref: offer.pin, names: [offer.name], scope: was.scope }, spawnRunner, process.env, { stream: true });
       record(HOME, ref, { ...was, repo: offer.repo, ref: offer.pin, dir: landed.dir, installedAt: new Date().toISOString() });
-    } finally {
-      if (parked) park(HOME, recordKey(managed(HOME)[ref]), process.env, { plugins: claudePlugins }); // updated or not, it stays parked
+    } catch (e) {
+      failed = e;
     }
+    // Updated or not, a parked skill stays parked. A failed install's error is the one reported.
+    if (parked) {
+      try {
+        park(HOME, recordKey(managed(HOME)[ref]), process.env, { plugins: claudePlugins });
+      } catch (e) {
+        if (!failed) throw e;
+        console.error(`and parking it again failed: ${(e as Error).message}`);
+      }
+    }
+    if (failed) throw failed;
   } finally {
     release();
   }
