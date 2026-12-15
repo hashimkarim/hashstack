@@ -170,6 +170,10 @@ Visual review:
   - The pin repeated in the Version and Source facts.
   - Awkward "unpinned" wording.
 
+  A third unprimed pass, on the final set, raised one new in-scope point:
+  `skills update` in the Upstream fact is now set as code. Its other notes
+  repeat the items above.
+
   Left as they are, with the reason:
   - The Update confirm isn't destructive-styled (see above).
   - The source is named both by repo and by source id. The repo is what
