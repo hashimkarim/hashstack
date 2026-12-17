@@ -1285,6 +1285,8 @@ generated fixtures.
   exact cost from its stored copy. Compare used to give a disabled
   same-folder partner no cost; it now gives that partner its own cost,
   never the live partner's (`tests/stack-upstream.test.ts`).
+  A preset with no picks would sum to `{ value: 0, exact: true }`; no
+  shipped preset has none.
 - **Why:** D4. One rule for every view. A sum that skips an unknown pick
   would understate the cost under an "about".
 - **Alternative:** a sum over the known picks, marked not exact. Rejected
@@ -1371,5 +1373,8 @@ generated fixtures.
   own text never appears, so goldens are the same on every machine and
   nothing from disk leaks. The `offline` scenario seeds one cached
   SKILL.md, as an earlier read would have left it, so `show-cached`
-  shows a cached text and `show-uncached` shows `unavailable`.
+  shows a cached text and `show-uncached` shows `unavailable`. A 200
+  answer is kept whatever its content type (`Fetched.type` is not
+  checked): the allowlisted URLs only serve a file's bytes at a commit,
+  and the text is only ever shown as plain text.
 - **Slice:** 06. **Verdict:** taken.
