@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Logo } from "@/components/logo"
 import { CreditLink, Empty, Group, PanelHead } from "@/components/panels"
 import { api, plural, short } from "@/lib/hashstack"
-import type { AgentName, ListedRow, PluginListed, State } from "../../../src/contract.ts"
+import type { AgentName, ListedRow, PluginListed, SkillShown, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 import { usePanel, type Ask } from "@/lib/panel"
 import { cn } from "@/lib/utils"
@@ -46,7 +46,6 @@ const READERS: AgentName[] = ["claude", "codex", "gemini", "agy", "cursor"]
 const OWNER_KINDS = Object.keys(WORDS.owner) as ListedRow["owner"]["kind"][]
 const STATES = Object.keys(WORDS.state) as ListedRow["state"][]
 const ALL = "all"
-const live = (r: ListedRow) => r.state !== "disabled" && r.state !== "missing"
 /** The agent folder a row sits in, short: ".claude" for ~/.claude/skills/x. */
 const home = (r: ListedRow) =>
   r.where.path ? r.where.pathDisplay.slice(0, r.where.pathDisplay.lastIndexOf("/")).replace(/^~\//, "").replace(/\/skills$/, "") : "the disabled store"
@@ -116,31 +115,31 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-type Text = { id: string; text: string; cut: string | null } | { id: string; error: string }
+type Text = { id: string; shown: SkillShown } | { id: string; error: string }
 
-/** The row's SKILL.md, fetched as plain text and shown in a <pre>: never rendered as HTML or markdown. */
+/** The row's SKILL.md (`skills show --json`), shown as plain text in a <pre>: never rendered as HTML or markdown. A disabled skill reads from hashstack's store. */
 function Reader({ r }: { r: ListedRow }) {
   const [text, setText] = useState<Text | null>(null)
   useEffect(() => {
-    if (!live(r)) return
     let on = true
     api(`/api/skill?id=${r.id}`).then(
-      async (res) => on && setText({ id: r.id, text: await res.text(), cut: res.headers.get("x-hashstack-truncated") }),
+      async (res) => on && setText({ id: r.id, shown: (await res.json()) as SkillShown }),
       (e: Error) => on && setText({ id: r.id, error: e.message }),
     )
     return () => {
       on = false
     }
   }, [r])
-  if (!live(r)) return <p className="text-muted-foreground">{r.state === "disabled" ? "Disabled: enable it to read it." : "Its link is broken, so there's nothing to read."}</p>
   if (!text || text.id !== r.id) return <p className="text-muted-foreground">Loading…</p>
   if ("error" in text) return <p className="text-destructive">{text.error}</p>
+  const t = text.shown.text
+  if ("unavailable" in t) return <p className="text-muted-foreground">{t.unavailable}</p>
   return (
     <>
       <pre id="skill-text" className="max-h-[28rem] overflow-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
-        {text.text}
+        {t.text}
       </pre>
-      {text.cut && <p className="text-xs text-muted-foreground">Showing the first 256 KB of {Number(text.cut).toLocaleString("en")} bytes.</p>}
+      {t.truncated && <p className="text-xs text-muted-foreground">Showing the first 256 KB of {t.bytes.toLocaleString("en")} bytes.</p>}
     </>
   )
 }

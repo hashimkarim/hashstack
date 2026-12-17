@@ -97,8 +97,39 @@ export type ListedRow = Omit<SkillRow, "where"> & {
 };
 /** One row of `plugin list --json`. `enabled` is "unknown" when `claude` couldn't answer. */
 export type PluginListed = { id: string; version: string; enabled: boolean | "unknown"; disableRefused?: string };
-/** `skills show <id> --json`. */
-export type SkillText = { id: string; text: string; bytes: number; truncated: boolean };
+
+// ---------------------------------------------------------------- describe (skills show)
+
+/** A token figure: exact from SKILL.md frontmatter on disk, disabled or cached; else an estimate ("about") from the listing description. Null when neither is known. */
+export type Tokens = { value: number; exact: boolean } | null;
+/** A skill that says nearly the same thing (slice 09 fills it). */
+export type Similar = { ref: SkillRef | null; id: string | null; name: string };
+/** What the details view shows about any skill: on disk, disabled, or only offered (src/describe.ts). */
+export type SkillDescription = {
+  name: string;
+  ref: SkillRef | null;
+  /** The inventory row id when it is on disk or disabled. */
+  id: string | null;
+  state: SkillRow["state"] | "notInstalled";
+  /** Its own description: the frontmatter on disk, of the disabled copy or of the cached SKILL.md at the pin, else the cached listing at the pin. */
+  own: string | null;
+  ownFrom: "disk" | "disabled" | "cache" | "listing" | null;
+  /** The curated summary for this repo at its pin, if one exists. */
+  summary: string | null;
+  tokens: Tokens;
+  licence: string | null;
+  credit: string | null;
+  /** The source's pin; `checked` is the date of the newest preset check at that commit. */
+  testedVersion: { repo: string; commit: string; checked: string | null } | null;
+  readers: { agent: AgentName; label: string; confidence: Confidence }[];
+  similar: Similar[];
+  /** What the details view may offer. */
+  actions: ActionId[];
+};
+/** A SKILL.md as plain text, never rendered as HTML anywhere. `bytes` is the whole file's size; past 256 KB the text is cut and `truncated` set. */
+export type SkillText = { name: string; text: string; from: "disk" | "disabled" | "cache" | "fetched"; bytes: number; truncated: boolean };
+/** `skills show <id|ref> --json`. */
+export type SkillShown = { description: SkillDescription; text: SkillText | { unavailable: string } };
 
 // ---------------------------------------------------------------- steps
 
@@ -144,14 +175,25 @@ export type Steps = {
 
 /** Where one card skill stands on disk. */
 export type SkillState = "enabled" | "disabled" | "outsideHashstack" | "notInstalled";
-/** `curated: false`: a current pick from the source's whole listing (everything this source offers). */
-export type CardSkill = { ref: SkillRef; name: string; dir: string; licence: string; credit: string; state: SkillState; curated: boolean };
-/** A source as a card shows it: credit, licence, needs, and each offered skill with where it stands. */
+/**
+ * `curated: false`: a current pick from the source's whole listing (everything this source offers).
+ * `id`, `description`, `tokens` and `updateAvailable` come from the disk and the cached listing only, through src/describe.ts.
+ */
+export type CardSkill = {
+  ref: SkillRef; name: string; dir: string; licence: string; credit: string; state: SkillState; curated: boolean;
+  /** The inventory row id when on disk or disabled: the join key to the details view. */
+  id: string | null;
+  description: string | null;
+  summary: string | null;
+  tokens: Tokens;
+  updateAvailable: { have: string; pin: string } | null;
+};
+/** A source as a card shows it: credit, licence, needs, and each offered skill with where it stands. `listing`: whether its listing at the pin is cached. */
 export type CardSource =
-  | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[] }
-  | { id: string; kind: "manual"; url: string; note: string; credit: string; licence: string | null; requires: Requirement[] };
-/** `requires`: the union over the preset's sources, by label. */
-export type Preset = { id: string; title: string; about: string; recommended: boolean; picks: SkillRef[]; manual: string[]; check: Check | null; requires: Requirement[] };
+  | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[]; listing: "cached" | "notCached" }
+  | { id: string; kind: "manual"; url: string; note: string; credit: string; licence: string | null; requires: Requirement[]; listing: null };
+/** `requires`: the union over the preset's sources, by label. `tokens`: the sum of its picks' tokens. */
+export type Preset = { id: string; title: string; about: string; recommended: boolean; picks: SkillRef[]; manual: string[]; check: Check | null; requires: Requirement[]; tokens: Tokens };
 export type Category = {
   id: string;
   title: string;
@@ -276,9 +318,9 @@ export type Compared = {
     id: string;
     title: string;
     recommended: boolean;
-    skills: { ref: SkillRef; name: string; licence: string; credit: string; tokens: number | null }[];
+    skills: { ref: SkillRef; name: string; licence: string; credit: string; tokens: Tokens }[];
     count: number;
-    tokens: { known: number; unknown: number };
+    tokens: Tokens;
     requires: Requirement[];
     manual: string[];
     check: Check | null;

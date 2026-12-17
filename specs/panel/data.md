@@ -125,7 +125,7 @@ type CardSkill = {
   ref: SkillRef; name: string; dir: string; licence: string; credit: string; curated: boolean;
   state: "enabled" | "disabled" | "outsideHashstack" | "notInstalled";
   id: string | null;                    // the inventory row id when on disk or disabled: the join key to the details view
-  description: string | null;           // own description: disk frontmatter, else the cached listing at the pin, else null
+  description: string | null;           // own description: frontmatter on disk, disabled or cached at the pin, else the cached listing at the pin, else null
   summary: string | null;               // curated summary for this repo@pin, if one exists
   tokens: Tokens;
   updateAvailable: { have: string; pin: string } | null;
@@ -154,7 +154,10 @@ is the parallel list `projectsDisplay` (same order). This replaces the
 web `tilde()` copy.
 
 `compare <category> --json` presets carry `tokens: Tokens`, the same sum
-as `PresetView.tokens`; the old `{ known, unknown }` shape goes (06).
+as `PresetView.tokens`, and each of their `skills[].tokens` is the
+skill's `tokensFor()` value; the old `{ known, unknown }` shape and the
+per-skill `number | null` go (06). A sum is `null` when any pick has no
+figure, and exact only when every pick is exact.
 
 ## Steps: `src/steps.ts`
 
@@ -416,7 +419,7 @@ offer or a listed skill at the pin, installed or not.
 type SkillDescription = {
   name: string; ref: SkillRef | null; id: string | null;
   state: SkillRow["state"] | "notInstalled";
-  own: string | null; ownFrom: "disk" | "disabled" | "listing" | null;
+  own: string | null; ownFrom: "disk" | "disabled" | "cache" | "listing" | null;
   summary: string | null;
   tokens: Tokens;
   licence: string | null; credit: string | null;
@@ -434,7 +437,8 @@ type SkillText = {
 ```
 
 `src/describe.ts` also exports two sync functions, `own(…)` (a skill's own
-description: disk frontmatter, else the cached listing at the pin) and
+description: the frontmatter on disk, of the disabled copy or of the
+cached SKILL.md at the pin, else the cached listing at the pin) and
 `tokensFor(…)` (a `Tokens` value), built on `frontmatter()` and
 `tokensOf()` from `src/inventory.ts`. `cardSource` (which builds each
 `CardSkill`), `PresetView.tokens` and `compare --json` call them, so there
@@ -505,17 +509,25 @@ type Fetcher = (url: string) => Promise<{ status: number; type: string; text: st
 - Tests point the base at a loopback fixture server
   (`HASHSTACK_FETCH_BASE=http://127.0.0.1:<port>`); the override accepts
   loopback only. `tests/fetch.test.ts` proves no request leaves loopback.
-- No auth header, no token. The tree call is used only for skills outside
-  the curated offers ("Everything this source offers"), once per
-  repo@commit, cached.
+- No auth header, no token, no redirects, a time limit. The tree call is
+  used only for skills outside the curated offers ("Everything this
+  source offers"), once per repo@commit, cached.
+- A non-curated name's candidates are the tree's SKILL.md files in a
+  folder named like the skill; each is fetched and kept when its
+  frontmatter name is the skill's. One candidate, or several with the
+  same blob sha, is served; copies that differ read `unavailable`: which
+  one installs is the skills CLI's call (B05a1-1, B06-2). A truncated
+  tree reads `unavailable` too.
+- `unavailable` is a fixed sentence per cause; it never carries an
+  error's own text.
 
 ## Cache paths (all under `~/.cache/hashstack/`, beside the existing `upstream/`)
 
 | Path | Holds | Written by |
 |---|---|---|
 | `upstream/<owner>__<repo>@<sha>.json` | the listing (exists today) | `src/upstream.ts` |
-| `skill-md/<owner>__<repo>@<sha>/<name>.md` | SKILL.md text at the pin, 256 KB cap | `src/describe.ts` |
-| `trees/<owner>__<repo>@<sha>.json` | name → path for non-curated skills | `src/describe.ts` |
+| `skill-md/<owner>__<repo>@<sha>/<encodeURIComponent(name)>.md` | SKILL.md text at the pin; a text over the 256 KB cap is never cached | `src/describe.ts` |
+| `trees/<owner>__<repo>@<sha>.json` | the tree's SKILL.md paths → blob sha, for non-curated skills | `src/describe.ts` |
 
 Cache writes are atomic (`writeJson` or the same `.part` and rename for
 text). A cache entry is keyed by commit, so it never goes stale.

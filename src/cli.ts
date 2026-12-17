@@ -10,7 +10,7 @@
  * profile show, rules show and update --check are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -19,7 +19,9 @@ import { catalog, type AgentSpec } from "./agents.ts";
 import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, NEVER_RESTORED, readStack, removeProfile, restore, restorePlan, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
-import type { ActionId, AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesState, RulesText, SkillRow, SkillText, State, Step, Steps, UpdateCheck } from "./contract.ts";
+import type { ActionId, AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesState, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
+import { describe, text as skillText, TEXT_LIMIT } from "./describe.ts";
+import { fetcher } from "./fetch.ts";
 import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
 import { COMMIT, offerOf, refOf, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
@@ -458,33 +460,29 @@ function cmdSkills(rest: string[]) {
   }
 }
 
-/** The most of a SKILL.md that `skills show` prints, and the panel's reader shows. */
-const SHOW_LIMIT = 256 * 1024;
-
-/** `skills show <id>`: one live skill's SKILL.md, looked up by id in a fresh scan, read up to SHOW_LIMIT bytes. */
-function cmdSkillShow(id: string | undefined, json: boolean) {
+/**
+ * `skills show <id|ref>`: any skill, on disk, disabled or only offered: its
+ * description, token figure and tested version, then its SKILL.md as plain
+ * text (src/describe.ts). Fetches at most once per skill and pin.
+ */
+async function cmdSkillShow(idOrRef: string | undefined, json: boolean) {
   try {
-    if (!id || !DISABLED_ID.test(id)) throw new Error("usage: hashstack skills show <id>   (an id from hashstack skills)");
-    const row = skillRows(claudePlugins).find((r) => r.id === id);
-    if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
-    if (row.state === "disabled") throw new Error(`${row.name} is disabled; enable it to read it`);
-    if (row.state === "missing") throw new Error(`${row.name} is a broken link`);
-    const fd = openSync(join(row.where.path, "SKILL.md"), "r");
-    let buf: Buffer;
-    let bytes: number;
-    try {
-      bytes = fstatSync(fd).size;
-      buf = Buffer.alloc(Math.min(bytes, SHOW_LIMIT));
-      buf = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0));
-    } finally {
-      closeSync(fd);
-    }
-    const truncated = bytes > buf.length;
-    // A cut can split a multibyte character; drop the half character it leaves.
-    const text = truncated ? buf.toString("utf8").replace(/\uFFFD$/, "") : buf.toString("utf8");
-    if (json) return console.log(JSON.stringify({ id, text, bytes, truncated } satisfies SkillText));
-    process.stdout.write(text);
-    if (truncated) console.error(`\n(cut at ${SHOW_LIMIT / 1024} KB of ${bytes} bytes)`);
+    if (!idOrRef) throw new Error("usage: hashstack skills show <id|ref> [--json]   (an id from hashstack skills, or a ref like anthropic-skills:frontend-design)");
+    const read = stackRead(loadStack(HOME), claudePlugins);
+    const text = await skillText(read, idOrRef, fetcher()); // first: a text it fetches is cached, so the description reads it
+    const description = describe(read, idOrRef);
+    if (json) return console.log(JSON.stringify({ description, text } satisfies SkillShown, null, 2));
+    const d = description;
+    console.log(`${d.name}${d.ref ? `  (${d.ref})` : ""}  ${d.state === "notInstalled" ? WORDS.card.notInstalled : WORDS.state[d.state]}`);
+    if (d.own) console.log(d.own);
+    if (d.summary) console.log(`summary: ${d.summary}`);
+    if (d.tokens) console.log(`${d.tokens.exact ? "" : "about "}${d.tokens.value} tokens loaded into every session`);
+    if (d.testedVersion) console.log(`tested version: ${d.testedVersion.repo} at ${d.testedVersion.commit.slice(0, 12)}${d.testedVersion.checked ? `, checked ${d.testedVersion.checked}` : ""}`);
+    if (d.licence) console.log(`licence: ${d.licence}`);
+    console.log("");
+    if ("unavailable" in text) return console.log(`(no SKILL.md to show: ${text.unavailable})`);
+    process.stdout.write(text.text);
+    if (text.truncated) console.error(`\n(cut at ${TEXT_LIMIT / 1024} KB of ${text.bytes} bytes)`);
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;
@@ -1220,7 +1218,7 @@ function cmdCompare(rest: string[]) {
       const current = typeof cmp.current === "object" && cmp.current.preset === p.id;
       console.log(`${p.title}${p.recommended ? " (recommended)" : ""}${current ? "  [your choice]" : ""}`);
       console.log(`  skills    ${p.skills.map((x) => x.ref).join(", ") || "none"}${p.manual.length ? `  (+ by hand: ${p.manual.join(", ")})` : ""}`);
-      console.log(`  tokens    ${p.tokens.unknown === p.count ? "unknown until installed" : `~${p.tokens.known}${p.tokens.unknown ? `, plus ${p.tokens.unknown} not on disk, cost unknown` : ""}`}`);
+      console.log(`  tokens    ${p.tokens ? `${p.tokens.exact ? "" : "about "}${p.tokens.value}` : "unknown until installed or listed"}`);
       if (p.requires.length) console.log(`  needs     ${p.requires.map((r) => r.label).join("; ")}`);
       if (p.skills.length) console.log(`  licence   ${[...new Set(p.skills.map((x) => x.licence))].join(", ")}`);
       if (p.check) console.log(`  checked   ${p.check.date} at ${Object.entries(p.check.commits).map(([sid, sha]) => `${sid}@${sha.slice(0, 7)}`).join(", ")}: ${p.check.note}`);
@@ -1580,7 +1578,8 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
          [--agent a] [--owner o] [--state s] [--duplicates] [--updates]
                            every skill any agent can see (read-only): --search matches
                            names and descriptions, --state disabled lists disabled skills
-  skills show <id> [--json]  print one skill's SKILL.md (read-only)
+  skills show <id|ref> [--json]  any skill's description, tokens and SKILL.md, installed
+                           or not (read-only; fetches an uninstalled one once)
   skill update <id>        update one skill: hashstack's to its tested version (--updates lists them),
                            yours through skills update, a plugin's through claude plugin update
   skill update --all       update every skill hashstack installed to its tested version

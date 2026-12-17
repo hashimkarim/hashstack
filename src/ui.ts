@@ -23,6 +23,7 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { actionOf } from "./actions.ts";
 import { DISABLED_ID } from "./disable.ts";
+import { MANIFEST_ID, SKILL_NAME, splitRef } from "./manifest.ts";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
@@ -158,14 +159,14 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         return send(res, 200, JSON.stringify({ skills: JSON.parse(skills.stdout), plugins: JSON.parse(plugins.stdout) }), "application/json");
       }
       if (req.method === "GET" && path === "/api/skill") {
-        // Plain text, never HTML; errors are fixed strings, so nothing read from disk leaks through them.
-        const id = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("id") ?? "";
-        if (!DISABLED_ID.test(id)) return send(res, 400, "unknown skill\n");
-        const { stdout, code } = await runCli(["skills", "show", id, "--json"]);
-        if (code !== 0) return send(res, 404, "no readable SKILL.md for that id\n");
-        const shown = JSON.parse(stdout) as { text: string; bytes: number; truncated: boolean };
-        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/plain; charset=utf-8", ...(shown.truncated ? { "x-hashstack-truncated": String(shown.bytes) } : {}) });
-        return res.end(shown.text);
+        // `skills show --json` as is: SKILL.md travels as a JSON string, never as HTML; errors are fixed strings, so nothing read from disk leaks through them.
+        const q = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
+        const id = q.get("id");
+        const ref = q.get("ref");
+        const which = id !== null && ref === null && DISABLED_ID.test(id) ? id : ref !== null && id === null && ref.includes(":") && MANIFEST_ID.test(splitRef(ref).source) && SKILL_NAME.test(splitRef(ref).name) ? ref : undefined;
+        if (!which) return send(res, 400, "unknown skill\n");
+        const { stdout, code } = await runCli(["skills", "show", which, "--json"]);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 404, "no such skill\n");
       }
       if (req.method === "GET" && path === "/api/agents") {
         const { out, code } = await runCli(["agents", "--json"]);

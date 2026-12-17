@@ -14,7 +14,10 @@
           "name": "frontend-design",
           "licence": "Apache-2.0 (per skill)",
           "credit": "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills",
-          "tokens": null
+          "tokens": {
+            "value": 21,
+            "exact": true
+          }
         },
         {
           "ref": "unslop:unslop",
@@ -25,10 +28,7 @@
         }
       ],
       "count": 2,
-      "tokens": {
-        "known": 0,
-        "unknown": 2
-      },
+      "tokens": null,
       "requires": [],
       "manual": [],
       "check": {
@@ -62,10 +62,7 @@
         }
       ],
       "count": 2,
-      "tokens": {
-        "known": 0,
-        "unknown": 2
-      },
+      "tokens": null,
       "requires": [],
       "manual": [],
       "check": {
@@ -91,10 +88,7 @@
         }
       ],
       "count": 1,
-      "tokens": {
-        "known": 0,
-        "unknown": 1
-      },
+      "tokens": null,
       "requires": [
         {
           "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
@@ -130,10 +124,7 @@
         }
       ],
       "count": 1,
-      "tokens": {
-        "known": 0,
-        "unknown": 1
-      },
+      "tokens": null,
       "requires": [
         {
           "label": "Python 3 on PATH",
@@ -204,10 +195,7 @@
         }
       ],
       "count": 6,
-      "tokens": {
-        "known": 0,
-        "unknown": 6
-      },
+      "tokens": null,
       "requires": [
         {
           "label": "The Stitch MCP server and a Stitch API key, set up in your agent",

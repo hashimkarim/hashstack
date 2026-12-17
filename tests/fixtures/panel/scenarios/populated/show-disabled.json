@@ -1,0 +1,31 @@
+{
+  "description": {
+    "name": "release-notes",
+    "ref": null,
+    "id": "29c104deca02",
+    "state": "disabled",
+    "own": "Draft release notes from merged pull requests.",
+    "ownFrom": "disabled",
+    "summary": null,
+    "tokens": {
+      "value": 20,
+      "exact": true
+    },
+    "licence": null,
+    "credit": null,
+    "testedVersion": null,
+    "readers": [],
+    "similar": [],
+    "actions": [
+      "changes-apply",
+      "skill-remove"
+    ]
+  },
+  "text": {
+    "name": "release-notes",
+    "text": "---\nname: release-notes\ndescription: Draft release notes from merged pull requests.\n---\n\nThe release-notes skill.\n",
+    "from": "disabled",
+    "bytes": 114,
+    "truncated": false
+  }
+}

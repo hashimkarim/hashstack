@@ -110,30 +110,39 @@ test("the skills list is the CLI's, with every plugin and why a plugin skill can
   assert.deepEqual(plugins.map((p) => [p.id, p.enabled, Boolean(p.disableRefused)]), [[PLUGIN, true, false], [INLINE, true, true]]);
 });
 
-test("a skill's SKILL.md is served as plain text by id; paths and unknown ids are refused with fixed messages", async () => {
+test("a skill's SKILL.md is served as JSON text by id or ref; paths and unknown ids are refused with fixed messages", async () => {
   const notes = (await rows("release-notes")).find((r) => r.where.path.includes(".claude"))!;
   const r = await call(`/api/skill?id=${notes.id}`);
   assert.equal(r.status, 200);
-  assert.equal(r.headers["content-type"], "text/plain; charset=utf-8");
-  assert.equal(r.body, read(join(HOME, ".claude", "skills", "release-notes", "SKILL.md")));
-  assert.equal(r.headers["x-hashstack-truncated"], undefined);
+  assert.equal(r.headers["content-type"], "application/json");
+  const shown = JSON.parse(r.body);
+  assert.deepEqual(shown.text, { name: "release-notes", text: read(join(HOME, ".claude", "skills", "release-notes", "SKILL.md")), from: "disk", bytes: Buffer.byteLength(read(join(HOME, ".claude", "skills", "release-notes", "SKILL.md"))), truncated: false });
+  assert.equal(shown.description.own, "Draft release notes from merged pull requests.");
   // The CSP is the panel's, unchanged.
   assert.match(String(r.headers["content-security-policy"]), /default-src 'none'; script-src 'self'; style-src 'self';/);
+  // A ref reads an offered skill before it is installed; offline here, so its text is unavailable, in a fixed sentence.
+  const offer = JSON.parse((await call("/api/skill?ref=anthropic-skills:frontend-design")).body);
+  assert.equal(offer.description.state, "notInstalled");
+  assert.match(offer.text.unavailable, /^Couldn't reach GitHub/);
 
-  for (const id of ["../../etc/passwd", "claude:release-notes", join(HOME, ".claude", "skills", "sql-review"), "0123456789abc", ""]) {
-    const bad = await call(`/api/skill?id=${encodeURIComponent(id)}`);
-    assert.deepEqual([bad.status, bad.body], [400, "unknown skill\n"], id);
+  for (const q of ["id=../../etc/passwd", "id=claude:release-notes", `id=${encodeURIComponent(join(HOME, ".claude", "skills", "sql-review"))}`, "id=0123456789abc", "id=", "ref=--json", "ref=frontend-design", "ref=../x:y", `id=${notes.id}&ref=anthropic-skills:frontend-design`, ""]) {
+    const bad = await call(`/api/skill?${q}`);
+    assert.deepEqual([bad.status, bad.body], [400, "unknown skill\n"], q);
   }
-  const stale = await call("/api/skill?id=0123456789ab");
-  assert.deepEqual([stale.status, stale.body], [404, "no readable SKILL.md for that id\n"]);
+  for (const q of ["id=0123456789ab", "ref=nope:frontend-design"]) {
+    const stale = await call(`/api/skill?${q}`);
+    assert.deepEqual([stale.status, stale.body], [404, "no such skill\n"], q);
+  }
 });
 
-test("an oversized SKILL.md is cut at 256 KB on a character boundary, and the header says how big it is", async () => {
+test("an oversized SKILL.md is cut at 256 KB on a character boundary, and says how big it is", async () => {
   const r = await call(`/api/skill?id=${(await one("big")).id}`);
   assert.equal(r.status, 200);
-  assert.equal(r.headers["x-hashstack-truncated"], String(Buffer.byteLength(BIG)));
-  assert.ok(Buffer.byteLength(r.body) <= 256 * 1024 && Buffer.byteLength(r.body) > 256 * 1024 - 3);
-  assert.ok(BIG.startsWith(r.body), "the text is the file's first 256 KB, with no character mangled");
+  const { text } = JSON.parse(r.body);
+  assert.equal(text.truncated, true);
+  assert.equal(text.bytes, Buffer.byteLength(BIG));
+  assert.ok(Buffer.byteLength(text.text) <= 256 * 1024 && Buffer.byteLength(text.text) > 256 * 1024 - 3);
+  assert.ok(BIG.startsWith(text.text), "the text is the file's first 256 KB, with no character mangled");
 });
 
 test("explorer actions take ids only, never addresses or paths", async () => {
@@ -157,12 +166,14 @@ test("explorer actions take ids only, never addresses or paths", async () => {
   await refused({ action: "skill-disable", id: "0123456789ab" }, /no skill with id 0123456789ab/);
 });
 
-test("disable and enable from the panel: the row's state follows, the reader refuses a disabled skill, and apply has nothing to do", async () => {
+test("disable and enable from the panel: the row's state follows, the reader reads a disabled skill from the store, and apply has nothing to do", async () => {
   const { id } = await one("sql-review");
+  const before = read(join(HOME, ".claude", "skills", "sql-review", "SKILL.md"));
   assert.equal(await act({ action: "skill-disable", id }), 0);
   assert.equal((await one("sql-review")).state, "disabled");
   const r = await call(`/api/skill?id=${id}`);
-  assert.deepEqual([r.status, r.body], [404, "no readable SKILL.md for that id\n"], "nothing from disk in the error");
+  assert.equal(r.status, 200);
+  assert.deepEqual([JSON.parse(r.body).text.text, JSON.parse(r.body).text.from], [before, "disabled"]);
   const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });
   assert.deepEqual(JSON.parse(plan.body).steps, []);
   assert.equal(await act({ action: "skill-enable", id }), 0);

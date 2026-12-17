@@ -166,6 +166,11 @@ function linksTo(base: string, origin: string): { path: string; target: string }
 const readMeta = <T = DisabledMeta>(p: string): T | null => (existsSync(p) ? parseJson(readFileSync(p, "utf8"), p) : null);
 /** Where a disabled entry keeps its files: `files/<the moved folder, link or file>`. */
 const storedOf = (dir: string, meta: DisabledMeta) => join(dir, "files", "plugin" in meta.key ? basename(meta.origin) : meta.key.name);
+/** A disabled entry's SKILL.md in the store: the moved file itself, or the one inside the moved folder or link. */
+export const storedSkillMd = (home: string, meta: DisabledMeta) => {
+  const stored = storedOf(join(disabledStore(home), meta.disabledId), meta);
+  return meta.entry === "file" ? stored : join(stored, "SKILL.md");
+};
 /** A swap in progress keeps the incoming entry beside the outgoing one until it is finished. */
 const incomingOf = (slot: string) => join(slot, "incoming.json");
 const notMidSwap = (slot: string) => {

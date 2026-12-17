@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { record as remember } from "../src/install-record.ts";
-import { disable, disabledStatus, readDisabledStore, swap, enable } from "../src/disable.ts";
+import { disable, disabledStatus, disabledStore, readDisabledStore, swap, enable } from "../src/disable.ts";
+import { frontmatter, tokensOf } from "../src/inventory.ts";
 import { install } from "../src/skills-cli.ts";
 import { checkProjectDir, configPath } from "../src/stack-config.ts";
 import { CLI, ROOT, fakeBin, fakeRunner, isolatedEnv, tempHome } from "./helpers.ts";
@@ -105,11 +106,15 @@ test("two picks for one folder swap through apply, offline, each apply leaving n
   clean();
   const states = () => Object.fromEntries(design(h).sources.flatMap((s: { skills?: { ref: string; state: string }[] }) => s.skills ?? []).filter((s: { ref: string }) => s.ref.endsWith(":frontend-design")).map((s: { ref: string; state: string }) => [s.ref, s.state]));
   assert.deepEqual(states(), { "anthropic-skills:frontend-design": "disabled", "open-design:frontend-design": "enabled" });
-  // The live folder is open-design's: skills lists it as that pick, and compare doesn't give the disabled partner its cost.
-  const rows = JSON.parse(ok(cli(h, ["skills", "--json"]))) as { dir: string; state: string; owner: { ref?: string } }[];
-  assert.equal(rows.find((r) => r.dir === "frontend-design" && r.state !== "disabled")?.owner.ref, "open-design:frontend-design");
+  // The live folder is open-design's: skills lists it as that pick, and compare gives the disabled partner its own cost, from its disabled copy.
+  const rows = JSON.parse(ok(cli(h, ["skills", "--json"]))) as { dir: string; state: string; tokens: number; owner: { ref?: string } }[];
+  const live = rows.find((r) => r.dir === "frontend-design" && r.state !== "disabled")!;
+  assert.equal(live.owner.ref, "open-design:frontend-design");
   const cmp = JSON.parse(ok(cli(h, ["compare", "design", "frontend-design-unslop", "--json"])));
-  assert.equal(cmp.presets[0].skills.find((x: { ref: string }) => x.ref === "anthropic-skills:frontend-design").tokens, null);
+  const slot = readdirSync(disabledStore(h)).find((id) => existsSync(join(disabledStore(h), id, "files", "frontend-design", "SKILL.md")))!;
+  const stored = frontmatter(read(join(disabledStore(h), slot, "files", "frontend-design", "SKILL.md"))).block;
+  assert.deepEqual(cmp.presets[0].skills.find((x: { ref: string }) => x.ref === "anthropic-skills:frontend-design").tokens, { value: tokensOf(Buffer.byteLength(stored)), exact: true });
+  assert.notEqual(tokensOf(Buffer.byteLength(stored)), live.tokens, "not the live partner's cost");
 
   // Back: a swap, with no skills CLI run.
   const calls = npxCalls(h).length;
@@ -159,8 +164,8 @@ test("compare gives each preset's skills, count, cost, needs, licence, check and
   assert.deepEqual(cmp.presets.map((p: { id: string }) => p.id), ["frontend-design-unslop", "stitch"]);
   const [mine, stitch] = cmp.presets;
   assert.equal(mine.count, 2);
-  assert.ok(mine.tokens.known > 0 && mine.tokens.unknown === 0, "installed skills have a known cost");
-  assert.deepEqual(stitch.tokens, { known: 0, unknown: stitch.count }, "skills not on disk count as unknown");
+  assert.ok(mine.tokens.value > 0 && mine.tokens.exact, "installed skills have an exact cost");
+  assert.equal(stitch.tokens, null, "skills neither on disk nor listed have no figure");
   assert.match(stitch.requires[0].label, /Stitch MCP server/);
   assert.equal(stitch.skills[0].licence, "Apache-2.0");
   assert.match(stitch.check.date, /^\d{4}-\d{2}-\d{2}$/);

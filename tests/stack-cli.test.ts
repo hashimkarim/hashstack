@@ -138,10 +138,15 @@ test("stack --json carries each card: presets with checks, sources with credit, 
   assert.match(stitch.requires[0].label, /Stitch MCP server/);
   assert.equal(stitch.requires[0].value, undefined);
   const skill = (id: string, name: string) => design().sources.find((x: { id: string }) => x.id === id).skills.find((x: { name: string }) => x.name === name);
-  assert.deepEqual(skill("anthropic-skills", "frontend-design"), {
+  const fd = skill("anthropic-skills", "frontend-design");
+  assert.deepEqual(fd, {
     ref: "anthropic-skills:frontend-design", name: "frontend-design", dir: "frontend-design",
     licence: "Apache-2.0 (per skill)", credit: "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills", state: "enabled", curated: true,
+    id: idOf({ root: "agents", name: "frontend-design" }), description: fd.description, summary: null, tokens: fd.tokens, updateAvailable: null,
   });
+  assert.match(fd.description, /design-judgment/, "its own description, from the SKILL.md on disk");
+  assert.equal(fd.tokens.exact, true);
+  assert.ok(d.sources.every((x: { listing: string }) => x.listing === "notCached"), "no listing is cached");
   assert.equal(skill("stitch", "stitch::generate-design").dir, "stitch-generate-design");
   assert.equal(skill("open-design", "design-brief").state, "notInstalled");
   assert.equal(d.listed[0].title, "Open Design app");
@@ -151,8 +156,30 @@ test("stack --json carries each card: presets with checks, sources with credit, 
   const hardware = JSON.parse(ok(cli(h, ["stack", "--json"]))).categories.find((c: { id: string }) => c.id === "hardware");
   const manual = hardware.sources.find((x: { kind: string }) => x.kind === "manual");
   assert.equal(manual.id, "embedded-debugger-mcp");
+  assert.equal(manual.listing, null, "a manual source has no listing");
   assert.match(manual.url, /^https:\/\//);
   assert.ok(manual.note);
+});
+
+test("a card skill, its preset and compare --json report the same tokens", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"])); // installed: exact
+  ok(cli(h, ["sources", "stitch", "--all"])); // listed only: an estimate
+  type Tokens = { value: number; exact: boolean } | null;
+  const design = JSON.parse(ok(cli(h, ["status", "--json"]))).stack.categories.find((c: { id: string }) => c.id === "design");
+  const card = new Map<string, Tokens>(design.sources.flatMap((s: { skills?: { ref: string; tokens: Tokens }[] }) => (s.skills ?? []).map((x) => [x.ref, x.tokens])));
+  const cmp = JSON.parse(ok(cli(h, ["compare", "design", "--json"])));
+  const sum = (all: Tokens[]): Tokens => (all.some((t) => t === null) ? null : { value: all.reduce((n, t) => n + t!.value, 0), exact: all.every((t) => t!.exact) });
+  for (const preset of design.presets as { id: string; picks: string[]; tokens: Tokens }[]) {
+    assert.deepEqual(preset.tokens, sum(preset.picks.map((r) => card.get(r)!)), `${preset.id}: the preset is the sum of its card skills`);
+    const compared = cmp.presets.find((x: { id: string }) => x.id === preset.id);
+    assert.deepEqual(compared.tokens, preset.tokens, `${preset.id}: compare says the same`);
+    for (const x of compared.skills as { ref: string; tokens: Tokens }[]) assert.deepEqual(x.tokens, card.get(x.ref), x.ref);
+  }
+  const byId = (id: string) => design.presets.find((x: { id: string }) => x.id === id).tokens;
+  assert.equal(byId("frontend-design-unslop").exact, true);
+  assert.equal(byId("stitch").exact, false);
+  assert.equal(byId("astryx"), null, "a source with no listing cached has no figure");
 });
 
 test("without a terminal and without --yes, set, pick, apply and manage change nothing", () => {

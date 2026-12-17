@@ -152,8 +152,16 @@ case), `--sort tokens|name` orders them, and `--scope global|<folder>` keeps
 the global skills or one project folder's; the panel's filters run these
 same flags.
 
-`hashstack skills show <id>` prints a skill's `SKILL.md`, up to its first
-256 KB. Project folders are added with `hashstack projects add <folder>`: an
+`hashstack skills show <id|ref>` describes any skill: one on disk or
+disabled (by id), or one a source offers at its tested version, installed
+or not (by ref, like `anthropic-skills:frontend-design`). It prints the
+skill's own description, its token cost (exact from its frontmatter, or
+"about" from the source's listing), its tested version, and its
+`SKILL.md` as plain text, up to its first 256 KB. A disabled skill is read
+from hashstack's store. An uninstalled skill's `SKILL.md` is fetched once
+from raw.githubusercontent.com at the pinned commit and cached; that
+fetch, and the GitHub file list it needs for a skill outside the curated
+offers, are the only network requests hashstack makes itself. Project folders are added with `hashstack projects add <folder>`: an
 absolute path to an existing folder that isn't your home folder. hashstack
 never searches for projects on its own. `projects remove <folder>` stops
 listing one and leaves the folder alone; it refuses while a skill in it is
