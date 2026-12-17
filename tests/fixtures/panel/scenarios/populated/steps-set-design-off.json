@@ -1,6 +1,6 @@
 {
-  "action": "stack-set",
-  "title": "Apply this choice?",
+  "action": "changes-apply",
+  "title": "Apply these changes?",
   "steps": [
     {
       "kind": "disable",

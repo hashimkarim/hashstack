@@ -2,12 +2,9 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import "./index.css"
 import App from "./App.tsx"
+import { startTheme } from "@/lib/theme"
 
-// shadcn themes by a .dark class; follow the system setting like the old panel did.
-const dark = window.matchMedia("(prefers-color-scheme: dark)")
-const applyTheme = () => document.documentElement.classList.toggle("dark", dark.matches)
-applyTheme()
-dark.addEventListener("change", applyTheme)
+startTheme()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

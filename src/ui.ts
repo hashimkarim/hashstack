@@ -17,7 +17,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,6 +105,8 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
   let busy = false;
   // Bodies whose preview succeeded in this session, by hash; each unlocks one run of that action.
   const previewed = new Set<string>();
+  // A test seam (D41): the Tauri e2e reads what the page sent from here. Unset, nothing is written.
+  const requestLog = process.env.HASHSTACK_UI_REQUEST_LOG;
 
   const tokenOk = (v: string | string[] | undefined) => {
     if (typeof v !== "string") return false;
@@ -181,6 +183,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
           return send(res, 400, "bad request\n"); // a parse error would quote the body, which may hold a pasted value
         }
         if (typeof body !== "object" || body === null || Array.isArray(body)) return send(res, 400, "bad request\n");
+        if (requestLog) appendFileSync(requestLog, `${JSON.stringify({ path, body })}\n`);
         // Nothing runs until the body's shape passes; what its names mean is the CLI's dry run to check.
         const spec = actionOf(body.action);
         if (!spec) return send(res, 400, "unknown action\n");

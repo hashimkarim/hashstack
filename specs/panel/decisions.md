@@ -1523,3 +1523,106 @@ generated fixtures.
   checked): the allowlisted URLs only serve a file's bytes at a commit,
   and the text is only ever shown as plain text.
 - **Slice:** 06. **Verdict:** taken.
+
+### BW1a-1. The per-switch actions leave `ACTIONS` and `ActionId`; single-switch dry runs say `changes-apply`
+- **Decision:** `stack-set`, `connector-on`, `connector-off`,
+  `skill-disable`, `skill-enable` and `plugin-set` are gone from
+  `ACTIONS`, `ActionId`, `WORDS.action` and the goldens (D28, B03a4). The
+  CLI's single-switch commands (`stack set`, `connector on|off`,
+  `disable|enable <id>`, `plugin enable|disable`, `init`'s categories) were
+  already intent batches through `changeStack`, so their `--dry-run
+  --json` now prints `action: "changes-apply"` ("Apply these changes?"),
+  and `changeStack` lost its action parameter. The server tests that drove
+  the old ids drive the same cases as `changes-apply` intents; a name that
+  used to fail the shape check now fails the CLI's dry run (preview 400,
+  action 409), since an intent travels on stdin, never on a command line.
+- **Why:** data.md's `ActionId` already listed only the panel's actions;
+  keeping the six ids as dry-run titles would leave a second action
+  vocabulary beside the one the server knows.
+- **Alternative:** keep the six as `Steps.action` values under a wider
+  type and narrow only `ACTIONS`.
+- **Slice:** W1a. **Verdict:** taken.
+
+### BW1a-2. `/api/skills` keeps `{ skills, plugins }`
+- **Decision:** unchanged in W1a, though its old reader is deleted.
+- **Why:** nothing in the shell reads it; W4b (All skills) and W4c (Claude
+  plugins) are its readers and the right place to choose the split
+  (B08-1).
+- **Slice:** W1a. **Verdict:** taken; W4c decides.
+
+### BW1a-3. At 400 px the rail is C2's one scrolling row, not a menu button
+- **Decision:** below 760 px the rail becomes mockup C2's horizontal row
+  (group headings hidden, dividers between groups, the current page
+  underlined and scrolled into view); the slice's "collapses to a menu"
+  is read as that.
+- **Why:** the rail is verbatim from C2, and the 400 px target is C2's.
+- **Alternative:** a menu button opening the rail as a sheet.
+- **Slice:** W1a. **Verdict:** taken; the human may prefer a menu.
+
+### BW1a-4. The top bar: brand, search, Unsaved changes, theme; no profile button
+- **Decision:** the top bar holds the brand (link to Home), the search
+  button (disabled until W5 opens the palette from it, so no "Ctrl K"
+  hint yet), "Unsaved changes" with the store's count (shown only once the
+  store holds a change; W3 opens the drawer from it) and a theme button.
+  C2's profile button is left out.
+- **Why:** the slice names search and Unsaved changes; W6b says a profile
+  switch in the top bar would be a W1a change the human asks for. A
+  disabled "0" button read as broken to the unprimed critique.
+- **Alternative:** C2's profile button linking to Profiles and backups;
+  the Unsaved-changes button always shown.
+- **Slice:** W1a. **Verdict:** taken; permitted difference against C2.
+
+### BW1a-5. Theme: the system's until the theme button picks one
+- **Decision:** `web/src/lib/theme.ts` follows `prefers-color-scheme`
+  until the top bar's button picks light or dark, remembered in
+  localStorage (`hashstack.theme`). The graphite palette stays; C2's
+  navy colours are not adopted.
+- **Why:** C2's top bar has the toggle; colours are outside the slice's
+  variable (frame geometry, items, type scale). The light theme's
+  `--sidebar-accent` is darkened (#e2e2e6) so the current page shows on
+  the sidebar grey.
+- **Alternative:** system only (the old panel), or C2's palette.
+- **Slice:** W1a. **Verdict:** taken.
+
+### BW1a-6. Routes, page ids and what an unknown route shows
+- **Decision:** hash routes with no router dependency: `#<page>` for each
+  `WORDS.page` key and `#cat-<category>`; rail links are `#nav-<route>`,
+  the page is `#page-<route>` with `#page-title`. Anything else (and the
+  bare URL after the launch token is read) is Home. `WORDS.page` owns the
+  page labels; `WORDS.ui.home` moved there (gpui's Home button reads
+  `words::page("home")`), with `WORDS.rail` for the group headings and
+  "Later". A category's rail item shows `modeTitle` when it is off and
+  "Later" when it is coming soon, as in C2.
+- **Why:** delegated; one label owner per page for the panel and G1.
+- **Slice:** W1a. **Verdict:** taken.
+
+### BW1a-7. The type scale and margins are C2's "calmer" values
+- **Decision:** the shell sets 14.5 px / 1.55 text, page padding 36 px
+  40 px 96 px (24 px 16 px 72 px narrow) and pages at most 980 px wide:
+  C2's final overrides, not its base rules. Measured against the C2
+  render, the top bar, brand, search box, rail width and every rail
+  link's box match to the pixel at 1400 px.
+- **Slice:** W1a. **Verdict:** taken.
+
+### BW1a-8. Kept for later pages; the e2e's steps that need pages move with them
+- **Decision:** `components/logo.tsx`, the `ui/` primitives and the API
+  helpers in `lib/hashstack.ts` stay although the shell doesn't import
+  them (W1b, W2, W4a to W6e do); the nine old page files are deleted.
+  The activity output moved to `components/activity.tsx`; the confirm
+  and its step list to `components/confirm-steps.tsx`, which now also
+  lists `excluded`. The Tauri e2e keeps: the window starts, the rail and
+  its routes, one change applied through the CLI (posted from the page's
+  own origin with its token, and read back from the request log), the
+  CSP, navigation and IPC refusals, and the server stopping. The setup
+  skip moves to W6d, the skill's text shown as text to W4a, and applying
+  from the page to W3.
+- **Why:** no transitional mix: those flows have no page in the shell.
+- **Slice:** W1a. **Verdict:** taken.
+
+### BW1a-9. The request log records `{ path, body }` before the shape check
+- **Decision:** one JSON line per `/api/preview` or `/api/action` body
+  that parses as an object, read from `HASHSTACK_UI_REQUEST_LOG` when the
+  server starts.
+- **Why:** the e2e asserts what the page sent, including bodies the
+  server refuses; reading it at start lets one test prove set and unset.
+- **Slice:** W1a. **Verdict:** taken.

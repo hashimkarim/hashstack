@@ -1,6 +1,6 @@
 {
-  "action": "connector-off",
-  "title": "Turn off this connected app?",
+  "action": "changes-apply",
+  "title": "Apply these changes?",
   "steps": [
     {
       "kind": "disable",

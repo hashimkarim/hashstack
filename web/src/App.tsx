@@ -1,100 +1,146 @@
-// hashstack control panel. Reads `status --json` through the local server and
-// asks it to run CLI commands; it never changes anything by itself.
-import { useEffect, useRef, useState } from "react"
-import { CircleAlert, RefreshCw, Wand2 } from "lucide-react"
+// hashstack control panel: the frame from mockup C2 (a top bar, the rail and
+// one page per route in the URL fragment). It reads `status --json` through
+// the local server and asks it to run CLI commands; it never changes anything
+// by itself.
+import { useEffect, useSyncExternalStore, type ReactNode } from "react"
+import { CircleAlert, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { TooltipProvider } from "@/components/ui/tooltip"
-import { Sidebar } from "@/components/sidebar"
-import { AgentsPanel, ConnectorsPanel } from "@/components/panels"
-import { StackPanel } from "@/components/stack"
-import { ExplorerPanel, useSkills, type Skills } from "@/components/explorer"
-import { DeployPanel } from "@/components/deploy"
-import { ActivitySheet, ConfirmDialog } from "@/components/overlays"
-import { Setup } from "@/components/setup"
+import { ActivitySheet } from "@/components/activity"
+import { ConfirmDialog } from "@/components/confirm-steps"
+import { PanelProvider, useStatus } from "@/lib/panel"
+import { setTheme, useTheme } from "@/lib/theme"
+import { useUnsaved } from "@/lib/unsaved"
 import type { State } from "../../src/contract.ts"
-import { PanelProvider, usePanel } from "@/lib/panel"
-import { cn } from "@/lib/utils"
+import { WORDS } from "../../src/words.ts"
 
-const TABS = ["agents", "stack", "skills", "connectors", "deploy"] as const
-type Tab = (typeof TABS)[number]
-const savedTab = (): Tab => {
-  try {
-    const t = localStorage.getItem("hashstack.tab")
-    return TABS.includes(t as Tab) ? (t as Tab) : "agents"
-  } catch {
-    return "agents"
+type PageId = keyof typeof WORDS.page
+/** The rail, verbatim from mockup C2: Home and agents, the categories (from status, in manifest order), then two groups. */
+const COMPUTER: PageId[] = ["skills", "plugins", "connectors", "profiles", "deploy"]
+const UPKEEP: PageId[] = ["updates", "health", "setup"]
+
+// ---------------------------------------------------------------- routes
+
+/** A route is the URL fragment: `#skills`, or `#cat-<category>` for a category's page. Anything else is Home. */
+const subscribe = (l: () => void) => {
+  window.addEventListener("hashchange", l)
+  return () => window.removeEventListener("hashchange", l)
+}
+const useRoute = () => useSyncExternalStore(subscribe, () => location.hash.slice(1))
+
+type Page = { route: string; title: string }
+function pageOf(route: string, s: State): Page {
+  if (route.startsWith("cat-")) {
+    const c = s.stack.categories.find((x) => `cat-${x.id}` === route)
+    if (c) return { route, title: c.title }
   }
+  if (Object.hasOwn(WORDS.page, route)) return { route, title: WORDS.page[route as PageId] }
+  return { route: "home", title: WORDS.page.home }
 }
 
-function counts(s: State, skills: Skills): Record<Tab, string> {
-  const found = s.agents.filter((a) => a.found)
-  const released = s.stack.categories.filter((c) => !c.comingSoon)
-  return {
-    agents: `${found.filter((a) => a.rulesOk).length}/${found.length}`,
-    stack: `${released.filter((c) => c.mode !== "off").length}/${released.length}`,
-    skills: String(skills.skills.length),
-    connectors: `${s.connectors.filter((c) => c.on).length}/${s.connectors.length}`,
-    deploy: String(s.deploy.length),
-  }
+// ---------------------------------------------------------------- frame
+
+function TopBar() {
+  const theme = useTheme()
+  const count = useUnsaved().length
+  const next = theme === "dark" ? "light" : "dark"
+  return (
+    <header className="sticky top-0 z-20 col-span-full flex h-14 items-center gap-3 border-b border-border bg-sidebar px-4 max-[760px]:static max-[760px]:h-auto max-[760px]:flex-wrap max-[760px]:gap-2 max-[760px]:px-3 max-[760px]:py-2">
+      <a href="#home" className="flex w-48 flex-none items-center gap-2.5 text-[15px] font-semibold no-underline max-[760px]:w-auto">
+        <span aria-hidden="true" className="grid grid-cols-[repeat(3,4px)] items-end gap-0.5">
+          <i className="block h-2 rounded-[1px] bg-primary" />
+          <i className="block h-3.5 rounded-[1px] bg-primary opacity-75" />
+          <i className="block h-[11px] rounded-[1px] bg-primary opacity-50" />
+        </span>
+        hashstack
+      </a>
+      {/* The palette (W5) opens from here. */}
+      <button
+        id="search"
+        type="button"
+        disabled
+        className="flex h-[34px] max-w-[520px] flex-1 items-center gap-2.5 rounded-lg border border-border bg-background px-2.5 text-left text-sm text-muted-foreground disabled:cursor-default max-[760px]:order-3 max-[760px]:max-w-none max-[760px]:basis-full"
+      >
+        <Search className="size-4 shrink-0" />
+        <span className="truncate">{WORDS.ui.search}</span>
+      </button>
+      <div className="ml-auto flex items-center gap-2">
+        {/* Shown once a page holds a change; the Unsaved-changes drawer (W3) opens from here. */}
+        {count > 0 && (
+          <Button id="unsaved" variant="outline" className="h-8 gap-2">
+            <span className="max-[440px]:sr-only">{WORDS.ui.unsavedChanges}</span>
+            <span id="unsaved-count" className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums">
+              {count}
+            </span>
+          </Button>
+        )}
+        <Button id="theme" variant="ghost" size="icon" aria-label={next === "light" ? WORDS.ui.themeLight : WORDS.ui.themeDark} onClick={() => setTheme(next)}>
+          {theme === "dark" ? <Sun /> : <Moon />}
+        </Button>
+      </div>
+    </header>
+  )
 }
-const LABELS: Record<Tab, string> = { agents: "Agents", stack: "Stack", skills: "All skills", connectors: "Connected apps", deploy: "Deploy targets" }
+
+function RailLink({ route, current, label, tag }: { route: string; current: string; label: string; tag?: string }) {
+  return (
+    <a
+      id={`nav-${route}`}
+      href={`#${route}`}
+      aria-current={route === current ? "page" : undefined}
+      className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-muted-foreground no-underline hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:shadow-[inset_2px_0_0_var(--primary)] max-[760px]:whitespace-nowrap max-[760px]:aria-[current=page]:shadow-[inset_0_-2px_0_var(--primary)]"
+    >
+      <span>{label}</span>
+      {tag && <span className="text-xs tabular-nums max-[760px]:hidden">{tag}</span>}
+    </a>
+  )
+}
+
+function RailGroup({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col [&+&]:mt-[18px] max-[760px]:flex-row max-[760px]:gap-0.5 max-[760px]:[&+&]:mt-0 max-[760px]:[&+&]:border-l max-[760px]:[&+&]:border-border max-[760px]:[&+&]:pl-1.5">
+      {label && <div className="px-2.5 pb-1.5 text-xs leading-[1.55] text-muted-foreground max-[760px]:hidden">{label}</div>}
+      {children}
+    </div>
+  )
+}
+
+function Rail({ s, current }: { s: State; current: string }) {
+  // At 400 px the rail is one scrolling row: keep the current page's link in view.
+  useEffect(() => {
+    document.getElementById(`nav-${current}`)?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [current])
+  return (
+    <nav
+      id="rail"
+      aria-label="Pages"
+      className="sticky top-14 h-[calc(100svh-3.5rem)] overflow-auto border-r border-border bg-sidebar px-2.5 py-3.5 max-[760px]:top-0 max-[760px]:z-[15] max-[760px]:flex max-[760px]:h-auto max-[760px]:gap-1 max-[760px]:scroll-px-2 max-[760px]:overflow-x-auto max-[760px]:border-r-0 max-[760px]:border-b max-[760px]:px-2 max-[760px]:py-1.5"
+    >
+      <RailGroup>
+        <RailLink route="home" current={current} label={WORDS.page.home} />
+        <RailLink route="agents" current={current} label={WORDS.page.agents} />
+      </RailGroup>
+      <RailGroup label={WORDS.rail.categories}>
+        {s.stack.categories.map((c) => (
+          <RailLink key={c.id} route={`cat-${c.id}`} current={current} label={c.title} tag={c.comingSoon ? WORDS.rail.later : c.mode === "off" ? c.modeTitle : undefined} />
+        ))}
+      </RailGroup>
+      <RailGroup label={WORDS.rail.computer}>
+        {COMPUTER.map((p) => (
+          <RailLink key={p} route={p} current={current} label={WORDS.page[p]} />
+        ))}
+      </RailGroup>
+      <RailGroup label={WORDS.rail.upkeep}>
+        {UPKEEP.map((p) => (
+          <RailLink key={p} route={p} current={current} label={WORDS.page[p]} />
+        ))}
+      </RailGroup>
+    </nav>
+  )
+}
 
 function Panel() {
-  const { state: s, error, act, reload, running, activity } = usePanel()
-  const skills = useSkills(s)
-  const [tab, setTab] = useState<Tab>(savedTab)
-  const [setupOpen, setSetupOpen] = useState(false)
-  const booted = useRef(false)
-
-  useEffect(() => {
-    if (!s || booted.current) return
-    booted.current = true
-    if (!s.setup.done) setSetupOpen(true)
-  }, [s])
-
-  const choose = (t: Tab) => {
-    setTab(t)
-    try {
-      localStorage.setItem("hashstack.tab", t)
-    } catch {
-      // Storage refused (private window): the tab just isn't remembered.
-    }
-  }
-  const jump = (target: string) => {
-    choose(target.startsWith("connector-") ? "connectors" : "stack")
-    requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" }))
-  }
-
-  async function closeSetup() {
-    setSetupOpen(false)
-    // Recorded so the setup doesn't open again; Setup in the top bar reopens it. Cancelled, it opens again next launch.
-    await act({ action: "setup-done" }, { ok: "Finish" })
-    reload()
-  }
-
-  async function refreshRules() {
-    await act({ action: "rules-refresh" }, {
-      title: "Refresh agent rules?",
-      body: (
-        <>
-          <p>Refreshes hashstack's rules in each agent's rule file, after you edit your personal rules or update hashstack:</p>
-          <ul className="list-disc pl-5">
-            <li>
-              <code>~/.claude/CLAUDE.md</code> gets import lines at the top
-            </li>
-            <li>
-              <code>~/.codex/AGENTS.md</code> and <code>~/.gemini/GEMINI.md</code> get a marked block
-            </li>
-          </ul>
-          <p>Only the hashstack lines change. A file without them gets them at the top.</p>
-        </>
-      ),
-      empty: "Every rule file is already up to date.",
-      ok: "Refresh",
-    })
-  }
-
+  const { status: s, error } = useStatus()
+  const route = useRoute()
   const fatal = error && (
     <p id="fatal" role="alert" className="m-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
       <CircleAlert className="size-4 shrink-0" />
@@ -102,68 +148,30 @@ function Panel() {
     </p>
   )
   if (!s) return fatal
-  const n = counts(s, skills)
-
+  const page = pageOf(route, s)
   return (
-    <>
-      {setupOpen && <Setup s={s} onClose={closeSetup} />}
-      <div className="grid min-h-svh md:grid-cols-[17.5rem_1fr]" inert={setupOpen || undefined}>
-        <Sidebar s={s} onJump={jump} />
-        <Tabs value={tab} onValueChange={(v) => choose(v as Tab)} className="min-w-0 gap-0">
-          <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-background/85 px-6 pt-3 backdrop-blur-md max-md:static">
-            <TabsList variant="line" aria-label="Sections" id="tabs" className="h-10 flex-1 justify-start gap-1 overflow-x-auto [scrollbar-width:none] max-md:order-2 max-md:h-auto max-md:basis-full max-md:flex-wrap max-md:overflow-visible">
-              {TABS.map((t) => (
-                <TabsTrigger key={t} value={t} id={`tab-${t}`} aria-controls={`panel-${t}`} className="flex-none px-2.5 pb-2 max-md:h-9">
-                  {LABELS[t]}
-                  <span id={`count-${t}`} className="rounded-full bg-muted px-1.5 text-xs font-normal text-muted-foreground tabular-nums">
-                    {n[t]}
-                  </span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <div className="flex gap-2 pb-2.5 max-md:order-1 max-md:ml-auto max-md:pb-0">
-              <Button id="setup-open" variant="ghost" size="sm" onClick={() => setSetupOpen(true)}>
-                <Wand2 /> Setup
-              </Button>
-              <Button id="rules-refresh" variant="outline" size="sm" onClick={refreshRules} disabled={running}>
-                <RefreshCw /> Refresh rules
-              </Button>
-            </div>
-          </header>
-          {fatal}
-          {/* Room below the last card for the activity panel, which floats over the page's foot. */}
-          <main className={cn("w-full max-w-4xl px-6 pt-6", activity ? "pb-[calc(45svh+2rem)]" : "pb-24")}>
-            {/* Mounted while hidden, so state (and the e2e's #stack) exists before the tab is opened. */}
-            <TabsContent value="agents" id="panel-agents" aria-labelledby="tab-agents" forceMount className="data-[state=inactive]:hidden">
-              <AgentsPanel s={s} onRefreshRules={refreshRules} />
-            </TabsContent>
-            <TabsContent value="stack" id="panel-stack" aria-labelledby="tab-stack" forceMount className="data-[state=inactive]:hidden">
-              <StackPanel s={s} />
-            </TabsContent>
-            <TabsContent value="skills" id="panel-skills" aria-labelledby="tab-skills" forceMount className="data-[state=inactive]:hidden">
-              <ExplorerPanel s={s} data={skills} />
-            </TabsContent>
-            <TabsContent value="connectors" id="panel-connectors" aria-labelledby="tab-connectors" forceMount className="data-[state=inactive]:hidden">
-              <ConnectorsPanel connectors={s.connectors} />
-            </TabsContent>
-            <TabsContent value="deploy" id="panel-deploy" aria-labelledby="tab-deploy" forceMount className="data-[state=inactive]:hidden">
-              <DeployPanel s={s} />
-            </TabsContent>
-          </main>
-        </Tabs>
-      </div>
-      <ConfirmDialog />
-      <ActivitySheet />
-    </>
+    <div className="grid min-h-svh grid-cols-[224px_minmax(0,1fr)] text-[14.5px] leading-[1.55] grid-rows-[56px_1fr] max-[760px]:grid-cols-[minmax(0,1fr)] max-[760px]:grid-rows-[auto_auto_1fr]">
+      <TopBar />
+      <Rail s={s} current={page.route} />
+      <main className="min-w-0 px-10 pt-9 pb-24 max-[760px]:px-4 max-[760px]:pt-6 max-[760px]:pb-[72px]">
+        {fatal}
+        {/* Each page lands with its own slice (W1b to W6e); until then its route shows its title. */}
+        <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
+          <h1 id="page-title" className="text-2xl leading-tight font-semibold">
+            {page.title}
+          </h1>
+        </section>
+      </main>
+    </div>
   )
 }
 
 export default function App() {
   return (
     <PanelProvider>
-      <TooltipProvider>
-        <Panel />
-      </TooltipProvider>
+      <Panel />
+      <ConfirmDialog />
+      <ActivitySheet />
     </PanelProvider>
   )
 }

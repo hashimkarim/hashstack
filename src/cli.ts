@@ -19,7 +19,7 @@ import { catalog, type AgentSpec } from "./agents.ts";
 import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, NEVER_RESTORED, readStack, removeProfile, restore, restorePlan, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
-import type { ActionId, AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesState, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
+import type { AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesState, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
 import { describe, text as skillText, TEXT_LIMIT } from "./describe.ts";
 import { fetcher } from "./fetch.ts";
 import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
@@ -510,7 +510,7 @@ async function cmdConnector(rest: string[], assumeYes: boolean) {
     return;
   }
   const on = sub === "on";
-  await changeStack(on ? "connector-on" : "connector-off", `connector ${sub} ${name}`, [{ kind: "connector", id: name, on }], modeOf(rest, assumeYes));
+  await changeStack(`connector ${sub} ${name}`, [{ kind: "connector", id: name, on }], modeOf(rest, assumeYes));
 }
 
 async function cmdInit(assumeYes: boolean) {
@@ -535,7 +535,7 @@ async function cmdInit(assumeYes: boolean) {
     if (c.comingSoon || !preset || !p) continue;
     if (await confirm(`\n${c.question}\n  -> set ${c.title} to "${p.title}"?`, assumeYes)) choices.push({ kind: "choose", category: id, to: { preset } });
   }
-  await changeStack("stack-set", "init", choices, { assumeYes, dryRun: false, json: false });
+  await changeStack("init", choices, { assumeYes, dryRun: false, json: false });
 
   const names = Object.keys(connectors());
   if (names.length) console.log(`\nOptional connected apps (off): ${names.join(", ")} — see \`hashstack connector\`.`);
@@ -714,7 +714,7 @@ async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: st
   try {
     // Explorer actions agree with apply: a category's choice changes rather than the skill being disabled behind its back.
     if (cmd === "disable" || cmd === "enable") {
-      return await changeStack(cmd === "enable" ? "skill-enable" : "skill-disable", `${cmd} ${id}`, intentsFor(stackRead(loadStack(HOME), claudePlugins), disabledIdOf(id), cmd === "enable"), mode);
+      return await changeStack(`${cmd} ${id}`, intentsFor(stackRead(loadStack(HOME), claudePlugins), disabledIdOf(id), cmd === "enable"), mode);
     }
     if (cmd === "remove") {
       const row = rowOf(id);
@@ -945,7 +945,7 @@ async function cmdPlugin(rest: string[], mode: Mode) {
     }
   }
   // Kept in config, so stack apply keeps it so; the plan runs `claude plugin enable|disable`.
-  await changeStack("plugin-set", `plugin ${verb} ${id}`, [{ kind: "plugin", id, on: verb === "enable" }], mode);
+  await changeStack(`plugin ${verb} ${id}`, [{ kind: "plugin", id, on: verb === "enable" }], mode);
 }
 
 /**
@@ -1064,7 +1064,7 @@ function settleReleasing() {
  * writer lock the intents are resolved again on config as it is then, and
  * the steps planned again there, so a change saved meanwhile isn't lost.
  */
-async function changeStack(action: ActionId, command: string, intents: Intent[], mode: Mode) {
+async function changeStack(command: string, intents: Intent[], mode: Mode) {
   const refuse = (refused: { why: string }[]) => {
     for (const r of refused) console.error(r.why);
     process.exitCode = 1;
@@ -1075,7 +1075,7 @@ async function changeStack(action: ActionId, command: string, intents: Intent[],
   if (refused.length) return refuse(refused);
   const p = stackPlan(next, { plugins: claudePlugins, before });
   const labels = labelsOf(read, intents);
-  const shown = toSteps(action, p, [], { kept, intents: labels });
+  const shown = toSteps("changes-apply", p, [], { kept, intents: labels });
   if (mode.json) return console.log(JSON.stringify(shown, null, 2));
   console.log(`${plural(labels.length, "change")}:`);
   labels.forEach((l, i) => console.log(`  ${i + 1}. ${l.label}`));
@@ -1109,7 +1109,7 @@ async function cmdStackApply(rest: string[], mode: Mode) {
     const text = readFileSync(from === "-" ? 0 : from, "utf8");
     let json: unknown;
     try { json = JSON.parse(text); } catch { throw new Error(`${from === "-" ? "stdin" : from}: not JSON`); }
-    return await changeStack("changes-apply", "stack apply --changes", changesOf(json), mode);
+    return await changeStack("stack apply --changes", changesOf(json), mode);
   }
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
   if (dryRun(toSteps("stack-apply", p), mode, MATCHES)) return;
@@ -1167,7 +1167,7 @@ async function cmdStack(rest: string[], assumeYes: boolean) {
       if (!values.length) throw new Error(`usage: hashstack stack ${sub} ${category} <source:skill>…`);
       intents = values.map((ref) => ({ kind: "skill", category, ref, on: sub === "enable" }));
     }
-    await changeStack(sub === "set" ? "stack-set" : "changes-apply", `stack ${sub} ${category}`, intents, mode);
+    await changeStack(`stack ${sub} ${category}`, intents, mode);
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;

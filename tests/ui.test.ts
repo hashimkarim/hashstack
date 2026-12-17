@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -96,7 +96,7 @@ test("a request with another Host is refused (DNS rebinding)", async () => {
 test("the API refuses calls without the launch token", async () => {
   assert.equal((await call("/api/state", { token: null })).status, 403);
   assert.equal((await call("/api/state", { token: "x".repeat(ui.token.length) })).status, 403);
-  const r = await call("/api/action", { method: "POST", token: null, body: { action: "connector-on", name: "themespace" } });
+  const r = await call("/api/action", { method: "POST", token: null, body: { action: "changes-apply", intents: [{ kind: "connector", id: "themespace", on: true }] } });
   assert.equal(r.status, 403);
 });
 
@@ -142,8 +142,8 @@ test("actions accept only known actions and manifest names", async () => {
     { action: "update", name: null },
     { action: "enable", name: "academic" }, // the bundle model's actions are gone
     { action: "disable", name: "academic" },
-    { action: "connector-on", name: "../../etc" },
-    { action: "connector-on", name: "themespace; rm -rf ~" },
+    { action: "connector-on", name: "themespace" }, // the per-switch actions are gone: switches are intents (D28)
+    { action: "stack-set", category: "design", preset: "off" },
     { action: "constructor", name: "coding" }, // inherited keys are not actions
     { action: "agent-install", name: "grok" }, // listed, but no official installer to run
     { action: "agent-install", name: "claude; curl evil | sh" },
@@ -151,7 +151,6 @@ test("actions accept only known actions and manifest names", async () => {
     { action: "profile-remove", name: "../x" },
     { action: "profile-new", name: "Bad Name" },
     { action: "profile-save", name: "a;rm -rf ~" },
-    { action: "stack-set", category: "design", preset: "--yes" },
     { action: "stack-pick", category: "design", add: ["anthropic-skills:frontend-design"] }, // replaced by changes-apply
     { action: "changes-apply" },
     { action: "changes-apply", intents: "design" },
@@ -166,12 +165,17 @@ test("actions accept only known actions and manifest names", async () => {
   }
   // Well-formed names that mean nothing here: the CLI's dry run refuses them, so the action never unlocks.
   const unknown = [
-    { action: "connector-on", name: "coding" }, // a category is not a connector
     { action: "profile-use", name: "nope" }, // not a saved profile
-    { action: "stack-set", category: "nope", preset: "off" },
-    { action: "stack-set", category: "release", preset: "off" }, // coming soon
-    { action: "stack-set", category: "design", preset: "nope" },
-    { action: "stack-set", category: "constructor", preset: "off" },
+    ...[
+      { kind: "connector", id: "coding", on: true }, // a category is not a connector
+      { kind: "connector", id: "../../etc", on: true },
+      { kind: "connector", id: "themespace; rm -rf ~", on: true },
+      { kind: "choose", category: "nope", to: "off" },
+      { kind: "choose", category: "release", to: "off" }, // coming soon
+      { kind: "choose", category: "design", to: { preset: "nope" } },
+      { kind: "choose", category: "design", to: { preset: "--yes" } },
+      { kind: "choose", category: "constructor", to: "off" },
+    ].map((intent) => ({ action: "changes-apply", intents: [intent] })),
     { action: "changes-apply", intents: [{ kind: "skill", category: "design", ref: "nope:x", on: true }] },
     { action: "deploy-remove", name: "constructor" }, // inherited keys are not targets
     { action: "profile-remove", name: "constructor" },
@@ -182,8 +186,10 @@ test("actions accept only known actions and manifest names", async () => {
   }
 });
 
+const connector = (on: boolean) => ({ action: "changes-apply", intents: [{ kind: "connector", id: "themespace", on }] });
+
 test("an action without a fetched preview is refused", async () => {
-  const body = { action: "connector-on", name: "themespace" };
+  const body = connector(true);
   const r = await call("/api/action", { method: "POST", body });
   assert.equal(r.status, 409);
   assert.match(r.body, /preview/);
@@ -191,19 +197,19 @@ test("an action without a fetched preview is refused", async () => {
   // A preview unlocks one run: the same body again needs a new preview.
   assert.equal(JSON.parse((await act(body)).body.trim().split("\n").at(-1)!).exit, 0);
   assert.equal((await call("/api/action", { method: "POST", body })).status, 409);
-  assert.equal(JSON.parse((await act({ action: "connector-off", name: "themespace" })).body.trim().split("\n").at(-1)!).exit, 0);
+  assert.equal(JSON.parse((await act(connector(false))).body.trim().split("\n").at(-1)!).exit, 0);
 });
 
 test("turning a connector on and off runs the CLI and streams its result", async () => {
   // themespace is manual-only, so this never reaches npx.
-  const on = await act({ action: "connector-on", name: "themespace" });
+  const on = await act(connector(true));
   assert.equal(on.status, 200);
   const lines = on.body.trim().split("\n").map((l) => JSON.parse(l));
-  assert.equal(lines[0].command, "hashstack connector on themespace --yes");
+  assert.equal(lines[0].command, "hashstack stack apply --changes - --yes");
   assert.equal(lines.at(-1).exit, 0);
   assert.ok(config().connected.includes("themespace"));
 
-  const off = await act({ action: "connector-off", name: "themespace" });
+  const off = await act(connector(false));
   assert.equal(JSON.parse(off.body.trim().split("\n").at(-1)!).exit, 0);
   assert.ok(!config().connected.includes("themespace"));
 });
@@ -234,13 +240,15 @@ test("changes-apply previews then runs one command", async () => {
   assert.ok(config().connected.includes("themespace"));
 });
 
-test("stack set and stack apply run as one command each", async () => {
-  assert.equal((await call("/api/preview", { method: "POST", body: { action: "stack-set", category: "nope", preset: "off" } })).status, 400);
+const academicOff = { action: "changes-apply", intents: [{ kind: "choose", category: "academic", to: "off" }] };
+
+test("a choice and stack apply run as one command each", async () => {
+  assert.equal((await call("/api/preview", { method: "POST", body: { action: "changes-apply", intents: [{ kind: "choose", category: "nope", to: "off" }] } })).status, 400);
 
   // Off has nothing to install, so this never reaches npx.
-  const set = await act({ action: "stack-set", category: "academic", preset: "off" });
+  const set = await act(academicOff);
   const lines = set.body.trim().split("\n").map((l) => JSON.parse(l));
-  assert.equal(lines[0].command, "hashstack stack set academic off --yes");
+  assert.equal(lines[0].command, "hashstack stack apply --changes - --yes");
   assert.equal(lines.at(-1).exit, 0);
   assert.equal(config().categories.academic, "off");
   const apply = await act({ action: "stack-apply" });
@@ -350,11 +358,36 @@ test("the setup wizard reads agents from the CLI and can be marked done", async 
 });
 
 test("a preview for another body doesn't unlock an action", async () => {
-  assert.equal((await call("/api/preview", { method: "POST", body: { action: "stack-set", category: "academic", preset: "off" } })).status, 200);
-  assert.equal((await call("/api/action", { method: "POST", body: { action: "stack-set", category: "design", preset: "off" } })).status, 409, "another category");
+  assert.equal((await call("/api/preview", { method: "POST", body: academicOff })).status, 200);
+  assert.equal((await call("/api/action", { method: "POST", body: { action: "changes-apply", intents: [{ kind: "choose", category: "design", to: "off" }] } })).status, 409, "another category");
   assert.equal((await call("/api/action", { method: "POST", body: { action: "stack-apply" } })).status, 409, "another action");
   // The same body with its keys in another order is the same body.
-  assert.equal((await call("/api/action", { method: "POST", body: { preset: "off", category: "academic", action: "stack-set" } })).status, 200);
+  assert.equal((await call("/api/action", { method: "POST", body: { intents: [{ to: "off", category: "academic", kind: "choose" }], action: "changes-apply" } })).status, 200);
+});
+
+test("the request log is written only when HASHSTACK_UI_REQUEST_LOG is set", async () => {
+  const file = join(HOME, "requests.log");
+  const preview = { action: "changes-apply", intents: [{ kind: "connector", id: "themespace", on: true }] };
+  // The suite's server started without the variable: setting it now changes nothing there.
+  process.env.HASHSTACK_UI_REQUEST_LOG = file;
+  try {
+    assert.equal((await call("/api/preview", { method: "POST", body: preview })).status, 200);
+    assert.equal(existsSync(file), false, "a server started without the variable wrote a log");
+    const logged = await startUi({ open: false, quiet: true });
+    try {
+      const post = (path: string, body: unknown) =>
+        fetch(`http://127.0.0.1:${logged.port}${path}`, { method: "POST", headers: { "x-hashstack-token": logged.token, "content-type": "application/json" }, body: JSON.stringify(body) });
+      assert.equal((await post("/api/preview", preview)).status, 200);
+      assert.equal((await post("/api/action", { action: "nope" })).status, 400, "logged before the shape check, refused after it");
+      await (await post("/api/action", preview)).text();
+      const lines = readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      assert.deepEqual(lines, [{ path: "/api/preview", body: preview }, { path: "/api/action", body: { action: "nope" } }, { path: "/api/action", body: preview }]);
+    } finally {
+      logged.server.close();
+    }
+  } finally {
+    delete process.env.HASHSTACK_UI_REQUEST_LOG;
+  }
 });
 
 // ---------------------------------------------------------------- /api/skills (slice 08, D37)
@@ -379,7 +412,7 @@ test("/api/skills passes only search, sort, state and scope to skills --json", a
   assert.deepEqual(await skills("search=--updates"), [], "a search for the text --updates");
   for (const bad of ["sort=size", "state=nope", "scope=/nowhere"]) assert.equal((await call(`/api/skills?${bad}`)).status, 400, bad);
   const all = JSON.parse((await call("/api/skills")).body);
-  assert.ok(Array.isArray(all.plugins), "the old explorer still reads plugins here until W1a");
+  assert.ok(Array.isArray(all.plugins), "plugin list --json rides along until W4c (B08-1)");
 });
 
 test("/api/skills?search= returns what skills --search returns", async () => {

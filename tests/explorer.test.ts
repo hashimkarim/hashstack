@@ -145,38 +145,39 @@ test("an oversized SKILL.md is cut at 256 KB on a character boundary, and says h
   assert.ok(BIG.startsWith(text.text), "the text is the file's first 256 KB, with no character mangled");
 });
 
+const disk = (id: unknown, on: boolean) => ({ action: "changes-apply", intents: [{ kind: "disk", id, on }] });
+const plugin = (id: unknown, on: unknown) => ({ action: "changes-apply", intents: [{ kind: "plugin", id, on }] });
+
 test("explorer actions take ids only, never addresses or paths", async () => {
   const bad = [
-    { action: "skill-disable", id: "claude:sql-review" },
-    { action: "skill-disable", id: join(HOME, ".claude", "skills", "sql-review") },
-    { action: "skill-disable", id: "--yes" },
-    { action: "skill-enable", id: 123 },
+    { action: "skill-disable", id: "0123456789ab" }, // switches are intents now (D28)
+    disk(123, true),
+    plugin(PLUGIN, "no"),
     { action: "skill-remove", id: "0123456789abc" },
     { action: "skill-restore", backup: "../x" },
     { action: "skill-restore", id: "0123456789ab" },
-    { action: "plugin-set", id: "nope", enabled: false },
-    { action: "plugin-set", id: PLUGIN, enabled: "no" },
-    { action: "plugin-set", id: `${PLUGIN} --yes`, enabled: true },
     { action: "projects-add", dir: "relative/path" },
     { action: "projects-add", dir: "--yes" },
     { action: "projects-add", dir: `/${"a".repeat(1100)}` },
   ];
   for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
-  // A well-formed id the CLI doesn't know (stale): its dry run refuses it, so the action stays locked.
-  await refused({ action: "skill-disable", id: "0123456789ab" }, /no skill with id 0123456789ab/);
+  // An intent travels on stdin, so no name reaches a command line; an address, a path or an id the CLI doesn't know (stale) is refused by its dry run, so the action stays locked.
+  for (const id of ["claude:sql-review", join(HOME, ".claude", "skills", "sql-review"), "--yes", "0123456789ab"]) await refused(disk(id, false), /no skill with id/);
+  await refused(plugin("nope", false), /not a plugin id/);
+  await refused(plugin(`${PLUGIN} --yes`, true), /not a plugin id/);
 });
 
 test("disable and enable from the panel: the row's state follows, the reader reads a disabled skill from the store, and apply has nothing to do", async () => {
   const { id } = await one("sql-review");
   const before = read(join(HOME, ".claude", "skills", "sql-review", "SKILL.md"));
-  assert.equal(await act({ action: "skill-disable", id }), 0);
+  assert.equal(await act(disk(id, false)), 0);
   assert.equal((await one("sql-review")).state, "disabled");
   const r = await call(`/api/skill?id=${id}`);
   assert.equal(r.status, 200);
   assert.deepEqual([JSON.parse(r.body).text.text, JSON.parse(r.body).text.from], [before, "disabled"]);
   const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });
   assert.deepEqual(JSON.parse(plan.body).steps, []);
-  assert.equal(await act({ action: "skill-enable", id }), 0);
+  assert.equal(await act(disk(id, true)), 0);
   assert.equal((await one("sql-review")).state, "enabled");
   assert.deepEqual(config().disabled, []);
 });
@@ -194,11 +195,11 @@ test("delete keeps a backup that state lists, and restore puts the skill back", 
 });
 
 test("a plugin switched off still lists, without its skills, and switches on again", async () => {
-  assert.equal(await act({ action: "plugin-set", id: PLUGIN, enabled: false }), 0);
+  assert.equal(await act(plugin(PLUGIN, false)), 0);
   let l = await listing();
   assert.equal(l.plugins.find((p) => p.id === PLUGIN)?.enabled, false);
   assert.ok(!l.skills.some((r) => r.name === "alpha"));
-  assert.equal(await act({ action: "plugin-set", id: PLUGIN, enabled: true }), 0);
+  assert.equal(await act(plugin(PLUGIN, true)), 0);
   l = await listing();
   assert.equal(l.plugins.find((p) => p.id === PLUGIN)?.enabled, true);
   assert.equal((await one("alpha")).state, "enabled");
@@ -225,15 +226,15 @@ test("drift: a plugin update brings a disabled skill back; Disable again disable
     writeFileSync(fakeList, JSON.stringify(list, null, 2));
   };
   const { id } = await one("alpha");
-  assert.equal(await act({ action: "skill-disable", id }), 0);
+  assert.equal(await act(disk(id, false)), 0);
   update("2.0.0");
   assert.equal((await one("alpha")).state, "reenabled");
-  assert.equal(await act({ action: "skill-disable", id }), 0); // Disable again
+  assert.equal(await act(disk(id, false)), 0); // Disable again
   assert.equal((await one("alpha")).state, "disabled");
 
   update("3.0.0");
   assert.equal((await one("alpha")).state, "reenabled");
-  assert.equal(await act({ action: "skill-enable", id }), 0); // Keep it
+  assert.equal(await act(disk(id, true)), 0); // Keep it
   assert.equal((await one("alpha")).state, "enabled");
   assert.deepEqual(config().disabled, []);
   const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });

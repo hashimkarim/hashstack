@@ -1,7 +1,8 @@
-// Panel-wide state: the last `status --json`, the one action that may run at a
-// time, and a promise-based confirm dialog every action goes through. Every
-// action is previewed first (the server refuses one that wasn't), and its
-// confirm lists the preview's steps in run order.
+// Panel-wide state: one data hook per contract (`useStatus` for `status
+// --json`), the one action that may run at a time, and a promise-based
+// confirm every action goes through. Every action is previewed first (the
+// server refuses one that wasn't), and its confirm lists the preview's steps
+// in run order (components/confirm-steps.tsx).
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, previewAction, streamAction, stripAnsi, TOKEN } from "@/lib/hashstack"
 import type { State, Steps } from "../../../src/contract.ts"
@@ -53,6 +54,11 @@ type Panel = {
 
 const Ctx = createContext<Panel | null>(null)
 export const usePanel = () => useContext(Ctx)!
+/** The last `status --json` (null until it answers), why it couldn't be read, and a re-read. */
+export function useStatus(): { status: State | null; error: string | null; reload: () => Promise<State | null> } {
+  const { state, error, reload } = usePanel()
+  return { status: state, error, reload }
+}
 
 export function PanelProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State | null>(null)

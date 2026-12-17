@@ -143,13 +143,12 @@ export type Op =
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
   | { op: "plugin"; id: string; enabled: boolean }
   | { op: "manual"; source: string; note: string };
-/** Every action the panel and gpui may ask the server to run (src/actions.ts). The last six are the old panel's per-switch actions, removed with it in W1a. */
+/** Every action the panel and gpui may ask the server to run (src/actions.ts). */
 export type ActionId =
   | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "stack-manage" | "plugin-update"
   | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
-  | "changes-apply" | "skill-update-all" | "hashstack-update"
-  | "stack-set" | "connector-on" | "connector-off" | "skill-disable" | "skill-enable" | "plugin-set";
+  | "changes-apply" | "skill-update-all" | "hashstack-update";
 export type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 /** One step, its whole line in `text`, verb included ("Disable agents:frontend-design"). */
 export type Step = { kind: StepKind; text: string; destructive: boolean };

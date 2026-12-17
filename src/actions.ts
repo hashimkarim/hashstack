@@ -132,14 +132,6 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
     const { error } = batchOf(b);
     return error ? { error } : ["stack", "apply", "--changes", "-"];
   }, { input: (b) => batchOf(b).input! }),
-
-  // The old panel's per-switch actions, removed with it in W1a (D28).
-  "stack-set": command((b) => (category(b) && (b.preset === "off" || named(b.preset, MANIFEST_ID)) ? ["stack", "set", b.category as string, b.preset as string] : { error: "unknown preset" })),
-  "connector-on": command((b) => (named(b.name, MANIFEST_ID) ? ["connector", "on", b.name] : { error: "unknown connector" })),
-  "connector-off": command((b) => (named(b.name, MANIFEST_ID) ? ["connector", "off", b.name] : { error: "unknown connector" })),
-  "skill-disable": command(id(["disable"])),
-  "skill-enable": command(id(["enable"])),
-  "plugin-set": command((b) => (named(b.id, PLUGIN) && typeof b.enabled === "boolean" ? ["plugin", b.enabled ? "enable" : "disable", b.id] : { error: "unknown plugin" })),
 };
 
 /** The spec for a request's `action`, or undefined: only own keys, so `constructor` isn't an action. */

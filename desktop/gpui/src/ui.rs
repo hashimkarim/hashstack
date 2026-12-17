@@ -219,7 +219,7 @@ impl Panel {
             .border_color(theme.border)
             .child(div().text_2xl().font_family(MONO).font_weight(FontWeight::BOLD).child("hashstack"))
             .children(self.page.is_some().then(|| {
-                Button::new("home").ghost().label(words::ui("home").unwrap_or_default()).on_click(cx.listener(|p, _, _, cx| p.home(cx)))
+                Button::new("home").ghost().label(words::page("home").unwrap_or_default()).on_click(cx.listener(|p, _, _, cx| p.home(cx)))
             }))
             .child(agents)
             .child(

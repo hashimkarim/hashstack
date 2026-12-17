@@ -208,12 +208,6 @@ export const ACTION_BODIES: Record<ActionId, (b: Built) => Body> = {
   "setup-done": () => ({}),
   "hashstack-update": () => ({}),
   "changes-apply": () => ({ intents: [{ kind: "choose", category: "academic", to: "off" }, { kind: "connector", id: "themespace", on: true }] }),
-  "stack-set": () => ({ category: "design", preset: "off" }),
-  "connector-on": () => ({ name: "themespace" }),
-  "connector-off": () => ({ name: "android-agent-lab" }),
-  "skill-disable": (b) => ({ id: rowId(b, "sql-review", yours) }),
-  "skill-enable": (b) => ({ id: rowId(b, "release-notes", (r) => yours(r) && r.state === "disabled") }),
-  "plugin-set": () => ({ id: PLUGIN, enabled: false }),
 };
 
 /** An action's preview for its body in `populated`: the CLI args and stdin ACTIONS gives it. */

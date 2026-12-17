@@ -121,12 +121,6 @@ pub fn action(key: &str) -> Option<&'static str> {
         "setup-done" => Some("Finish setup?"),
         "changes-apply" => Some("Apply these changes?"),
         "hashstack-update" => Some("Update hashstack?"),
-        "stack-set" => Some("Apply this choice?"),
-        "connector-on" => Some("Turn on this connected app?"),
-        "connector-off" => Some("Turn off this connected app?"),
-        "skill-disable" => Some("Disable this skill?"),
-        "skill-enable" => Some("Enable this skill?"),
-        "plugin-set" => Some("Switch this Claude plugin?"),
         _ => None,
     }
 }
@@ -152,9 +146,38 @@ pub fn layer(key: &str) -> Option<&'static str> {
     }
 }
 
-pub fn ui(key: &str) -> Option<&'static str> {
+pub fn page(key: &str) -> Option<&'static str> {
     match key {
         "home" => Some("Home"),
+        "agents" => Some("Agents and rules"),
+        "skills" => Some("All skills"),
+        "plugins" => Some("Claude plugins"),
+        "connectors" => Some("Connected apps"),
+        "profiles" => Some("Profiles and backups"),
+        "deploy" => Some("Deploy targets"),
+        "updates" => Some("Updates"),
+        "health" => Some("Health check"),
+        "setup" => Some("Setup"),
+        _ => None,
+    }
+}
+
+pub fn rail(key: &str) -> Option<&'static str> {
+    match key {
+        "categories" => Some("Categories"),
+        "computer" => Some("On this computer"),
+        "upkeep" => Some("Upkeep"),
+        "later" => Some("Later"),
+        _ => None,
+    }
+}
+
+pub fn ui(key: &str) -> Option<&'static str> {
+    match key {
+        "search" => Some("Search skills, actions and settings"),
+        "unsavedChanges" => Some("Unsaved changes"),
+        "themeLight" => Some("Switch to light theme"),
+        "themeDark" => Some("Switch to dark theme"),
         "pickMyOwn" => Some("Pick my own"),
         "applyChanges" => Some("Apply changes"),
         "cancel" => Some("Cancel"),

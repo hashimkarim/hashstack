@@ -49,21 +49,21 @@ const action = (body: unknown) => call("/api/action", { method: "POST", raw: JSO
 test("a request that fails while an action runs doesn't free the one-at-a-time slot; malformed bodies are refused", async () => {
   const hold = join(HOME, ".claude", "fake-hold");
   writeFileSync(hold, "");
-  assert.equal((await preview({ action: "plugin-set", id: PLUGIN, enabled: false })).status, 200);
-  assert.equal((await preview({ action: "plugin-set", id: PLUGIN, enabled: true })).status, 200);
-  const running = action({ action: "plugin-set", id: PLUGIN, enabled: false });
+  assert.equal((await preview({ action: "changes-apply", intents: [{ kind: "plugin", id: PLUGIN, on: false }] })).status, 200);
+  assert.equal((await preview({ action: "changes-apply", intents: [{ kind: "plugin", id: PLUGIN, on: true }] })).status, 200);
+  const running = action({ action: "changes-apply", intents: [{ kind: "plugin", id: PLUGIN, on: false }] });
   try {
     await new Promise((r) => setTimeout(r, 1500)); // the CLI is now waiting in `claude plugin disable`
     for (const raw of ["null", "[]", '"x"', "7"]) assert.equal((await call("/api/action", { method: "POST", raw })).status, 400, raw);
-    const second = await Promise.race([action({ action: "plugin-set", id: PLUGIN, enabled: true }), new Promise<Reply>((r) => setTimeout(() => r({ status: 0, body: "a second action started" }), 3000))]);
+    const second = await Promise.race([action({ action: "changes-apply", intents: [{ kind: "plugin", id: PLUGIN, on: true }] }), new Promise<Reply>((r) => setTimeout(() => r({ status: 0, body: "a second action started" }), 3000))]);
     assert.equal(second.status, 409, second.body);
-    assert.equal((await preview({ action: "plugin-set", id: PLUGIN, enabled: true })).status, 409, "no preview while an action writes");
+    assert.equal((await preview({ action: "changes-apply", intents: [{ kind: "plugin", id: PLUGIN, on: true }] })).status, 409, "no preview while an action writes");
   } finally {
     rmSync(hold, { force: true });
   }
   const first = await running;
   assert.equal(JSON.parse(first.body.trim().split("\n").at(-1)!).exit, 0, first.body);
-  const third = await action({ action: "plugin-set", id: PLUGIN, enabled: true });
+  const third = await action({ action: "changes-apply", intents: [{ kind: "plugin", id: PLUGIN, on: true }] });
   assert.equal(third.status, 200, third.body);
 });
 
@@ -76,7 +76,7 @@ test("a corrupt config or disable record never reaches the browser: errors are f
     const r = await call(path);
     assert.ok(!r.body.includes(MARK), `${path} (${r.status}): ${r.body}`);
   }
-  const preview = await call("/api/preview", { method: "POST", raw: JSON.stringify({ action: "connector-on", name: "themespace" }) });
+  const preview = await call("/api/preview", { method: "POST", raw: JSON.stringify({ action: "changes-apply", intents: [{ kind: "connector", id: "themespace", on: true }] }) });
   assert.ok(!preview.body.includes(MARK), `preview (${preview.status}): ${preview.body}`);
   rmSync(cfg);
 

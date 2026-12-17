@@ -63,19 +63,36 @@ export const WORDS = {
     "setup-done": "Finish setup?",
     "changes-apply": "Apply these changes?",
     "hashstack-update": "Update hashstack?",
-    "stack-set": "Apply this choice?",
-    "connector-on": "Turn on this connected app?",
-    "connector-off": "Turn off this connected app?",
-    "skill-disable": "Disable this skill?",
-    "skill-enable": "Enable this skill?",
-    "plugin-set": "Switch this Claude plugin?",
   },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */
   layer: { core: "hashstack's rules", overlay: "Your personal rules", own: "Your own skills" },
-  /** Controls the panel and the gpui app share: the page links, the category page's own-mix choice, the Apply button. */
-  ui: { home: "Home", pickMyOwn: "Pick my own", applyChanges: "Apply changes", cancel: "Cancel" },
+  /** One label per page, by route; a category's page is its own title. Home is also the link back to it. */
+  page: {
+    home: "Home",
+    agents: "Agents and rules",
+    skills: "All skills",
+    plugins: "Claude plugins",
+    connectors: "Connected apps",
+    profiles: "Profiles and backups",
+    deploy: "Deploy targets",
+    updates: "Updates",
+    health: "Health check",
+    setup: "Setup",
+  },
+  /** The rail's group headings (mockup C2), and the mark of a category not released yet. */
+  rail: { categories: "Categories", computer: "On this computer", upkeep: "Upkeep", later: "Later" },
+  /** Controls the panel and the gpui app share: the top bar, the category page's own-mix choice, the Apply button. */
+  ui: {
+    search: "Search skills, actions and settings",
+    unsavedChanges: "Unsaved changes",
+    themeLight: "Switch to light theme",
+    themeDark: "Switch to dark theme",
+    pickMyOwn: "Pick my own",
+    applyChanges: "Apply changes",
+    cancel: "Cancel",
+  },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */
   secret: {
     env: { label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" },

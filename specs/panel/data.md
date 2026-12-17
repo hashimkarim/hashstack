@@ -184,9 +184,12 @@ type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" 
 `ops`, `lines` and `order` leave the JSON: `steps` is the whole preview
 (B03a1). Every writing command prints `Steps` with `--dry-run --json`,
 including `disable|enable <id>`, `plugin enable|disable|update <id>` (`plugin
-update` is new in 03a, B03a3) and the per-switch commands the old panel
-still sends; the human printout of a dry run lists the same `Step.text`,
-numbered. `title` is `WORDS.action[action]`, a fixed string per action.
+update` is new in 03a, B03a3); the human printout of a dry run lists the
+same `Step.text`, numbered. `title` is `WORDS.action[action]`, a fixed
+string per action. The single-switch commands (`stack set`, `connector
+on|off`, `disable|enable <id>`, `plugin enable|disable <id>`) are batches
+of one or more intents, so their dry runs print `action: "changes-apply"`
+(BW1a-1).
 
 `plan.ts` keeps `Op`. `steps.ts` owns step text: `stepText(op, origin)`
 (moved from `plan.ts`, merged with `plan.ts`'s verb-adding `describe`, so
@@ -222,10 +225,6 @@ patterns, no value can read as a flag, paths are absolute). Meaning (is
 this a saved profile, a connector, a category) is the CLI's: its dry run
 refuses it, and an action runs only after its dry run succeeded (B03a2).
 
-Until W1a deletes the old shell, `ACTIONS` also holds the old panel's
-per-switch ids, each with its preview: `stack-set`, `connector-on`, `connector-off`, `skill-disable`, `skill-enable` and
-`plugin-set`. W1a removes them with the pages that send them (D28, B03a4).
-
 `03a` creates `ACTIONS` for the actions that exist then; 03b adds
 `backup-restore`, 04 adds `changes-apply`, and 08 adds `projects-remove`, `skill-update-all` and
 `hashstack-update`, each with its preview in the same change.
@@ -240,9 +239,17 @@ and has a one-step preview like the rest. A test enumerates `ACTIONS` and
 proves each preview leaves a hashed temp HOME byte-identical
 (`tests/actions.test.ts`, slice 03a).
 
+The request log is a test seam (D41): with `HASHSTACK_UI_REQUEST_LOG=<file>`
+set when the server starts, `src/ui.ts` appends each `/api/preview` and
+`/api/action` body that parses as a JSON object, one line per request
+(`{ path, body }`), before the shape check; unset, nothing is written. Only tests set it (the Tauri e2e,
+under its temp HOME).
+
 ## Changes: `src/changes.ts`
 
-The Unsaved-changes drawer's one seam. The panel and gpui collect intents;
+The Unsaved-changes drawer's one seam. The panel and gpui collect intents
+(the panel in `web/src/lib/unsaved.ts`, which holds them and never computes
+what they do);
 the CLI resolves them in one read, one config write and one plan, under
 one writer lock.
 
@@ -487,7 +494,7 @@ type UpdateCheck = { install: "clone" | "package"; have: string; latest: string 
 - `GET /api/skills?search=&sort=&state=&scope=` passes exactly those four
   through as `skills --json` flags and answers `{ skills, plugins }`:
   `skills` is that command's output, `plugins` is `plugin list --json`
-  (the old explorer reads both until W1a).
+  (W4c may split it, B08-1, BW1a-2).
 - `update --check`: a clone compares `git ls-remote origin HEAD` with its
   own `HEAD`, and `newer` is true only when the remote commit is not
   already in the local history (`git merge-base --is-ancestor`), so a

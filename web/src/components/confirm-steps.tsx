@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from "react"
-import { CircleAlert, CircleCheck, CircleX, LoaderCircle, X } from "lucide-react"
+// The one confirm: any action's or batch's Steps, numbered in run order, with
+// what the CLI warned, kept or left out, and destructive steps marked. Every
+// immediate action asks through ConfirmDialog; the Unsaved-changes drawer (W3)
+// shows ConfirmSteps for its batch.
+import { useEffect, useState } from "react"
+import { CircleAlert } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
@@ -38,20 +41,21 @@ function Wrapped({ text }: { text: string }) {
   )
 }
 
-/** The previews' steps, numbered in the order they run, then what the CLI warned or noted. */
-function StepList({ previews, empty }: { previews: Steps[]; empty?: string }) {
+/** The previews' steps, numbered in the order they run, then what the CLI warned, noted, kept and left out. */
+export function ConfirmSteps({ previews, empty }: { previews: Steps[]; empty?: string }) {
   const steps = previews.flatMap((p) => p.steps)
   const notes = [
     ...previews.flatMap((p) => [...p.warnings, ...p.notices]),
     ...previews.flatMap((p) => p.kept.map((k) => `Kept ${k.kept}, not ${k.dropped}: ${k.why}`)),
   ]
+  const excluded = [...new Set(previews.flatMap((p) => p.excluded))]
   return (
     <>
       {steps.length === 0 && empty && <p>{empty}</p>}
       {steps.length > 0 && (
         <ol id="steps" className="list-decimal pl-5 text-left">
           {steps.map((x, i) => (
-            <li key={i} data-kind={x.kind} className={cn("break-words", x.destructive && "text-destructive")}>
+            <li key={i} data-kind={x.kind} data-destructive={x.destructive || undefined} className={cn("break-words", x.destructive && "text-destructive")}>
               <Wrapped text={x.text} />
             </li>
           ))}
@@ -63,6 +67,13 @@ function StepList({ previews, empty }: { previews: Steps[]; empty?: string }) {
           {w}
         </p>
       ))}
+      {excluded.length > 0 && (
+        <ul id="steps-excluded" className="flex flex-col gap-1 text-left">
+          {excluded.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      )}
     </>
   )
 }
@@ -88,7 +99,7 @@ export function ConfirmDialog() {
             <AlertDialogDescription asChild>
               <div id="confirm-body" className="flex flex-col gap-2 text-sm text-muted-foreground [&_pre]:font-mono [&_code]:font-mono">
                 {typeof pending?.body === "string" ? <p>{pending.body}</p> : pending?.body}
-                {pending?.steps && <StepList previews={pending.steps} empty={pending.empty} />}
+                {pending?.steps && <ConfirmSteps previews={pending.steps} empty={pending.empty} />}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -123,44 +134,3 @@ export function ConfirmDialog() {
   )
 }
 
-/** The streamed output of the running (or last) action. Not modal: the page stays usable behind it. */
-export function ActivitySheet() {
-  const { activity, closeActivity } = usePanel()
-  const log = useRef<HTMLPreElement>(null)
-  useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [activity?.log])
-  if (!activity) return null
-  const Icon = activity.status === "running" ? LoaderCircle : activity.status === "ok" ? CircleCheck : CircleX
-  return (
-    <section
-      id="activity"
-      aria-live="polite"
-      aria-labelledby="activity-title"
-      className="fixed inset-x-3 bottom-3 z-40 flex max-h-[45svh] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl ring-1 ring-foreground/5 animate-in fade-in slide-in-from-bottom-2 sm:left-auto sm:w-[34rem]"
-    >
-      <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
-        <Icon
-          className={cn(
-            "size-4 shrink-0",
-            activity.status === "running" && "animate-spin text-muted-foreground",
-            activity.status === "ok" && "text-ok",
-            activity.status === "failed" && "text-destructive",
-          )}
-        />
-        <h2 id="activity-title" className="text-sm font-medium">
-          {activity.title}
-        </h2>
-        <code id="activity-command" className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-          {activity.command}
-        </code>
-        <Button id="activity-close" variant="ghost" size="icon-sm" aria-label="Close" onClick={closeActivity}>
-          <X />
-        </Button>
-      </div>
-      <pre id="activity-log" ref={log} className="min-h-24 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
-        {activity.log}
-      </pre>
-    </section>
-  )
-}
