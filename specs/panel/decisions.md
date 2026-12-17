@@ -782,3 +782,105 @@ generated fixtures.
   still worth running once to confirm the 5 tie-breaks; 05b1's weekly
   `stack-network.e2e.ts` does exactly that.
 - **Slice:** 05a1. **Verdict:** taken.
+
+### B04a. Intent types live in the contract; `changes.ts` owns everything they mean
+- **Decision:** `Intent`, `Changes` and `Kept` are in `src/contract.ts`.
+  `src/changes.ts` owns the shape check `changesOf` (the CLI and the
+  server both call it, and nothing else checks shape), `intend`,
+  `intentsFor` (what `disable|enable <id>` send), `labelsOf`
+  (`Steps.intents`) and `commit` (the locked part of a batch: one read,
+  at most one config write, one plan, run). `intend` returns a new config.
+- **Why:** B01b: the contract owns every type that crosses the boundary;
+  the panel and gpui send intents. `commit` takes its io as an argument so
+  "one write, one plan" is tested by counting, not by reading code.
+- **Alternative:** types in `changes.ts` (the panel would import a module
+  with Node-side imports, if type-only).
+- **Slice:** 04. **Verdict:** taken.
+
+### B04b. A disk intent releases through `releasing`; some enables are refused now
+- **Decision:** `disk` `on: false` records the key in config `disabled`
+  and the plan disables it; it is refused only for a plugin skill that
+  can't be disabled and for a category's pick that a connected app also
+  brings (as before). `on: true` drops the key from `disabled` and lists
+  the store entry in `releasing`, so the plan enables it and
+  `settleReleasing` forgets it once it is back. A skill hashstack
+  installed that nothing chooses is refused ("enable it in a category
+  instead") unless exactly one category offers it, in which case
+  `enable <id>` sends a `skill` intent there (plus the disk release if it
+  was disabled by hand), as `pickOne` did.
+- **Why:** the plan never enables a store entry that config doesn't
+  release, and `releasing` is the persisted release the profile switch
+  already uses, so an interrupted enable is finished by `stack apply`.
+  The old direct `enable` of an unchosen managed skill left a state the
+  next apply undid (it printed a note saying so).
+- **Alternative:** keep `disable|enable <id>` moving folders directly
+  (a second path beside the batch, which D42 rules out).
+- **Slice:** 04. **Verdict:** taken. A behaviour change worth the user's
+  eye: `enable <id>` of a managed skill no category chooses now refuses.
+
+### B04c. B02a's opposite-list flags are dropped; the old panel sends `changes-apply`
+- **Decision:** `stack enable|disable <c> <refs…>` take one list. The old
+  panel's own-mix edit sends `changes-apply` with skill intents (disables
+  first), replacing the `stack-pick` action. `changes-apply` lives in
+  today's `planAction` in `src/ui.ts` (03a moves it into `ACTIONS`); the
+  server passes the batch on the CLI's stdin and reads bodies up to
+  128 KiB (500 intents).
+- **Why:** the README's warning: drop the flags once nothing uses them;
+  the batch is the one way to send a mixed edit.
+- **Alternative:** keep `stack-pick` and the flags until W1a deletes the
+  old panel (two mixed-edit paths until then).
+- **Slice:** 04. **Verdict:** taken.
+
+### B04d. Every config command runs the whole plan and prints the batch
+- **Decision:** `disable|enable <id>`, `connector on|off`,
+  `plugin enable|disable`, `stack set|enable|disable` and `init` print
+  "N changes:" with the numbered intent labels, then the plan, and after
+  confirming run the whole plan (any pending step too, as `stack set`
+  already did). Their own messages ("disabled X as <id>", "already
+  disabled", "plugin X is disabled", "takes it out there, so … becomes
+  your own mix") are gone; the plan stream says what ran. `disable|enable
+  <id>` and `plugin enable|disable` gained `--dry-run [--json]`. A refused
+  batch prints one reason per line on stderr and exits 1, under
+  `--dry-run --json` too.
+- **Why:** one resolver and one plan means one way to report; the
+  identical-Steps test needs every single command to preview.
+- **Alternative:** keep per-command messages beside the plan output.
+- **Slice:** 04. **Verdict:** taken. Tests that matched the old messages
+  now match the plan stream; what each pins is unchanged, except
+  `plugins.test.ts`, which now also asserts that a later config change
+  switches a plugin turned on outside hashstack back off.
+
+### B04e. Same-folder pairs: the last switched on is kept, and every Enable reports it
+- **Decision:** a `source` intent toggles the source's offers, then the
+  other names in its cached listing (never fetched), through
+  `selection.toggle` in that order, so the last one on wins, as single
+  switches do. `kept` names every pick an Enable (skill or source)
+  switched off for a same-folder partner, with the `sameName` reason. A
+  manual source is refused.
+- **Why:** "resolve exactly as single toggles do" (data.md).
+- **Alternative:** prefer the pick already chosen (differs from a single
+  switch).
+- **Slice:** 04. **Verdict:** taken.
+
+### B04f. Intent labels and the interim preview fields
+- **Decision:** labels read "Design: Off", "Design: Your own mix",
+  "Design: <preset title>", "Enable <ref> in <category>", "Enable all
+  from <source> in <category>", "Turn on <connector>", "Disable the
+  Claude plugin <id>", "Disable <path>"; verbs come from a new `verb`
+  group in `src/words.ts`. Until 03a's `Steps`, today's `Preview` carries
+  optional `kept` and `intents`, present on every preview made from
+  intents and absent from `stack apply`'s.
+- **Why:** the CLI owns the prose (D40); optional fields keep every other
+  golden unchanged until 03a reshapes the preview.
+- **Slice:** 04. **Verdict:** taken; when 03a lands, `toSteps` should
+  emit `kept: []` and the changes path its labels.
+
+### B04g. One config write per batch; settling a release is bookkeeping
+- **Decision:** `commit` writes config at most once, before the plan
+  runs. After the run, `settleReleasing` (unchanged) may write again to
+  forget a released skill that is back.
+- **Why:** the release has to stay recorded until the enable has really
+  happened, or an interrupted batch couldn't be finished.
+- **Alternative:** release without persisting (an interrupted enable
+  would then be lost).
+- **Slice:** 04. **Verdict:** taken.

@@ -96,7 +96,7 @@ it", plugin "Update available", "N of M steps done".
 | `hashstack restore <id>` | `hashstack restore <id>` (unchanged; help splits skill backups from rule-file backups) |
 | `hashstack plugin on\|off <id>` | `hashstack plugin enable\|disable <id>` |
 | `hashstack stack adopt <id>` | `hashstack stack manage <id>` |
-| `hashstack stack pick <c> <refs…> --add / --drop` | `hashstack stack enable <c> <refs…> [--disable <refs…>]` / `hashstack stack disable <c> <refs…> [--enable <refs…>]` (the opposite flag keeps a mixed edit one command and one preview until slice 04's batch; B02a) |
+| `hashstack stack pick <c> <refs…> --add / --drop` | `hashstack stack enable <c> <refs…>` / `hashstack stack disable <c> <refs…>` (a mixed edit is one batch through `stack apply --changes`; B02a's opposite-list flags were dropped in 04, B04c) |
 | `hashstack stack set`, `hashstack stack apply` | unchanged; the batch is `hashstack stack apply --changes <file\|->` (slice 04) |
 | `hashstack connect <id>` / `disconnect <id>` | `hashstack connector on <id>` / `hashstack connector off <id>` |
 | `hashstack connectors` (list) | `hashstack connector` (no subcommand lists) |

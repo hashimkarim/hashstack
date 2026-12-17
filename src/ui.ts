@@ -24,6 +24,8 @@ import { checkProfile, type Profile } from "./deploy.ts";
 import { PLUGIN, SKILL_NAME, MANIFEST_ID, splitRef } from "./manifest.ts";
 import { DISABLED_ID, SKILL_BACKUP_ID } from "./disable.ts";
 import { PROFILE_NAME } from "./profiles.ts";
+import { changesOf } from "./changes.ts";
+import type { Intent } from "./contract.ts";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
@@ -45,11 +47,13 @@ const SECURITY_HEADERS = {
 /** `out` is stdout and stderr as they came; `stdout` is stdout alone. */
 type Running = { out: string; stdout: string; code: number };
 
-function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Running> {
+function runCli(args: string[], onOut?: (chunk: string) => void, input?: string): Promise<Running> {
   return new Promise((resolve) => {
     // Argument array, no shell: names are validated against the manifest, but
-    // nothing here is ever interpreted by a shell either way.
-    const child = spawn(process.execPath, ["--no-warnings", CLI, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    // nothing here is ever interpreted by a shell either way. `input` is the
+    // command's stdin (a batch of changes); without it, stdin is empty.
+    const child = spawn(process.execPath, ["--no-warnings", CLI, ...args], { stdio: ["pipe", "pipe", "pipe"] });
+    child.stdin.end(input ?? "");
     let out = "";
     let stdout = "";
     const take = (s: string) => {
@@ -90,8 +94,8 @@ function readBody(req: IncomingMessage, limit = 16384): Promise<string> {
   });
 }
 
-/** `preview`: the same command with `--dry-run --json`, for the Apply confirm (POST /api/preview). */
-type Plan = { args: string[]; shown: string; preview?: string[] } | { error: string };
+/** `preview`: the same command with `--dry-run --json`, for the Apply confirm (POST /api/preview). `input`: what both read on stdin. */
+type Plan = { args: string[]; shown: string; preview?: string[]; input?: string } | { error: string };
 const str = (v: unknown, max: number): string | undefined | null =>
   v == null || v === "" ? undefined : typeof v === "string" && v.length <= max ? v : null;
 
@@ -130,24 +134,21 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
   }
   if (action === "setup-done") return { args: ["init", "--done"], shown: "init --done" };
   if (action === "stack-apply") return { args: ["stack", "apply", "--yes"], shown: "stack apply --yes", preview: ["stack", "apply", "--dry-run", "--json"] };
-  if (action === "stack-set" || action === "stack-pick") {
+  if (action === "changes-apply") {
+    // The shape only: what each intent means is the CLI's (`intend`), and its refusal is the preview's answer.
+    let intents: Intent[];
+    try { intents = changesOf({ version: 1, intents: body.intents }); } catch (e) { return { error: (e as Error).message }; }
+    const tail = ["stack", "apply", "--changes", "-"];
+    return { args: [...tail, "--yes"], shown: `${tail.join(" ")} --yes`, preview: [...tail, "--dry-run", "--json"], input: JSON.stringify({ version: 1, intents }) };
+  }
+  if (action === "stack-set") {
     // Checked against the manifest as status --json serves it; refs come from offers only.
     const categories = (await readState()).stack.categories;
     const c = categories.find((x) => x.id === body.category);
     if (!c || c.comingSoon) return { error: "unknown category" };
-    let tail: string[];
-    if (action === "stack-set") {
-      const preset = body.preset;
-      if (typeof preset !== "string" || (preset !== "off" && !c.presets.some((x) => x.id === preset))) return { error: "unknown preset" };
-      tail = ["set", c.id, preset];
-    } else {
-      const add = refList(body.add ?? []);
-      const drop = refList(body.drop ?? []);
-      if (!add || !drop || !(add.length + drop.length)) return { error: "unknown skill" };
-      tail = add.length ? ["enable", c.id, ...add, ...(drop.length ? ["--disable", ...drop] : [])] : ["disable", c.id, ...drop];
-      const why = await refused(["stack", ...tail, "--dry-run", "--json"]);
-      if (why) return { error: why };
-    }
+    const preset = body.preset;
+    if (typeof preset !== "string" || (preset !== "off" && !c.presets.some((x) => x.id === preset))) return { error: "unknown preset" };
+    const tail = ["set", c.id, preset];
     return { args: ["stack", ...tail, "--yes"], shown: `stack ${tail.join(" ")} --yes`, preview: ["stack", ...tail, "--dry-run", "--json"] };
   }
   if (action === "try") {
@@ -308,7 +309,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         if (!String(req.headers["content-type"]).startsWith("application/json")) return send(res, 415, "expected JSON\n");
         let body: Record<string, unknown>;
         try {
-          body = JSON.parse(await readBody(req));
+          body = JSON.parse(await readBody(req, 131072)); // room for 500 intents
         } catch {
           return send(res, 400, "bad request\n"); // a parse error would quote the body, which may hold a pasted value
         }
@@ -319,7 +320,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
           // Read-only: the CLI prints the steps and saves nothing. Not while an action writes.
           if (!plan.preview) return send(res, 400, "nothing to preview\n");
           if (busy) return send(res, 409, "another action is running\n");
-          const { out, code } = await runCli(plan.preview);
+          const { out, code } = await runCli(plan.preview, undefined, plan.input);
           // The CLI's refusal is the answer here (a folder it won't use, say); config and JSON errors name only the path, never the content.
           return code === 0 ? send(res, 200, out, "application/json") : send(res, 400, out);
         }
@@ -329,7 +330,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         try {
           res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "application/x-ndjson" });
           res.write(JSON.stringify({ command: `hashstack ${plan.shown}` }) + "\n");
-          const { code } = await runCli(plan.args, (out) => res.write(JSON.stringify({ out }) + "\n"));
+          const { code } = await runCli(plan.args, (out) => res.write(JSON.stringify({ out }) + "\n"), plan.input);
           return res.end(JSON.stringify({ exit: code }) + "\n");
         } finally {
           busy = false; // only the request that took the slot frees it

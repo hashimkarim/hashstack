@@ -256,6 +256,22 @@ export function intend(cfg: StackConfig, read: StackRead, intents: Intent[]):
 - Remove is not an intent (D6).
 - The desired state is saved before the plan runs, so an interrupted batch
   is finished by `stack apply` (closed-spec invariant).
+- `Intent` and `Changes` are wire types, so they live in `src/contract.ts`
+  (B01b); `src/changes.ts` owns the shape check (`changesOf`, shared by
+  the CLI and the server), `intend`, the intents a single-switch command
+  sends (`intentsFor`) and the labels (`labelsOf`) (B04a).
+- A `disk` intent with `on: false` records the skill in config `disabled`
+  and the plan disables it. With `on: true` it drops the key from
+  `disabled` and, when the skill is in the disabled store, lists it in
+  `releasing`, so the plan enables it and a run cut short is finished by
+  `stack apply`. A skill hashstack installed that no category or connected
+  app chooses is refused: apply would disable it again (B04b).
+- A refused batch exits 1 with one line per reason on stderr, under
+  `--dry-run --json` too; nothing is printed on stdout and nothing is
+  written.
+- Until 03a's `Steps` lands, today's `Preview` carries `kept` and
+  `intents`, both present on every preview made from intents (single
+  switches included) and absent from `stack apply`'s.
 
 ## Health: `src/health.ts`
 
