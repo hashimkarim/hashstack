@@ -124,13 +124,13 @@ test("fake npx remove sweeps same-name folders in other agents' roots, as the pr
 test("fake npx update reinstalls a locked skill whose folder is gone, at the locked ref", () => {
   const home = tempHome("installed");
   const skill = join(home, ".agents", "skills", "alpha-one");
-  renameSync(skill, join(mkdtempSync(join(tmpdir(), "hs-park-")), "alpha-one"));
+  renameSync(skill, join(mkdtempSync(join(tmpdir(), "hs-disable-")), "alpha-one"));
   const r = fake(home, ["update", "-g", "-y"]);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(existsSync(join(skill, "SKILL.md")), "moving a folder away does not park it");
+  assert.ok(existsSync(join(skill, "SKILL.md")), "moving a folder away does not disable it");
   assert.equal(JSON.parse(readFileSync(join(home, ".agents", ".skill-lock.json"), "utf8")).skills["alpha-one"].ref, SHA);
 
-  // With its lock entry taken out, the same move survives update: the park recipe slice 05 builds on.
+  // With its lock entry taken out, the same move survives update: the disable recipe slice 05 builds on.
   const lockPath = join(home, ".agents", ".skill-lock.json");
   const lock = JSON.parse(readFileSync(lockPath, "utf8"));
   delete lock.skills["alpha-one"];

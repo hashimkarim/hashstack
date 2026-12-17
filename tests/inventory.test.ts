@@ -76,7 +76,7 @@ test("the install record owns only the .agents folder; a same-name folder in ano
   const home = tempHome("installed");
   const record = { "alpha:alpha-one": { dir: "alpha-one", scope: "global" as const } };
   const unselected = named(scan(home, { installRecord: record }), "alpha-one");
-  assert.deepEqual(unselected.find((r) => r.where.root === "agents")!.owner, { kind: "managed-unselected", ref: "alpha:alpha-one" });
+  assert.deepEqual(unselected.find((r) => r.where.root === "agents")!.owner, { kind: "notChosen", ref: "alpha:alpha-one" });
   assert.deepEqual(unselected.find((r) => r.where.root === "codex")!.owner, { kind: "yours" });
   const selected = named(scan(home, { installRecord: record, selected: { "alpha:alpha-one": "coding" } }), "alpha-one");
   assert.deepEqual(selected.find((r) => r.where.root === "agents")!.owner, { kind: "category", category: "coding", ref: "alpha:alpha-one" });
@@ -86,8 +86,8 @@ test("the same name in two roots gives duplicates that point at each other", () 
   const rows = named(scan(tempHome("installed")), "alpha-one");
   assert.equal(rows.length, 2);
   const [a, b] = rows;
-  assert.deepEqual(a.duplicates, [b.id]);
-  assert.deepEqual(b.duplicates, [a.id]);
+  assert.deepEqual(a.installedTwice, [b.id]);
+  assert.deepEqual(b.installedTwice, [a.id]);
   assert.equal(b.description, "The user's own independent copy, not a link.");
 });
 
@@ -151,20 +151,20 @@ test("quoted and folded descriptions are read as their text", () => {
   assert.deepEqual(scan(home).map((r) => [r.name, r.description]), [["folded", "Spans two lines."], ["quoted", "Says: hello."]]);
 });
 
-test("the park folder is never scanned; parked keys become rows that cost nothing", () => {
+test("the disable folder is never scanned; disabled keys become rows that cost nothing", () => {
   const home = tempHome("installed");
-  skill(join(home, ".config", "hashstack", "parked", "abc123", "files", "hidden"), "hidden", "Parked; no agent reads it.");
+  skill(join(home, ".config", "hashstack", "disabled", "abc123", "files", "hidden"), "hidden", "Disabled; no agent reads it.");
   skill(join(home, ".config", "hashstack", "backups", "skills", "x", "hidden2"), "hidden2", "A backup.");
   link(join("..", "..", ".agents", "skills", "alpha-one"), join(home, ".claude", "skills", "alpha-one"));
   // The second key names the .claude link to the skill: it matches the skill's row, not a phantom.
-  const rows = scan(home, { parked: [{ root: "claude", name: "old-thing" }, { root: "claude", name: "alpha-one" }] });
+  const rows = scan(home, { disabled: [{ root: "claude", name: "old-thing" }, { root: "claude", name: "alpha-one" }] });
   assert.deepEqual(named(rows, "hidden").concat(named(rows, "hidden2")), []);
-  const parked = named(rows, "old-thing")[0];
-  assert.equal(parked.state, "parked");
-  assert.equal(parked.id, idOf({ root: "claude", name: "old-thing" }));
-  assert.deepEqual(parked.readers, []);
-  // A parked key whose folder is back on disk is drift: apply parks it again.
-  assert.equal(rows.find((r) => r.where.root === "agents")!.state, "drifted");
+  const disabled = named(rows, "old-thing")[0];
+  assert.equal(disabled.state, "disabled");
+  assert.equal(disabled.id, idOf({ root: "claude", name: "old-thing" }));
+  assert.deepEqual(disabled.readers, []);
+  // A disabled key whose folder is back on disk is drift: apply disables it again.
+  assert.equal(rows.find((r) => r.where.root === "agents")!.state, "reenabled");
   assert.equal(named(rows, "alpha-one").length, 2, "the skill and the user's .codex copy, nothing more");
   assert.deepEqual(tokenBill(rows).map((b) => b.name), ["alpha-one"]);
 });
@@ -183,10 +183,10 @@ test("project folders are scanned only when listed", () => {
 
 test("near-duplicates flag only the paraphrased pair in the fixture set", () => {
   const rows = scan(tempHome("near"));
-  const flagged = rows.filter((r) => r.near.length).map((r) => r.name).sort();
+  const flagged = rows.filter((r) => r.similar.length).map((r) => r.name).sort();
   assert.deepEqual(flagged, ["lint-prose", "prose-sweep"]);
   const lint = named(rows, "lint-prose")[0];
-  assert.deepEqual(lint.near, [{ id: named(rows, "prose-sweep")[0].id, score: 0.56 }]);
+  assert.deepEqual(lint.similar, [{ id: named(rows, "prose-sweep")[0].id, score: 0.56 }]);
 });
 
 test("status token totals for the existing fixtures are unchanged", () => {
@@ -198,15 +198,15 @@ test("status token totals for the existing fixtures are unchanged", () => {
   assert.deepEqual(JSON.parse(cli(crlf, ["status", "--json"])).skills, [{ name: "windows", bytes: 34 }, { name: "unix", bytes: 33 }]);
 });
 
-test("skills filters by agent, owner, parked and duplicates", () => {
+test("skills filters by agent, owner, disabled and duplicates", () => {
   const home = tempHome("installed");
   const ids = (args: string[]) => (JSON.parse(cli(home, ["skills", "--json", ...args])) as SkillRow[]).map((r) => r.where.root);
   assert.deepEqual(ids([]), ["agents", "codex"]);
   assert.deepEqual(ids(["--agent", "gemini"]), ["agents"]);
   assert.deepEqual(ids(["--owner", "plugin"]), []);
-  assert.deepEqual(ids(["--parked"]), []);
-  assert.deepEqual(ids(["--dupes"]), ["agents", "codex"]);
-  assert.match(cli(home, ["skills"]), /alpha-one  \[duplicate\]/);
+  assert.deepEqual(ids(["--state", "disabled"]), []);
+  assert.deepEqual(ids(["--duplicates"]), ["agents", "codex"]);
+  assert.match(cli(home, ["skills"]), /alpha-one  \[installed twice\]/);
   const bad = spawnSync(process.execPath, [CLI, "skills", "--agent", "nobody"], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home) });
   assert.equal(bad.status, 1);
 });

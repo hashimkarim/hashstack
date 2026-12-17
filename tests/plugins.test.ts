@@ -1,5 +1,5 @@
-// Claude plugins: listing, on/off, parking one skill inside a plugin, drift
-// and unpark after an update, against temp HOMEs and the fake `claude`.
+// Claude plugins: listing, on/off, disabling one skill inside a plugin, drift
+// and enable after an update, against temp HOMEs and the fake `claude`.
 //
 // The recorded real-Claude probe (Claude Code 2.1.346, specs/done/stack/assets/probes.md,
 // "Claude plugins"): a plugin with its own source is read from
@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { idOf, scan, skillDirs, type PluginPort, type PluginRecord } from "../src/inventory.ts";
-import { listSkillBackups, NOT_PARKABLE, park, parkStore, readParkStore, remove, restore, treeHash, unpark } from "../src/park.ts";
+import { listSkillBackups, NOT_DISABLABLE, disable, disabledStore, readDisabledStore, remove, restore, treeHash, enable } from "../src/disable.ts";
 import { installed, installedFile, setEnabled } from "../src/plugins.ts";
 import { spawnRunner, type Runner } from "../src/run.ts";
 import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
@@ -84,7 +84,7 @@ function pluginHome() {
   return { home, env: isolatedEnv(home), run, plugins, untouched, calls, bin: dir };
 }
 
-const named = (home: string, plugins: PluginPort, name: string) => scan(home, { plugins, parked: readParkStore(home).parked.map((m) => m.key) }).filter((r) => r.name === name);
+const named = (home: string, plugins: PluginPort, name: string) => scan(home, { plugins, disabled: readDisabledStore(home).disabled.map((m) => m.key) }).filter((r) => r.name === name);
 
 // ---------------------------------------------------------------- listing
 
@@ -162,99 +162,99 @@ test("setEnabled runs claude plugin disable|enable once, checks before and after
   untouched();
 });
 
-// ---------------------------------------------------------------- parking a plugin skill
+// ---------------------------------------------------------------- disabling a plugin skill
 
-test("parking a plugin skill moves its folder only; the sibling, hooks, commands and manifest stay", () => {
+test("disabling a plugin skill moves its folder only; the sibling, hooks, commands and manifest stay", () => {
   const { home, env, plugins, untouched } = pluginHome();
   const v1 = cache(home, "1.0.0");
   const rest = ["hooks", "commands", ".claude-plugin", join("skills", "beta")].map((p) => [p, treeHash(join(v1, p))]);
-  const { meta, changed } = park(home, { plugin: ID, skill: "alpha" }, env, { plugins });
+  const { meta, changed } = disable(home, { plugin: ID, skill: "alpha" }, env, { plugins });
   assert.ok(changed);
-  assert.deepEqual([meta.parkId, meta.entry, meta.origin, meta.plugin], [
+  assert.deepEqual([meta.disabledId, meta.entry, meta.origin, meta.plugin], [
     idOf({ plugin: ID, skill: "alpha" }), "folder", "~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha",
     { id: ID, version: "1.0.0", installPath: v1 },
   ]);
   assert.ok(!existsSync(join(v1, "skills", "alpha")));
-  assert.ok(existsSync(join(parkStore(home), meta.parkId, "files", "alpha", "SKILL.md")));
+  assert.ok(existsSync(join(disabledStore(home), meta.disabledId, "files", "alpha", "SKILL.md")));
   for (const [p, h] of rest) assert.equal(treeHash(join(v1, p)), h, `${p} changed`);
-  assert.deepEqual(named(home, plugins, "beta").map((r) => r.state), ["active"]);
-  assert.deepEqual(named(home, plugins, "alpha").map((r) => r.state), ["parked"]);
-  assert.deepEqual(park(home, { plugin: ID, skill: "alpha" }, env, { plugins }).changed, false, "parking a parked skill changes nothing");
+  assert.deepEqual(named(home, plugins, "beta").map((r) => r.state), ["enabled"]);
+  assert.deepEqual(named(home, plugins, "alpha").map((r) => r.state), ["disabled"]);
+  assert.deepEqual(disable(home, { plugin: ID, skill: "alpha" }, env, { plugins }).changed, false, "disabling a disabled skill changes nothing");
 
-  unpark(home, meta.parkId, env, { plugins });
+  enable(home, meta.disabledId, env, { plugins });
   assert.equal(read(join(v1, "skills", "alpha", "SKILL.md")), read(join(v1, "skills", "beta", "SKILL.md")).replaceAll("beta", "alpha"));
-  assert.deepEqual(readParkStore(home).parked, []);
+  assert.deepEqual(readDisabledStore(home).disabled, []);
   untouched();
 });
 
-test("a plugin read from its marketplace folder, or one claude can't describe, refuses to park", () => {
+test("a plugin read from its marketplace folder, or one claude can't describe, refuses to disable", () => {
   const { home, env, plugins, untouched } = pluginHome();
-  assert.throws(() => park(home, { plugin: INLINE, skill: "gamma" }, env, { plugins }), new RegExp(NOT_PARKABLE));
+  assert.throws(() => disable(home, { plugin: INLINE, skill: "gamma" }, env, { plugins }), new RegExp(NOT_DISABLABLE));
   const blind: PluginPort = { installed: () => installed(home, () => ({ code: 127, stdout: "", stderr: "" })) };
-  assert.throws(() => park(home, { plugin: ID, skill: "alpha" }, env, { plugins: blind }), /needs `claude` on your PATH/);
-  assert.throws(() => park(home, { plugin: "dir-plugin", skill: "alpha" }, env, { plugins }), /not a skill address/);
-  assert.throws(() => park(home, { plugin: ID, skill: "../beta" }, env, { plugins }), /not a skill address/);
-  assert.throws(() => park(home, { plugin: ID, skill: "delta" }, env, { plugins }), /has no skill delta/);
+  assert.throws(() => disable(home, { plugin: ID, skill: "alpha" }, env, { plugins: blind }), /needs `claude` on your PATH/);
+  assert.throws(() => disable(home, { plugin: "dir-plugin", skill: "alpha" }, env, { plugins }), /not a skill address/);
+  assert.throws(() => disable(home, { plugin: ID, skill: "../beta" }, env, { plugins }), /not a skill address/);
+  assert.throws(() => disable(home, { plugin: ID, skill: "delta" }, env, { plugins }), /has no skill delta/);
   assert.ok(existsSync(join(home, ".claude/plugins/marketplaces/fixture-mkt/plugins/inline-plugin/skills/gamma/SKILL.md")));
-  assert.deepEqual(readParkStore(home).parked, []);
+  assert.deepEqual(readDisabledStore(home).disabled, []);
   untouched();
 });
 
-test("an update brings a parked skill back: it shows as drifted, and parking again replaces the stored copy", () => {
+test("an update brings a disabled skill back: it shows as re-enabled, and disabling again replaces the stored copy", () => {
   const { home, env, plugins, untouched } = pluginHome();
-  const { meta } = park(home, { plugin: ID, skill: "alpha" }, env, { plugins });
+  const { meta } = disable(home, { plugin: ID, skill: "alpha" }, env, { plugins });
   update(home, "1.0.0", "2.0.0", ["alpha", "beta"]);
   const [row] = named(home, plugins, "alpha");
-  assert.equal(row.state, "drifted");
-  assert.equal(row.id, meta.parkId);
+  assert.equal(row.state, "reenabled");
+  assert.equal(row.id, meta.disabledId);
 
-  const again = park(home, { plugin: ID, skill: "alpha" }, env, { plugins });
+  const again = disable(home, { plugin: ID, skill: "alpha" }, env, { plugins });
   assert.ok(again.changed);
-  assert.equal(again.meta.parkId, meta.parkId, "the park id holds across versions");
+  assert.equal(again.meta.disabledId, meta.disabledId, "the disable id holds across versions");
   assert.deepEqual(again.meta.plugin, { id: ID, version: "2.0.0", installPath: cache(home, "2.0.0") });
-  assert.match(read(join(parkStore(home), meta.parkId, "files", "alpha", "SKILL.md")), /version 2\.0\.0/);
+  assert.match(read(join(disabledStore(home), meta.disabledId, "files", "alpha", "SKILL.md")), /version 2\.0\.0/);
   assert.ok(!existsSync(join(cache(home, "2.0.0"), "skills", "alpha")));
   assert.ok(existsSync(join(cache(home, "2.0.0"), "skills", "beta", "SKILL.md")));
-  assert.deepEqual(named(home, plugins, "alpha").map((r) => r.state), ["parked"]);
+  assert.deepEqual(named(home, plugins, "alpha").map((r) => r.state), ["disabled"]);
   untouched();
 });
 
-test("unpark after the old version folder is swept: into the current version, or kept when upstream moved it", () => {
-  // Re-parked from the current version: it goes back there.
+test("enable after the old version folder is swept: into the current version, or kept when upstream moved it", () => {
+  // Re-disabled from the current version: it goes back there.
   {
     const { home, env, plugins, untouched } = pluginHome();
-    park(home, { plugin: ID, skill: "alpha" }, env, { plugins });
+    disable(home, { plugin: ID, skill: "alpha" }, env, { plugins });
     update(home, "1.0.0", "2.0.0", ["alpha", "beta"]);
-    const { meta } = park(home, { plugin: ID, skill: "alpha" }, env, { plugins });
+    const { meta } = disable(home, { plugin: ID, skill: "alpha" }, env, { plugins });
     rmSync(cache(home, "1.0.0"), { recursive: true });
-    const back = unpark(home, meta.parkId, env, { plugins });
+    const back = enable(home, meta.disabledId, env, { plugins });
     assert.equal(back.dropped, undefined);
     assert.match(read(join(cache(home, "2.0.0"), "skills", "alpha", "SKILL.md")), /version 2\.0\.0/);
-    assert.deepEqual(readParkStore(home).parked, []);
+    assert.deepEqual(readDisabledStore(home).disabled, []);
     untouched();
   }
-  // The new version dropped the skill: moved or removed upstream, and the park stays.
+  // The new version dropped the skill: moved or removed upstream, and the disable stays.
   {
     const { home, env, plugins, untouched } = pluginHome();
-    const { meta } = park(home, { plugin: ID, skill: "alpha" }, env, { plugins });
+    const { meta } = disable(home, { plugin: ID, skill: "alpha" }, env, { plugins });
     update(home, "1.0.0", "2.0.0", ["beta"]);
     rmSync(cache(home, "1.0.0"), { recursive: true });
-    assert.throws(() => unpark(home, meta.parkId, env, { plugins }), /alpha moved or removed upstream: fixture-plugin@fixture-mkt 2\.0\.0 doesn't have it/);
+    assert.throws(() => enable(home, meta.disabledId, env, { plugins }), /alpha moved or removed upstream: fixture-plugin@fixture-mkt 2\.0\.0 doesn't have it/);
     assert.ok(!existsSync(join(cache(home, "2.0.0"), "skills", "alpha")));
-    assert.ok(existsSync(join(parkStore(home), meta.parkId, "files", "alpha", "SKILL.md")), "the parked copy is kept");
-    assert.deepEqual(named(home, plugins, "alpha").map((r) => r.state), ["parked"]);
+    assert.ok(existsSync(join(disabledStore(home), meta.disabledId, "files", "alpha", "SKILL.md")), "the disabled copy is kept");
+    assert.deepEqual(named(home, plugins, "alpha").map((r) => r.state), ["disabled"]);
     untouched();
   }
-  // The new version has it again (drifted, not yet re-parked): the live copy stays, the old one is dropped.
+  // The new version has it again (re-enabled, not yet disabled again): the live copy stays, the old one is dropped.
   {
     const { home, env, plugins, untouched } = pluginHome();
-    const { meta } = park(home, { plugin: ID, skill: "alpha" }, env, { plugins });
+    const { meta } = disable(home, { plugin: ID, skill: "alpha" }, env, { plugins });
     update(home, "1.0.0", "2.0.0", ["alpha", "beta"]);
     rmSync(cache(home, "1.0.0"), { recursive: true });
-    const back = unpark(home, meta.parkId, env, { plugins });
+    const back = enable(home, meta.disabledId, env, { plugins });
     assert.equal(back.dropped, true);
     assert.match(read(join(cache(home, "2.0.0"), "skills", "alpha", "SKILL.md")), /version 2\.0\.0/);
-    assert.deepEqual(readParkStore(home).parked, []);
+    assert.deepEqual(readDisabledStore(home).disabled, []);
     untouched();
   }
 });
@@ -270,12 +270,12 @@ test("a plugin skill can be deleted with a backup and restored, across an update
     assert.ok(existsSync(join(cache(home, "1.0.0"), "skills", "alpha", "SKILL.md")));
     untouched();
   }
-  // Deleting a drifted skill by its park id takes the live copy, not just the stale one.
+  // Removing a re-enabled skill by its disable id takes the live copy, not just the stale one.
   {
     const { home, env, plugins, untouched } = pluginHome();
-    const { meta } = park(home, { plugin: ID, skill: "alpha" }, env, { plugins });
+    const { meta } = disable(home, { plugin: ID, skill: "alpha" }, env, { plugins });
     update(home, "1.0.0", "2.0.0", ["alpha", "beta"]);
-    const b = remove(home, meta.parkId, env, { plugins });
+    const b = remove(home, meta.disabledId, env, { plugins });
     assert.ok(!existsSync(join(cache(home, "2.0.0"), "skills", "alpha")));
     assert.match(read(join(home, ".config", "hashstack", "backups", "skills", b.backupId, "files", "alpha", "SKILL.md")), /version 2\.0\.0/);
     assert.equal(b.plugin?.version, "2.0.0");
@@ -291,7 +291,7 @@ test("a plugin skill can be deleted with a backup and restored, across an update
     assert.equal(r.dropped, true);
     assert.equal(r.origin, "~/.claude/plugins/cache/fixture-mkt/fixture-plugin/2.0.0/skills/alpha");
     assert.match(read(join(cache(home, "2.0.0"), "skills", "alpha", "SKILL.md")), /version 2\.0\.0/);
-    assert.deepEqual([readParkStore(home).parked, listSkillBackups(home)], [[], []]);
+    assert.deepEqual([readDisabledStore(home).disabled, listSkillBackups(home)], [[], []]);
     untouched();
   }
 });
@@ -323,7 +323,7 @@ test("skillDirs finds skills/*, manifest-declared paths and a root SKILL.md, bou
   assert.deepEqual(skillDirs({ id: "single@m", installPath: single }).map((s) => s.skill), ["single"]);
 });
 
-test("a root skill parks as its SKILL.md alone, and comes back to the same place", () => {
+test("a root skill disables as its SKILL.md alone, and comes back to the same place", () => {
   const { home, env, untouched } = pluginHome();
   const root = join(home, ".claude", "plugins", "cache", "fixture-mkt", "single", "1.0.0");
   skill(root, "single-skill");
@@ -331,12 +331,12 @@ test("a root skill parks as its SKILL.md alone, and comes back to the same place
   writeFileSync(join(root, "hooks", "hooks.json"), "{}");
   const record: PluginRecord = { id: "single@fixture-mkt", version: "1.0.0", enabled: true, installPath: root };
   const plugins: PluginPort = { installed: () => [record] };
-  const { meta } = park(home, { plugin: record.id, skill: "single-skill" }, env, { plugins });
+  const { meta } = disable(home, { plugin: record.id, skill: "single-skill" }, env, { plugins });
   assert.equal(meta.entry, "file");
   assert.ok(!existsSync(join(root, "SKILL.md")));
   assert.ok(existsSync(join(root, "hooks", "hooks.json")), "the plugin folder itself stays");
-  assert.deepEqual(scan(home, { plugins, parked: [meta.key] }).map((r) => [r.name, r.state]), [["single-skill", "parked"]]);
-  unpark(home, meta.parkId, env, { plugins });
+  assert.deepEqual(scan(home, { plugins, disabled: [meta.key] }).map((r) => [r.name, r.state]), [["single-skill", "disabled"]]);
+  enable(home, meta.disabledId, env, { plugins });
   assert.ok(existsSync(join(root, "SKILL.md")));
   untouched();
 });
@@ -348,18 +348,18 @@ function cli(home: string, bin: string, args: string[]) {
   return spawnSync(node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home, { prepend: bin }) });
 }
 
-test("hashstack plugin on|off goes through claude plugin, asks first, and checks the id", () => {
+test("hashstack plugin enable|disable goes through claude plugin, asks first, and checks the id", () => {
   const { home, bin, run, calls, untouched } = pluginHome();
-  const declined = cli(home, bin, ["plugin", "off", ID]);
+  const declined = cli(home, bin, ["plugin", "disable", ID]);
   assert.equal(declined.status, 0);
   assert.equal(installed(home, run).find((p) => p.id === ID)?.enabled, true);
-  const off = cli(home, bin, ["plugin", "off", ID, "--yes"]);
+  const off = cli(home, bin, ["plugin", "disable", ID, "--yes"]);
   assert.equal(off.status, 0, off.stderr);
-  assert.match(off.stdout, new RegExp(`plugin  ${ID} is off`));
-  assert.match(cli(home, bin, ["plugin", "off", ID, "--yes"]).stdout, /already off/);
-  assert.equal(cli(home, bin, ["plugin", "on", ID, "--yes"]).status, 0);
+  assert.match(off.stdout, new RegExp(`plugin  ${ID} is disabled`));
+  assert.match(cli(home, bin, ["plugin", "disable", ID, "--yes"]).stdout, /already disabled/);
+  assert.equal(cli(home, bin, ["plugin", "enable", ID, "--yes"]).status, 0);
   assert.equal(installed(home, run).find((p) => p.id === ID)?.enabled, true);
-  const bad = cli(home, bin, ["plugin", "off", "x;rm", "--yes"]);
+  const bad = cli(home, bin, ["plugin", "disable", "x;rm", "--yes"]);
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /not a plugin id/);
   assert.equal(cli(home, bin, ["plugin", "toggle", ID]).status, 1);
@@ -367,48 +367,48 @@ test("hashstack plugin on|off goes through claude plugin, asks first, and checks
   untouched();
 });
 
-test("skills lists plugin skills, marks the unparkable plugin, and shows drift after an update", () => {
+test("skills lists plugin skills, marks the undisablable plugin, and shows drift after an update", () => {
   const { home, bin, untouched } = pluginHome();
   const list = cli(home, bin, ["skills"]);
   assert.equal(list.status, 0, list.stderr);
   assert.match(list.stdout, /alpha[^\n]*\n {8}plugin fixture-plugin@fixture-mkt/);
-  assert.match(list.stdout, new RegExp(`gamma\\n.*\\n.*\\n {8}${NOT_PARKABLE} \\(hashstack plugin off ${INLINE}\\)`));
+  assert.match(list.stdout, new RegExp(`gamma\\n.*\\n.*\\n {8}${NOT_DISABLABLE} \\(hashstack plugin disable ${INLINE}\\)`));
 
   const id = idOf({ plugin: ID, skill: "alpha" });
-  const p = cli(home, bin, ["park", id, "--yes"]);
+  const p = cli(home, bin, ["disable", id, "--yes"]);
   assert.equal(p.status, 0, p.stderr);
-  assert.match(p.stdout, new RegExp(`parked  ~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha as ${id}`));
-  assert.match(cli(home, bin, ["skills", "--parked"]).stdout, /alpha {2}\[parked\]/);
-  const refused = cli(home, bin, ["park", idOf({ plugin: INLINE, skill: "gamma" }), "--yes"]);
+  assert.match(p.stdout, new RegExp(`disabled ~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha as ${id}`));
+  assert.match(cli(home, bin, ["skills", "--state", "disabled"]).stdout, /alpha {2}\[disabled\]/);
+  const refused = cli(home, bin, ["disable", idOf({ plugin: INLINE, skill: "gamma" }), "--yes"]);
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, new RegExp(NOT_PARKABLE));
+  assert.match(refused.stderr, new RegExp(NOT_DISABLABLE));
 
   update(home, "1.0.0", "2.0.0", ["alpha", "beta"]);
-  assert.match(cli(home, bin, ["skills"]).stdout, /alpha {2}\[drifted/);
-  assert.equal(cli(home, bin, ["park", id, "--yes"]).status, 0);
-  assert.match(cli(home, bin, ["skills"]).stdout, /alpha {2}\[parked\]/);
-  const u = cli(home, bin, ["unpark", id, "--yes"]);
+  assert.match(cli(home, bin, ["skills"]).stdout, /alpha {2}\[re-enabled by a plugin update/);
+  assert.equal(cli(home, bin, ["disable", id, "--yes"]).status, 0);
+  assert.match(cli(home, bin, ["skills"]).stdout, /alpha {2}\[disabled\]/);
+  const u = cli(home, bin, ["enable", id, "--yes"]);
   assert.equal(u.status, 0, u.stderr);
-  assert.match(u.stdout, /unparked ~\/.claude\/plugins\/cache\/fixture-mkt\/fixture-plugin\/2.0.0\/skills\/alpha/);
+  assert.match(u.stdout, /enabled ~\/.claude\/plugins\/cache\/fixture-mkt\/fixture-plugin\/2.0.0\/skills\/alpha/);
   untouched();
 });
 
-test("plugin on|off is remembered in config, and stack apply switches it back and re-parks a plugin skill an update brought back", () => {
+test("plugin enable|disable is remembered in config, and stack apply switches it back and re-disables a plugin skill an update brought back", () => {
   const { home, bin, run, untouched } = pluginHome();
-  assert.equal(cli(home, bin, ["plugin", "off", ID, "--yes"]).status, 0);
+  assert.equal(cli(home, bin, ["plugin", "disable", ID, "--yes"]).status, 0);
   assert.deepEqual(JSON.parse(read(join(home, ".config", "hashstack", "config.json"))).plugins, { [ID]: false });
   setEnabled(ID, true, run); // switched back on outside hashstack
   const id = idOf({ plugin: ID, skill: "alpha" });
-  assert.equal(cli(home, bin, ["park", id, "--yes"]).status, 0);
+  assert.equal(cli(home, bin, ["disable", id, "--yes"]).status, 0);
   update(home, "1.0.0", "2.0.0", ["alpha", "beta"]);
 
   const preview = cli(home, bin, ["stack", "apply", "--dry-run"]);
   assert.equal(preview.status, 0, preview.stderr);
-  assert.match(preview.stdout, new RegExp(`park {5}${ID} alpha\\n {2}plugin {3}${ID} off`));
+  assert.match(preview.stdout, new RegExp(`disable {2}${ID} alpha\\n {2}plugin {3}disable ${ID}`));
   const r = cli(home, bin, ["stack", "apply", "--yes"]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(installed(home, run).find((p) => p.id === ID)?.enabled, false);
-  assert.ok(!existsSync(join(cache(home, "2.0.0"), "skills", "alpha")), "the copy the update brought back is parked again");
+  assert.ok(!existsSync(join(cache(home, "2.0.0"), "skills", "alpha")), "the copy the update brought back is disabled again");
   assert.match(cli(home, bin, ["stack", "apply"]).stdout, /nothing to do/);
   untouched();
 });

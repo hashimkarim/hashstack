@@ -4,3 +4,4 @@ pub mod model;
 #[path = "../../common/node.rs"]
 pub mod node;
 pub mod ui;
+pub mod words;

@@ -44,20 +44,20 @@ function ownSkill(h: string, name: string) {
   writeFileSync(join(h, ".claude", "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: my own ${name}\n---\n`);
 }
 
-test("save work, switch to Minimal (created only then), and switch back offline: rules, picks, the extra park and the plugin all return", () => {
+test("save work, switch to Minimal (created only then), and switch back offline: rules, picks, the extra disable and the plugin all return", () => {
   const h = home();
   ownSkill(h, "mine");
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
-  ok(cli(h, ["stack", "pick", "coding", "dzhng-skills:write-spec", "--add", "--yes"]));
-  ok(cli(h, ["park", "claude:mine", "--yes"]));
-  ok(cli(h, ["plugin", "off", FIXTURE_PLUGIN, "--yes"]));
+  ok(cli(h, ["stack", "enable", "coding", "dzhng-skills:write-spec", "--yes"]));
+  ok(cli(h, ["disable", "claude:mine", "--yes"]));
+  ok(cli(h, ["plugin", "disable", FIXTURE_PLUGIN, "--yes"]));
   ok(cli(h, ["profile", "save", "work"]));
   const work = stackJson(h, "work");
   assert.deepEqual(work.categories, {
     design: { preset: "frontend-design-unslop", picks: ["anthropic-skills:frontend-design", "unslop:unslop"] },
-    coding: { custom: ["dzhng-skills:write-spec"] },
+    coding: { ownMix: ["dzhng-skills:write-spec"] },
   });
-  assert.deepEqual(work.parked, [{ root: "claude", name: "mine" }]);
+  assert.deepEqual(work.disabled, [{ root: "claude", name: "mine" }]);
   assert.deepEqual(work.plugins, { [FIXTURE_PLUGIN]: false, [INLINE_PLUGIN]: true }, "every installed plugin's switch");
   assert.equal(read(join(PROFILES(h, "work"), ".claude", "CLAUDE.md")), "work rules\n");
 
@@ -65,14 +65,14 @@ test("save work, switch to Minimal (created only then), and switch back offline:
   assert.deepEqual(status.rules.profiles.examples, ["minimal"]);
   const shown = preview(h, "minimal");
   assert.ok(!existsSync(PROFILES(h, "minimal")), "neither status nor a preview creates Minimal");
-  assert.deepEqual(shown.ops.map((o: { op: string }) => o.op), ["unpark", "park", "park", "park"]);
+  assert.deepEqual(shown.ops.map((o: { op: string }) => o.op), ["enable", "disable", "disable", "disable"]);
   assert.ok(shown.notices.includes(`not in this profile, so left as they are: ${FIXTURE_PLUGIN}, ${INLINE_PLUGIN}`), "Minimal names no plugins");
 
   const npx = npxCalls(h);
   const out = ok(cli(h, ["profile", "use", "minimal"]));
   assert.match(out, /saved current setup as "work"\nactive: minimal/);
-  assert.deepEqual(readdirSync(AGENTS(h)), [], "every category is off, so its skills are parked");
-  assert.ok(existsSync(join(h, ".claude", "skills", "mine", "SKILL.md")), "Minimal parks nothing by hand, so the extra park is undone");
+  assert.deepEqual(readdirSync(AGENTS(h)), [], "every category is off, so its skills are disabled");
+  assert.ok(existsSync(join(h, ".claude", "skills", "mine", "SKILL.md")), "Minimal disables nothing by hand, so the extra disable is undone");
   assert.match(read(join(h, ".claude", "CLAUDE.md")), /core\/AGENTS\.md/, "core rules only");
   assert.doesNotMatch(read(join(h, ".claude", "CLAUDE.md")), /work rules/);
   assert.deepEqual(stackJson(h, "minimal"), JSON.parse(read(join(ROOT, "stack", "profiles", "minimal.json"))), "created from the shipped JSON");
@@ -81,12 +81,12 @@ test("save work, switch to Minimal (created only then), and switch back offline:
   assert.equal(npxCalls(h), npx);
 
   const back = ok(cli(h, ["profile", "use", "work"]));
-  assert.match(back, /unpark/);
-  assert.equal(npxCalls(h), npx, "switching back runs no skills CLI: parks only");
+  assert.match(back, /enable/);
+  assert.equal(npxCalls(h), npx, "switching back runs no skills CLI: disables only");
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop", "write-spec"]);
-  assert.ok(!existsSync(join(h, ".claude", "skills", "mine")), "the extra park is back");
+  assert.ok(!existsSync(join(h, ".claude", "skills", "mine")), "the extra disable is back");
   assert.equal(read(join(h, ".claude", "CLAUDE.md")), "work rules\n");
-  assert.deepEqual(load(h).categories, { design: { preset: "frontend-design-unslop" }, coding: { custom: ["dzhng-skills:write-spec"] } });
+  assert.deepEqual(load(h).categories, { design: { preset: "frontend-design-unslop" }, coding: { ownMix: ["dzhng-skills:write-spec"] } });
   assert.deepEqual(load(h).plugins, { [FIXTURE_PLUGIN]: false, [INLINE_PLUGIN]: true });
   assert.equal(pluginOn(h, FIXTURE_PLUGIN), false);
   assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
@@ -94,15 +94,15 @@ test("save work, switch to Minimal (created only then), and switch back offline:
 
 test("a profile switches only the plugins it names that are still installed; one installed later is left alone and named", () => {
   const h = home();
-  ok(cli(h, ["plugin", "off", FIXTURE_PLUGIN, "--yes"]));
+  ok(cli(h, ["plugin", "disable", FIXTURE_PLUGIN, "--yes"]));
   ok(cli(h, ["profile", "save", "work"]));
   // As if work was saved before inline-plugin was installed, and with a plugin that has since been removed.
   const work = stackJson(h, "work");
   delete work.plugins[INLINE_PLUGIN];
   work.plugins["gone@nowhere"] = true;
   writeFileSync(join(PROFILES(h, "work"), "stack.json"), JSON.stringify(work));
-  ok(cli(h, ["plugin", "on", FIXTURE_PLUGIN, "--yes"]));
-  ok(cli(h, ["plugin", "off", INLINE_PLUGIN, "--yes"]));
+  ok(cli(h, ["plugin", "enable", FIXTURE_PLUGIN, "--yes"]));
+  ok(cli(h, ["plugin", "disable", INLINE_PLUGIN, "--yes"]));
 
   const shown = preview(h, "work");
   assert.deepEqual(shown.ops, [{ op: "plugin", id: FIXTURE_PLUGIN, enabled: false }]);
@@ -114,18 +114,18 @@ test("a profile switches only the plugins it names that are still installed; one
   assert.deepEqual(load(h).plugins, { [FIXTURE_PLUGIN]: false });
 });
 
-test("a preset that no longer exists falls back to Custom with its saved picks, and says so", () => {
+test("a preset that no longer exists falls back to your own mix with its saved picks, and says so", () => {
   const h = home();
   ok(cli(h, ["profile", "new", "old", "--empty"]));
   writeFileSync(join(PROFILES(h, "old"), "stack.json"), JSON.stringify({
-    version: 1, categories: { design: { preset: "retired-preset", picks: ["anthropic-skills:frontend-design"] } }, connected: [], parked: [], plugins: {}, showAll: {},
+    version: 2, categories: { design: { preset: "retired-preset", picks: ["anthropic-skills:frontend-design"] } }, connected: [], disabled: [], plugins: {}, showAll: {},
   }));
   const shown = preview(h, "old");
-  assert.deepEqual(shown.warnings, ["design: the preset retired-preset no longer exists, so its saved skills are kept as Custom"]);
+  assert.deepEqual(shown.warnings, ["design: the preset retired-preset no longer exists, so its saved skills are kept as your own mix"]);
   assert.deepEqual(shown.ops.map((o: { op: string; names?: string[] }) => [o.op, o.names]), [["install", ["frontend-design"]]], "the preview shows the download");
   const out = ok(cli(h, ["profile", "use", "old"]));
   assert.match(out, /warning {2}design: the preset retired-preset no longer exists/);
-  assert.deepEqual(load(h).categories.design, { custom: ["anthropic-skills:frontend-design"] });
+  assert.deepEqual(load(h).categories.design, { ownMix: ["anthropic-skills:frontend-design"] });
   assert.ok(existsSync(join(AGENTS(h, "frontend-design"), "SKILL.md")));
 });
 
@@ -134,7 +134,7 @@ test("a failed download leaves config on the target and names what's left; using
   ok(cli(h, ["profile", "save", "base"]));
   ok(cli(h, ["profile", "new", "design", "--empty"]));
   const want = JSON.stringify({
-    version: 1, categories: { design: { preset: "frontend-design-unslop", picks: ["anthropic-skills:frontend-design", "unslop:unslop"] } }, connected: [], parked: [], plugins: {}, showAll: {},
+    version: 2, categories: { design: { preset: "frontend-design-unslop", picks: ["anthropic-skills:frontend-design", "unslop:unslop"] } }, connected: [], disabled: [], plugins: {}, showAll: {},
   });
   writeFileSync(join(PROFILES(h, "design"), "stack.json"), want);
   const base = read(join(PROFILES(h, "base"), "stack.json"));
@@ -168,25 +168,25 @@ test("a profile with rule files only (profile split's) swaps the rules and leave
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
 });
 
-test("a switch whose release of a hand park can't run yet finishes it later: using the profile again, or stack apply", () => {
+test("a switch whose release of a hand disable can't run yet finishes it later: using the profile again, or stack apply", () => {
   for (const finish of [["profile", "use", "b", "--yes"], ["stack", "apply", "--yes"]]) {
     const h = home();
     ownSkill(h, "mine");
-    ok(cli(h, ["park", "claude:mine", "--yes"]));
+    ok(cli(h, ["disable", "claude:mine", "--yes"]));
     ok(cli(h, ["profile", "save", "a"]));
     mkdirSync(PROFILES(h, "b"), { recursive: true });
-    writeFileSync(join(PROFILES(h, "b"), "stack.json"), JSON.stringify({ version: 1, parked: [] }));
-    // Something else holds the place, so the release can't put the parked copy back yet.
+    writeFileSync(join(PROFILES(h, "b"), "stack.json"), JSON.stringify({ version: 2, disabled: [] }));
+    // Something else holds the place, so the release can't put the disabled copy back yet.
     ownSkill(h, "mine");
     writeFileSync(join(h, ".claude", "skills", "mine", "SKILL.md"), "---\nname: mine\ndescription: a different copy\n---\n");
     const first = cli(h, ["profile", "use", "b", "--yes"]);
-    assert.match(first.stdout, /in place and parked, and the two copies differ/, first.stdout + first.stderr);
-    assert.deepEqual(load(h).parked, []);
+    assert.match(first.stdout, /in place and disabled, and the two copies differ/, first.stdout + first.stderr);
+    assert.deepEqual(load(h).disabled, []);
     rmSync(join(h, ".claude", "skills", "mine"), { recursive: true });
     const out = ok(cli(h, finish));
-    assert.match(out, /unpark/, `${finish.join(" ")}: ${out}`);
+    assert.match(out, /enable/, `${finish.join(" ")}: ${out}`);
     assert.match(read(join(h, ".claude", "skills", "mine", "SKILL.md")), /my own mine/, finish.join(" "));
-    assert.deepEqual(readdirSync(join(h, ".config", "hashstack", "parked")), [], finish.join(" "));
+    assert.deepEqual(readdirSync(join(h, ".config", "hashstack", "disabled")), [], finish.join(" "));
     assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /nothing to do/, "the release is settled");
   }
 });

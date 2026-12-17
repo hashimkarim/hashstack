@@ -63,7 +63,7 @@ test("a request that fails while an action runs doesn't free the one-at-a-time s
   assert.equal(third.status, 200, third.body);
 });
 
-test("a corrupt config or park record never reaches the browser: errors are fixed strings, and notices name only the path", async () => {
+test("a corrupt config or disable record never reaches the browser: errors are fixed strings, and notices name only the path", async () => {
   const MARK = "SECRET-MARKER-1234";
   const cfg = join(HOME, ".config", "hashstack", "config.json");
   mkdirSync(join(HOME, ".config", "hashstack"), { recursive: true });
@@ -72,16 +72,16 @@ test("a corrupt config or park record never reaches the browser: errors are fixe
     const r = await call(path);
     assert.ok(!r.body.includes(MARK), `${path} (${r.status}): ${r.body}`);
   }
-  const preview = await call("/api/preview", { method: "POST", raw: JSON.stringify({ action: "connect", name: "themespace" }) });
+  const preview = await call("/api/preview", { method: "POST", raw: JSON.stringify({ action: "connector-on", name: "themespace" }) });
   assert.ok(!preview.body.includes(MARK), `preview (${preview.status}): ${preview.body}`);
   rmSync(cfg);
 
-  const park = join(HOME, ".config", "hashstack", "parked", "0123456789ab");
-  mkdirSync(park, { recursive: true });
-  writeFileSync(join(park, "meta.json"), `{"parkId": ${MARK}`);
+  const disable = join(HOME, ".config", "hashstack", "disabled", "0123456789ab");
+  mkdirSync(disable, { recursive: true });
+  writeFileSync(join(disable, "meta.json"), `{"disabledId": ${MARK}`);
   const state = await call("/api/state");
   assert.equal(state.status, 200, state.body);
   assert.ok(!state.body.includes(MARK), state.body);
   assert.match(state.body, /0123456789ab.*meta\.json can't be read/);
-  rmSync(park, { recursive: true });
+  rmSync(disable, { recursive: true });
 });

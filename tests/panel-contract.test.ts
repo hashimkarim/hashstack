@@ -75,7 +75,7 @@ test("every scenario's outputs match the goldens", async (t) => {
 
 test("a golden that differs names the file and the first differing path", () => {
   const golden = JSON.stringify({ stack: { categories: [{ id: "design", mode: "off" }, { id: "coding", mode: "off" }] } }, null, 2);
-  const changed = JSON.stringify({ stack: { categories: [{ id: "design", mode: "off" }, { id: "coding", mode: "custom" }] } }, null, 2);
+  const changed = JSON.stringify({ stack: { categories: [{ id: "design", mode: "off" }, { id: "coding", mode: "ownMix" }] } }, null, 2);
   assert.equal(mismatch("populated/status.json", golden, golden), null);
   assert.equal(mismatch("populated/status.json", golden, changed), "populated/status.json: differs at stack.categories[1].mode (HASHSTACK_UPDATE_GOLDEN=1 rewrites it)");
   // A field gained or lost is named by the field; an item gained by its index.

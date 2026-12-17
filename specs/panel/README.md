@@ -7,21 +7,29 @@ and step.
 
 ## Next Agent Prompt
 
-**Status (2026-12-17):** slices 00 and 01 are done. 01 added
-`src/contract.ts` (the one owner of wire types), the new `status --json`
-fields (`agents[].rulesOk`, `profileRules`, `layers[].tokens`, display
-paths), the scenario producer `tests/panel-fixture.ts` and the goldens
-under `tests/fixtures/panel/scenarios/`; the clients' rule copies are
-gone. No visual change (web and gpui shots byte-identical on
-`populated`). The Tauri e2e wasn't run locally (no Xvfb on this machine).
+**Status (2026-12-17):** slices 00, 01 and 02 are done. 02 renamed
+everything to the words in [words.md](words.md) in one cutover: CLI
+commands and flags, JSON values and keys, the disabled store
+(`~/.config/hashstack/disabled/`), config version 3, stack profile
+version 2, code names, the web panel, gpui and README. `src/words.ts` owns
+every label; `node scripts/words.ts` renders `desktop/gpui/src/words.rs`
+(CI checks it is fresh); `tests/words.test.ts` fails on an old word. The
+Tauri e2e was updated but not run locally (no Xvfb on this machine).
 
-**Your next pickup is [slice 02](slices/02-rename-cutover.md).**
-Demo HOME for any slice: `node tests/panel-fixture.ts <scenario> --serve`.
+**Your next pickup is any of 03a, 04, 05a1, 05a2, 05a3 or G0**, in
+parallel. Demo HOME for any slice: `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
 
-- **02 is serial and atomic.** Don't start any other slice while it is
-  open; every parallel slice depends on the new names.
+- **Use the new words only.** `tests/words.test.ts` scans source, tests,
+  README and goldens for the old ones; a new label goes in `src/words.ts`
+  first, then `node scripts/words.ts`.
+- **`stack enable` / `stack disable` take the opposite list**
+  (`--disable` / `--enable`, B02a) so the panel's own-mix edit stays one
+  command. 04's `stack apply --changes` replaces that call; drop the flags
+  there if nothing else uses them.
+- **Skill backups made before 02 can't be restored by hashstack** (B02c):
+  their `meta.json` has the old keys.
 - **The web lane (W1a to W6e) lands together** (D30). W1a deletes the old
   pages, so build the lane on one branch and land it on `main` when W6e is
   done. CI doesn't run on a branch without a pull request: run the
@@ -51,7 +59,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 
 - [x] [00](slices/00-spec-and-before-shots.md) spec, words, contracts, before shots, H1
 - [x] [01](slices/01-contract-and-goldens.md) contract types and generated goldens
-- [ ] [02](slices/02-rename-cutover.md) hard rename cutover
+- [x] [02](slices/02-rename-cutover.md) hard rename cutover
 - [ ] [03a](slices/03a-every-write-previews.md) every write previews; server enforces
 - [ ] [03b](slices/03b-restore-skips-claude-settings.md) restore never writes `~/.claude/settings.json`
 - [ ] [04](slices/04-batch-changes.md) batch changes (`stack apply --changes`)

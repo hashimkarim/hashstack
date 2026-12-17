@@ -1,6 +1,6 @@
 /**
  * The stack read model: one command's view of the manifest, connectors,
- * config, install record, park store and disk, and everything derived from
+ * config, install record, disabled store and disk, and everything derived from
  * it for printing and for `--json`: skill rows, the plan, category cards,
  * previews, compare and source listings. Read-only: nothing here writes or
  * runs a step. A command builds one read (`readState`) and derives from it;
@@ -13,11 +13,12 @@ import { displayMode, picksOf, resolve, sameName, type Resolved } from "./select
 import { idOf, NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
 import type { CardSource, Compared, Layer, ListedRow, Preview, SkillRow, SkillState, SourceListing, StackView } from "./contract.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
-import { inPlace, parkStatus, pluginParkRefusal, readParkStore } from "./park.ts";
+import { inPlace, disabledStatus, pluginDisableRefusal, readDisabledStore } from "./disable.ts";
 import { describe, live, plan, slotKey, STEP_ORDER, stepText, type Want } from "./plan.ts";
 import { lockOf, lockSources } from "./skills-cli.ts";
 import { cached, cachedAvailable, inListing, isPickable } from "./upstream.ts";
 import type { Runner } from "./run.ts";
+import { WORDS } from "./words.ts";
 
 /** Where hashstack runs: the user's home, the package root (for `stack/`), and the environment. */
 export type Place = { home: string; root: string; env: NodeJS.ProcessEnv };
@@ -38,7 +39,7 @@ export function readState(place: Place, cfg: StackConfig = loadConfig(place.home
   const records = plugins?.installed();
   const pluginsOn = records && Object.fromEntries(records.flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
   const resolved = resolve(manifest, cfg.categories, { plugins: pluginsOn, listed: listedIn(home, manifest, installRecord), connectors, connected: cfg.connected });
-  const store = readParkStore(home);
+  const store = readDisabledStore(home);
   const projects = projectDirs(home, cfg);
   let rows: SkillRow[] | undefined;
   const read = {
@@ -48,7 +49,7 @@ export function readState(place: Place, cfg: StackConfig = loadConfig(place.home
       projects: projects.dirs,
       installRecord: ownersRecord(place, installRecord),
       ...ownersOf(resolved.by),
-      parked: store.parked.map((m) => m.key),
+      disabled: store.disabled.map((m) => m.key),
       plugins: plugins ?? NO_PLUGINS,
       pins: Object.fromEntries(Object.entries(pinsOf(read, Object.keys(installRecord))).map(([ref, o]) => [ref, o.pin])),
       tracked: lockSources(lockOf(home, "global", env)),
@@ -109,34 +110,34 @@ export function pinsOf(read: Pick<StackRead, "manifest" | "connectors">, refs: S
 
 // ---------------------------------------------------------------- the skill list
 
-/** Why delete refuses a row: apply would install it again. Picks and connectors are global, so a project row is never refused. */
-export function deleteRefusal(row: SkillRow): string | null {
+/** Why remove refuses a row: apply would install it again. Picks and connectors are global, so a project row is never refused. */
+export function removeRefusal(row: SkillRow): string | null {
   const owner = row.where.scope === "global" ? row.owner : undefined;
-  if (owner?.kind === "category") return `${owner.ref} is picked in ${owner.category}, so apply would install it again; park it first (that unticks it), then delete it`;
-  if (owner?.kind === "connector") return `this skill comes with the connector ${owner.connector}, so apply would install it again; disconnect ${owner.connector} first`;
+  if (owner?.kind === "category") return `${owner.ref} is picked in ${owner.category}, so apply would install it again; disable it first (that takes it out of your own mix), then remove it`;
+  if (owner?.kind === "connector") return `this skill comes with the connector ${owner.connector}, so apply would install it again; turn off ${owner.connector} first`;
   return null;
 }
 
 /**
  * What `skill update` would run for a row, when it would change something:
- * a hashstack skill behind its pin is installed at the pin, your own
+ * a hashstack skill with an update available is installed at the pin, your own
  * lock-tracked skill goes through `skills update`, and a plugin's skill
  * through `claude plugin update` once Claude has said the plugin's state.
  */
 function updateOf(row: SkillRow, records: PluginRecord[]): "pin" | "unpinned" | "plugin" | null {
-  if (row.behind) return "pin";
+  if (row.updateAvailable) return "pin";
   if (row.tracked) return "unpinned";
   const plugin = row.owner.kind === "plugin" ? records.find((p) => p.id === (row.owner as { plugin: string }).plugin) : undefined;
   return plugin && plugin.enabled !== "unknown" ? "plugin" : null;
 }
 
-/** Why park would refuse a row; set only for plugin skills. */
-export const parkRefusal = (home: string, row: SkillRow, records: PluginRecord[]) => (row.owner.kind === "plugin" ? pluginParkRefusal(home, row.owner.plugin, records) : null);
+/** Why disable would refuse a row; set only for plugin skills. */
+export const disableRefusal = (home: string, row: SkillRow, records: PluginRecord[]) => (row.owner.kind === "plugin" ? pluginDisableRefusal(home, row.owner.plugin, records) : null);
 
 /** A row as `skills --json` lists it: each path with its `~` form, and what each explorer action would do, decided here so the panel doesn't re-derive it. */
 export function listedRow(home: string, row: SkillRow, records: PluginRecord[]): ListedRow {
-  const park = parkRefusal(home, row, records);
-  const del = deleteRefusal(row);
+  const off = disableRefusal(home, row, records);
+  const del = removeRefusal(row);
   const { scope, link } = row.where;
   const where = {
     ...row.where,
@@ -144,7 +145,7 @@ export function listedRow(home: string, row: SkillRow, records: PluginRecord[]):
     pathDisplay: tilde(home, row.where.path),
     ...(link === undefined ? {} : { linkDisplay: tilde(home, link) }),
   };
-  return { ...row, where, ...(park ? { parkRefused: park } : {}), ...(del ? { deleteRefused: del } : {}), update: updateOf(row, records) };
+  return { ...row, where, ...(off ? { disableRefused: off } : {}), ...(del ? { removeRefused: del } : {}), update: updateOf(row, records) };
 }
 
 // ---------------------------------------------------------------- the plan and the category cards
@@ -153,22 +154,22 @@ export function listedRow(home: string, row: SkillRow, records: PluginRecord[]):
 export function planOf(read: StackRead, manual: Want["manual"] = []) {
   const { place, cfg, manifest, connectors, installRecord, resolved, store, projects, records } = read;
   const rows = read.rows();
-  const parked = store.parked.map((m) => ({ parkId: m.parkId, key: m.key, managed: m.managed, status: parkStatus(place.home, m, place.env) }));
-  const { ops, warnings } = plan({ skills: resolved.desired, parked: cfg.parked, released: cfg.releasing, plugins: cfg.plugins, manual }, rows, parked, installRecord, records);
-  const origins = new Map(store.parked.map((m) => [m.parkId, m.origin]));
+  const entries = store.disabled.map((m) => ({ disabledId: m.disabledId, key: m.key, managed: m.managed, status: disabledStatus(place.home, m, place.env) }));
+  const { ops, warnings } = plan({ skills: resolved.desired, disabled: cfg.disabled, released: cfg.releasing, plugins: cfg.plugins, manual }, rows, entries, installRecord, records);
+  const origins = new Map(store.disabled.map((m) => [m.disabledId, m.origin]));
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const parkedBy = new Map(store.parked.map((m) => [m.parkId, m.managed]));
-  /** Where one card skill stands on disk, for the panel's checklist. Of two picks that share a folder, the park says which one is parked. */
+  const disabledBy = new Map(store.disabled.map((m) => [m.disabledId, m.managed]));
+  /** Where one card skill stands on disk, for the panel's checklist. Of two picks that share a folder, the disabled entry says which one is disabled. */
   const skillState = (ref: SkillRef, name: string): SkillState => {
     const rec = installRecord[ref];
     const id = idOf(slotKey(rec, name));
     const row = byId.get(id);
     if (rec) {
-      const by = parkedBy.get(id);
-      if (parkedBy.has(id) && (by === ref || (by === undefined && !live(row)))) return "parked";
-      return live(row) ? "installed" : "absent";
+      const by = disabledBy.get(id);
+      if (disabledBy.has(id) && (by === ref || (by === undefined && !live(row)))) return "disabled";
+      return live(row) ? "enabled" : "notInstalled";
     }
-    return live(row) && row.owner.kind === "yours" ? "unmanaged" : "absent";
+    return live(row) && row.owner.kind === "yours" ? "outsideHashstack" : "notInstalled";
   };
   const old = configNotice(place.home);
   const notices = [...(old ? [old] : []), ...store.broken, ...projects.notices, ...resolved.ignored];
@@ -211,8 +212,8 @@ export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[
 /** The sources a category offers: those its presets use, then its extra sources. */
 export const sourcesOf = (c: Category) => new Set([...Object.values(c.presets).flatMap((x) => [...x.picks.map((r) => splitRef(r).source), ...(x.manual ?? [])]), ...(c.sources ?? [])]);
 
-/** What a category's current choice is called: "Off", "Custom" or the preset's title. */
-const modeTitle = (c: Category, mode: Resolved["modes"][string]) => (mode === "off" ? "Off" : mode === "custom" ? "Custom" : c.presets[mode.preset].title);
+/** What a category's current choice is called: "Off", "Your own mix" or the preset's title. */
+const modeTitle = (c: Category, mode: Resolved["modes"][string]) => (mode === "off" ? WORDS.mode.off : mode === "ownMix" ? WORDS.mode.ownMix : c.presets[mode.preset].title);
 
 /**
  * `status --json`'s `layers`: always-on bytes grouped by who put them there,
@@ -226,7 +227,7 @@ export function layers(p: Pick<StackPlan, "manifest" | "connectors">, bill: Retu
     const at: Pick<Layer, "kind" | "name" | "label"> =
       o.kind === "category" ? { kind: "category", name: o.category, label: p.manifest.categories[o.category]?.title ?? o.category }
       : o.kind === "connector" ? { kind: "connector", name: o.connector, label: p.connectors[o.connector]?.title ?? o.connector }
-      : { kind: "own", label: "Your own skills" };
+      : { kind: "own", label: WORDS.layer.own };
     const key = `${at.kind}:${at.name ?? ""}`;
     const g = groups.get(key) ?? { ...at, bytes: 0, tokens: 0, skills: 0 };
     g.bytes += bytes;
@@ -234,8 +235,8 @@ export function layers(p: Pick<StackPlan, "manifest" | "connectors">, bill: Retu
     g.skills = (g.skills ?? 0) + 1;
     groups.set(key, g);
   }
-  const base: Layer[] = [{ kind: "core", label: "Core rules", bytes: core.bytes, tokens: tokensOf(core.bytes), skills: null }];
-  if (core.overlayBytes) base.push({ kind: "overlay", label: "Your overlay", bytes: core.overlayBytes, tokens: tokensOf(core.overlayBytes), skills: null });
+  const base: Layer[] = [{ kind: "core", label: WORDS.layer.core, bytes: core.bytes, tokens: tokensOf(core.bytes), skills: null }];
+  if (core.overlayBytes) base.push({ kind: "overlay", label: WORDS.layer.overlay, bytes: core.overlayBytes, tokens: tokensOf(core.overlayBytes), skills: null });
   return base.concat([...groups.values()].sort((a, b) => b.bytes - a.bytes));
 }
 
@@ -244,7 +245,7 @@ export function stackState(p: StackPlan): StackView {
   return {
     categories: Object.entries(p.manifest.categories).map(([id, c]) => {
       const picks = picksOf(p.cfg.categories[id], c);
-      // Its sources, then any a Custom pick reaches into.
+      // Its sources, then any an own-mix pick reaches into.
       const ids = [...new Set([...sourcesOf(c), ...picks.map((r) => splitRef(r).source)])];
       const sources = ids.flatMap((sid) => (p.manifest.sources[sid] ? [cardSource(p, sid, p.manifest.sources[sid], picks)] : []));
       const offered = sources.flatMap((src) => ("skills" in src ? src.skills.map((sk) => ({ ref: sk.ref, name: sk.name, repo: src.repo, pin: src.ref })) : []));
@@ -297,7 +298,7 @@ export function compareState(read: StackRead, cat: string, wanted: string[]): Co
   const tokensOfPick = (ref: SkillRef, name: string): number | null => {
     const rec = installRecord[ref];
     const row = byId.get(idOf(slotKey(rec, name)));
-    // The folder's live copy may be a same-folder partner's, with this pick parked; an unrecorded one counts only under the pick's own name.
+    // The folder's live copy may be a same-folder partner's, with this pick disabled; an unrecorded one counts only under the pick's own name.
     const owner = row && "ref" in row.owner ? row.owner.ref : undefined;
     return live(row) && (rec || row.name === name) && (owner === undefined || owner === ref) ? row.tokens : null;
   };

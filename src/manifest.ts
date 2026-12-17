@@ -21,7 +21,7 @@ export type Listing = { title: string; note: string; url: string };
 export type Category = {
   title: string; description: string; question: string;
   presets: Record<string, Preset>;
-  /** Sources offered in this category's Custom picker beyond those its presets use. */
+  /** Sources offered in this category's own-mix picker beyond those its presets use. */
   sources?: string[];
   listed?: Listing[];
   comingSoon?: boolean;

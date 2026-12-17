@@ -122,12 +122,12 @@ impl Panel {
         cx.notify();
     }
 
-    fn ask_rewire(&mut self, cx: &mut Context<Self>) {
+    fn ask_refresh_rules(&mut self, cx: &mut Context<Self>) {
         self.pending = Some(Pending {
-            title: "Rewire agent rules?".into(),
-            detail: "Refreshes the hashstack lines in ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md and ~/.gemini/GEMINI.md. Only the hashstack lines change; a file that isn't wired yet gets them at the top.".into(),
-            verb: "Rewire".into(),
-            args: vec!["rewire".into(), "--yes".into()],
+            title: "Refresh agent rules?".into(),
+            detail: "Refreshes the hashstack lines in ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md and ~/.gemini/GEMINI.md. Only the hashstack lines change; a file without rules set up yet gets them at the top.".into(),
+            verb: "Refresh".into(),
+            args: vec!["rules".into(), "refresh".into(), "--yes".into()],
         });
         cx.notify();
     }
@@ -195,10 +195,10 @@ impl Panel {
             .child(div().text_2xl().font_family(MONO).font_weight(FontWeight::BOLD).child("hashstack"))
             .child(agents)
             .child(
-                Button::new("rewire")
-                    .label("Rewire rules")
+                Button::new("rules-refresh")
+                    .label("Refresh rules")
                     .disabled(self.busy)
-                    .on_click(cx.listener(|p, _, _, cx| p.ask_rewire(cx))),
+                    .on_click(cx.listener(|p, _, _, cx| p.ask_refresh_rules(cx))),
             )
     }
 
@@ -251,7 +251,7 @@ impl Panel {
                     .child(div().text_color(theme.muted_foreground).pb_1().child("tokens")),
             )
             .child(div().text_sm().text_color(theme.muted_foreground).child(
-                "Agents read this before your first message, so smaller is faster and cheaper. It counts the core rules, your overlay, and the descriptions of installed skills; plugin skills and MCP servers aren't counted.",
+                "Agents read this before your first message, so smaller is faster and cheaper. It counts hashstack's rules, your personal rules, and the descriptions of installed skills; plugin skills and MCP servers aren't counted.",
             ))
             .child(column)
     }
@@ -435,11 +435,11 @@ impl Render for Panel {
                 let stack = self.stack(s, cx);
                 let categories = self.section(
                     "Stack",
-                    "Skills by kind of work. Each switch turns on a category's recommended preset, or off; other presets and single skills are in the web panel.",
+                    "Skills by kind of work. Each switch turns on a category's recommended choice, or off; other choices and single skills are in the web panel.",
                     &s.categories,
                     cx,
                 );
-                let connectors = self.section("Connectors", "Other apps that plug into your agents. Off unless you connect them.", &s.connectors, cx);
+                let connectors = self.section("Connected apps", "Other apps that plug into your agents. Off unless you turn them on.", &s.connectors, cx);
                 div().flex().gap_12().p_8().child(stack).child(
                     div()
                         .flex_1()

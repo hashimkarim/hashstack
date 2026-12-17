@@ -1,7 +1,7 @@
 {
   "ops": [
     {
-      "op": "park",
+      "op": "disable",
       "key": {
         "root": "agents",
         "name": "review"
@@ -9,17 +9,17 @@
     }
   ],
   "lines": [
-    "park     agents:review"
+    "disable  agents:review"
   ],
   "steps": [
     {
-      "op": "park",
+      "op": "disable",
       "text": "agents:review"
     }
   ],
   "order": [
-    "unpark",
-    "park",
+    "enable",
+    "disable",
     "swap",
     "install",
     "plugin",

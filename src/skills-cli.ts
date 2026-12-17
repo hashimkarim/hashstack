@@ -128,7 +128,7 @@ export function updateTracked(name: string, run: Runner, opts: { stream?: boolea
 /**
  * One of the skills CLI's lockfiles. Only the functions below read or write
  * them, and only in the format the probes recorded: without its entry, `skills
- * update` leaves a parked skill parked; `skills remove` is never called,
+ * update` leaves a disabled skill disabled; `skills remove` is never called,
  * because it deletes same-name folders in other agents' roots.
  */
 export type Lock = { kind: "global" | "project"; path: string };
@@ -169,7 +169,7 @@ function checkEntry(lock: Lock, name: string, entry: unknown) {
 
 function writeLock(lock: Lock, file: LockFile | null, skills: [string, unknown][]) {
   const json = file?.json ?? { version: SHAPE[lock.kind].version, skills: {} };
-  // Keep the file's own indent and final newline, so a park and unpark round-trip it byte for byte.
+  // Keep the file's own indent and final newline, so a disable and enable round-trip it byte for byte.
   const indent = file ? (/^\{\r?\n([ \t]+)"/.exec(file.text)?.[1] ?? 2) : 2;
   const text = JSON.stringify({ ...json, skills: Object.fromEntries(skills) }, null, indent) + (!file || file.text.endsWith("\n") ? "\n" : "");
   mkdirSync(dirname(lock.path), { recursive: true });
@@ -191,7 +191,7 @@ export function findLockEntry(lock: Lock, dir: string): LockHit | undefined {
 /**
  * Each folder whose lockfile entry names a source, mapped to that source, for
  * listing. A lockfile in a format hashstack hasn't seen lists nothing rather
- * than breaking read-only commands; park reports it when it matters.
+ * than breaking read-only commands; disable reports it when it matters.
  */
 export function lockSources(lock: Lock): Record<string, string> {
   let file: LockFile | null;

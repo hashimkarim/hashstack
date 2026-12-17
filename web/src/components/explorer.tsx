@@ -1,6 +1,6 @@
-// The Skills tab: every skill any agent can see (`hashstack skills --json`),
+// The All skills tab: every skill any agent can see (`hashstack skills --json`),
 // searchable and filterable. A row opens a sheet with its SKILL.md as plain
-// text and the CLI's park, unpark, delete, update and plugin commands; deleted
+// text and the CLI's disable, enable, remove, update and plugin commands; removed
 // skills and Claude's plugins are listed below the table.
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import { CircleAlert, FolderPlus, Search } from "lucide-react"
@@ -15,7 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Logo } from "@/components/logo"
 import { CreditLink, Empty, Group, PanelHead } from "@/components/panels"
 import { api, plural, short } from "@/lib/hashstack"
-import type { ListedRow, PluginListed, State } from "../../../src/contract.ts"
+import type { AgentName, ListedRow, PluginListed, State } from "../../../src/contract.ts"
+import { WORDS } from "../../../src/words.ts"
 import { usePanel, type ConfirmRequest } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -40,50 +41,34 @@ export function useSkills(s: State | null): Skills {
   return data
 }
 
-const READERS: Record<string, [string, string]> = {
-  claude: ["Claude Code", "claude"],
-  codex: ["Codex", "codex"],
-  gemini: ["Gemini CLI", "gemini"],
-  antigravity: ["Antigravity", "agy"],
-  cursor: ["Cursor", "cursor"],
-}
-const OWNER_KINDS: [ListedRow["owner"]["kind"], string][] = [
-  ["category", "A category"],
-  ["connector", "A connector"],
-  ["plugin", "A Claude plugin"],
-  ["managed-unselected", "Not picked"],
-  ["yours", "Yours"],
-]
-const STATES: [ListedRow["state"], string][] = [
-  ["active", "Active"],
-  ["parked", "Parked"],
-  ["drifted", "Came back"],
-  ["missing", "Broken link"],
-]
+/** The agents that read skill folders, one fixed slot each; an agent's logo id is its name. */
+const READERS: AgentName[] = ["claude", "codex", "gemini", "agy", "cursor"]
+const OWNER_KINDS = Object.keys(WORDS.owner) as ListedRow["owner"]["kind"][]
+const STATES = Object.keys(WORDS.state) as ListedRow["state"][]
 const ALL = "all"
-const live = (r: ListedRow) => r.state !== "parked" && r.state !== "missing"
+const live = (r: ListedRow) => r.state !== "disabled" && r.state !== "missing"
 /** The agent folder a row sits in, short: ".claude" for ~/.claude/skills/x. */
 const home = (r: ListedRow) =>
-  r.where.path ? r.where.pathDisplay.slice(0, r.where.pathDisplay.lastIndexOf("/")).replace(/^~\//, "").replace(/\/skills$/, "") : "the park store"
+  r.where.path ? r.where.pathDisplay.slice(0, r.where.pathDisplay.lastIndexOf("/")).replace(/^~\//, "").replace(/\/skills$/, "") : "the disabled store"
 
 function ownerText(s: State, r: ListedRow): string {
   const o = r.owner
   if (o.kind === "category") return s.stack.categories.find((c) => c.id === o.category)?.title ?? o.category
   if (o.kind === "connector") return s.connectors.find((c) => c.name === o.connector)?.title ?? o.connector
   if (o.kind === "plugin") return o.plugin.split("@")[0]
-  return o.kind === "yours" ? "Yours" : "Not picked"
+  return WORDS.owner[o.kind]
 }
 
 function StateChip({ state }: { state: ListedRow["state"] }) {
-  const label = STATES.find(([k]) => k === state)?.[1]
-  if (state === "active") return <span className="text-muted-foreground">{label}</span>
+  const label = WORDS.state[state]
+  if (state === "enabled") return <span className="text-muted-foreground">{label}</span>
   return (
     <Badge
       variant="outline"
       className={cn(
         "font-normal",
-        state === "parked" && "text-muted-foreground",
-        state === "drifted" && "border-warn/40 text-warn",
+        state === "disabled" && "text-muted-foreground",
+        state === "reenabled" && "border-warn/40 text-warn",
         state === "missing" && "border-destructive/40 text-destructive",
       )}
     >
@@ -97,14 +82,14 @@ function Readers({ r }: { r: ListedRow }) {
   return (
     <span className="flex items-center gap-1">
       {/* One fixed slot per agent, so an agent sits in the same column on every row. */}
-      {Object.keys(READERS).map((agent) => {
+      {READERS.map((agent) => {
         const x = r.readers.find((y) => y.agent === agent)
         if (!x) return <span key={agent} className="size-5 shrink-0" />
-        const [name, logo] = READERS[agent]
+        const name = WORDS.agent[agent]
         return (
           // Unconfirmed readers are faded: no docs or probe says the agent reads this folder.
           <span key={x.agent} title={`${name} (${x.confidence})`} className={cn("inline-flex", x.confidence === "unconfirmed" && "opacity-40")}>
-            <Logo id={logo} size="xs" />
+            <Logo id={agent} size="xs" />
             <span className="sr-only">
               {name} ({x.confidence})
             </span>
@@ -147,7 +132,7 @@ function Reader({ r }: { r: ListedRow }) {
       on = false
     }
   }, [r])
-  if (!live(r)) return <p className="text-muted-foreground">{r.state === "parked" ? "Parked: unpark it to read it." : "Its link is broken, so there's nothing to read."}</p>
+  if (!live(r)) return <p className="text-muted-foreground">{r.state === "disabled" ? "Disabled: enable it to read it." : "Its link is broken, so there's nothing to read."}</p>
   if (!text || text.id !== r.id) return <p className="text-muted-foreground">Loading…</p>
   if ("error" in text) return <p className="text-destructive">{text.error}</p>
   return (
@@ -163,11 +148,11 @@ function Reader({ r }: { r: ListedRow }) {
 function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows: ListedRow[]; onOpen: (id: string) => void; plugins: PluginListed[] }) {
   const { run, confirm, running } = usePanel()
   const o = r.owner
-  const ref = o.kind === "category" || o.kind === "managed-unselected" ? o.ref : null
+  const ref = o.kind === "category" || o.kind === "notChosen" ? o.ref : null
   const src = ref ? sourceOf(s, ref) : null
   const plugin = o.kind === "plugin" ? plugins.find((p) => p.id === o.plugin) : undefined
-  const others = [...r.duplicates.map((id) => ({ id, why: "same name" })), ...r.near.map((n) => ({ id: n.id, why: `similar description (${Math.round(n.score * 100)}%)` }))]
-  const parked = r.state === "parked"
+  const others = [...r.installedTwice.map((id) => ({ id, why: "installed twice" })), ...r.similar.map((n) => ({ id: n.id, why: `similar description (${Math.round(n.score * 100)}%)` }))]
+  const disabled = r.state === "disabled"
   const update = r.update
 
   async function act(req: ConfirmRequest, action: string, extra: Record<string, unknown>) {
@@ -175,86 +160,86 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows:
     onOpen("") // closed, so the action's output isn't hidden behind the sheet
     await run(action, null, extra)
   }
-  function park() {
+  function disableSkill() {
     const category = o.kind === "category" ? ownerText(s, r) : null
     act(
       {
-        title: `Park ${r.name}?`,
+        title: `Disable ${r.name}?`,
         body: (
           <>
-            <p>Its folder moves to ~/.config/hashstack/parked/, where no agent reads it. Unpark puts it back, offline.</p>
+            <p>Its folder moves to ~/.config/hashstack/disabled/, where no agent reads it. Enable puts it back, offline.</p>
             {category && (
               <p>
-                It's picked in {category}, so parking it unticks it there and {category} becomes Custom.
+                It's chosen in {category}, so disabling it takes it out there and {category} becomes your own mix.
               </p>
             )}
           </>
         ),
-        ok: "Park",
+        ok: "Disable",
       },
-      "skill-park",
+      "skill-disable",
       { id: r.id },
     )
   }
-  function unpark() {
+  function enableSkill() {
     act(
       {
-        title: `Unpark ${r.name}?`,
+        title: `Enable ${r.name}?`,
         body: (
           <>
             <p>It goes back where it was, and agents load it from their next session.</p>
-            {o.kind === "managed-unselected" && (
-              <p>No category picks it now. If exactly one category offers it, unparking ticks it there again; otherwise the next Apply parks it again.</p>
+            {o.kind === "notChosen" && (
+              <p>No category chooses it now. If exactly one category offers it, enabling adds it there again; otherwise the next Apply disables it again.</p>
             )}
           </>
         ),
-        ok: "Unpark",
+        ok: "Enable",
       },
-      "skill-unpark",
+      "skill-enable",
       { id: r.id },
     )
   }
   function remove() {
     act(
       {
-        title: `Delete ${r.name}?`,
+        title: `Remove ${r.name}?`,
         body: (
           <>
             <p>
               It's moved to a backup first: <code className="break-all">~/.config/hashstack/backups/skills/&lt;date&gt;-{r.id}/</code>
             </p>
-            <p>Restore, under Deleted skills, puts it back where it was.</p>
+            <p>Restore, under Removed skills, puts it back where it was.</p>
           </>
         ),
-        ok: "Delete",
+        ok: "Remove",
         destructive: true,
       },
-      "skill-delete",
+      "skill-remove",
       { id: r.id },
     )
   }
   function upgrade() {
-    const pin = r.behind
+    const pin = r.updateAvailable
     const body =
       update === "pin" && pin ? (
         <>
           <p>
-            It goes from {short(pin.have)} to the manifest's pin {short(pin.pin)}, installed again{src?.kind === "skills-cli" ? ` from ${src.repo}` : ""}. Its
+            It goes from {short(pin.have)} to the tested version {short(pin.pin)}, installed again{src?.kind === "skills-cli" ? ` from ${src.repo}` : ""}. Its
             folder is replaced, so edits you made to it are lost.
           </p>
-          {parked && <p>It's parked: the parked copy is updated and stays parked.</p>}
+          {disabled && <p>It's disabled: the disabled copy is updated and stays disabled.</p>}
         </>
       ) : update === "unpinned" ? (
         <>
           <p>
-            hashstack runs <code>skills update</code> for it. It's your own skill from {r.tracked?.source}, so hashstack doesn't pin it: it moves to whatever its
+            hashstack runs <code>skills update</code> for it. It's your own skill from {r.tracked?.source}, so hashstack doesn't hold it to a tested version: it moves to whatever its
             skills lockfile entry names.
           </p>
           <p>Edits you made to its folder are lost.</p>
         </>
       ) : (
         <p>
-          hashstack runs <code className="break-all">claude plugin update {plugin?.id}</code>, which updates the whole plugin. Skills of it you parked stay parked.
+          hashstack runs <code className="break-all">claude plugin update {plugin?.id}</code>, which updates the whole plugin. Skills of it you disabled stay disabled.
           Claude Code loads the new version from its next session.
         </p>
       )
@@ -272,13 +257,13 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows:
       </SheetHeader>
       <div className="flex flex-col gap-5 px-4 pb-6">
         <div className="flex flex-wrap gap-2">
-          {parked ? (
-            <Button id="skill-unpark" size="sm" disabled={running} onClick={unpark}>
-              Unpark
+          {disabled ? (
+            <Button id="skill-enable" size="sm" disabled={running} onClick={enableSkill}>
+              Enable
             </Button>
           ) : (
-            <Button id="skill-park" size="sm" variant="outline" disabled={running || Boolean(r.parkRefused) || r.state === "missing"} onClick={park}>
-              Park
+            <Button id="skill-disable" size="sm" variant="outline" disabled={running || Boolean(r.disableRefused) || r.state === "missing"} onClick={disableSkill}>
+              Disable
             </Button>
           )}
           {update && (
@@ -286,14 +271,14 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows:
               {update === "plugin" ? "Update plugin" : "Update"}
             </Button>
           )}
-          <Button id="skill-delete" size="sm" variant="outline" disabled={running || Boolean(r.deleteRefused)} onClick={remove} className="text-destructive">
-            Delete
+          <Button id="skill-remove" size="sm" variant="outline" disabled={running || Boolean(r.removeRefused)} onClick={remove} className="text-destructive">
+            Remove
           </Button>
         </div>
-        {(r.parkRefused || r.deleteRefused) && (
+        {(r.disableRefused || r.removeRefused) && (
           <p className="-mt-3 flex gap-1.5 text-xs text-muted-foreground">
             <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-            {[r.parkRefused && !parked ? `Can't park: ${r.parkRefused}.` : null, r.deleteRefused ? `Can't delete: ${r.deleteRefused}.` : null].filter(Boolean).join(" ")}
+            {[r.disableRefused && !disabled ? `Can't disable: ${r.disableRefused}.` : null, r.removeRefused ? `Can't remove: ${r.removeRefused}.` : null].filter(Boolean).join(" ")}
           </p>
         )}
         {plugin && (
@@ -307,36 +292,36 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows:
           </Fact>
           <Fact label="Owner">{o.kind === "plugin" ? <code className="font-mono text-xs">{o.plugin}</code> : ownerText(s, r)}</Fact>
           <Fact label="Where">
-            {r.where.path ? <code className="font-mono text-xs break-all">{r.where.pathDisplay}</code> : "In the park store"}
+            {r.where.path ? <code className="font-mono text-xs break-all">{r.where.pathDisplay}</code> : "In the disabled store"}
             {r.where.link && <code className="block font-mono text-xs break-all text-muted-foreground">→ {r.where.linkDisplay}</code>}
           </Fact>
           <Fact label="Scope">{r.where.scope === "global" ? "Every project" : r.where.scope.projectDisplay}</Fact>
           <Fact label="Read by">
-            {r.readers.length ? r.readers.map((x) => `${READERS[x.agent]?.[0] ?? x.agent}${x.confidence === "unconfirmed" ? " (unconfirmed)" : x.confidence === "probed" ? " (confirmed by probe)" : ""}`).join(", ") : "No agent"}
+            {r.readers.length ? r.readers.map((x) => `${WORDS.agent[x.agent]}${x.confidence === "unconfirmed" ? " (unconfirmed)" : x.confidence === "probed" ? " (confirmed by probe)" : ""}`).join(", ") : "No agent"}
           </Fact>
           <Fact label="Tokens">≈ {r.tokens} always loaded</Fact>
-          {r.behind ? (
+          {r.updateAvailable ? (
             <Fact label="Version">
               Update available
               <span className="block text-xs text-muted-foreground">
-                Installed <span title={r.behind.have}>{short(r.behind.have)}</span>
-                {src?.kind === "skills-cli" ? ", behind the pin below" : <>; the manifest pins <span title={r.behind.pin}>{short(r.behind.pin)}</span></>}
+                Installed <span title={r.updateAvailable.have}>{short(r.updateAvailable.have)}</span>
+                {src?.kind === "skills-cli" ? ", older than the tested version below" : <>; the tested version is <span title={r.updateAvailable.pin}>{short(r.updateAvailable.pin)}</span></>}
               </span>
             </Fact>
           ) : r.tracked ? (
-            <Fact label="Upstream">
+            <Fact label="From">
               <code className="font-mono text-xs">{r.tracked.source}</code>
-              <span className="block text-xs text-muted-foreground">Not pinned by hashstack. Update runs <code>skills update</code>, which follows its skills lockfile entry.</span>
+              <span className="block text-xs text-muted-foreground">Not held to a tested version by hashstack. Update runs <code>skills update</code>, which follows its skills lockfile entry.</span>
             </Fact>
           ) : (
-            o.kind === "yours" && <Fact label="Upstream">Upstream unknown</Fact>
+            o.kind === "yours" && <Fact label="From">Not known</Fact>
           )}
           {ref && (
             <Fact label="Source">
               <code className="font-mono text-xs">{ref}</code>
               {src?.kind === "skills-cli" && (
                 <span className="block text-xs text-muted-foreground">
-                  <CreditLink credit={src.credit} /> · {src.licence} · pinned at <span title={src.ref}>{short(src.ref)}</span>
+                  <CreditLink credit={src.credit} /> · {src.licence} · tested version <span title={src.ref}>{short(src.ref)}</span>
                 </span>
               )}
             </Fact>
@@ -347,7 +332,7 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows:
         </dl>
         {others.length > 0 && (
           <section className="flex flex-col gap-1.5">
-            <h3 className="text-xs font-medium text-muted-foreground">Duplicates</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">Installed twice or similar</h3>
             <ul className="flex flex-col gap-1">
               {others.map((d) => {
                 const other = rows.find((x) => x.id === d.id)
@@ -381,11 +366,10 @@ function PluginRow({ p, onRun }: { p: PluginListed; onRun?: () => void }) {
   const { run, confirm, running } = usePanel()
   const on = p.enabled === true
   async function toggle() {
-    const verb = on ? "off" : "on"
     const ok = await confirm({
-      title: `Turn the Claude plugin ${p.id.split("@")[0]} ${verb}?`,
+      title: `${on ? "Disable" : "Enable"} the Claude plugin ${p.id.split("@")[0]}?`,
       body: `hashstack runs claude plugin ${on ? "disable" : "enable"} ${p.id}. Claude Code ${on ? "stops loading" : "loads"} its skills, commands and hooks from its next session.`,
-      ok: on ? "Turn off" : "Turn on",
+      ok: on ? "Disable" : "Enable",
     })
     if (ok == null) return
     onRun?.()
@@ -395,15 +379,15 @@ function PluginRow({ p, onRun }: { p: PluginListed; onRun?: () => void }) {
     <li className="flex items-center gap-3 px-4 py-2.5 text-sm">
       <span className="min-w-0 flex-1">
         <code className="font-mono text-[13px]">{p.id}</code> <span className="text-xs text-muted-foreground">{p.version}</span>
-        {p.enabled === "unknown" && <span className="block text-xs text-muted-foreground">Claude didn't say whether it's on; needs claude on your PATH.</span>}
+        {p.enabled === "unknown" && <span className="block text-xs text-muted-foreground">Claude didn't say whether it's enabled; needs claude on your PATH.</span>}
       </span>
       <Switch checked={on} disabled={running || p.enabled === "unknown"} aria-label={`Claude plugin ${p.id}`} onCheckedChange={toggle} />
     </li>
   )
 }
 
-/** "Claude Code updated x; 1 skill you parked came back", per plugin, with Park again and Keep it. */
-function Drift({ rows }: { rows: ListedRow[] }) {
+/** "Claude Code updated x; 1 skill you disabled was re-enabled", per plugin, with Disable again and Keep it. */
+function Reenabled({ rows }: { rows: ListedRow[] }) {
   const { run, confirm, running } = usePanel()
   const groups = new Map<string, ListedRow[]>()
   for (const r of rows) {
@@ -414,25 +398,25 @@ function Drift({ rows }: { rows: ListedRow[] }) {
     const names = group.map((r) => r.name).join(", ")
     const ok = await confirm(
       again
-        ? { title: `Park ${names} again?`, body: "It moves back to the park store, as the newer copy.", ok: "Park again" }
-        : { title: `Keep ${names}?`, body: "hashstack stops parking it, and the older parked copy is dropped.", ok: "Keep it" },
+        ? { title: `Disable ${names} again?`, body: "It moves back to the disabled store, as the newer copy.", ok: "Disable again" }
+        : { title: `Keep ${names}?`, body: "hashstack stops disabling it, and the older disabled copy is dropped.", ok: "Keep it" },
     )
     if (ok == null) return
-    for (const r of group) if ((await run(again ? "skill-park" : "skill-unpark", null, { id: r.id })) !== 0) return
+    for (const r of group) if ((await run(again ? "skill-disable" : "skill-enable", null, { id: r.id })) !== 0) return
   }
   return (
     <>
       {[...groups].map(([plugin, group]) => (
-        <div key={plugin} role="status" id="drift" className="mb-4 flex gap-3 rounded-lg border border-warn/30 bg-warn/5 px-4 py-3 text-sm">
+        <div key={plugin} role="status" id="reenabled" className="mb-4 flex gap-3 rounded-lg border border-warn/30 bg-warn/5 px-4 py-3 text-sm">
           <CircleAlert className="mt-1.5 size-4 shrink-0 text-warn" />
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
             <p className="min-w-[14rem] flex-1">
               {plugin ? `Claude Code updated ${plugin.split("@")[0]}; ` : ""}
-              {plural(group.length, "skill")} you parked came back: <span className="font-mono">{group.map((r) => r.name).join(", ")}</span>
+              {plural(group.length, "skill")} you disabled {group.length === 1 ? "was" : "were"} re-enabled: <span className="font-mono">{group.map((r) => r.name).join(", ")}</span>
             </p>
             <span className="flex gap-2">
               <Button size="sm" disabled={running} onClick={() => each(group, true)}>
-                Park again
+                Disable again
               </Button>
               <Button size="sm" variant="outline" disabled={running} onClick={() => each(group, false)}>
                 Keep it
@@ -460,8 +444,8 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
   const [owner, setOwner] = useState(ALL)
   const [state, setState] = useState(ALL)
   const [scope, setScope] = useState(ALL)
-  const [dupes, setDupes] = useState(false)
-  const [behind, setBehind] = useState(false)
+  const [twice, setTwice] = useState(false)
+  const [updates, setUpdates] = useState(false)
   const [dir, setDir] = useState("")
   const [openId, setOpenId] = useState("")
   const rows = data.skills
@@ -475,10 +459,10 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
         (owner === ALL || r.owner.kind === owner) &&
         (state === ALL || r.state === state) &&
         (scope === ALL || (scope === "global" ? r.where.scope === "global" : r.where.scope !== "global" && r.where.scope.project === scope)) &&
-        (!dupes || r.duplicates.length > 0 || r.near.length > 0) &&
-        (!behind || r.behind !== undefined),
+        (!twice || r.installedTwice.length > 0 || r.similar.length > 0) &&
+        (!updates || r.updateAvailable !== undefined),
     )
-  }, [rows, q, agent, owner, state, scope, dupes, behind])
+  }, [rows, q, agent, owner, state, scope, twice, updates])
   const open = rows.find((r) => r.id === openId)
 
   async function addProject(e: FormEvent) {
@@ -489,15 +473,15 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
     if (ok == null) return
     if ((await run("project-add", null, { dir: path })) === 0) setDir("")
   }
-  async function restore(b: State["deleted"][number]) {
+  async function restore(b: State["removed"][number]) {
     const ok = await confirm({ title: "Restore this skill?", body: `It goes back to ${b.origin}, links and lockfile entry included.`, ok: "Restore" })
     if (ok != null) run("skill-restore", null, { backup: b.id })
   }
 
   return (
     <>
-      <PanelHead title="Skills" hint="Every skill your agents can see: who owns it, which agents read it, and what it costs in every session." />
-      <Drift rows={rows.filter((r) => r.state === "drifted")} />
+      <PanelHead title="All skills" hint="Every skill your agents can see: who owns it, which agents read it, and what it loads into every session." />
+      <Reenabled rows={rows.filter((r) => r.state === "reenabled")} />
       {data.error && (
         <p role="alert" className="mb-4 flex items-center gap-2 text-sm text-destructive">
           <CircleAlert className="size-4 shrink-0" />
@@ -511,35 +495,35 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
         </label>
         <Filter id="filter-agent" label="Agent" value={agent} onChange={setAgent}>
           <NativeSelectOption value={ALL}>All agents</NativeSelectOption>
-          {Object.entries(READERS).map(([id, [name]]) => (
+          {READERS.map((id) => (
             <NativeSelectOption key={id} value={id}>
-              {name}
+              {WORDS.agent[id]}
             </NativeSelectOption>
           ))}
         </Filter>
         <Filter id="filter-owner" label="Owner" value={owner} onChange={setOwner}>
           <NativeSelectOption value={ALL}>All owners</NativeSelectOption>
-          {OWNER_KINDS.map(([k, label]) => (
+          {OWNER_KINDS.map((k) => (
             <NativeSelectOption key={k} value={k}>
-              {label}
+              {WORDS.owner[k]}
             </NativeSelectOption>
           ))}
         </Filter>
         <Filter id="filter-state" label="State" value={state} onChange={setState}>
           <NativeSelectOption value={ALL}>All states</NativeSelectOption>
-          {STATES.map(([k, label]) => (
+          {STATES.map((k) => (
             <NativeSelectOption key={k} value={k}>
-              {label}
+              {WORDS.state[k]}
             </NativeSelectOption>
           ))}
         </Filter>
         <span className="col-span-3 flex flex-wrap gap-x-4">
           <label className="flex h-8 items-center gap-2 px-1 text-sm">
-            <Checkbox id="filter-dupes" checked={dupes} onCheckedChange={(v) => setDupes(v === true)} />
-            Duplicates only
+            <Checkbox id="filter-twice" checked={twice} onCheckedChange={(v) => setTwice(v === true)} />
+            Installed twice or similar
           </label>
           <label className="flex h-8 items-center gap-2 px-1 text-sm">
-            <Checkbox id="filter-update" checked={behind} onCheckedChange={(v) => setBehind(v === true)} />
+            <Checkbox id="filter-update" checked={updates} onCheckedChange={(v) => setUpdates(v === true)} />
             Update available
           </label>
         </span>
@@ -593,9 +577,9 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
                     <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground">
                       {r.where.scope !== "global" && <span className="shrink-0">In {r.where.scope.projectDisplay}</span>}
                       {/* Same-name rows differ only by where they live, so say where. */}
-                      {r.duplicates.length > 0 && <span className="min-w-0 shrink-0 truncate text-warn max-sm:shrink">Duplicate in {home(r)}</span>}
-                      {r.near.length > 0 && <span className="shrink-0">Similar</span>}
-                      {r.behind && (
+                      {r.installedTwice.length > 0 && <span className="min-w-0 shrink-0 truncate text-warn max-sm:shrink">Installed twice, in {home(r)}</span>}
+                      {r.similar.length > 0 && <span className="shrink-0">Similar</span>}
+                      {r.updateAvailable && (
                         <Badge variant="outline" className="h-4 shrink-0 px-1 text-[11px] font-normal text-foreground">
                           Update available
                         </Badge>
@@ -633,15 +617,15 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
           </Group>
         </section>
       )}
-      {s.deleted.length > 0 && (
+      {s.removed.length > 0 && (
         <section className="mt-8">
-          <h3 className="mb-2 text-sm font-medium">Deleted skills</h3>
-          <Group id="deleted">
-            {s.deleted.map((b) => (
+          <h3 className="mb-2 text-sm font-medium">Removed skills</h3>
+          <Group id="removed">
+            {s.removed.map((b) => (
               <li key={b.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <span className="min-w-0 flex-1">
                   <code className="block truncate font-mono text-[13px]">{b.originDisplay}</code>
-                  <span className="text-xs text-muted-foreground">Deleted {b.deletedAt.slice(0, 16).replace("T", " ")} UTC</span>
+                  <span className="text-xs text-muted-foreground">Removed {b.removedAt.slice(0, 16).replace("T", " ")} UTC</span>
                 </span>
                 <Button size="sm" variant="outline" disabled={running} onClick={() => restore(b)}>
                   Restore

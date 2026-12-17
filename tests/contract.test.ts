@@ -1,4 +1,4 @@
-// src/contract.ts is the one owner of the wire types. The web panel imports
+// src/contract.ts is the one owner of the JSON types. The web panel imports
 // it type-only and has no Node types (specs/panel/research.md F4), so it may
 // import types only, and only from the pure modules.
 import { strict as assert } from "node:assert";
@@ -17,4 +17,11 @@ test("contract.ts imports types only, from manifest.ts and words.ts", () => {
     assert.match(s, /from\s+["']\.\/(manifest|words)\.ts["']$/, `imports from somewhere other than manifest.ts or words.ts: ${s.trim()}`);
   }
   assert.doesNotMatch(text, /\bimport\s*\(|\brequire\s*\(|\bNodeJS\./, "no dynamic import, require or Node type");
+});
+
+test("words.ts imports nothing", () => {
+  // The panel bundle and contract.ts read it, and scripts/words.ts renders the gpui copy from it.
+  const text = readFileSync(join(ROOT, "src", "words.ts"), "utf8");
+  assert.doesNotMatch(text, /^\s*(import|export)\b[^;]*?\bfrom\s+["']/m, "no import or re-export");
+  assert.doesNotMatch(text, /\bimport\s*\(|\brequire\s*\(/, "no dynamic import or require");
 });

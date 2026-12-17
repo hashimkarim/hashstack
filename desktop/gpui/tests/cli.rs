@@ -24,7 +24,7 @@ fn reads_state_and_runs_commands_through_the_real_cli() {
     assert!(academic.skills.len() == 7 && academic.skills.iter().all(|(_, installed)| *installed), "{:?}", academic.skills);
     let off = cli.run(&["stack".into(), "set".into(), "academic".into(), "off".into(), "--yes".into()]);
     assert_eq!(off.code, 0, "{}", off.output);
-    assert!(off.output.contains("park "), "turning it off parks: {}", off.output);
+    assert!(off.output.contains("disable "), "turning it off disables: {}", off.output);
     assert!(cli.state().unwrap().categories.iter().all(|c| !c.on));
 
     let missing = Cli { node: cli.node.clone(), script: PathBuf::from("/nonexistent/cli.ts") };

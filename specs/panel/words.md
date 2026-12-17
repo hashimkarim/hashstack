@@ -95,7 +95,7 @@ it", plugin "Update available", "N of M steps done".
 | `hashstack restore <id>` | `hashstack restore <id>` (unchanged; help splits skill backups from rule-file backups) |
 | `hashstack plugin on\|off <id>` | `hashstack plugin enable\|disable <id>` |
 | `hashstack stack adopt <id>` | `hashstack stack manage <id>` |
-| `hashstack stack pick <c> <refs…> --add / --drop` | `hashstack stack enable <c> <refs…>` / `hashstack stack disable <c> <refs…>` |
+| `hashstack stack pick <c> <refs…> --add / --drop` | `hashstack stack enable <c> <refs…> [--disable <refs…>]` / `hashstack stack disable <c> <refs…> [--enable <refs…>]` (the opposite flag keeps a mixed edit one command and one preview until slice 04's batch; B02a) |
 | `hashstack stack set`, `hashstack stack apply` | unchanged; the batch is `hashstack stack apply --changes <file\|->` (slice 04) |
 | `hashstack connect <id>` / `disconnect <id>` | `hashstack connector on <id>` / `hashstack connector off <id>` |
 | `hashstack connectors` (list) | `hashstack connector` (no subcommand lists) |
@@ -145,6 +145,8 @@ it", plugin "Update available", "N of M steps done".
 | `layers[].kind` | `overlay` | `overlay` | Your personal rules |
 | `status --json` | `deleted: [{ id, origin, deletedAt }]` | `removed: [{ id, origin, removedAt }]` | Removed |
 | conflict warning `kind` | `same-name` | `samePlace` | These two can't both be on |
+| conflict warning `kind` | `conflict` | `conflict` | These two conflict |
+| conflict warning `kind` | `plugin` | `plugin` | Conflicts with a Claude plugin |
 | `SkillRow.readers[].agent` | `antigravity` | `agy` | Antigravity (agent ids follow the catalog, D32) |
 
 JSON enums that a UI renders carry a sibling label from `src/words.ts`
@@ -164,6 +166,7 @@ map. Multi-word enum values are camelCase from 02 on.
 | stack profile `profiles/<name>/stack.json` key `parked`, `version: 1` | `disabled`, `version: 2`; an older profile reads as "made by an older hashstack, save it again" |
 | shipped `stack/profiles/minimal.json` | rewritten to `version: 2` with `disabled` |
 | `~/.config/hashstack/backups/skills/` | unchanged (Remove keeps its backups there) |
+| store and backup `meta.json` keys `parkId`, `parkedAt`, `deletedAt` | `disabledId`, `disabledAt`, `removedAt` (B02c) |
 
 Nothing is migrated. On the maintainer's machine nothing is stranded (no
 park store exists; see research.md R6).

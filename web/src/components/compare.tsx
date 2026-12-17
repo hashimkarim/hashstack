@@ -261,8 +261,8 @@ export function CompareDialog({ c, projects, onUse, onClose }: { c: Category; pr
       <Dialog open={!trying} onOpenChange={(o) => !o && onClose()}>
         <DialogContent id="compare" className="max-h-[90svh] overflow-y-auto sm:max-w-[min(72rem,calc(100vw-4rem))]" aria-describedby="compare-desc">
           <DialogHeader>
-            <DialogTitle>Compare {c.title} presets</DialogTitle>
-            <DialogDescription id="compare-desc">What each preset installs, what it costs in every session, and what it needs. Costs are known only for skills already on disk.</DialogDescription>
+            <DialogTitle>Compare {c.title} choices</DialogTitle>
+            <DialogDescription id="compare-desc">What each choice installs, what it costs in every session, and what it needs. Costs are known only for skills already on disk.</DialogDescription>
           </DialogHeader>
           {data === null && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
@@ -283,7 +283,7 @@ export function CompareDialog({ c, projects, onUse, onClose }: { c: Category; pr
                   <thead>
                     <tr className="border-b border-border align-top">
                       <th className="py-2 pr-3 text-left text-xs font-normal text-muted-foreground" scope="col">
-                        <span className="sr-only">Preset</span>
+                        <span className="sr-only">Choice</span>
                       </th>
                       {data.presets.map((p) => (
                         <th key={p.id} scope="col" className={cn("px-3 py-2 text-left font-normal", isCurrent(p) && "bg-muted/50 dark:bg-white/[0.06]")}>

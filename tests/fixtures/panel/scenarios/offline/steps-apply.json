@@ -40,8 +40,8 @@
     }
   ],
   "order": [
-    "unpark",
-    "park",
+    "enable",
+    "disable",
     "swap",
     "install",
     "plugin",

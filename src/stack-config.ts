@@ -1,11 +1,12 @@
 /**
- * The desired stack (`~/.config/hashstack/config.json`, `version: 2`): each
- * category's choice, connected connectors, extra parks, plugin switches,
+ * The desired stack (`~/.config/hashstack/config.json`, `version: 3`): each
+ * category's choice, connected connectors, skills disabled by hand, plugin switches,
  * project folders and whether setup is done. It is written before anything
  * is applied, so a failed or interrupted apply is finished by applying
- * again. Shapes: specs/done/stack/data.md ("Config v2").
+ * again. Shapes: specs/done/stack/data.md (its config v2, renamed per
+ * specs/panel/words.md "On disk").
  *
- * This module owns the whole file. One without `version: 2` reads as empty
+ * This module owns the whole file. One without `version: 3` reads as empty
  * (there is no migration), and a save writes exactly these fields.
  */
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -13,18 +14,18 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { configDir, parseJson, writeJson } from "./store.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
 import type { Choice } from "./contract.ts";
-import type { ParkKey } from "./inventory.ts";
-import { isParkKey } from "./park.ts";
+import type { DisableKey } from "./contract.ts";
+import { isDisableKey } from "./disable.ts";
 
 export type StackConfig = {
   setupDone: boolean;
   /** Connector ids: each one's skills are a fixed selection. */
   connected: string[];
   categories: Record<string, Choice>;
-  /** Parks made outside categories. */
-  parked: ParkKey[];
-  /** Hand parks a profile switch let go of and apply hasn't unparked yet (its unpark failed or was blocked). */
-  releasing: ParkKey[];
+  /** Skills disabled by hand, outside categories. */
+  disabled: DisableKey[];
+  /** Skills disabled by hand that a profile switch let go of and apply hasn't enabled yet (enabling failed or was blocked). */
+  releasing: DisableKey[];
   /** Only the plugins switched through hashstack. */
   plugins: Record<string, boolean>;
   projects: string[];
@@ -44,21 +45,21 @@ function raw(home: string): Record<string, unknown> {
 }
 
 const isChoice = (v: unknown): v is Choice =>
-  v === "off" || (isObj(v) && Object.keys(v).length === 1 && (isStr(v.preset) || (Array.isArray(v.custom) && v.custom.every(isStr))));
+  v === "off" || (isObj(v) && Object.keys(v).length === 1 && (isStr(v.preset) || (Array.isArray(v.ownMix) && v.ownMix.every(isStr))));
 
-export const EMPTY: StackConfig = { setupDone: false, connected: [], categories: {}, parked: [], releasing: [], plugins: {}, projects: [] };
+export const EMPTY: StackConfig = { setupDone: false, connected: [], categories: {}, disabled: [], releasing: [], plugins: {}, projects: [] };
 
-/** One line for `status` when the file is there but isn't `version: 2`, so it counts for nothing. */
+/** One line for `status` when the file is there but isn't `version: 3`, so it counts for nothing. */
 export function notice(home: string): string | null {
   const r = raw(home);
-  return existsSync(configPath(home)) && r.version !== 2
-    ? `${configPath(home)} is from an older hashstack (no "version": 2), so it reads as empty; choose again and it is rewritten`
+  return existsSync(configPath(home)) && r.version !== 3
+    ? `${configPath(home)} is older than version 3 (it has no "version": 3), so it reads as empty; choose again and it is rewritten`
     : null;
 }
 
 /** The fields config and a stack profile share. */
-export type StackFields<C = Choice> = Pick<StackConfig, "connected" | "parked" | "plugins"> & { categories: Record<string, C> };
-/** A preset as a stack profile saves it: with the picks it resolved to, so a preset that disappears can become Custom. */
+export type StackFields<C = Choice> = Pick<StackConfig, "connected" | "disabled" | "plugins"> & { categories: Record<string, C> };
+/** A preset as a stack profile saves it: with the picks it resolved to, so a preset that disappears can become an own mix. */
 export type SavedChoice = Choice | { preset: string; picks: SkillRef[] };
 
 const isSaved = (v: unknown): v is SavedChoice =>
@@ -82,27 +83,27 @@ export function stackFields<C extends SavedChoice = Choice>(r: Record<string, un
   for (const id of Object.keys(plugins)) if (!PLUGIN.test(id)) bad(`plugins.${id}`, "keyed by <plugin>@<marketplace>");
   return {
     connected: list("connected", isStr, "connector names"),
-    categories: record("categories", (saved ? isSaved : isChoice) as (v: unknown) => v is C, `"off", {"preset": …} or {"custom": […]}`),
-    parked: list("parked", isParkKey, "park keys"),
+    categories: record("categories", (saved ? isSaved : isChoice) as (v: unknown) => v is C, `"off", {"preset": …} or {"ownMix": […]}`),
+    disabled: list("disabled", isDisableKey, "disable keys"),
     plugins,
   };
 }
 
 export function load(home: string): StackConfig {
   const r = raw(home);
-  if (r.version !== 2) return structuredClone(EMPTY);
+  if (r.version !== 3) return structuredClone(EMPTY);
   const where = configPath(home);
   if (r.setupDone !== undefined && typeof r.setupDone !== "boolean") throw new Error(`${where}: setupDone must be true or false`);
   if (r.projects !== undefined && !(Array.isArray(r.projects) && r.projects.every(isStr))) throw new Error(`${where}: projects must be a list of folder paths`);
-  if (r.releasing !== undefined && !(Array.isArray(r.releasing) && r.releasing.every(isParkKey))) throw new Error(`${where}: releasing must be a list of park keys`);
-  return { setupDone: r.setupDone === true, ...stackFields(r, where), releasing: (r.releasing as ParkKey[] | undefined) ?? [], projects: (r.projects as string[] | undefined) ?? [] };
+  if (r.releasing !== undefined && !(Array.isArray(r.releasing) && r.releasing.every(isDisableKey))) throw new Error(`${where}: releasing must be a list of disable keys`);
+  return { setupDone: r.setupDone === true, ...stackFields(r, where), releasing: (r.releasing as DisableKey[] | undefined) ?? [], projects: (r.projects as string[] | undefined) ?? [] };
 }
 
-/** Writes `version: 2` and exactly these fields (`releasing` only when it lists something); anything else in the file is dropped. */
+/** Writes `version: 3` and exactly these fields (`releasing` only when it lists something); anything else in the file is dropped. */
 export function save(home: string, cfg: StackConfig): void {
   const p = configPath(home);
   const { releasing, ...rest } = cfg;
-  const next = { version: 2, ...rest, ...(releasing?.length ? { releasing } : {}) };
+  const next = { version: 3, ...rest, ...(releasing?.length ? { releasing } : {}) };
   writeJson(p, next);
 }
 

@@ -8,7 +8,7 @@
     "id": "inline-plugin@fixture-mkt",
     "version": "1.0.0",
     "enabled": true,
-    "parkRefused": "park not supported for this plugin; turn the plugin off instead"
+    "disableRefused": "disabling is not supported for this plugin; disable the plugin instead"
   },
   {
     "id": "frontend-design@claude-plugins-official",

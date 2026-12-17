@@ -30,7 +30,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -38,15 +38,15 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [
       {
         "id": "1cd3727da2b2",
         "score": 0.54
       }
     ],
-    "deleteRefused": "this skill comes with the connector android-agent-lab, so apply would install it again; disconnect android-agent-lab first",
+    "removeRefused": "this skill comes with the connector android-agent-lab, so apply would install it again; turn off android-agent-lab first",
     "update": null
   },
   {
@@ -80,7 +80,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -88,15 +88,15 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [
       {
         "id": "c38955753c18",
         "score": 0.54
       }
     ],
-    "deleteRefused": "this skill comes with the connector android-agent-lab, so apply would install it again; disconnect android-agent-lab first",
+    "removeRefused": "this skill comes with the connector android-agent-lab, so apply would install it again; turn off android-agent-lab first",
     "update": null
   },
   {
@@ -131,7 +131,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -139,10 +139,10 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "deleteRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "removeRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   },
   {
@@ -167,11 +167,11 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [
+    "state": "enabled",
+    "installedTwice": [
       "29c104deca02"
     ],
-    "near": [],
+    "similar": [],
     "update": null
   },
   {
@@ -206,7 +206,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -214,15 +214,15 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [
       {
         "id": "b430a2e6beb6",
         "score": 0.5
       }
     ],
-    "deleteRefused": "dzhng-skills:review is picked in coding, so apply would install it again; park it first (that unticks it), then delete it",
+    "removeRefused": "dzhng-skills:review is picked in coding, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   },
   {
@@ -247,9 +247,9 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
     "update": null
   },
   {
@@ -284,7 +284,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -292,10 +292,10 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "deleteRefused": "unslop:unslop is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "removeRefused": "unslop:unslop is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   },
   {
@@ -330,7 +330,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -338,15 +338,15 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [
       {
         "id": "4c8b9643209b",
         "score": 0.5
       }
     ],
-    "deleteRefused": "dzhng-skills:write-spec is picked in coding, so apply would install it again; park it first (that unticks it), then delete it",
+    "removeRefused": "dzhng-skills:write-spec is picked in coding, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   },
   {
@@ -375,7 +375,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -383,11 +383,11 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [
+    "state": "enabled",
+    "installedTwice": [
       "47002f201d83"
     ],
-    "near": [],
+    "similar": [],
     "update": null
   },
   {
@@ -413,9 +413,9 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
     "update": "plugin"
   },
   {
@@ -441,10 +441,10 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "parkRefused": "park not supported for this plugin; turn the plugin off instead",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "disableRefused": "disabling is not supported for this plugin; disable the plugin instead",
     "update": "plugin"
   }
 ]

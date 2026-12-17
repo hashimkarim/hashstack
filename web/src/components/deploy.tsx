@@ -7,15 +7,16 @@ import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, PanelHead } from "@/components/panels"
-import { SOURCES, sourceLabel } from "@/lib/hashstack"
+import { secretLabel, WORDS, type SecretKind } from "../../../src/words.ts"
 import type { State, Target } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 
 type SecretRow = { id: number; key: string; source: string; value: string }
 let rowId = 0
+const KINDS = Object.keys(WORDS.secret) as SecretKind[]
 const toRow = (key = "", ref = ""): SecretRow => {
   const [src, ...rest] = ref.split(":")
-  const known = SOURCES.some((x) => x.id === src)
+  const known = KINDS.some((x) => x === src)
   return { id: ++rowId, key, source: known ? src : "env", value: known ? rest.join(":") : "" }
 }
 const FIELDS = ["name", "kind", "host", "user", "port", "url", "notes"] as const
@@ -154,16 +155,16 @@ function TargetDialog({ s, editing, open, onClose }: { s: State; editing: Target
                       onChange={(e) => setRow(r.id, { key: e.target.value })}
                     />
                     <NativeSelect aria-label="Where it lives" value={r.source} onChange={(e) => setRow(r.id, { source: e.target.value })}>
-                      {SOURCES.map((x) => (
-                        <NativeSelectOption key={x.id} value={x.id}>
-                          {x.label}
+                      {KINDS.map((x) => (
+                        <NativeSelectOption key={x} value={x}>
+                          {WORDS.secret[x].label}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
                     <Input
                       name={`secret-value-${r.id}`}
                       aria-label="Name or path"
-                      placeholder={SOURCES.find((x) => x.id === r.source)!.placeholder}
+                      placeholder={WORDS.secret[r.source as SecretKind].placeholder}
                       autoComplete="off"
                       spellCheck={false}
                       value={r.value}
@@ -188,7 +189,7 @@ function TargetDialog({ s, editing, open, onClose }: { s: State; editing: Target
             </p>
           )}
           <p className="text-xs text-muted-foreground">
-            The first time you save a target, hashstack also adds one line to your overlay so agents know where targets live, and refreshes your rule files.
+            The first time you save a target, hashstack also adds one line to your personal rules so agents know where targets live, and refreshes your rule files.
           </p>
           <DialogFooter>
             <Button type="button" id="target-cancel" variant="outline" onClick={onClose}>
@@ -254,7 +255,7 @@ export function DeployPanel({ s }: { s: State }) {
                     </TableCell>
                     <TableCell className="whitespace-normal">{where(d)}</TableCell>
                     <TableCell className="whitespace-normal text-muted-foreground">
-                      {d.secrets.length ? d.secrets.map((x) => `${x.key} (${sourceLabel(x.ref)})`).join(", ") : "none"}
+                      {d.secrets.length ? d.secrets.map((x) => `${x.key} (${secretLabel(x.ref)})`).join(", ") : "none"}
                     </TableCell>
                     <TableCell className="pr-4 text-right">
                       <Button variant="ghost" size="icon-sm" aria-label={`Edit ${d.name}`} title="Edit" onClick={() => open(d)}>

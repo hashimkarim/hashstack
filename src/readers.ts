@@ -3,7 +3,7 @@
  * this is the one place to change. Sources: specs/done/stack/research.md, with
  * the recorded probe results (specs/done/stack/assets/probes.md).
  */
-import type { AgentId, Confidence, ReaderRoot } from "./contract.ts";
+import type { AgentName, Confidence, ReaderRoot } from "./contract.ts";
 
 /** A skills folder, relative to HOME for user roots or to a project for project roots. */
 export const ROOTS: Record<ReaderRoot, string> = {
@@ -20,14 +20,14 @@ export const ROOTS: Record<ReaderRoot, string> = {
 export const CLI_ROOT: ReaderRoot = "agents";
 type Reads = Partial<Record<ReaderRoot, Confidence>>;
 
-export const READERS: Record<AgentId, { user: Reads; project: Reads; plugins?: Confidence }> = {
+export const READERS: Partial<Record<AgentName, { user: Reads; project: Reads; plugins?: Confidence }>> = {
   // A folder holding .claude-plugin/plugin.json under ~/.claude/skills loads as a plugin (inventory.ts).
   claude: { user: { claude: "documented", "claude-synced": "documented" }, project: { claude: "documented" }, plugins: "documented" },
   // /etc/codex/skills is outside HOME and not scanned.
   codex: { user: { agents: "documented", codex: "unconfirmed" }, project: { agents: "documented" } },
   gemini: { user: { gemini: "probed", agents: "probed" }, project: { gemini: "documented", agents: "documented" } },
   // Its docs and the skills CLI's agent table disagree, so nothing here is confirmed.
-  antigravity: {
+  agy: {
     user: { "gemini-config": "unconfirmed", agents: "unconfirmed", antigravity: "unconfirmed", gemini: "unconfirmed" },
     project: { agents: "unconfirmed" },
   },

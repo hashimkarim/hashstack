@@ -29,6 +29,10 @@ jobs:
           HASHSTACK_UPDATE_GOLDEN=1 node --test tests/panel-contract.test.ts
           git diff --exit-code tests/fixtures/panel
           test -z "$(git status --porcelain tests/fixtures/panel)"
+      - name: The gpui words match src/words.ts
+        run: |
+          node scripts/words.ts
+          git diff --exit-code desktop/gpui/src/words.rs
 
   panel:
     runs-on: ubuntu-latest

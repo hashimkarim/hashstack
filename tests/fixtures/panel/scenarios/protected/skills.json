@@ -31,7 +31,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -39,10 +39,10 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "deleteRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "removeRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   },
   {
@@ -67,9 +67,9 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
     "update": null
   },
   {
@@ -104,7 +104,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -112,10 +112,10 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "deleteRefused": "unslop:unslop is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "removeRefused": "unslop:unslop is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   },
   {
@@ -141,10 +141,10 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "parkRefused": "`claude plugin list` didn't answer, so hashstack can't tell where Claude reads fixture-plugin@fixture-mkt from; parking a plugin skill needs `claude` on your PATH",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "disableRefused": "`claude plugin list` didn't answer, so hashstack can't tell where Claude reads fixture-plugin@fixture-mkt from; disabling a plugin skill needs `claude` on your PATH",
     "update": null
   }
 ]

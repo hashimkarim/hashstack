@@ -105,7 +105,7 @@
         "commits": {
           "astryx": "a04378dd5aeb1db79ed529207b18e926e90ade8a"
         },
-        "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the pinned copy."
+        "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the tested version."
       },
       "conflicts": []
     },

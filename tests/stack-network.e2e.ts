@@ -1,7 +1,7 @@
 // Opt-in: HASHSTACK_E2E_NETWORK=1 node --test tests/stack-network.e2e.ts
 // Runs the real pinned skills CLI against GitHub under a temp HOME, to keep
-// the behaviour the fakes and the park recipe rely on true as the pin moves,
-// through hashstack's own install and park modules.
+// the behaviour the fakes and the disable recipe rely on true as the pin moves,
+// through hashstack's own install and disable modules.
 // The weekly CI run executes it; normal test runs skip it.
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
@@ -10,7 +10,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
-import { park, remove, restore, treeHash, unpark } from "../src/park.ts";
+import { disable, remove, restore, treeHash, enable } from "../src/disable.ts";
 import { spawnRunner, type Runner } from "../src/run.ts";
 import { install, SKILLS_CLI } from "../src/skills-cli.ts";
 import { isolatedEnv, tempHome } from "./helpers.ts";
@@ -47,7 +47,7 @@ function snapshot(dir: string): string[] {
   return out;
 }
 
-test("park: a parked skill survives update, same-name folders survive, unpark tracks it again; delete and restore", { skip }, () => {
+test("disable: a disabled skill survives update, same-name folders survive, enable tracks it again; delete and restore", { skip }, () => {
   const home = tempHome();
   const env = isolatedEnv(home);
   mkdirSync(join(home, ".claude"));
@@ -59,24 +59,24 @@ test("park: a parked skill survives update, same-name folders survive, unpark tr
   const lockBefore = readFileSync(lockPath(home), "utf8");
   const folder = treeHash(join(home, ".agents", "skills", "write-docs"));
 
-  // Park moves the folder and takes its lock entry out (never `skills remove`).
-  const { meta } = park(home, { root: "agents", name: "write-docs" }, env);
+  // Disable moves the folder and takes its lock entry out (never `skills remove`).
+  const { meta } = disable(home, { root: "agents", name: "write-docs" }, env);
   assert.equal(meta.lockEntry?.lock, "global");
   assert.ok(meta.links.some((l) => l.path === join(home, ".claude", "skills", "write-docs")), "Claude's link was recorded");
 
   skills(home, ["update", "-g", "-y"]);
-  assert.ok(!existsSync(join(home, ".agents", "skills", "write-docs")), "update brought the parked skill back");
+  assert.ok(!existsSync(join(home, ".agents", "skills", "write-docs")), "update brought the disabled skill back");
   assert.ok(existsSync(join(mine, "SKILL.md")), "the user's same-name folder was touched");
   assert.equal(readLock(home).skills["write-tests"].commit, PIN, "update moved past the pin");
 
-  // Unpark: folder, link and entry back; the CLI tracks it again.
-  unpark(home, meta.parkId, env);
+  // Enable: folder, link and entry back; the CLI tracks it again.
+  enable(home, meta.disabledId, env);
   assert.equal(treeHash(join(home, ".agents", "skills", "write-docs")), folder);
   assert.equal(readLock(home).skills["write-docs"].commit, PIN);
   assert.equal(JSON.stringify(readLock(home).skills["write-docs"]), JSON.stringify(JSON.parse(lockBefore).skills["write-docs"]));
   const listed = JSON.parse(skills(home, ["list", "-g", "--json"])) as { name: string; status?: string }[];
   const row = listed.find((s) => s.name === "write-docs");
-  assert.ok(row, "unparked skill is listed");
+  assert.ok(row, "enabled skill is listed");
   if (row.status !== undefined) assert.equal(row.status, "tracked");
 
   // Delete keeps a backup; update leaves it gone; restore brings it back tracked.

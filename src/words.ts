@@ -1,0 +1,56 @@
+/**
+ * Every label the CLI, its JSON, the panel and the gpui app show, from the
+ * one vocabulary (specs/panel/words.md). Change the table there first, then
+ * here; `node scripts/words.ts` renders desktop/gpui/src/words.rs from this.
+ *
+ * Pure data, no imports: the panel's bundle and src/contract.ts read it.
+ */
+export const WORDS = {
+  /** A skill on disk (`SkillRow.state`). */
+  state: { enabled: "Enabled", disabled: "Disabled", reenabled: "Re-enabled by a plugin update", missing: "Broken link" },
+  /** A category card's skill (`CardSkill.state`). */
+  card: { enabled: "Enabled", disabled: "Disabled", outsideHashstack: "Installed outside hashstack", notInstalled: "Not installed" },
+  /** Who put a skill there (`SkillRow.owner.kind`). */
+  owner: { category: "A category", connector: "A connected app", plugin: "A Claude plugin", notChosen: "Installed by hashstack, not chosen now", yours: "Added by you" },
+  /** An agent's rules (`agents[].rules`). */
+  rules: { setUp: "Rules set up", notSetUp: "Rules not set up", missing: "No rules file", projectLevel: "Rules live in each project" },
+  /** One label per agent id in the catalog (src/agents.ts). */
+  agent: {
+    claude: "Claude Code",
+    codex: "Codex",
+    agy: "Antigravity",
+    gemini: "Gemini",
+    grok: "Grok Build",
+    copilot: "Copilot CLI",
+    opencode: "OpenCode",
+    amp: "Amp",
+    qwen: "Qwen Code",
+    droid: "Droid",
+    kilo: "Kilo Code",
+    goose: "Goose",
+    cursor: "Cursor",
+  },
+  /** A category's current choice (`modeTitle`); a preset shows its own title. */
+  mode: { off: "Off", ownMix: "Your own mix" },
+  /** A conflict warning (`conflicts[].kind`). */
+  conflict: { conflict: "These two conflict", plugin: "Conflicts with a Claude plugin", samePlace: "These two can't both be on" },
+  /** A plan step's kind. */
+  step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand" },
+  /** The always-on layers that aren't a category or a connector. */
+  layer: { core: "hashstack's rules", overlay: "Your personal rules", own: "Your own skills" },
+  /** Where a deploy target's secret is kept: a reference names the kind, then where. */
+  secret: {
+    env: { label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" },
+    gh: { label: "GitHub secret", long: "GitHub Actions secret", placeholder: "DEPLOY_KEY" },
+    keychain: { label: "Keychain", long: "OS keychain", placeholder: "service/account" },
+    file: { label: "Key file", long: "key file", placeholder: "~/.ssh/id_ed25519" },
+  },
+} as const;
+
+/** The one agent id union: the catalog's ids (D32). */
+export type AgentName = keyof typeof WORDS.agent;
+export type SecretKind = keyof typeof WORDS.secret;
+
+/** What a secret reference (`env:NAME`, `gh:NAME`…) points at, in words. */
+export const secretLabel = (ref: string): string =>
+  (Object.entries(WORDS.secret) as [SecretKind, (typeof WORDS.secret)[SecretKind]][]).find(([kind]) => ref.startsWith(`${kind}:`))?.[1].long ?? "reference";

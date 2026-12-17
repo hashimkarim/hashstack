@@ -1,5 +1,5 @@
 {
-  "_comment": "Connectors: the author's own apps that plug into your agents. Never part of a category and never connected by init, only listed: `hashstack connect <name>`. Each names one source, in the manifest's source format; a connected skills-cli source installs and parks through the same plan and apply. Shapes: specs/done/stack/data.md.",
+  "_comment": "Connectors: the author's own apps that plug into your agents. Never part of a category and never connected by init, only listed: `hashstack connector on <name>`. Each names one source, in the manifest's source format; a connected skills-cli source installs and disables through the same plan and apply. Shapes: specs/done/stack/data.md.",
   "connectors": {
     "android-agent-lab": {
       "title": "Android Agent Lab",

@@ -31,7 +31,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -39,10 +39,10 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "deleteRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "removeRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   }
 ]

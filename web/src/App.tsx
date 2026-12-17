@@ -39,7 +39,7 @@ function counts(s: State, skills: Skills): Record<Tab, string> {
     deploy: String(s.deploy.length),
   }
 }
-const LABELS: Record<Tab, string> = { agents: "Agents", stack: "Stack", skills: "Skills", connectors: "Connectors", deploy: "Deploy targets" }
+const LABELS: Record<Tab, string> = { agents: "Agents", stack: "Stack", skills: "All skills", connectors: "Connected apps", deploy: "Deploy targets" }
 
 function Panel() {
   const { state: s, error, run, confirm, reload, running, activity } = usePanel()
@@ -78,12 +78,12 @@ function Panel() {
     reload()
   }
 
-  async function rewire() {
+  async function refreshRules() {
     const ok = await confirm({
-      title: "Rewire agent rules?",
+      title: "Refresh agent rules?",
       body: (
         <>
-          <p>Refreshes the hashstack rules in each agent's rule file, after you edit your overlay or update hashstack:</p>
+          <p>Refreshes hashstack's rules in each agent's rule file, after you edit your personal rules or update hashstack:</p>
           <ul className="list-disc pl-5">
             <li>
               <code>~/.claude/CLAUDE.md</code> gets import lines at the top
@@ -92,12 +92,12 @@ function Panel() {
               <code>~/.codex/AGENTS.md</code> and <code>~/.gemini/GEMINI.md</code> get a marked block
             </li>
           </ul>
-          <p>Only the hashstack lines change. If a file isn't wired yet, it is added at the top.</p>
+          <p>Only the hashstack lines change. A file without them gets them at the top.</p>
         </>
       ),
-      ok: "Rewire",
+      ok: "Refresh",
     })
-    if (ok != null) run("rewire")
+    if (ok != null) run("rules-refresh")
   }
 
   const fatal = error && (
@@ -130,8 +130,8 @@ function Panel() {
               <Button id="setup-open" variant="ghost" size="sm" onClick={() => setSetupOpen(true)}>
                 <Wand2 /> Setup
               </Button>
-              <Button id="rewire" variant="outline" size="sm" onClick={rewire} disabled={running}>
-                <RefreshCw /> Rewire rules
+              <Button id="rules-refresh" variant="outline" size="sm" onClick={refreshRules} disabled={running}>
+                <RefreshCw /> Refresh rules
               </Button>
             </div>
           </header>
@@ -140,7 +140,7 @@ function Panel() {
           <main className={cn("w-full max-w-4xl px-6 pt-6", activity ? "pb-[calc(45svh+2rem)]" : "pb-24")}>
             {/* Mounted while hidden, so state (and the e2e's #stack) exists before the tab is opened. */}
             <TabsContent value="agents" id="panel-agents" aria-labelledby="tab-agents" forceMount className="data-[state=inactive]:hidden">
-              <AgentsPanel s={s} onRewire={rewire} />
+              <AgentsPanel s={s} onRefreshRules={refreshRules} />
             </TabsContent>
             <TabsContent value="stack" id="panel-stack" aria-labelledby="tab-stack" forceMount className="data-[state=inactive]:hidden">
               <StackPanel s={s} />

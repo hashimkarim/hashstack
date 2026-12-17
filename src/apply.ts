@@ -6,11 +6,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { forget, record } from "./install-record.ts";
-import type { ParkKey, PluginPort } from "./inventory.ts";
+import type { PluginPort } from "./inventory.ts";
 import { folderOf, type SkillRef } from "./manifest.ts";
 import { acquireLock } from "./lock.ts";
-import { park, swap, unpark } from "./park.ts";
-import type { Op } from "./contract.ts";
+import { disable, enable, swap } from "./disable.ts";
+import type { DisableKey, Op } from "./contract.ts";
 import { setEnabled } from "./plugins.ts";
 import type { Runner } from "./run.ts";
 import { install, skillsRoot, type Installed } from "./skills-cli.ts";
@@ -19,9 +19,9 @@ export type InstallOp = Extract<Op, { op: "install" }>;
 export type Adapters = {
   /** Takes the writer lock and returns its release. */
   lock(command: string): () => void;
-  unpark(parkId: string): void;
-  park(key: ParkKey): void;
-  swap(parkId: string, out: SkillRef): void;
+  enable(disabledId: string): void;
+  disable(key: DisableKey): void;
+  swap(disabledId: string, out: SkillRef): void;
   install(op: InstallOp): void;
   plugin(id: string, enabled: boolean): void;
 };
@@ -36,9 +36,9 @@ export function apply(ops: Op[], adapters: Adapters, opts: { dryRun?: boolean; s
     for (const [i, op] of ops.entries()) {
       opts.stream?.(op);
       try {
-        if (op.op === "unpark") adapters.unpark(op.parkId);
-        else if (op.op === "park") adapters.park(op.key);
-        else if (op.op === "swap") adapters.swap(op.parkId, op.out);
+        if (op.op === "enable") adapters.enable(op.disabledId);
+        else if (op.op === "disable") adapters.disable(op.key);
+        else if (op.op === "swap") adapters.swap(op.disabledId, op.out);
         else if (op.op === "install") adapters.install(op);
         else if (op.op === "plugin") adapters.plugin(op.id, op.enabled);
         // A manual step is only printed.
@@ -62,9 +62,9 @@ export function apply(ops: Op[], adapters: Adapters, opts: { dryRun?: boolean; s
 export function adapters(home: string, env: NodeJS.ProcessEnv, run: Runner, plugins: PluginPort, opts: { stream?: boolean } = {}): Adapters {
   return {
     lock: (command) => acquireLock(home, command),
-    unpark: (parkId) => { unpark(home, parkId, env, { plugins }); },
-    park: (key) => { park(home, key, env, { plugins }); },
-    swap: (parkId, out) => { swap(home, parkId, out, env, { plugins }); },
+    enable: (disabledId) => { enable(home, disabledId, env, { plugins }); },
+    disable: (key) => { disable(home, key, env, { plugins }); },
+    swap: (disabledId, out) => { swap(home, disabledId, out, env, { plugins }); },
     install: (op) => {
       const at = new Date().toISOString();
       const entry = (dir: string) => ({ repo: op.repo, ref: op.ref, dir, scope: op.scope, installedAt: at });

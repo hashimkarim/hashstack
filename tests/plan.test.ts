@@ -1,34 +1,34 @@
-// The planner, pure: desired skills, inventory rows, parks and the install
+// The planner, pure: desired skills, inventory rows, disables and the install
 // record in; steps and warnings out. No disk, no fakes.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { idOf, type InstallRecordView, type PluginRecord } from "../src/inventory.ts";
-import type { ParkKey, SkillRow } from "../src/contract.ts";
-import { plan, type Parked, type Want } from "../src/plan.ts";
+import type { DisableKey, SkillRow } from "../src/contract.ts";
+import { plan, type DisabledEntry, type Want } from "../src/plan.ts";
 import type { Desired } from "../src/selection.ts";
 
 const PIN_A = "a".repeat(40);
 const PIN_B = "b".repeat(40);
-const want = (w: Partial<Want>): Want => ({ skills: [], parked: [], plugins: {}, manual: [], ...w });
+const want = (w: Partial<Want>): Want => ({ skills: [], disabled: [], plugins: {}, manual: [], ...w });
 const skill = (source: string, name: string, repo = "org/alpha", pin = PIN_A): Desired => ({ ref: `${source}:${name}`, repo, pin, name });
-const agents = (name: string): ParkKey => ({ root: "agents", name });
+const agents = (name: string): DisableKey => ({ root: "agents", name });
 
 /** An inventory row for a key, as scan() would produce it. */
-function row(key: ParkKey, state: SkillRow["state"] = "active", where: Partial<SkillRow["where"]> = {}): SkillRow {
+function row(key: DisableKey, state: SkillRow["state"] = "enabled", where: Partial<SkillRow["where"]> = {}): SkillRow {
   const dir = "plugin" in key ? key.skill : key.name;
   const scope = "project" in key ? { project: key.project } : "global";
   return {
     id: idOf(key), name: dir, dir, description: "", bytes: 0, tokens: 0,
     where: { scope, root: "plugin" in key ? "plugin" : key.root, path: `/home/x/${dir}`, ...where },
     owner: "plugin" in key ? { kind: "plugin", plugin: key.plugin } : { kind: "yours" },
-    readers: [], state, duplicates: [], near: [],
+    readers: [], state, installedTwice: [], similar: [],
   };
 }
-const parkedAs = (key: ParkKey, status: Parked["status"] = "parked", managed?: string): Parked => ({ parkId: idOf(key), key, status, ...(managed ? { managed } : {}) });
+const disabledAs = (key: DisableKey, status: DisabledEntry["status"] = "disabled", managed?: string): DisabledEntry => ({ disabledId: idOf(key), key, status, ...(managed ? { managed } : {}) });
 const rec = (dir: string): InstallRecordView[string] => ({ dir, scope: "global" });
 const kinds = (ops: { op: string }[]) => ops.map((o) => o.op);
 
-test("steps come in order: unpark, park, install, plugin, manual", () => {
+test("steps come in order: enable, disable, install, plugin, manual", () => {
   const plugins: PluginRecord[] = [{ id: "p@m", version: "1", enabled: true, installPath: "/x" }];
   const { ops, warnings } = plan(
     want({
@@ -37,27 +37,27 @@ test("steps come in order: unpark, park, install, plugin, manual", () => {
       manual: [{ source: "tool", note: "install it by hand" }],
     }),
     [row(agents("old"))],
-    [parkedAs(agents("back"), "parked", "a:back")],
+    [disabledAs(agents("back"), "disabled", "a:back")],
     { "a:back": rec("back"), "a:old": rec("old") },
     plugins,
   );
   assert.deepEqual(warnings, []);
-  assert.deepEqual(kinds(ops), ["unpark", "park", "install", "plugin", "manual"]);
-  assert.deepEqual(ops[0], { op: "unpark", parkId: idOf(agents("back")) });
-  assert.deepEqual(ops[1], { op: "park", key: agents("old") });
+  assert.deepEqual(kinds(ops), ["enable", "disable", "install", "plugin", "manual"]);
+  assert.deepEqual(ops[0], { op: "enable", disabledId: idOf(agents("back")) });
+  assert.deepEqual(ops[1], { op: "disable", key: agents("old") });
   assert.deepEqual(ops[2], { op: "install", repo: "org/alpha", ref: PIN_A, names: ["new"], refs: ["a:new"], scope: "global" });
   assert.deepEqual(ops[3], { op: "plugin", id: "p@m", enabled: false });
 });
 
-test("unselecting parks, never removes; a parked skill stays parked; a managed skill already in place is left", () => {
+test("unselecting disables, never removes; a disabled skill stays disabled; a managed skill already in place is left", () => {
   const record = { "a:one": rec("one"), "a:two": rec("two"), "a:three": rec("three") };
   const rows = [row(agents("one")), row(agents("three"))];
-  const { ops } = plan(want({ skills: [skill("a", "three")] }), rows, [parkedAs(agents("two"), "parked", "a:two")], record);
-  assert.deepEqual(ops, [{ op: "park", key: agents("one") }]);
-  // Turning everything off parks what is in place and nothing else; no step ever deletes.
-  const off = plan(want({}), rows, [parkedAs(agents("two"), "parked", "a:two")], record);
-  assert.deepEqual(off.ops, [{ op: "park", key: agents("one") }, { op: "park", key: agents("three") }]);
-  assert.ok(off.ops.every((o) => o.op === "park"));
+  const { ops } = plan(want({ skills: [skill("a", "three")] }), rows, [disabledAs(agents("two"), "disabled", "a:two")], record);
+  assert.deepEqual(ops, [{ op: "disable", key: agents("one") }]);
+  // Turning everything off disables what is in place and nothing else; no step ever deletes.
+  const off = plan(want({}), rows, [disabledAs(agents("two"), "disabled", "a:two")], record);
+  assert.deepEqual(off.ops, [{ op: "disable", key: agents("one") }, { op: "disable", key: agents("three") }]);
+  assert.ok(off.ops.every((o) => o.op === "disable"));
 });
 
 test("skills hashstack didn't install are left alone, and nothing is installed over one", () => {
@@ -65,12 +65,12 @@ test("skills hashstack didn't install are left alone, and nothing is installed o
     row(agents("mine")), // the user's own, never selected
     row(agents("wanted")), // present, not managed
     row({ root: "claude", name: "taken" }), // a same-name skill in another agent's folder
-    row({ root: "codex", name: "linked" }, "active", { link: "/home/x/git/linked" }),
+    row({ root: "codex", name: "linked" }, "enabled", { link: "/home/x/git/linked" }),
   ];
   const { ops, warnings } = plan(want({ skills: [skill("a", "wanted"), skill("a", "taken"), skill("a", "linked")] }), rows, [], {});
   assert.deepEqual(ops, []);
   assert.equal(warnings.length, 3);
-  assert.match(warnings[0], /a:wanted is present, not managed .*hashstack stack adopt [0-9a-f]{12}/);
+  assert.match(warnings[0], /a:wanted is installed outside hashstack .*hashstack stack manage [0-9a-f]{12}/);
   assert.match(warnings[1], /a:taken: \/home\/x\/taken already holds a skill named taken; not installing over it/);
   assert.match(warnings[2], /a:linked: .* already holds a skill named linked/);
   // A dangling link isn't a skill, so it doesn't block.
@@ -98,69 +98,69 @@ test("two picks that install into the same folder: only the first is installed",
   assert.match(warnings[0], /b:same installs into the folder same/);
 });
 
-test("drift gives park: a plugin skill that came back, and a folder in place again", () => {
-  const plugin: ParkKey = { plugin: "p@m", skill: "s" };
+test("drift gives disable: a plugin skill that came back, and a folder in place again", () => {
+  const plugin: DisableKey = { plugin: "p@m", skill: "s" };
   const { ops } = plan(
     want({}),
-    [row(plugin, "drifted"), row(agents("back"), "drifted")],
-    [parkedAs(plugin), parkedAs(agents("back"), "back"), parkedAs(agents("half"), "unfinished"), parkedAs(agents("done"))],
+    [row(plugin, "reenabled"), row(agents("back"), "reenabled")],
+    [disabledAs(plugin), disabledAs(agents("back"), "back"), disabledAs(agents("half"), "unfinished"), disabledAs(agents("done"))],
     {},
   );
-  assert.deepEqual(ops, [{ op: "park", key: plugin }, { op: "park", key: agents("back") }, { op: "park", key: agents("half") }]);
+  assert.deepEqual(ops, [{ op: "disable", key: plugin }, { op: "disable", key: agents("back") }, { op: "disable", key: agents("half") }]);
 });
 
-test("a parked skill and a different copy in its place give a warning, not a step; selected again, a folder in place is unparked", () => {
-  const two = plan(want({}), [row(agents("x"), "drifted")], [parkedAs(agents("x"), "both")], {});
+test("a disabled skill and a different copy in its place give a warning, not a step; selected again, a folder in place is enabled", () => {
+  const two = plan(want({}), [row(agents("x"), "reenabled")], [disabledAs(agents("x"), "both")], {});
   assert.deepEqual(two.ops, []);
-  assert.match(two.warnings[0], /agents:x is in place and parked, and the two copies differ/);
-  const again = plan(want({ skills: [skill("a", "x")] }), [row(agents("x"), "drifted")], [parkedAs(agents("x"), "back", "a:x")], { "a:x": rec("x") });
-  assert.deepEqual(again.ops, [{ op: "unpark", parkId: idOf(agents("x")) }]);
+  assert.match(two.warnings[0], /agents:x is in place and disabled, and the two copies differ/);
+  const again = plan(want({ skills: [skill("a", "x")] }), [row(agents("x"), "reenabled")], [disabledAs(agents("x"), "back", "a:x")], { "a:x": rec("x") });
+  assert.deepEqual(again.ops, [{ op: "enable", disabledId: idOf(agents("x")) }]);
 });
 
-test("a folder held by a park that isn't another managed pick's isn't installed into", () => {
-  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"), "parked")], [parkedAs(agents("x"), "parked")], {});
+test("a folder held by a disable that isn't another managed pick's isn't installed into", () => {
+  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"), "disabled")], [disabledAs(agents("x"), "disabled")], {});
   assert.deepEqual(ops, []);
-  assert.match(warnings[0], /b:x: the folder x belongs to the parked skill agents:x/);
+  assert.match(warnings[0], /b:x: the folder x belongs to the disabled skill agents:x/);
 });
 
-test("two picks for one folder swap: the first switch parks the old pick and installs the new, switching back swaps them", () => {
+test("two picks for one folder swap: the first switch disables the old pick and installs the new, switching back swaps them", () => {
   // a:x is in place; b:x, its same-folder partner, is picked instead.
-  const theirs = { ...row(agents("x")), owner: { kind: "managed-unselected" as const, ref: "a:x" } };
+  const theirs = { ...row(agents("x")), owner: { kind: "notChosen" as const, ref: "a:x" } };
   const first = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [theirs], [], { "a:x": rec("x") });
-  assert.deepEqual(kinds(first.ops), ["park", "install"]);
+  assert.deepEqual(kinds(first.ops), ["disable", "install"]);
   assert.deepEqual(first.warnings, []);
-  // a:x was parked earlier (say, the category was off); its slot doesn't block b:x either.
-  const later = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"), "parked")], [parkedAs(agents("x"), "parked", "a:x")], { "a:x": rec("x") });
+  // a:x was disabled earlier (say, the category was off); its slot doesn't block b:x either.
+  const later = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"), "disabled")], [disabledAs(agents("x"), "disabled", "a:x")], { "a:x": rec("x") });
   assert.deepEqual(kinds(later.ops), ["install"]);
-  // b:x is in place, a:x parked in the folder's one slot: nothing to do while b:x is picked...
-  const both = [parkedAs(agents("x"), "both", "a:x")];
+  // b:x is in place, a:x disabled in the folder's one slot: nothing to do while b:x is picked...
+  const both = [disabledAs(agents("x"), "both", "a:x")];
   const record = { "a:x": rec("x"), "b:x": rec("x") };
   assert.deepEqual(plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [row(agents("x"))], both, record), { ops: [], warnings: [] });
   // ...and picking a:x again swaps them; an interrupted swap is finished the same way.
-  assert.deepEqual(plan(want({ skills: [skill("a", "x")] }), [row(agents("x"))], both, record).ops, [{ op: "swap", parkId: idOf(agents("x")), out: "b:x" }]);
-  assert.deepEqual(plan(want({ skills: [skill("a", "x")] }), [row(agents("x"))], [parkedAs(agents("x"), "swapping", "a:x")], record).ops, [{ op: "swap", parkId: idOf(agents("x")), out: "b:x" }]);
-  // Turning both off can't park a second copy into the slot: a warning names the park to delete.
+  assert.deepEqual(plan(want({ skills: [skill("a", "x")] }), [row(agents("x"))], both, record).ops, [{ op: "swap", disabledId: idOf(agents("x")), out: "b:x" }]);
+  assert.deepEqual(plan(want({ skills: [skill("a", "x")] }), [row(agents("x"))], [disabledAs(agents("x"), "swapping", "a:x")], record).ops, [{ op: "swap", disabledId: idOf(agents("x")), out: "b:x" }]);
+  // Turning both off can't disable a second copy into the slot: a warning names the disable to delete.
   const off = plan(want({}), [row(agents("x"))], both, record);
   assert.deepEqual(off.ops, []);
-  assert.match(off.warnings[0], /b:x can't be parked: the folder's park slot holds the parked copy of a:x/);
+  assert.match(off.warnings[0], /b:x can't be disabled: the folder's disabled slot holds the disabled copy of a:x/);
   // The same whichever order the record lists the pair in.
   const reversed = plan(want({}), [row(agents("x"))], both, { "b:x": rec("x"), "a:x": rec("x") });
   assert.deepEqual(reversed.ops, []);
-  assert.match(reversed.warnings[0], /b:x can't be parked: the folder's park slot holds the parked copy of a:x/);
+  assert.match(reversed.warnings[0], /b:x can't be disabled: the folder's disabled slot holds the disabled copy of a:x/);
 });
 
-test("a folder hashstack installed for another pick isn't installed over while the planner can't park it", () => {
-  // a:x is live, and the slot already holds a different parked copy of a:x: nothing parks the live one, so b:x stays out.
-  const theirs = { ...row(agents("x")), owner: { kind: "managed-unselected" as const, ref: "a:x" } };
-  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [theirs], [parkedAs(agents("x"), "both", "a:x")], { "a:x": rec("x") });
+test("a folder hashstack installed for another pick isn't installed over while the planner can't disable it", () => {
+  // a:x is live, and the slot already holds a different disabled copy of a:x: nothing disables the live one, so b:x stays out.
+  const theirs = { ...row(agents("x")), owner: { kind: "notChosen" as const, ref: "a:x" } };
+  const { ops, warnings } = plan(want({ skills: [skill("b", "x", "org/beta", PIN_B)] }), [theirs], [disabledAs(agents("x"), "both", "a:x")], { "a:x": rec("x") });
   assert.deepEqual(ops, []);
   assert.ok(warnings.some((w) => /b:x: \/home\/x\/x already holds a skill named x; not installing over it/.test(w)), warnings.join("\n"));
 });
 
-test("a park made outside categories (config parked) parks that skill, managed or not", () => {
+test("a disable made outside categories (config disabled) disables that skill, managed or not", () => {
   const mine = { root: "claude" as const, name: "mine" };
-  const { ops } = plan(want({ parked: [mine] }), [row(mine)], [], {});
-  assert.deepEqual(ops, [{ op: "park", key: mine }]);
+  const { ops } = plan(want({ disabled: [mine] }), [row(mine)], [], {});
+  assert.deepEqual(ops, [{ op: "disable", key: mine }]);
 });
 
 test("plugin switches: none without Claude's list, a warning when Claude can't answer or the plugin is gone", () => {
@@ -172,36 +172,36 @@ test("plugin switches: none without Claude's list, a warning when Claude can't a
   assert.deepEqual(plan(w, [], [], {}, [{ id: "p@m", version: "1", enabled: false, installPath: "/x" }]).ops, []);
 });
 
-test("a park made outside categories wins over a selection: the skill stays parked, or is parked, with a warning", () => {
+test("a disable made outside categories wins over a selection: the skill stays disabled, or is disabled, with a warning", () => {
   const record = { "a:x": rec("x"), "a:y": rec("y") };
-  const w = want({ skills: [skill("a", "x"), skill("a", "y")], parked: [agents("x"), agents("y")] });
-  const { ops, warnings } = plan(w, [row(agents("y"))], [parkedAs(agents("x"), "parked", "a:x")], record);
-  assert.deepEqual(ops, [{ op: "park", key: agents("y") }]);
+  const w = want({ skills: [skill("a", "x"), skill("a", "y")], disabled: [agents("x"), agents("y")] });
+  const { ops, warnings } = plan(w, [row(agents("y"))], [disabledAs(agents("x"), "disabled", "a:x")], record);
+  assert.deepEqual(ops, [{ op: "disable", key: agents("y") }]);
   assert.equal(warnings.length, 2);
-  assert.match(warnings[0], /a:x is selected, and also parked outside categories; it stays parked/);
+  assert.match(warnings[0], /a:x is selected, and also disabled outside categories; it stays disabled/);
 });
 
-test("a profile switch releases parks the new choices don't make, unless something else still parks them", () => {
+test("a profile switch releases disables the new choices don't make, unless something else still disables them", () => {
   const mine = agents("mine");
   const old = agents("old");
   const kept = agents("kept");
   const { ops, warnings } = plan(
-    want({ parked: [kept], released: [mine, old, kept] }),
+    want({ disabled: [kept], released: [mine, old, kept] }),
     [],
-    [parkedAs(mine), parkedAs(old, "parked", "a:old"), parkedAs(kept)],
-    { "a:old": rec("old") }, // managed, and nobody selects it: it stays parked
+    [disabledAs(mine), disabledAs(old, "disabled", "a:old"), disabledAs(kept)],
+    { "a:old": rec("old") }, // managed, and nobody selects it: it stays disabled
   );
-  assert.deepEqual(ops, [{ op: "unpark", parkId: idOf(mine) }]);
+  assert.deepEqual(ops, [{ op: "enable", disabledId: idOf(mine) }]);
   assert.deepEqual(warnings, []);
-  assert.deepEqual(plan(want({ parked: [kept] }), [], [parkedAs(mine), parkedAs(kept)], {}).ops, [], "without a release, a park in the store stays");
+  assert.deepEqual(plan(want({ disabled: [kept] }), [], [disabledAs(mine), disabledAs(kept)], {}).ops, [], "without a release, a disable in the store stays");
 });
 
 test("an interrupted swap is finished first whatever is selected now, and nothing else is planned for its folder", () => {
-  // b:x was in place and a:x parked in the slot when a swap to a:x started; it stopped before (b:x still live) or after the move (slot holds b:x, a:x aside).
+  // b:x was in place and a:x disabled in the slot when a swap to a:x started; it stopped before (b:x still live) or after the move (slot holds b:x, a:x aside).
   const record = { "a:x": rec("x"), "b:x": rec("x") };
-  const swapping = [parkedAs(agents("x"), "swapping", "a:x")];
-  const finish = [{ op: "swap", parkId: idOf(agents("x")), out: "b:x" }];
-  for (const state of ["active", "parked"] as const) {
+  const swapping = [disabledAs(agents("x"), "swapping", "a:x")];
+  const finish = [{ op: "swap", disabledId: idOf(agents("x")), out: "b:x" }];
+  for (const state of ["enabled", "disabled"] as const) {
     for (const skills of [[skill("a", "x")], [skill("b", "x", "org/beta", PIN_B)], []]) {
       const { ops, warnings } = plan(want({ skills }), [row(agents("x"), state)], swapping, record);
       assert.deepEqual(ops, finish, `${state}, selected ${skills.map((s) => s.ref).join(",") || "nothing"}: ${JSON.stringify(ops)}`);

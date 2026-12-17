@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Logo } from "@/components/logo"
-import { AGENT_NAMES, logoId, plural, RULES_TEXT, short } from "@/lib/hashstack"
+import { logoId, plural, short } from "@/lib/hashstack"
 import type { CardSource, Connector, State } from "../../../src/contract.ts"
+import { WORDS } from "../../../src/words.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -52,12 +53,12 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
 }
 
 // ------------------------------------------------------------ agents
-export function AgentsPanel({ s, onRewire }: { s: State; onRewire: () => void }) {
+export function AgentsPanel({ s, onRefreshRules }: { s: State; onRefreshRules: () => void }) {
   const files = new Map(s.rules.files.map((f) => [f.agent, f.path]))
   const found = s.agents.filter((a) => a.found)
   return (
     <>
-      <PanelHead title="Agents" hint="The coding agents on this machine, and whether each one's rule file loads hashstack." />
+      <PanelHead title="Agents" hint="The coding agents on this machine, and whether each one's rule file loads hashstack's rules." />
       {found.length ? (
         <Group id="agents">
           {found.map((a) => {
@@ -66,16 +67,16 @@ export function AgentsPanel({ s, onRewire }: { s: State; onRewire: () => void })
               <li key={a.name} className="flex items-center gap-3 px-4 py-3">
                 <Logo id={logoId(a.name)} />
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-medium">{AGENT_NAMES[a.name] ?? a.name}</h3>
+                  <h3 className="text-sm font-medium">{a.label}</h3>
                   <code className="block truncate font-mono text-xs text-muted-foreground">{files.get(a.name) ?? "Rules live in each project"}</code>
                 </div>
                 <span className={cn("flex items-center gap-1.5 text-sm", ok ? "text-muted-foreground" : "text-warn")}>
                   {ok ? <CircleCheck className="size-4 text-ok" /> : <CircleAlert className="size-4" />}
-                  {a.rules && (RULES_TEXT[a.rules] ?? a.rules)}
+                  {a.rulesLabel}
                 </span>
                 {!ok && (
-                  <Button size="sm" variant="outline" onClick={onRewire}>
-                    Wire
+                  <Button size="sm" variant="outline" onClick={onRefreshRules}>
+                    Set up rules
                   </Button>
                 )}
               </li>
@@ -114,17 +115,17 @@ export function CreditLink({ credit }: { credit: string }) {
 
 function SourceDetail({ src }: { src: CardSource }) {
   if (src.kind === "skills-cli") {
-    const present = src.skills.filter((sk) => sk.state === "installed").length
+    const present = src.skills.filter((sk) => sk.state === "enabled").length
     return (
       <div className="flex flex-col gap-2">
         <p className="text-xs text-muted-foreground">
-          <CreditLink credit={src.credit} /> · {src.licence} · <span title={src.ref}>pinned at {short(src.ref)}</span> · {present} of{" "}
-          {plural(src.skills.length, "skill")} installed
+          <CreditLink credit={src.credit} /> · {src.licence} · <span title={src.ref}>tested version {short(src.ref)}</span> · {present} of{" "}
+          {plural(src.skills.length, "skill")} enabled
         </p>
         <ul className="flex flex-wrap gap-1">
           {src.skills.map((sk) => (
-            <li key={sk.ref} title={sk.state}>
-              <Badge variant={sk.state === "installed" ? "secondary" : "outline"} className={cn("font-mono font-normal", sk.state !== "installed" && "text-muted-foreground")}>
+            <li key={sk.ref} title={WORDS.card[sk.state]}>
+              <Badge variant={sk.state === "enabled" ? "secondary" : "outline"} className={cn("font-mono font-normal", sk.state !== "enabled" && "text-muted-foreground")}>
                 {sk.name}
               </Badge>
             </li>
@@ -139,7 +140,7 @@ function SourceDetail({ src }: { src: CardSource }) {
         <CreditLink credit={src.credit} />
       </p>
       <p>{src.note.replace(/`/g, "")}</p>
-      <p>Installed by hand: the page can't do this step for you.</p>
+      <p>Set up by hand: the page can't do this step for you.</p>
     </div>
   )
 }
@@ -147,17 +148,17 @@ function SourceDetail({ src }: { src: CardSource }) {
 function ConnectorRow({ c }: { c: Connector }) {
   const { run, confirm, running } = usePanel()
   const auto = c.source.kind === "skills-cli"
-  const verb = c.on ? "Disconnect" : auto ? "Connect" : "Mark as connected"
+  const verb = c.on ? "Turn off" : auto ? "Turn on" : "Mark as connected"
   async function ask() {
     const src = c.source
     const body = c.on
       ? auto
-        ? "Its skills are parked: moved where no agent reads them, so connecting again is instant and works offline."
+        ? "Its skills are disabled: moved where no agent reads them, so turning it on again is instant and works offline."
         : "This removes it from your hashstack config. Undo its steps the way you did them."
       : src.kind === "skills-cli"
         ? `Installs ${plural(src.skills.length, "skill")} from ${src.repo} at ${short(src.ref)} into ~/.agents/skills, for every agent.`
         : `Nothing is installed from here. hashstack records it as connected; follow the steps under "How to install" yourself.`
-    if ((await confirm({ title: `${verb} ${c.title}?`, body, ok: verb })) != null) run(c.on ? "disconnect" : "connect", c.name)
+    if ((await confirm({ title: `${verb} ${c.title}?`, body, ok: verb })) != null) run(c.on ? "connector-off" : "connector-on", c.name)
   }
   return (
     <li id={`connector-${c.name}`} className="scroll-mt-24 px-4 py-3.5">
@@ -185,7 +186,7 @@ function ConnectorRow({ c }: { c: Connector }) {
 export function ConnectorsPanel({ connectors }: { connectors: Connector[] }) {
   return (
     <>
-      <PanelHead title="Connectors" hint="Other apps that plug into your agents. Off unless you connect them." />
+      <PanelHead title="Connected apps" hint="Other apps that plug into your agents. Off unless you turn them on." />
       <Group id="connectors">
         {connectors.map((c) => (
           <ConnectorRow key={c.name} c={c} />

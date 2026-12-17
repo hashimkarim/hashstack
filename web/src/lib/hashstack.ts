@@ -4,18 +4,6 @@
 
 import type { Compared, Preview, SourceListing } from "../../../src/contract.ts"
 
-export const AGENT_NAMES: Record<string, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
-  gemini: "Gemini / Antigravity",
-  cursor: "Cursor",
-}
-export const RULES_TEXT: Record<string, string> = {
-  wired: "Rules wired",
-  "not wired": "Rules not wired",
-  missing: "No rules file",
-  "project-level": "Project rules only",
-}
 /** Gemini's rules are read by Antigravity too; its logo is Antigravity's. */
 export const logoId = (agent: string) => (agent === "gemini" ? "agy" : agent)
 
@@ -77,10 +65,3 @@ export const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
 export const short = (ref?: string) => (ref ? ref.slice(0, 7) : null)
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
-export const SOURCES = [
-  { id: "env", label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" },
-  { id: "gh", label: "GitHub secret", long: "GitHub Actions secret", placeholder: "DEPLOY_KEY" },
-  { id: "keychain", label: "Keychain", long: "OS keychain", placeholder: "service/account" },
-  { id: "file", label: "Key file", long: "key file", placeholder: "~/.ssh/id_ed25519" },
-] as const
-export const sourceLabel = (ref: string) => SOURCES.find((x) => ref.startsWith(`${x.id}:`))?.long ?? "reference"

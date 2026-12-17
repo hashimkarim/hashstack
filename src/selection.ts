@@ -5,6 +5,7 @@
  */
 import { folderOf, offerOf, refOf, SKILL_NAME, splitRef, type Connector, type Manifest, type Preset, type SkillRef } from "./manifest.ts";
 import type { Choice, Mode, Warning } from "./contract.ts";
+import { WORDS } from "./words.ts";
 
 export type Desired = { ref: SkillRef; repo: string; pin: string; name: string };
 /**
@@ -27,7 +28,7 @@ export type Resolved = {
 export type Context = {
   /** Claude plugins' enabled state; a plugin conflict warns only when its plugin is on. */
   plugins?: Record<string, boolean>;
-  /** Show-all refs (slice 10): accepted in Custom only when the source's cached listing has them. */
+  /** Show-all refs (slice 10): accepted in an own mix only when the source's cached listing has them. */
   listed?: (ref: SkillRef) => boolean;
   /** Every connector, and the ids config connects: each connected `skills-cli` connector's offers are a fixed selection. */
   connectors?: Record<string, Connector>;
@@ -43,27 +44,27 @@ export const sameSet = (a: string[], b: string[]) => a.length === b.length && ne
 export function picksOf(choice: Choice | undefined, category: Presets): SkillRef[] {
   if (!choice || choice === "off") return [];
   if ("preset" in choice) return category.presets[choice.preset]?.picks ?? [];
-  return choice.custom;
+  return choice.ownMix;
 }
 
 export function displayMode(choice: Choice | undefined, category: Presets): Mode {
   if (!choice || choice === "off") return "off";
   if ("preset" in choice) return category.presets[choice.preset] ? { preset: choice.preset } : "off";
-  if (!choice.custom.length) return "off";
-  const match = Object.entries(category.presets).find(([, p]) => !p.manual?.length && sameSet(p.picks, choice.custom));
-  return match ? { preset: match[0] } : "custom";
+  if (!choice.ownMix.length) return "off";
+  const match = Object.entries(category.presets).find(([, p]) => !p.manual?.length && sameSet(p.picks, choice.ownMix));
+  return match ? { preset: match[0] } : "ownMix";
 }
 
 /**
- * Any tick or untick makes the choice Custom, starting from what it picks
+ * Any enable or disable makes the choice an own mix, starting from what it picks
  * now. Ticking a skill unticks any pick that installs into the same folder:
  * the two act as a radio pair.
  */
 export function toggle(choice: Choice | undefined, category: Presets, ref: SkillRef, on: boolean): Choice {
   const current = picksOf(choice, category);
-  if (!on) return { custom: current.filter((r) => r !== ref) };
+  if (!on) return { ownMix: current.filter((r) => r !== ref) };
   const dir = folderOf(splitRef(ref).name);
-  return { custom: [...current.filter((r) => r !== ref && folderOf(splitRef(r).name) !== dir), ref] };
+  return { ownMix: [...current.filter((r) => r !== ref && folderOf(splitRef(r).name) !== dir), ref] };
 }
 
 export function resolve(manifest: Manifest, choices: Record<string, Choice>, ctx: Context = {}): Resolved {
@@ -82,7 +83,7 @@ export function resolve(manifest: Manifest, choices: Record<string, Choice>, ctx
     for (const ref of picksOf(choice, category)) {
       select(ref, { category: id });
       const hit = offerOf(manifest.sources, ref);
-      const listed = hit !== undefined && choice !== undefined && choice !== "off" && "custom" in choice && SKILL_NAME.test(hit.name) && ctx.listed?.(ref) === true;
+      const listed = hit !== undefined && choice !== undefined && choice !== "off" && "ownMix" in choice && SKILL_NAME.test(hit.name) && ctx.listed?.(ref) === true;
       if (!hit || !(hit.offer || listed)) { ignored.push(`${id}: ${ref} is not offered`); continue; }
       desired.set(ref, { ref, repo: hit.source.repo, pin: hit.source.ref, name: hit.name });
     }
@@ -93,10 +94,10 @@ export function resolve(manifest: Manifest, choices: Record<string, Choice>, ctx
   const warnings: Warning[] = [];
   for (const c of manifest.conflicts) {
     const hit = c.refs.filter((r) => picked.has(r));
-    if (c.plugin) { if (hit.length && ctx.plugins?.[c.plugin] === true) warnings.push({ kind: "plugin", refs: hit, plugin: c.plugin, why: c.why }); }
-    else if (hit.length >= 2) warnings.push({ kind: "conflict", refs: hit, why: c.why });
+    if (c.plugin) { if (hit.length && ctx.plugins?.[c.plugin] === true) warnings.push({ kind: "plugin", label: WORDS.conflict.plugin, refs: hit, plugin: c.plugin, why: c.why }); }
+    else if (hit.length >= 2) warnings.push({ kind: "conflict", label: WORDS.conflict.conflict, refs: hit, why: c.why });
   }
-  // A curated conflict already explains a same-name pair in its own words.
+  // A curated conflict already explains a pair that installs into one folder in its own words.
   const covered = (refs: SkillRef[]) => warnings.some((w) => w.kind === "conflict" && refs.every((r) => w.refs.includes(r)));
   warnings.push(...sameName([...desired.values()]).filter((w) => !covered(w.refs)));
 
@@ -117,5 +118,5 @@ export function resolve(manifest: Manifest, choices: Record<string, Choice>, ctx
 export function sameName(desired: Desired[]): Warning[] {
   const byDir = new Map<string, SkillRef[]>();
   for (const d of desired) byDir.set(folderOf(d.name), [...(byDir.get(folderOf(d.name)) ?? []), d.ref]);
-  return [...byDir].filter(([, refs]) => refs.length > 1).map(([dir, refs]) => ({ kind: "same-name", refs, why: `Both install into the folder ${dir}; only one can be installed.` }));
+  return [...byDir].filter(([, refs]) => refs.length > 1).map(([dir, refs]) => ({ kind: "samePlace", label: WORDS.conflict.samePlace, refs, why: `Both install into the folder ${dir}; only one can be installed.` }));
 }

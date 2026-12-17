@@ -600,3 +600,93 @@ generated fixtures.
   tokens); on the `populated` scenario they are equal (963), so no shot
   changed.
 - **Slice:** 01. **Verdict:** taken.
+
+### B02a. `stack enable` and `stack disable` take the opposite list too
+- **Decision:** `hashstack stack enable <c> <refs…> [--disable <refs…>]`
+  and `hashstack stack disable <c> <refs…> [--enable <refs…>]`; disables
+  apply first. The panel's `stack-pick` action (one card edit that ticks
+  some skills and unticks others) maps to one of them. words.md amended.
+- **Why:** words.md split `stack pick … --add / --drop` into two commands,
+  but the panel's own-mix edit is one change with one preview and one
+  confirm; two commands would show two plans and could stop halfway.
+- **Alternative:** run `stack disable` then `stack enable` from the panel
+  (two previews), or wait for slice 04's `stack apply --changes`.
+- **Slice:** 02. **Verdict:** taken; transitional until 04's batch
+  replaces the panel's call. Flagged for the user at the next checkpoint.
+
+### B02b. Every conflict kind carries a label, and the label groups follow the JSON enums
+- **Decision:** `Warning` carries `label` for all three kinds
+  (`conflict`: "These two conflict", `plugin`: "Conflicts with a Claude
+  plugin", `samePlace`), so compare's conflicts carry it too. `WORDS`
+  also holds `card`, `owner`, `layer` and `step` groups keyed by their JSON
+  values, and the gpui copy is one function per group (`words::rules`),
+  one per field for record groups (`words::secret_label`).
+- **Why:** words.md listed a label only for `samePlace`; the panel
+  showed all three kinds, so all three need a word from one owner.
+- **Alternative:** a label for `samePlace` only, with the panel keeping
+  its own text for the other two.
+- **Slice:** 02. **Verdict:** taken.
+
+### B02c. The store's `meta.json` keys are renamed too, with no reader for old ones
+- **Decision:** `parkId`, `parkedAt` and `deletedAt` in the disabled
+  store's and skill backups' `meta.json` became `disabledId`,
+  `disabledAt` and `removedAt`. words.md amended.
+- **Why:** they are code names the forbidden-words test scans, and the
+  user chose no migrations (R6: no park store on the maintainer's
+  machine).
+- **Alternative:** keep the old keys on disk behind a mapping (a
+  compatibility layer, which the user ruled out).
+- **Slice:** 02. **Verdict:** taken. Risk: a skill backup made by `delete`
+  before 02 can't be restored by hashstack; move it back by hand.
+
+### B02d. Panel action ids follow the commands
+- **Decision:** `rewire` → `rules-refresh`, `rules-merge` → `rules-setup`,
+  `connect`/`disconnect` → `connector-on`/`connector-off`,
+  `skill-park`/`skill-unpark`/`skill-delete` → `skill-disable`/
+  `skill-enable`/`skill-remove` (also the button ids the e2e clicks).
+  `plugin-set`, `stack-pick` and `rules-profiles` keep their ids and run
+  `plugin enable|disable`, `stack enable|disable` and `profile split`.
+- **Why:** the ids name a command; the three kept ones name a panel
+  gesture that maps to more than one command.
+- **Alternative:** keep every old id (old words in `src/ui.ts`, which the
+  forbidden-words test scans).
+- **Slice:** 02. **Verdict:** taken.
+
+### B02e. A skill command without an id prints the usage and the ids, and exits 1
+- **Decision:** `disable`, `enable`, `remove` and `restore` with no id
+  print their usage, then the disabled and removed ids, and exit 1.
+  `skills` refuses an unknown flag or `--state` value with the usage and
+  exit 1. The listing itself is `skills --state disabled`, per words.md.
+- **Why:** `park` with no id was a list; without a listing form the bare
+  command is a usage error, but the ids are what the user came for.
+- **Alternative:** a bare usage line (the user then runs `skills --state
+  disabled`, which doesn't show removed backups).
+- **Slice:** 02. **Verdict:** taken.
+
+### B02f. Reworded outputs where words.md was silent
+- **Decision:** the plan's plugin step reads `plugin   disable <id>` (was
+  `<id> off`); the disable line reads `disabled <path> as <id>`; the
+  "behind" text reads "update available" / "tested version"; the stack
+  message reads "takes it out there, so <category> becomes your own mix";
+  the connector refusal says "turn off <connector> first"; the status
+  total reads "loaded into every session"; gpui's connector state reads
+  "On" and its verbs "Turn on" / "Turn off"; README's "Connectors"
+  section is "Connected apps". Golden file names (`steps-disconnect`,
+  `steps-pick-coding`) stay.
+- **Why:** each is the words.md row applied to a sentence the table didn't
+  quote; renaming golden files would only churn the fixtures.
+- **Alternative:** leave sentences with old verbs where the word wasn't
+  on the forbidden list.
+- **Slice:** 02. **Verdict:** taken.
+
+### B02g. The forbidden-words test narrows two stems
+- **Decision:** the test forbids `drifted`, not `drift` (scripts/
+  check-pins.ts reports "drift" of a pin behind upstream, plain English),
+  and `wire`/`wired`/`wires`/`wiring`/`rewire` as whole words. Goldens
+  are scanned with `description` and `credit` stripped, like the
+  manifest.
+- **Why:** words.md retires the skill state "drifted" and the verb
+  "wire", not the English words around them.
+- **Alternative:** reword check-pins' output too (outside the panel's
+  vocabulary).
+- **Slice:** 02. **Verdict:** taken.

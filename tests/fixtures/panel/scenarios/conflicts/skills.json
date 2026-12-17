@@ -31,7 +31,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -39,12 +39,12 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [
+    "state": "enabled",
+    "installedTwice": [
       "1fe97645470e"
     ],
-    "near": [],
-    "deleteRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "similar": [],
+    "removeRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   },
   {
@@ -69,11 +69,11 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [
+    "state": "enabled",
+    "installedTwice": [
       "29c104deca02"
     ],
-    "near": [],
+    "similar": [],
     "update": null
   },
   {
@@ -108,7 +108,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -116,10 +116,10 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "deleteRefused": "unslop:unslop is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "removeRefused": "unslop:unslop is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
     "update": null
   },
   {
@@ -148,7 +148,7 @@
         "confidence": "probed"
       },
       {
-        "agent": "antigravity",
+        "agent": "agy",
         "confidence": "unconfirmed"
       },
       {
@@ -156,11 +156,11 @@
         "confidence": "unconfirmed"
       }
     ],
-    "state": "active",
-    "duplicates": [
+    "state": "enabled",
+    "installedTwice": [
       "47002f201d83"
     ],
-    "near": [],
+    "similar": [],
     "update": null
   },
   {
@@ -186,9 +186,9 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
     "update": "plugin"
   },
   {
@@ -214,10 +214,10 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [],
-    "near": [],
-    "parkRefused": "park not supported for this plugin; turn the plugin off instead",
+    "state": "enabled",
+    "installedTwice": [],
+    "similar": [],
+    "disableRefused": "disabling is not supported for this plugin; disable the plugin instead",
     "update": "plugin"
   },
   {
@@ -243,11 +243,11 @@
         "confidence": "documented"
       }
     ],
-    "state": "active",
-    "duplicates": [
+    "state": "enabled",
+    "installedTwice": [
       "69f98f967ec2"
     ],
-    "near": [],
+    "similar": [],
     "update": "plugin"
   }
 ]

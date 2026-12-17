@@ -1,7 +1,7 @@
 /**
  * What hashstack itself installed (`~/.config/hashstack/installed.json`).
  * Global installs are the managed set, and the record keeps a skill's source,
- * pin and folder after a park takes the skill out of the skills CLI's
+ * pin and folder after disabling takes the skill out of the skills CLI's
  * lockfile. Installs into one project (Try) are kept apart, by project, so
  * the same skill can be in HOME and in projects at once and apply, which
  * plans the global stack, never sees them.

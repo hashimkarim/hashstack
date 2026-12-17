@@ -1,14 +1,14 @@
 {
   "ops": [
     {
-      "op": "park",
+      "op": "disable",
       "key": {
         "root": "agents",
         "name": "adb-coordination"
       }
     },
     {
-      "op": "park",
+      "op": "disable",
       "key": {
         "root": "agents",
         "name": "android-agent-lab-projects"
@@ -16,22 +16,22 @@
     }
   ],
   "lines": [
-    "park     agents:adb-coordination",
-    "park     agents:android-agent-lab-projects"
+    "disable  agents:adb-coordination",
+    "disable  agents:android-agent-lab-projects"
   ],
   "steps": [
     {
-      "op": "park",
+      "op": "disable",
       "text": "agents:adb-coordination"
     },
     {
-      "op": "park",
+      "op": "disable",
       "text": "agents:android-agent-lab-projects"
     }
   ],
   "order": [
-    "unpark",
-    "park",
+    "enable",
+    "disable",
     "swap",
     "install",
     "plugin",

@@ -74,8 +74,8 @@ function call(path: string, opts: { method?: string; token?: string | null; body
     req.end(payload);
   });
 }
-type Row = { id: string; name: string; state: string; where: { path: string }; owner: { kind: string; plugin?: string }; parkRefused?: string };
-const listing = async () => JSON.parse((await call("/api/skills")).body) as { skills: Row[]; plugins: { id: string; enabled: boolean; parkRefused?: string }[] };
+type Row = { id: string; name: string; state: string; where: { path: string }; owner: { kind: string; plugin?: string }; disableRefused?: string };
+const listing = async () => JSON.parse((await call("/api/skills")).body) as { skills: Row[]; plugins: { id: string; enabled: boolean; disableRefused?: string }[] };
 const rows = async (name: string) => (await listing()).skills.filter((r) => r.name === name);
 const one = async (name: string) => {
   const r = await rows(name);
@@ -91,14 +91,14 @@ async function act(body: Record<string, unknown>): Promise<number> {
 const config = () => JSON.parse(read(join(HOME, ".config", "hashstack", "config.json")));
 const state = async () => JSON.parse((await call("/api/state")).body);
 
-test("the skills list is the CLI's, with every plugin and why a plugin skill can't be parked; it needs the token", async () => {
+test("the skills list is the CLI's, with every plugin and why a plugin skill can't be disabled; it needs the token", async () => {
   assert.equal((await call("/api/skills", { token: null })).status, 403);
   assert.equal((await call("/api/skill?id=000000000000", { token: null })).status, 403);
   const { skills, plugins } = await listing();
   assert.deepEqual(skills.map((r) => r.name).sort(), ["alpha", "big", "gamma", "release-notes", "release-notes", "sql-review"]);
-  assert.equal(skills.find((r) => r.name === "gamma")?.parkRefused, "park not supported for this plugin; turn the plugin off instead");
-  assert.equal(skills.find((r) => r.name === "alpha")?.parkRefused, undefined);
-  assert.deepEqual(plugins.map((p) => [p.id, p.enabled, Boolean(p.parkRefused)]), [[PLUGIN, true, false], [INLINE, true, true]]);
+  assert.equal(skills.find((r) => r.name === "gamma")?.disableRefused, "disabling is not supported for this plugin; disable the plugin instead");
+  assert.equal(skills.find((r) => r.name === "alpha")?.disableRefused, undefined);
+  assert.deepEqual(plugins.map((p) => [p.id, p.enabled, Boolean(p.disableRefused)]), [[PLUGIN, true, false], [INLINE, true, true]]);
 });
 
 test("a skill's SKILL.md is served as plain text by id; paths and unknown ids are refused with fixed messages", async () => {
@@ -129,11 +129,11 @@ test("an oversized SKILL.md is cut at 256 KB on a character boundary, and the he
 
 test("explorer actions take ids only, never addresses or paths", async () => {
   const bad = [
-    { action: "skill-park", id: "claude:sql-review" },
-    { action: "skill-park", id: join(HOME, ".claude", "skills", "sql-review") },
-    { action: "skill-park", id: "--yes" },
-    { action: "skill-unpark", id: 123 },
-    { action: "skill-delete", id: "0123456789abc" },
+    { action: "skill-disable", id: "claude:sql-review" },
+    { action: "skill-disable", id: join(HOME, ".claude", "skills", "sql-review") },
+    { action: "skill-disable", id: "--yes" },
+    { action: "skill-enable", id: 123 },
+    { action: "skill-remove", id: "0123456789abc" },
     { action: "skill-restore", backup: "../x" },
     { action: "skill-restore", id: "0123456789ab" },
     { action: "plugin-set", id: "nope", enabled: false },
@@ -145,32 +145,32 @@ test("explorer actions take ids only, never addresses or paths", async () => {
   ];
   for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
   // A well-formed id the CLI doesn't know (stale) runs, and the CLI refuses it.
-  assert.equal(await act({ action: "skill-park", id: "0123456789ab" }), 1);
+  assert.equal(await act({ action: "skill-disable", id: "0123456789ab" }), 1);
 });
 
-test("park and unpark from the panel: the row's state follows, the reader refuses a parked skill, and apply has nothing to do", async () => {
+test("disable and enable from the panel: the row's state follows, the reader refuses a disabled skill, and apply has nothing to do", async () => {
   const { id } = await one("sql-review");
-  assert.equal(await act({ action: "skill-park", id }), 0);
-  assert.equal((await one("sql-review")).state, "parked");
+  assert.equal(await act({ action: "skill-disable", id }), 0);
+  assert.equal((await one("sql-review")).state, "disabled");
   const r = await call(`/api/skill?id=${id}`);
   assert.deepEqual([r.status, r.body], [404, "no readable SKILL.md for that id\n"], "nothing from disk in the error");
   const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });
   assert.deepEqual(JSON.parse(plan.body).ops, []);
-  assert.equal(await act({ action: "skill-unpark", id }), 0);
-  assert.equal((await one("sql-review")).state, "active");
-  assert.deepEqual(config().parked, []);
+  assert.equal(await act({ action: "skill-enable", id }), 0);
+  assert.equal((await one("sql-review")).state, "enabled");
+  assert.deepEqual(config().disabled, []);
 });
 
 test("delete keeps a backup that state lists, and restore puts the skill back", async () => {
   const { id } = await one("sql-review");
-  assert.equal(await act({ action: "skill-delete", id }), 0);
+  assert.equal(await act({ action: "skill-remove", id }), 0);
   assert.deepEqual(await rows("sql-review"), []);
-  const [backup] = (await state()).deleted;
+  const [backup] = (await state()).removed;
   assert.match(backup.id, new RegExp(`-${id}$`));
   assert.equal(backup.origin, "~/.claude/skills/sql-review");
   assert.equal(await act({ action: "skill-restore", backup: backup.id }), 0);
-  assert.equal((await one("sql-review")).state, "active");
-  assert.deepEqual((await state()).deleted, []);
+  assert.equal((await one("sql-review")).state, "enabled");
+  assert.deepEqual((await state()).removed, []);
 });
 
 test("a plugin switched off still lists, without its skills, and switches on again", async () => {
@@ -181,7 +181,7 @@ test("a plugin switched off still lists, without its skills, and switches on aga
   assert.equal(await act({ action: "plugin-set", id: PLUGIN, enabled: true }), 0);
   l = await listing();
   assert.equal(l.plugins.find((p) => p.id === PLUGIN)?.enabled, true);
-  assert.equal((await one("alpha")).state, "active");
+  assert.equal((await one("alpha")).state, "enabled");
 });
 
 test("a project folder is added through the CLI's check, and its skills are listed", async () => {
@@ -191,10 +191,10 @@ test("a project folder is added through the CLI's check, and its skills are list
   assert.equal(await act({ action: "project-add", dir: HOME }), 1, "or the home folder");
   assert.equal(await act({ action: "project-add", dir: project }), 0);
   assert.deepEqual((await state()).projects, [project]);
-  assert.equal((await one("site-deploy")).state, "active");
+  assert.equal((await one("site-deploy")).state, "enabled");
 });
 
-test("drift: a plugin update brings a parked skill back; Park again parks the new copy, Keep it stops parking it", async () => {
+test("drift: a plugin update brings a disabled skill back; Disable again disables the new copy, Keep it stops disabling it", async () => {
   /** What `claude plugin update` leaves: a new version folder with alpha, and the list pointing at it. */
   const update = (to: string) => {
     mkdirSync(join(cache(to), ".claude-plugin"), { recursive: true });
@@ -205,17 +205,17 @@ test("drift: a plugin update brings a parked skill back; Park again parks the ne
     writeFileSync(fakeList, JSON.stringify(list, null, 2));
   };
   const { id } = await one("alpha");
-  assert.equal(await act({ action: "skill-park", id }), 0);
+  assert.equal(await act({ action: "skill-disable", id }), 0);
   update("2.0.0");
-  assert.equal((await one("alpha")).state, "drifted");
-  assert.equal(await act({ action: "skill-park", id }), 0); // Park again
-  assert.equal((await one("alpha")).state, "parked");
+  assert.equal((await one("alpha")).state, "reenabled");
+  assert.equal(await act({ action: "skill-disable", id }), 0); // Disable again
+  assert.equal((await one("alpha")).state, "disabled");
 
   update("3.0.0");
-  assert.equal((await one("alpha")).state, "drifted");
-  assert.equal(await act({ action: "skill-unpark", id }), 0); // Keep it
-  assert.equal((await one("alpha")).state, "active");
-  assert.deepEqual(config().parked, []);
+  assert.equal((await one("alpha")).state, "reenabled");
+  assert.equal(await act({ action: "skill-enable", id }), 0); // Keep it
+  assert.equal((await one("alpha")).state, "enabled");
+  assert.deepEqual(config().disabled, []);
   const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });
   assert.deepEqual(JSON.parse(plan.body).ops, []);
 });
@@ -229,7 +229,7 @@ test("skill-update takes an id only and runs skill update; the CLI refuses what 
   const r = await call("/api/action", { method: "POST", body: { action: "skill-update", id: (await one("alpha")).id } });
   assert.match(r.body, /"command":"hashstack skill update [0-9a-f]{12} --yes"/);
   assert.equal(JSON.parse(r.body.trim().split("\n").at(-1)!).exit, 0, r.body);
-  assert.equal((await one("alpha")).state, "active");
+  assert.equal((await one("alpha")).state, "enabled");
 });
 
 // ---------------------------------------------------------------- the CLI: explorer actions agree with apply
@@ -245,47 +245,47 @@ const ok = (r: ReturnType<typeof cli>) => {
 const cliRow = (h: string, name: string) => (JSON.parse(ok(cli(h, ["skills", "--json"]))) as Row[]).find((r) => r.name === name)!;
 const nothingToDo = (h: string) => assert.deepEqual(JSON.parse(ok(cli(h, ["stack", "apply", "--dry-run", "--json"]))).ops, []);
 
-test("parking a category's pick unticks it there (Custom); unparking ticks it again; deleting a pick is refused", () => {
+test("disabling a category's pick unticks it there (your own mix); enabling ticks it again; deleting a pick is refused", () => {
   const h = tempHome();
   mkdirSync(join(h, ".claude"));
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   const { id } = cliRow(h, "frontend-design");
 
   for (const name of [id, "agents:frontend-design"]) {
-    const del = cli(h, ["delete", name, "--yes"]);
+    const del = cli(h, ["remove", name, "--yes"]);
     assert.equal(del.status, 1, name);
-    assert.match(del.stderr, /picked in design, so apply would install it again; park it first/);
+    assert.match(del.stderr, /picked in design, so apply would install it again; disable it first/);
   }
 
-  const out = ok(cli(h, ["park", id, "--yes"]));
-  assert.match(out, /parking it unticks it there, so .* becomes Custom/);
-  assert.deepEqual(load(h).categories.design, { custom: ["unslop:unslop"] });
-  assert.deepEqual(load(h).parked, [], "a pick dropped is parked by the plan, not listed as an explicit park");
-  assert.equal(cliRow(h, "frontend-design").state, "parked");
+  const out = ok(cli(h, ["disable", id, "--yes"]));
+  assert.match(out, /disabling it takes it out there, so .* becomes your own mix/);
+  assert.deepEqual(load(h).categories.design, { ownMix: ["unslop:unslop"] });
+  assert.deepEqual(load(h).disabled, [], "a pick dropped is disabled by the plan, not listed as an explicit disable");
+  assert.equal(cliRow(h, "frontend-design").state, "disabled");
   nothingToDo(h);
 
-  ok(cli(h, ["unpark", id, "--yes"]));
-  assert.deepEqual(load(h).categories.design, { custom: ["unslop:unslop", "anthropic-skills:frontend-design"] });
+  ok(cli(h, ["enable", id, "--yes"]));
+  assert.deepEqual(load(h).categories.design, { ownMix: ["unslop:unslop", "anthropic-skills:frontend-design"] });
   // The address spelling takes the same route.
-  ok(cli(h, ["park", "agents:unslop", "--yes"]));
-  assert.deepEqual(load(h).categories.design, { custom: ["anthropic-skills:frontend-design"] });
+  ok(cli(h, ["disable", "agents:unslop", "--yes"]));
+  assert.deepEqual(load(h).categories.design, { ownMix: ["anthropic-skills:frontend-design"] });
   nothingToDo(h);
-  ok(cli(h, ["unpark", cliRow(h, "unslop").id, "--yes"]));
-  assert.equal(cliRow(h, "frontend-design").state, "active");
+  ok(cli(h, ["enable", cliRow(h, "unslop").id, "--yes"]));
+  assert.equal(cliRow(h, "frontend-design").state, "enabled");
   assert.equal(JSON.parse(ok(cli(h, ["stack", "--json"]))).categories.find((c: { id: string }) => c.id === "design").mode.preset, "frontend-design-unslop");
   nothingToDo(h);
 });
 const load = (h: string) => JSON.parse(read(join(h, ".config", "hashstack", "config.json")));
 
-test("a connector's skill can be parked (an explicit park wins, with a warning) but not deleted while it is connected", () => {
+test("a connector's skill can be disabled (an explicit disable wins, with a warning) but not deleted while it is connected", () => {
   const h = tempHome();
   mkdirSync(join(h, ".claude"));
-  ok(cli(h, ["connect", "android-agent-lab", "--yes"]));
+  ok(cli(h, ["connector", "on", "android-agent-lab", "--yes"]));
   const row = (JSON.parse(ok(cli(h, ["skills", "--json"]))) as (Row & { owner: { connector?: string } })[]).find((r) => r.owner.kind === "connector")!;
-  const del = cli(h, ["delete", row.id, "--yes"]);
+  const del = cli(h, ["remove", row.id, "--yes"]);
   assert.equal(del.status, 1);
-  assert.match(del.stderr, /comes with the connector android-agent-lab, so apply would install it again; disconnect android-agent-lab first/);
-  ok(cli(h, ["park", row.id, "--yes"]));
-  assert.equal(cliRow(h, row.name).state, "parked");
+  assert.match(del.stderr, /comes with the connector android-agent-lab, so apply would install it again; turn off android-agent-lab first/);
+  ok(cli(h, ["disable", row.id, "--yes"]));
+  assert.equal(cliRow(h, row.name).state, "disabled");
   nothingToDo(h);
 });

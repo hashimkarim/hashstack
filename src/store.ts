@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** `~/.config/hashstack`: config, the install record, parks, backups, profiles and the writer lock. */
+/** `~/.config/hashstack`: config, the install record, disabled skills, backups, profiles and the writer lock. */
 export const configDir = (home: string) => join(home, ".config", "hashstack");
 
 /** Parses a JSON file hashstack reads; `where` names it in the error. */

@@ -1,14 +1,14 @@
 {
   "ops": [
     {
-      "op": "park",
+      "op": "disable",
       "key": {
         "root": "agents",
         "name": "frontend-design"
       }
     },
     {
-      "op": "park",
+      "op": "disable",
       "key": {
         "root": "agents",
         "name": "unslop"
@@ -16,22 +16,22 @@
     }
   ],
   "lines": [
-    "park     agents:frontend-design",
-    "park     agents:unslop"
+    "disable  agents:frontend-design",
+    "disable  agents:unslop"
   ],
   "steps": [
     {
-      "op": "park",
+      "op": "disable",
       "text": "agents:frontend-design"
     },
     {
-      "op": "park",
+      "op": "disable",
       "text": "agents:unslop"
     }
   ],
   "order": [
-    "unpark",
-    "park",
+    "enable",
+    "disable",
     "swap",
     "install",
     "plugin",

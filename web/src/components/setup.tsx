@@ -12,7 +12,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Logo } from "@/components/logo"
 import { Mark } from "@/components/sidebar"
 import { CopyButton, Group } from "@/components/panels"
-import { AGENT_NAMES, api, logoId, plural } from "@/lib/hashstack"
+import { api, logoId, plural } from "@/lib/hashstack"
+import { WORDS } from "../../../src/words.ts"
 import type { CatalogAgent, State } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
@@ -120,7 +121,7 @@ function MoreAgents({ more }: { more: CatalogAgent[] }) {
           ))}
         </ul>
         <p className="mt-3 text-xs text-muted-foreground">
-          These install from their own guides. hashstack wires rules for Claude Code, Codex and Gemini/Antigravity so far.
+          These install from their own guides. hashstack sets up rules for Claude Code, Codex, Gemini and Antigravity so far.
         </p>
       </CollapsibleContent>
     </Collapsible>
@@ -252,18 +253,18 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
     const { files, profiles } = s.rules
     const rows = files.map((f) => {
       const a = s.agents.find((x) => x.name === f.agent)
-      return { ...f, found: Boolean(a?.found), wired: a?.rules === "wired" }
+      return { ...f, label: a?.label ?? f.agent, found: Boolean(a?.found), setUp: a?.rules === "setUp" }
     })
-    const allWired = rows.every((r) => r.wired)
-    const own = rows.filter((r) => r.own && !r.wired)
+    const allSetUp = rows.every((r) => r.setUp)
+    const own = rows.filter((r) => r.own && !r.setUp)
     const choose = own.length > 0 && !profiles.active
-    const wire =
+    const setUp =
       choose && rulesMode === "profiles"
         ? primary("Back up and make profiles", () => run("rules-profiles"))
-        : primary(choose ? "Back up and merge" : "Back up and wire", () => run("rules-merge"))
+        : primary(choose ? "Back up and merge" : "Back up and set up", () => run("rules-setup"))
     return {
-      title: "Wire the core rules",
-      intro: "The core rules load into every session. Agents you haven't installed yet get their file now, so they start with the rules.",
+      title: "Set up hashstack's rules",
+      intro: "hashstack's rules load into every session. Agents you haven't installed yet get their file now, so they start with the rules.",
       body: (
         <>
           <Group>
@@ -271,15 +272,15 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
               <li key={r.agent} className="flex items-center gap-3 px-4 py-3">
                 <Logo id={logoId(r.agent)} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{AGENT_NAMES[r.agent]}</p>
+                  <p className="text-sm font-medium">{r.label}</p>
                   <code className="block truncate font-mono text-xs text-muted-foreground">{r.path}</code>
                 </div>
-                {r.wired ? (
-                  <Status tone="ok">Wired</Status>
+                {r.setUp ? (
+                  <Status tone="ok">{WORDS.rules.setUp}</Status>
                 ) : r.own ? (
                   <Status tone="warn">Has your rules</Status>
                 ) : r.found ? (
-                  <Status tone="warn">Not wired</Status>
+                  <Status tone="warn">{WORDS.rules.notSetUp}</Status>
                 ) : (
                   <Status tone="off">Not installed yet</Status>
                 )}
@@ -294,7 +295,7 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
               <RadioGroup value={rulesMode} onValueChange={(v) => setRulesMode(v as "merge" | "profiles")} className="grid gap-2 sm:grid-cols-2">
                 {(
                   [
-                    ["merge", "Merge", "hashstack's core goes at the top of each file; your rules stay below it."],
+                    ["merge", "Merge", "hashstack's rules go at the top of each file; your rules stay below it."],
                     ["profiles", "Separate profiles", "Your files become the profile my-setup; hashstack's rules get their own. Switch between them any time from the panel."],
                   ] as const
                 ).map(([mode, title, text]) => (
@@ -312,17 +313,17 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
               </RadioGroup>
             </>
           )}
-          {!choose && profiles.active && <p className="text-sm">Profile {profiles.active} is active, so its files are the ones wired.</p>}
+          {!choose && profiles.active && <p className="text-sm">Profile {profiles.active} is active, so its files are the ones set up.</p>}
           <p className="text-xs text-muted-foreground">Your agents' rule and settings files are backed up first, never sign-in tokens or history.</p>
         </>
       ),
       left: ghost("Back", () => go(0)),
-      right: allWired ? (
+      right: allSetUp ? (
         primary("Continue", () => go(2))
       ) : (
         <>
           {ghost("Skip", () => go(2))}
-          {wire}
+          {setUp}
         </>
       ),
     }
@@ -345,7 +346,7 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
     return {
       title: "Turn on categories for your work",
       intro:
-        "Each category installs a recommended preset of skills. Their descriptions load into every session, so turn on only what you do. Other presets and single skills are in the Stack tab, any time.",
+        "Each category installs a recommended choice of skills. Their descriptions load into every session, so turn on only what you do. Other choices and single skills are in the Stack tab, any time.",
       body: (
         <ul id="setup-categories" className="grid gap-2 sm:grid-cols-2">
           {list.map(({ c, preset }) => {
@@ -420,7 +421,7 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
                         <CheckLine state={a.signedIn}>{a.signedIn ? "Signed in" : `Run ${a.signIn} to sign in`}</CheckLine>
                       )}
                       {a.rules ? (
-                        <CheckLine state={a.rules === "wired"}>{a.rules === "wired" ? "Rules wired" : "Rules not wired"}</CheckLine>
+                        <CheckLine state={a.rules === "setUp"}>{WORDS.rules[a.rules]}</CheckLine>
                       ) : (
                         <CheckLine state={null}>Rules not managed</CheckLine>
                       )}
@@ -432,7 +433,7 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
           ) : (
             <div className="rounded-xl border border-dashed border-border px-5 py-6 text-sm">
               <p>No agent connected yet.</p>
-              <p className="text-muted-foreground">After you install one, open Setup in the top bar to wire it.</p>
+              <p className="text-muted-foreground">After you install one, open Setup in the top bar to set it up.</p>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border px-4 py-3 text-sm">

@@ -1,35 +1,36 @@
 /**
- * The wire types: every shape that crosses the CLI boundary, as the `--json`
+ * The JSON types: every shape that crosses the CLI boundary, as the `--json`
  * commands print it. The one owner: the CLI modules that produce these
  * import them from here, the web panel imports them type-only, and the gpui
  * model is checked against the goldens generated from the same output
  * (tests/panel-contract.test.ts). Shapes: specs/panel/data.md.
  *
- * Types only, imported only from src/manifest.ts (pure), so nothing from
+ * Types only, imported only from src/manifest.ts and src/words.ts (pure), so nothing from
  * Node reaches the panel's build (tests/contract.test.ts).
  */
 import type { Check, Listing, Requirement, SkillRef } from "./manifest.ts";
+import type { AgentName } from "./words.ts";
 
-export type { Check, Listing, Requirement, SkillRef };
+export type { AgentName, Check, Listing, Requirement, SkillRef };
 
 // ---------------------------------------------------------------- selection
 
 /** What config.json stores per category. A category that isn't listed is "off". */
-export type Choice = "off" | { preset: string } | { custom: SkillRef[] };
-/** What the panel shows: a custom list equal to a preset's picks shows as that preset. */
-export type Mode = "off" | "custom" | { preset: string };
-export type Warning = { kind: "conflict" | "plugin" | "same-name"; refs: SkillRef[]; why: string; plugin?: string };
+export type Choice = "off" | { preset: string } | { ownMix: SkillRef[] };
+/** What the panel shows: an own mix equal to a preset's picks shows as that preset. */
+export type Mode = "off" | "ownMix" | { preset: string };
+/** `label` is the kind's, from src/words.ts. */
+export type Warning = { kind: "conflict" | "plugin" | "samePlace"; label: string; refs: SkillRef[]; why: string; plugin?: string };
 
 // ---------------------------------------------------------------- skills on disk
 
 /** A skills folder an agent reads (src/readers.ts `ROOTS` maps each to its path). */
 export type ReaderRoot = "claude" | "agents" | "codex" | "gemini" | "cursor" | "gemini-config" | "antigravity" | "claude-synced";
-export type AgentId = "claude" | "codex" | "gemini" | "antigravity" | "cursor";
 /** documented: the agent's docs say so; probed: a recorded probe saw it happen; unconfirmed: neither. */
 export type Confidence = "documented" | "probed" | "unconfirmed";
 export type Scope = "global" | { project: string };
-/** What park.ts moves: a folder in a reader root, or a skill inside a Claude plugin. A row's id is idOf(its key). */
-export type ParkKey =
+/** What disable.ts moves: a folder in a reader root, or a skill inside a Claude plugin. A row's id is idOf(its key). */
+export type DisableKey =
   | { root: ReaderRoot; name: string }
   | { project: string; root: ReaderRoot; name: string }
   | { plugin: string; skill: string };
@@ -37,7 +38,7 @@ export type Owner =
   | { kind: "category"; category: string; ref: SkillRef }
   | { kind: "connector"; connector: string }
   | { kind: "plugin"; plugin: string }
-  | { kind: "managed-unselected"; ref: SkillRef }
+  | { kind: "notChosen"; ref: SkillRef }
   | { kind: "yours" };
 /** One skill any agent can see, as the inventory scan finds it (src/inventory.ts). */
 export type SkillRow = {
@@ -47,12 +48,13 @@ export type SkillRow = {
   tokens: number;
   where: { scope: Scope; root: ReaderRoot | "plugin"; path: string; link?: string };
   owner: Owner;
-  readers: { agent: AgentId; confidence: Confidence }[];
-  state: "active" | "parked" | "drifted" | "missing";
-  duplicates: string[];
-  near: { id: string; score: number }[];
+  readers: { agent: AgentName; confidence: Confidence }[];
+  state: "enabled" | "disabled" | "reenabled" | "missing";
+  /** Other rows with the same name. */
+  installedTwice: string[];
+  similar: { id: string; score: number }[];
   /** A skill hashstack installed whose recorded commit isn't its source's pin now. */
-  behind?: { have: string; pin: string };
+  updateAvailable?: { have: string; pin: string };
   /** Your own skill whose skills-lockfile entry names a source, so `skills update` can move it (unpinned). */
   tracked?: { source: string };
 };
@@ -69,15 +71,15 @@ export type ListedRow = Omit<SkillRow, "where"> & {
     link?: string;
     linkDisplay?: string;
   };
-  /** Why park would refuse it; set only for plugin skills. */
-  parkRefused?: string;
-  /** Why delete would refuse it: a category picks it, or a connected connector brings it. */
-  deleteRefused?: string;
+  /** Why disable would refuse it; set only for plugin skills. */
+  disableRefused?: string;
+  /** Why remove would refuse it: a category picks it, or a connected connector brings it. */
+  removeRefused?: string;
   /** What Update runs, when it would change something: to the pin, through skills update, or through claude plugin update. */
   update: "pin" | "unpinned" | "plugin" | null;
 };
 /** One row of `plugin list --json`. `enabled` is "unknown" when `claude` couldn't answer. */
-export type PluginListed = { id: string; version: string; enabled: boolean | "unknown"; parkRefused?: string };
+export type PluginListed = { id: string; version: string; enabled: boolean | "unknown"; disableRefused?: string };
 /** `skills show <id> --json`. */
 export type SkillText = { id: string; text: string; bytes: number; truncated: boolean };
 
@@ -85,10 +87,10 @@ export type SkillText = { id: string; text: string; bytes: number; truncated: bo
 
 /** One step of a plan (src/plan.ts). */
 export type Op =
-  | { op: "unpark"; parkId: string }
-  | { op: "park"; key: ParkKey }
-  /** Two managed picks that share a folder: `out`, in place, takes the folder's park slot and the parked one comes back. */
-  | { op: "swap"; parkId: string; out: SkillRef }
+  | { op: "enable"; disabledId: string }
+  | { op: "disable"; key: DisableKey }
+  /** Two managed picks that share a folder: `out`, in place, takes the folder's disabled slot and the disabled one comes back. */
+  | { op: "swap"; disabledId: string; out: SkillRef }
   /** `refs[i]` is the SkillRef of `names[i]`, so the install record is keyed without the manifest. */
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
   | { op: "plugin"; id: string; enabled: boolean }
@@ -110,8 +112,8 @@ export type Preview = {
 // ---------------------------------------------------------------- status --json
 
 /** Where one card skill stands on disk. */
-export type SkillState = "installed" | "parked" | "unmanaged" | "absent";
-/** `curated: false`: a current pick from the source's whole listing (show everything upstream). */
+export type SkillState = "enabled" | "disabled" | "outsideHashstack" | "notInstalled";
+/** `curated: false`: a current pick from the source's whole listing (everything this source offers). */
 export type CardSkill = { ref: SkillRef; name: string; dir: string; licence: string; credit: string; state: SkillState; curated: boolean };
 /** A source as a card shows it: credit, licence, needs, and each offered skill with where it stands. */
 export type CardSource =
@@ -126,7 +128,7 @@ export type Category = {
   comingSoon: boolean;
   choice: Choice;
   mode: Mode;
-  /** "Off", "Custom" or the preset's title. */
+  /** "Off", "Your own mix" or the preset's title. */
   modeTitle: string;
   picks: SkillRef[];
   manual: string[];
@@ -141,7 +143,7 @@ export type StackView = { categories: Category[]; conflicts: Warning[]; plan: Pr
 export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource };
 /** Always-on bytes by who put them there, the core first. `name` is the category or connector; `tokens` is tokensOf(bytes). */
 export type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
-export type RulesState = "wired" | "not wired" | "missing" | "project-level";
+export type RulesState = "setUp" | "notSetUp" | "missing" | "projectLevel";
 /** A deploy target: references, never values. */
 export type Target = {
   name: string;
@@ -156,8 +158,8 @@ export type Target = {
 /** Everything `status --json` prints. */
 export type State = {
   setup: { done: boolean };
-  /** `rulesOk`: the rules need nothing (wired, or read per project); null when the agent isn't found. */
-  agents: { name: string; found: boolean; rules: RulesState | null; rulesOk: boolean | null }[];
+  /** `rulesOk`: the rules need nothing (set up, or read per project); null when the agent isn't found. `label` and `rulesLabel` from src/words.ts. */
+  agents: { name: AgentName; label: string; found: boolean; rules: RulesState | null; rulesLabel: string | null; rulesOk: boolean | null }[];
   rules: {
     files: { agent: string; path: string; exists: boolean; own: boolean }[];
     /** `examples`: shipped profiles not created yet; switching to one creates it. */
@@ -172,8 +174,8 @@ export type State = {
   /** Project folders whose skills are listed too; `projectsDisplay` is the same list in `~` form. */
   projects: string[];
   projectsDisplay: string[];
-  /** Deleted skills, kept as backups. */
-  deleted: { id: string; origin: string; originDisplay: string; deletedAt: string }[];
+  /** Removed skills, kept as backups. */
+  removed: { id: string; origin: string; originDisplay: string; removedAt: string }[];
   connectors: Connector[];
   deploy: Target[];
   /** The page checks input with these before sending; the server re-checks. */
@@ -186,7 +188,7 @@ export type State = {
 
 /** One row of `agents --json`. */
 export type CatalogAgent = {
-  id: string;
+  id: AgentName;
   label: string;
   blurb: string;
   docs: string;

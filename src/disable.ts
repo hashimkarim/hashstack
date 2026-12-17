@@ -1,9 +1,9 @@
 /**
- * Park, unpark, delete with a backup, and restore. A parked skill's folder
- * (or link) moves to ~/.config/hashstack/parked/, where no agent reads, with
+ * Disable, enable, remove with a backup, and restore. A disabled skill's folder
+ * (or link) moves to ~/.config/hashstack/disabled/, where no agent reads, with
  * everything needed to put it back offline. Rules and shapes:
- * specs/done/stack/data.md ("Park store"). Never follows a link it doesn't own,
- * never calls `skills remove`. A skill inside a Claude plugin parks as that
+ * specs/done/stack/data.md, under the store's old name. Never follows a link it doesn't own,
+ * never calls `skills remove`. A skill inside a Claude plugin disables as that
  * skill's folder only (or its SKILL.md, see skillDirs); the rest of the plugin,
  * and Claude's own records, are never touched.
  */
@@ -13,19 +13,19 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { forget, managedIn, record, type InstalledSkill } from "./install-record.ts";
 import { configDir, parseJson, stampId, writeJson } from "./store.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
-import { idOf, NO_PLUGINS, skillDirs, type ParkStatus, type PluginPort, type PluginRecord } from "./inventory.ts";
-import type { ParkKey, ReaderRoot, Scope } from "./contract.ts";
+import { idOf, NO_PLUGINS, skillDirs, type DisabledStatus, type PluginPort, type PluginRecord } from "./inventory.ts";
+import type { DisableKey, ReaderRoot, Scope } from "./contract.ts";
 import { CLI_ROOT, ROOTS } from "./readers.ts";
 import { findLockEntry, lockOf, putLockEntry, readLockEntry, takeLockEntry } from "./skills-cli.ts";
 
 export const READER_ROOTS = Object.keys(ROOTS) as ReaderRoot[];
 
-type FolderKey = Exclude<ParkKey, { plugin: string }>;
-type PluginKey = Extract<ParkKey, { plugin: string }>;
+type FolderKey = Exclude<DisableKey, { plugin: string }>;
+type PluginKey = Extract<DisableKey, { plugin: string }>;
 
-export type ParkMeta = {
-  parkId: string;
-  key: ParkKey;
+export type DisabledMeta = {
+  disabledId: string;
+  key: DisableKey;
   origin: string;
   entry: "folder" | "link" | "file";
   links: { path: string; target: string }[];
@@ -33,20 +33,20 @@ export type ParkMeta = {
   lockEntry?: { lock: "global" | "project"; name: string; entry: unknown; index: number };
   plugin?: { id: string; version: string; installPath: string };
   folderHash: string;
-  parkedAt: string;
+  disabledAt: string;
 };
-/** A deleted skill: its park, moved under backups/skills/, plus its install record. */
-export type BackupMeta = ParkMeta & { backupId: string; deletedAt: string; record?: InstalledSkill };
-/** What park reaches outside its store: `rename` (replaceable, so tests can simulate a cross-device move) and Claude's plugin records. */
+/** A removed skill: its disabled entry, moved under backups/skills/, plus its install record. */
+export type BackupMeta = DisabledMeta & { backupId: string; removedAt: string; record?: InstalledSkill };
+/** What disable reaches outside its store: `rename` (replaceable, so tests can simulate a cross-device move) and Claude's plugin records. */
 export type Io = { rename?: (from: string, to: string) => void; plugins?: PluginPort };
 /** A plugin read from its marketplace folder: moving a skill out of the cache wouldn't hide it (probes.md). */
-export const NOT_PARKABLE = "park not supported for this plugin; turn the plugin off instead";
+export const NOT_DISABLABLE = "disabling is not supported for this plugin; disable the plugin instead";
 
-export const PARK_ID = /^[0-9a-f]{12}$/;
+export const DISABLED_ID = /^[0-9a-f]{12}$/;
 export const SKILL_BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{12}$/;
 const FOLDER = /^(?!\.\.?$)[^/\\\0]{1,255}$/;
 
-export const parkStore = (home: string) => join(configDir(home), "parked");
+export const disabledStore = (home: string) => join(configDir(home), "disabled");
 export const skillBackups = (home: string) => join(configDir(home), "backups", "skills");
 export const rootDir = (base: string, root: ReaderRoot) => join(base, ...ROOTS[root].split("/"));
 
@@ -95,10 +95,10 @@ function noLinkedParents(base: string, to: string) {
   }
 }
 
-/** The park store and backups sit outside every reader root, and none of their folders is a link. */
+/** The disabled store and backups sit outside every reader root, and none of their folders is a link. */
 const inside = (dir: string, p: string) => { const r = relative(dir, p); return r === "" || (!r.startsWith("..") && !isAbsolute(r)); };
 function checkStore(home: string, base: string) {
-  for (const store of [parkStore(home), skillBackups(home)]) {
+  for (const store of [disabledStore(home), skillBackups(home)]) {
     noLinkedParents(home, store);
     for (const b of new Set([home, base])) for (const root of READER_ROOTS) {
       const dir = rootDir(b, root);
@@ -163,10 +163,10 @@ function linksTo(base: string, origin: string): { path: string; target: string }
   return out;
 }
 
-const readMeta = <T = ParkMeta>(p: string): T | null => (existsSync(p) ? parseJson(readFileSync(p, "utf8"), p) : null);
-/** Where a park keeps its files: `files/<the moved folder, link or file>`. */
-const storedOf = (dir: string, meta: ParkMeta) => join(dir, "files", "plugin" in meta.key ? basename(meta.origin) : meta.key.name);
-/** A swap in progress keeps the incoming park beside the outgoing one until it is finished. */
+const readMeta = <T = DisabledMeta>(p: string): T | null => (existsSync(p) ? parseJson(readFileSync(p, "utf8"), p) : null);
+/** Where a disabled entry keeps its files: `files/<the moved folder, link or file>`. */
+const storedOf = (dir: string, meta: DisabledMeta) => join(dir, "files", "plugin" in meta.key ? basename(meta.origin) : meta.key.name);
+/** A swap in progress keeps the incoming entry beside the outgoing one until it is finished. */
 const incomingOf = (slot: string) => join(slot, "incoming.json");
 const notMidSwap = (slot: string) => {
   if (existsSync(incomingOf(slot))) throw new Error(`a swap of two skills in ${slot} is unfinished; \`hashstack stack apply\` finishes it`);
@@ -188,10 +188,10 @@ export function inPlace(home: string, dir: string, env: NodeJS.ProcessEnv): Skil
   try { hit = findLockEntry(lockOf(home, "global", env), dir); } catch { return undefined; }
   return ownerOf(home, { root: CLI_ROOT, name: dir }, "global", hit);
 }
-const occupied = (origin: string, copy: string) => new Error(`${origin} is taken, and the parked copy is at ${copy}. Compare the two, remove the one you don't want, then retry.`);
+const occupied = (origin: string, copy: string) => new Error(`${origin} is taken, and the disabled copy is at ${copy}. Compare the two, remove the one you don't want, then retry.`);
 /**
- * The skill is in place and parked at once (an interrupted move, or a
- * reinstall while parked). Identical copies are one skill, so the parked one
+ * The skill is in place and disabled at once (an interrupted move, or a
+ * reinstall while disabled). Identical copies are one skill, so the disabled one
  * is dropped and the operation carries on; different copies are refused.
  */
 function settleTwoCopies(origin: string, stored: string) {
@@ -201,16 +201,16 @@ function settleTwoCopies(origin: string, stored: string) {
 }
 
 /**
- * Parks a skill. Every step is checked before the first move, and running it
- * again finishes an interrupted park; parking a parked skill changes nothing.
+ * Disables a skill. Every step is checked before the first move, and running it
+ * again finishes an interrupted disable; disabling a disabled skill changes nothing.
  */
-export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io = {}): { meta: ParkMeta; changed: boolean } {
-  if ("plugin" in key) return parkPluginSkill(home, key, io);
+export function disable(home: string, key: DisableKey, env: NodeJS.ProcessEnv, io: Io = {}): { meta: DisabledMeta; changed: boolean } {
+  if ("plugin" in key) return disablePluginSkill(home, key, io);
   const k = checkKey(key);
   const at = locate(home, k);
-  const parkId = idOf(k);
-  const metaPath = join(parkStore(home), parkId, "meta.json");
-  const stored = join(parkStore(home), parkId, "files", k.name);
+  const disabledId = idOf(k);
+  const metaPath = join(disabledStore(home), disabledId, "meta.json");
+  const stored = join(disabledStore(home), disabledId, "files", k.name);
   checkStore(home, at.base);
   noLinkedParents(at.base, at.dir);
 
@@ -218,10 +218,10 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
   let meta = readMeta(metaPath);
   let changed = false;
   if (!meta) {
-    if (!lexists(at.origin)) throw new Error(`nothing to park at ${at.label}`);
+    if (!lexists(at.origin)) throw new Error(`nothing to disable at ${at.label}`);
     const st = lstatSync(at.origin);
     if (!st.isSymbolicLink() && !st.isDirectory()) throw new Error(`${at.label} isn't a skill folder`);
-    // A folder, or a link whose target is there, must hold SKILL.md: a whole synced root isn't one skill. A dangling link parks as itself.
+    // A folder, or a link whose target is there, must hold SKILL.md: a whole synced root isn't one skill. A dangling link disables as itself.
     if ((st.isDirectory() || existsSync(at.origin)) && !existsSync(join(at.origin, "SKILL.md"))) throw new Error(`${at.label} isn't a skill folder (no SKILL.md in it)`);
     const entry = st.isSymbolicLink() ? "link" : "folder";
     // Only the CLI's own folder has a lockfile entry; this reads and checks it before anything moves.
@@ -229,12 +229,12 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
     const hit = lock ? findLockEntry(lock, k.name) : undefined;
     const owner = ownerOf(home, k, at.scope, hit);
     meta = {
-      parkId, key: k, origin: at.label, entry,
+      disabledId, key: k, origin: at.label, entry,
       links: entry === "folder" ? linksTo(at.base, at.origin) : [],
       ...(owner ? { managed: owner } : {}),
       ...(lock && hit ? { lockEntry: { lock: lock.kind, ...hit } } : {}),
       folderHash: treeHash(at.origin),
-      parkedAt: new Date().toISOString(),
+      disabledAt: new Date().toISOString(),
     };
     writeJson(metaPath, meta);
     changed = true;
@@ -242,12 +242,12 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
   settleTwoCopies(at.origin, stored);
   const here = lexists(at.origin);
   const there = lexists(stored);
-  if (!here && !there) throw new Error(`parked ${parkId} has no files, and ${at.label} is gone`);
+  if (!here && !there) throw new Error(`disabled ${disabledId} has no files, and ${at.label} is gone`);
   if (here) {
     try {
       move(at.origin, stored, io);
     } catch (e) {
-      if (changed) rmSync(dirname(metaPath), { recursive: true, force: true }); // a park that never moved isn't listed as parked
+      if (changed) rmSync(dirname(metaPath), { recursive: true, force: true }); // an entry that never moved isn't listed as disabled
       throw e;
     }
     changed = true;
@@ -259,8 +259,8 @@ export function park(home: string, key: ParkKey, env: NodeJS.ProcessEnv, io: Io 
   return { meta, changed };
 }
 
-/** Everything unpark needs is free: the origin, every link path, and the lockfile entry's name. */
-function checkUnpark(home: string, meta: ParkMeta, stored: string, env: NodeJS.ProcessEnv) {
+/** Everything enable needs is free: the origin, every link path, and the lockfile entry's name. */
+function checkEnable(home: string, meta: DisabledMeta, stored: string, env: NodeJS.ProcessEnv) {
   const at = locate(home, checkKey(meta.key as FolderKey));
   noLinkedParents(at.base, at.dir);
   if (lexists(at.origin) && lexists(stored) && treeHash(at.origin) !== treeHash(stored)) throw occupied(at.origin, stored);
@@ -275,59 +275,59 @@ function checkUnpark(home: string, meta: ParkMeta, stored: string, env: NodeJS.P
 }
 
 /**
- * Puts a parked skill back, offline: its folder or link, other agents' links,
+ * Puts a disabled skill back, offline: its folder or link, other agents' links,
  * and its lockfile entry. A plugin skill goes into the plugin's current
- * version; `dropped` says that version already had it again, so the parked
+ * version; `dropped` says that version already had it again, so the disabled
  * copy was let go instead.
  */
-export function unpark(home: string, parkId: string, env: NodeJS.ProcessEnv, io: Io = {}): ParkMeta & { dropped?: true } {
-  if (!PARK_ID.test(parkId)) throw new Error(`not a park id: ${JSON.stringify(parkId)}`);
-  const dir = join(parkStore(home), parkId);
+export function enable(home: string, disabledId: string, env: NodeJS.ProcessEnv, io: Io = {}): DisabledMeta & { dropped?: true } {
+  if (!DISABLED_ID.test(disabledId)) throw new Error(`not a disabled id: ${JSON.stringify(disabledId)}`);
+  const dir = join(disabledStore(home), disabledId);
   const meta = readMeta(join(dir, "meta.json"));
-  if (!meta) throw new Error(`nothing is parked as ${parkId}`);
+  if (!meta) throw new Error(`nothing is disabled as ${disabledId}`);
   notMidSwap(dir);
-  if ("plugin" in meta.key) return unparkPluginSkill(home, meta, dir, io);
+  if ("plugin" in meta.key) return enablePluginSkill(home, meta, dir, io);
   const stored = storedOf(dir, meta);
-  const at = checkUnpark(home, meta, stored, env);
+  const at = checkEnable(home, meta, stored, env);
   settleTwoCopies(at.origin, stored);
   if (lexists(stored)) move(stored, at.origin, io);
-  else if (!lexists(at.origin)) throw new Error(`parked ${parkId} has no files, and ${at.label} is gone`);
+  else if (!lexists(at.origin)) throw new Error(`disabled ${disabledId} has no files, and ${at.label} is gone`);
   for (const l of meta.links) {
     if (lexists(l.path)) continue;
     mkdirSync(dirname(l.path), { recursive: true });
     symlinkSync(l.target, l.path);
   }
   if (meta.lockEntry) putLockEntry(lockOf(home, at.scope, env), meta.lockEntry.name, meta.lockEntry.entry, meta.lockEntry.index);
-  rmSync(dir, { recursive: true }); // the record goes last, so an interrupted unpark can be run again
+  rmSync(dir, { recursive: true }); // the record goes last, so an interrupted enable can be run again
   return meta;
 }
 
 /**
- * Deletes a skill, given its key (parked first) or the id of a park: the
- * park moves whole into backups/skills/, and hashstack forgets installing it.
+ * Removes a skill, given its key (disabled first) or its disabled id: the
+ * disabled entry moves whole into backups/skills/, and hashstack forgets installing it.
  */
-export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEnv, io: Io = {}): BackupMeta {
-  const parkId = typeof id === "string" ? id : park(home, id, env, io).meta.parkId;
-  if (!PARK_ID.test(parkId)) throw new Error(`not a park id: ${JSON.stringify(parkId)}`);
-  const from = join(parkStore(home), parkId);
+export function remove(home: string, id: DisableKey | string, env: NodeJS.ProcessEnv, io: Io = {}): BackupMeta {
+  const disabledId = typeof id === "string" ? id : disable(home, id, env, io).meta.disabledId;
+  if (!DISABLED_ID.test(disabledId)) throw new Error(`not a disabled id: ${JSON.stringify(disabledId)}`);
+  const from = join(disabledStore(home), disabledId);
   let meta = readMeta(join(from, "meta.json"));
-  if (!meta) throw new Error(`nothing is parked as ${parkId}`);
+  if (!meta) throw new Error(`nothing is disabled as ${disabledId}`);
   notMidSwap(from);
-  // A plugin update may have brought the skill back since it was parked: park it again, so the live copy goes too.
-  // A folder that is in place again is parked again too: an identical copy is one skill, a different one is refused (settleTwoCopies).
+  // A plugin update may have brought the skill back since it was disabled: disable it again, so the live copy goes too.
+  // A folder that is in place again is disabled again too: an identical copy is one skill, a different one is refused (settleTwoCopies).
   // Not when another recorded skill is in place: two picks that share a folder, the slot holding the one that isn't.
   const key = meta.key;
-  if (typeof id === "string" && "plugin" in key && (io.plugins ?? NO_PLUGINS).installed().some((p) => p.id === key.plugin)) meta = park(home, key, env, io).meta;
+  if (typeof id === "string" && "plugin" in key && (io.plugins ?? NO_PLUGINS).installed().some((p) => p.id === key.plugin)) meta = disable(home, key, env, io).meta;
   else if (typeof id === "string" && !("plugin" in key) && lexists(locate(home, key).origin)) {
     const partner = meta.managed && !("project" in key) && key.root === CLI_ROOT ? inPlace(home, key.name, env) : undefined;
-    if (!partner || partner === meta.managed) meta = park(home, key, env, io).meta;
+    if (!partner || partner === meta.managed) meta = disable(home, key, env, io).meta;
   }
-  if (!lexists(storedOf(from, meta))) throw new Error(`park ${parkId} is incomplete; run park again first`);
+  if (!lexists(storedOf(from, meta))) throw new Error(`disabled entry ${disabledId} is incomplete; run disable again first`);
   checkStore(home, home);
-  const backupId = stampId(skillBackups(home), `-${parkId}`);
+  const backupId = stampId(skillBackups(home), `-${disabledId}`);
   const scope: Scope = "project" in key ? { project: key.project } : "global";
   const rec = meta.managed ? managedIn(home, scope)[meta.managed] : undefined;
-  const backup: BackupMeta = { ...meta, backupId, deletedAt: new Date().toISOString(), ...(rec ? { record: rec } : {}) };
+  const backup: BackupMeta = { ...meta, backupId, removedAt: new Date().toISOString(), ...(rec ? { record: rec } : {}) };
   writeJson(join(from, "meta.json"), backup);
   move(from, join(skillBackups(home), backupId), io);
   if (meta.managed) forget(home, meta.managed, scope);
@@ -336,17 +336,17 @@ export function remove(home: string, id: ParkKey | string, env: NodeJS.ProcessEn
 
 /**
  * Two managed skills that install into one folder trade places, offline: the
- * one in place (`out`) is parked into the folder's park slot, and the one
- * parked there comes back, links and lockfile entries included. A folder has
- * one slot, so the incoming park is written beside the outgoing one
+ * one in place (`out`) is disabled into the folder's disabled slot, and the one
+ * disabled there comes back, links and lockfile entries included. A folder has
+ * one slot, so the incoming entry is written beside the outgoing one
  * (`incoming.json`) and moves in last; every step checks before it moves, so
  * running it again after an interruption finishes the job.
  */
-export function swap(home: string, parkId: string, out: SkillRef, env: NodeJS.ProcessEnv, io: Io = {}): ParkMeta {
-  if (!PARK_ID.test(parkId)) throw new Error(`not a park id: ${JSON.stringify(parkId)}`);
-  const slot = join(parkStore(home), parkId);
+export function swap(home: string, disabledId: string, out: SkillRef, env: NodeJS.ProcessEnv, io: Io = {}): DisabledMeta {
+  if (!DISABLED_ID.test(disabledId)) throw new Error(`not a disabled id: ${JSON.stringify(disabledId)}`);
+  const slot = join(disabledStore(home), disabledId);
   const back = readMeta(join(slot, "meta.json"));
-  if (!back || "plugin" in back.key || back.key.root !== CLI_ROOT || !back.managed) throw new Error(`park ${parkId} isn't a parked skill hashstack installed`);
+  if (!back || "plugin" in back.key || back.key.root !== CLI_ROOT || !back.managed) throw new Error(`disabled entry ${disabledId} isn't a disabled skill hashstack installed`);
   const k = checkKey(back.key);
   const at = locate(home, k);
   checkStore(home, at.base);
@@ -355,21 +355,21 @@ export function swap(home: string, parkId: string, out: SkillRef, env: NodeJS.Pr
   const stored = storedOf(slot, back);
   const aside = join(slot, "outgoing", k.name);
 
-  let next = readMeta<ParkMeta & { moved?: true }>(incomingOf(slot));
+  let next = readMeta<DisabledMeta & { moved?: true }>(incomingOf(slot));
   if (!next) {
     const rec = managedIn(home, at.scope)[out];
     if (!rec || rec.dir !== k.name || out === back.managed) throw new Error(`${out} isn't the skill hashstack installed in ${at.label}`);
     if (!lexists(at.origin) || isLink(at.origin)) throw new Error(`nothing to swap out at ${at.label}`);
     const hit = findLockEntry(lock, k.name);
     next = {
-      parkId, key: k, origin: at.label, entry: "folder", links: linksTo(at.base, at.origin), managed: out,
+      disabledId, key: k, origin: at.label, entry: "folder", links: linksTo(at.base, at.origin), managed: out,
       ...(hit ? { lockEntry: { lock: lock.kind, ...hit } } : {}),
-      folderHash: treeHash(at.origin), parkedAt: new Date().toISOString(),
+      folderHash: treeHash(at.origin), disabledAt: new Date().toISOString(),
     };
     writeJson(incomingOf(slot), next);
   }
   if (!next.moved) {
-    // The parked copy steps aside, the one in place takes its files/ folder, then its links and lockfile entry go.
+    // The disabled copy steps aside, the one in place takes its files/ folder, then its links and lockfile entry go.
     if (lexists(stored) && !lexists(aside)) move(stored, aside, io);
     if (!lexists(stored)) move(at.origin, stored, io);
     for (const l of next.links) if (isLink(l.path) && readlinkSync(l.path) === l.target) unlinkSync(l.path);
@@ -395,55 +395,55 @@ export function swap(home: string, parkId: string, out: SkillRef, env: NodeJS.Pr
 }
 
 /**
- * Puts a deleted skill back where it was, through the park store, and records
- * it as installed again. A plugin skill goes where unpark puts it; `dropped`
- * as for unpark.
+ * Puts a removed skill back where it was, through the disabled store, and records
+ * it as installed again. A plugin skill goes where enable puts it; `dropped`
+ * as for enable.
  */
 export function restore(home: string, backupId: string, env: NodeJS.ProcessEnv, io: Io = {}): BackupMeta & { dropped?: true } {
   if (!SKILL_BACKUP_ID.test(backupId)) throw new Error(`not a skill backup id: ${JSON.stringify(backupId)}`);
   const from = join(skillBackups(home), backupId);
   const meta = readMeta<BackupMeta>(join(from, "meta.json"));
   if (!meta) throw new Error(`no skill backup ${backupId}`);
-  const to = join(parkStore(home), meta.parkId);
-  if (existsSync(to)) throw new Error(`${meta.origin} is parked again (${meta.parkId}); unpark or delete that first`);
-  if (!("plugin" in meta.key)) checkUnpark(home, meta, storedOf(from, meta), env); // a plugin skill is checked by unpark; if that refuses, it stays parked
+  const to = join(disabledStore(home), meta.disabledId);
+  if (existsSync(to)) throw new Error(`${meta.origin} is disabled again (${meta.disabledId}); enable or remove that first`);
+  if (!("plugin" in meta.key)) checkEnable(home, meta, storedOf(from, meta), env); // a plugin skill is checked by enable; if that refuses, it stays disabled
   move(from, to, io);
-  const back = unpark(home, meta.parkId, env, io);
+  const back = enable(home, meta.disabledId, env, io);
   if (meta.managed && meta.record) record(home, meta.managed, meta.record);
   return { ...meta, origin: back.origin, ...(back.dropped ? { dropped: true as const } : {}) };
 }
 
 // ---------------------------------------------------------------- skills inside Claude plugins
 
-/** Why a skill in this plugin can't be parked, or null. Claude must have said where it reads the plugin from. */
-export function pluginParkRefusal(home: string, plugin: string, records: PluginRecord[]): string | null {
+/** Why a skill in this plugin can't be disabled, or null. Claude must have said where it reads the plugin from. */
+export function pluginDisableRefusal(home: string, plugin: string, records: PluginRecord[]): string | null {
   const rec = records.find((p) => p.id === plugin);
   if (!rec) return `${plugin} isn't an installed Claude plugin (claude plugin list)`;
-  if (rec.readFromFolder) return NOT_PARKABLE;
-  if (rec.enabled === "unknown") return `\`claude plugin list\` didn't answer, so hashstack can't tell where Claude reads ${plugin} from; parking a plugin skill needs \`claude\` on your PATH`;
-  if (inside(join(home, ".claude", "plugins", "marketplaces"), rec.installPath)) return NOT_PARKABLE;
+  if (rec.readFromFolder) return NOT_DISABLABLE;
+  if (rec.enabled === "unknown") return `\`claude plugin list\` didn't answer, so hashstack can't tell where Claude reads ${plugin} from; disabling a plugin skill needs \`claude\` on your PATH`;
+  if (inside(join(home, ".claude", "plugins", "marketplaces"), rec.installPath)) return NOT_DISABLABLE;
   return null;
 }
 
-/** The plugin's current record, if a skill in it can be parked. */
-function parkablePlugin(home: string, key: PluginKey, io: Io): PluginRecord {
+/** The plugin's current record, if a skill in it can be disabled. */
+function disablablePlugin(home: string, key: PluginKey, io: Io): PluginRecord {
   if (!PLUGIN.test(key.plugin) || !FOLDER.test(key.skill)) throw new Error(`not a skill address: ${JSON.stringify(key)}`);
   const records = (io.plugins ?? NO_PLUGINS).installed();
-  const why = pluginParkRefusal(home, key.plugin, records);
+  const why = pluginDisableRefusal(home, key.plugin, records);
   if (why) throw new Error(why);
   return records.find((p) => p.id === key.plugin)!;
 }
 
 /**
- * Parks one skill of a plugin: its folder (or SKILL.md) moves; the plugin's
- * other files stay. When an update has brought a parked skill back (drift),
- * parking it again replaces the stored copy with the current version's.
+ * Disables one skill of a plugin: its folder (or SKILL.md) moves; the plugin's
+ * other files stay. When an update has brought a disabled skill back (re-enabled by a plugin update),
+ * disabling it again replaces the stored copy with the current version's.
  */
-function parkPluginSkill(home: string, key: PluginKey, io: Io): { meta: ParkMeta; changed: boolean } {
-  const rec = parkablePlugin(home, key, io);
+function disablePluginSkill(home: string, key: PluginKey, io: Io): { meta: DisabledMeta; changed: boolean } {
+  const rec = disablablePlugin(home, key, io);
   checkStore(home, home);
-  const parkId = idOf(key);
-  const dir = join(parkStore(home), parkId);
+  const disabledId = idOf(key);
+  const dir = join(disabledStore(home), disabledId);
   const old = readMeta(join(dir, "meta.json"));
   const found = skillDirs(rec).find((s) => s.skill === key.skill);
   if (!found) {
@@ -452,17 +452,17 @@ function parkPluginSkill(home: string, key: PluginKey, io: Io): { meta: ParkMeta
   }
   noLinkedParents(rec.installPath, dirname(found.unit));
   const st = lstatSync(found.unit);
-  const meta: ParkMeta = {
-    parkId, key: { plugin: key.plugin, skill: key.skill }, origin: labelOf(home, found.unit),
+  const meta: DisabledMeta = {
+    disabledId, key: { plugin: key.plugin, skill: key.skill }, origin: labelOf(home, found.unit),
     entry: st.isSymbolicLink() ? "link" : st.isDirectory() ? "folder" : "file",
     links: [],
     plugin: { id: rec.id, version: rec.version, installPath: rec.installPath },
     folderHash: treeHash(found.unit),
-    parkedAt: new Date().toISOString(),
+    disabledAt: new Date().toISOString(),
   };
-  // The record is written first, so an interrupted re-park finishes when run again.
+  // The record is written first, so an interrupted disable finishes when run again.
   writeJson(join(dir, "meta.json"), meta);
-  rmSync(join(dir, "files"), { recursive: true, force: true }); // drift: an older version's copy, replaced by this one
+  rmSync(join(dir, "files"), { recursive: true, force: true }); // re-enabled: an older version's copy, replaced by this one
   try {
     move(found.unit, storedOf(dir, meta), io);
   } catch (e) {
@@ -475,25 +475,25 @@ function parkPluginSkill(home: string, key: PluginKey, io: Io): { meta: ParkMeta
 /**
  * Puts a plugin skill back into the plugin's current version, at the same
  * place inside it. The old version folder may be gone (Claude sweeps it), so
- * that folder is never the target. A version that differs from the parked one
- * and lacks the skill means upstream moved or removed it: the park stays.
+ * that folder is never the target. A version that differs from the disabled one
+ * and lacks the skill means upstream moved or removed it: it stays disabled.
  */
-function unparkPluginSkill(home: string, meta: ParkMeta, dir: string, io: Io): ParkMeta & { dropped?: true } {
+function enablePluginSkill(home: string, meta: DisabledMeta, dir: string, io: Io): DisabledMeta & { dropped?: true } {
   const key = meta.key as PluginKey;
   const was = meta.plugin!;
   const stored = storedOf(dir, meta);
-  if (!lexists(stored)) throw new Error(`parked ${meta.parkId} has no files`);
+  if (!lexists(stored)) throw new Error(`disabled ${meta.disabledId} has no files`);
   const rec = (io.plugins ?? NO_PLUGINS).installed().find((p) => p.id === key.plugin);
-  if (!rec) throw new Error(`${key.plugin} isn't installed any more; the parked copy stays at ${stored}`);
+  if (!rec) throw new Error(`${key.plugin} isn't installed any more; the disabled copy stays at ${stored}`);
   const target = join(rec.installPath, relative(was.installPath, pathOf(home, meta.origin)));
   const rel = relative(rec.installPath, target);
-  if (rel === "" || !inside(rec.installPath, target)) throw new Error(`parked ${meta.parkId} doesn't point inside ${key.plugin}`);
+  if (rel === "" || !inside(rec.installPath, target)) throw new Error(`disabled ${meta.disabledId} doesn't point inside ${key.plugin}`);
   if (lexists(target)) {
     rmSync(dir, { recursive: true }); // the current version has the skill again; an older copy has nothing to add
     return { ...meta, origin: labelOf(home, target), dropped: true };
   }
   if (rec.version !== was.version || !lstatSync(dirname(target), { throwIfNoEntry: false })?.isDirectory()) {
-    throw new Error(`${key.skill} moved or removed upstream: ${key.plugin} ${rec.version} doesn't have it. The parked copy stays at ${stored}.`);
+    throw new Error(`${key.skill} moved or removed upstream: ${key.plugin} ${rec.version} doesn't have it. The disabled copy stays at ${stored}.`);
   }
   noLinkedParents(rec.installPath, dirname(target));
   move(stored, target, io);
@@ -501,55 +501,55 @@ function unparkPluginSkill(home: string, meta: ParkMeta, dir: string, io: Io): P
   return { ...meta, origin: labelOf(home, target) };
 }
 
-/** A park key as hashstack writes it: a known reader root and a plain folder name, an absolute project, or a plugin id and skill folder. */
-export const isParkKey = (k: unknown): k is ParkKey => {
+/** A disable key as hashstack writes it: a known reader root and a plain folder name, an absolute project, or a plugin id and skill folder. */
+export const isDisableKey = (k: unknown): k is DisableKey => {
   if (typeof k !== "object" || k === null) return false;
   const o = k as Record<string, unknown>;
   if ("plugin" in o) return typeof o.plugin === "string" && PLUGIN.test(o.plugin) && typeof o.skill === "string" && FOLDER.test(o.skill);
   return READER_ROOTS.includes(o.root as ReaderRoot) && typeof o.name === "string" && FOLDER.test(o.name) && (o.project === undefined || (typeof o.project === "string" && isAbsolute(o.project)));
 };
 
-/** Every park, and each park whose meta.json can't be read, reported rather than thrown so read-only commands keep working. */
-export function readParkStore(home: string): { parked: ParkMeta[]; broken: string[] } {
-  const parked: ParkMeta[] = [];
+/** Every disabled entry, and each one whose meta.json can't be read, reported rather than thrown so read-only commands keep working. */
+export function readDisabledStore(home: string): { disabled: DisabledMeta[]; broken: string[] } {
+  const disabled: DisabledMeta[] = [];
   const broken: string[] = [];
-  for (const id of (existsSync(parkStore(home)) ? readdirSync(parkStore(home)) : []).filter((id) => PARK_ID.test(id))) {
-    const p = join(parkStore(home), id, "meta.json");
+  for (const id of (existsSync(disabledStore(home)) ? readdirSync(disabledStore(home)) : []).filter((id) => DISABLED_ID.test(id))) {
+    const p = join(disabledStore(home), id, "meta.json");
     try {
       const m = readMeta(p);
       if (!m) continue;
-      if (m.parkId !== id || !isParkKey(m.key)) throw new Error("not a park record");
-      parked.push(m);
+      if (m.disabledId !== id || !isDisableKey(m.key)) throw new Error("not a disabled record");
+      disabled.push(m);
     } catch (e) {
-      broken.push(`${p} can't be read (${(e as Error).message}); that park is ignored until it is fixed or removed`);
+      broken.push(`${p} can't be read (${(e as Error).message}); that entry is ignored until it is fixed or removed`);
     }
   }
-  return { parked, broken };
+  return { disabled, broken };
 }
 
 
 /**
- * Where a park stands. "parked": done. "unfinished": moved, but a link or the
- * lockfile entry is still there. "back": in place again with no parked copy
+ * Where a disabled entry stands. "disabled": done. "unfinished": moved, but a link or the
+ * lockfile entry is still there. "back": in place again with no disabled copy
  * left, or an identical one (an interrupted move either way). "both": two
  * different copies. "empty": no copy anywhere. Plugin skills report
- * "parked": the inventory sees one that came back, and park re-parks it.
+ * "disabled": the inventory sees one that came back, and disable disables it again.
  */
-export function parkStatus(home: string, meta: ParkMeta, env: NodeJS.ProcessEnv): ParkStatus {
-  if ("plugin" in meta.key) return "parked";
-  if (existsSync(incomingOf(join(parkStore(home), meta.parkId)))) return "swapping";
+export function disabledStatus(home: string, meta: DisabledMeta, env: NodeJS.ProcessEnv): DisabledStatus {
+  if ("plugin" in meta.key) return "disabled";
+  if (existsSync(incomingOf(join(disabledStore(home), meta.disabledId)))) return "swapping";
   const at = locate(home, meta.key);
-  const stored = storedOf(join(parkStore(home), meta.parkId), meta);
+  const stored = storedOf(join(disabledStore(home), meta.disabledId), meta);
   const here = lexists(at.origin);
   const there = lexists(stored);
   if (here) return there && treeHash(at.origin) !== treeHash(stored) ? "both" : "back";
   if (!there) return "empty";
   if (meta.links.some((l) => isLink(l.path) && readlinkSync(l.path) === l.target)) return "unfinished";
-  if (!meta.lockEntry) return "parked";
+  if (!meta.lockEntry) return "disabled";
   try {
-    return readLockEntry(lockOf(home, at.scope, env), meta.lockEntry.name) === undefined ? "parked" : "unfinished";
+    return readLockEntry(lockOf(home, at.scope, env), meta.lockEntry.name) === undefined ? "disabled" : "unfinished";
   } catch {
-    return "unfinished"; // park itself reports what is wrong with the lockfile
+    return "unfinished"; // disable itself reports what is wrong with the lockfile
   }
 }
 

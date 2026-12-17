@@ -100,7 +100,10 @@ const stackPath = (dir: string, name: string) => join(dir, name, "stack.json");
 
 /** A stack profile's JSON, checked; `where` names it in errors. */
 export function parseStack(json: unknown, where: string): StackProfile {
-  if (typeof json !== "object" || json === null || Array.isArray(json) || (json as { version?: unknown }).version !== 1) throw new Error(`${where}: not a stack profile ("version": 1)`);
+  const version = typeof json === "object" && json !== null && !Array.isArray(json) ? (json as { version?: unknown }).version : undefined;
+  // Nothing older is read (specs/panel/words.md "On disk").
+  if (typeof version === "number" && version < 2) throw new Error(`${where}: made by an older hashstack, save it again`);
+  if (version !== 2) throw new Error(`${where}: not a stack profile ("version": 2)`);
   return stackFields<SavedChoice>(json as Record<string, unknown>, where, true);
 }
 
@@ -111,7 +114,7 @@ export function readStack(dir: string, name: string): StackProfile | null {
 }
 
 function writeStack(dir: string, name: string, stack: StackProfile) {
-  writeJson(stackPath(dir, name), { version: 1, ...stack });
+  writeJson(stackPath(dir, name), { version: 2, ...stack });
 }
 
 /** The shipped example profiles (stack/profiles/<name>.json), by name. */
@@ -139,12 +142,12 @@ export function stackSnapshot(cfg: StackConfig, manifest: Manifest, installed: P
     const on = cfg.plugins[r.id] ?? r.enabled;
     if (typeof on === "boolean") plugins[r.id] = on;
   }
-  return { categories, connected: cfg.connected, parked: cfg.parked, plugins };
+  return { categories, connected: cfg.connected, disabled: cfg.disabled, plugins };
 }
 
 /**
  * Config after switching to a profile's choices. Setup and project folders
- * stay. A preset that no longer exists becomes Custom with its saved picks;
+ * stay. A preset that no longer exists becomes an own mix of its saved picks;
  * only plugins still installed are switched, and the others are named.
  */
 export function profileConfig(cfg: StackConfig, prof: StackProfile, manifest: Manifest, installed: PluginRecord[]) {
@@ -154,16 +157,16 @@ export function profileConfig(cfg: StackConfig, prof: StackProfile, manifest: Ma
     if (c === "off" || !("preset" in c)) categories[id] = c;
     else if (manifest.categories[id]?.presets[c.preset]) categories[id] = { preset: c.preset };
     else {
-      categories[id] = { custom: "picks" in c ? c.picks : [] };
-      warnings.push(`${id}: the preset ${c.preset} no longer exists, so its saved skills are kept as Custom`);
+      categories[id] = { ownMix: "picks" in c ? c.picks : [] };
+      warnings.push(`${id}: the preset ${c.preset} no longer exists, so its saved skills are kept as your own mix`);
     }
   }
   const plugins = Object.fromEntries(Object.entries(prof.plugins).filter(([id]) => installed.some((r) => r.id === id)));
   const later = installed.filter((r) => !(r.id in prof.plugins)).map((r) => r.id);
   const notices = later.length ? [`not in this profile, so left as they are: ${later.join(", ")}`] : [];
-  // Hand parks this switch lets go of, and any an earlier switch couldn't unpark yet: apply unparks them, and cli.ts's settleReleasing forgets each once it is gone.
-  const releasing = [...cfg.releasing, ...cfg.parked].filter((k, i, all) => !prof.parked.some((x) => idOf(x) === idOf(k)) && all.findIndex((x) => idOf(x) === idOf(k)) === i);
-  const next: StackConfig = { ...cfg, categories, connected: prof.connected, parked: prof.parked, releasing, plugins };
+  // Skills disabled by hand that this switch lets go of, and any an earlier switch couldn't enable yet: apply enables them, and cli.ts's settleReleasing forgets each once it is gone.
+  const releasing = [...cfg.releasing, ...cfg.disabled].filter((k, i, all) => !prof.disabled.some((x) => idOf(x) === idOf(k)) && all.findIndex((x) => idOf(x) === idOf(k)) === i);
+  const next: StackConfig = { ...cfg, categories, connected: prof.connected, disabled: prof.disabled, releasing, plugins };
   return { next, warnings, notices };
 }
 

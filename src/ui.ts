@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { catalog } from "./agents.ts";
 import { checkProfile, type Profile } from "./deploy.ts";
 import { PLUGIN, SKILL_NAME, MANIFEST_ID, splitRef } from "./manifest.ts";
-import { PARK_ID, SKILL_BACKUP_ID } from "./park.ts";
+import { DISABLED_ID, SKILL_BACKUP_ID } from "./disable.ts";
 import { PROFILE_NAME } from "./profiles.ts";
 
 const SELF = fileURLToPath(import.meta.url);
@@ -110,10 +110,10 @@ async function refused(preview: string[]): Promise<string | null> {
 /** Turns a request into CLI arguments, or refuses it. Nothing runs until this passes. */
 async function planAction(body: Record<string, unknown>): Promise<Plan> {
   const { action, name } = body;
-  if (action === "rewire") return { args: ["rewire", "--yes"], shown: "rewire --yes" };
+  if (action === "rules-refresh") return { args: ["rules", "refresh", "--yes"], shown: "rules refresh --yes" };
   if (action === "backup") return { args: ["backup"], shown: "backup" };
   // The setup's two answers for rule files that already hold your own rules.
-  if (action === "rules-merge") return { args: ["rewire", "--all", "--backup", "--yes"], shown: "rewire --all --backup --yes" };
+  if (action === "rules-setup") return { args: ["rules", "setup", "--backup", "--yes"], shown: "rules setup --backup --yes" };
   if (action === "rules-profiles") return { args: ["profile", "split", "--yes"], shown: "profile split --yes" };
   if (action === "profile-use" || action === "profile-remove") {
     const { list, examples } = (await readState()).rules.profiles;
@@ -144,7 +144,7 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
       const add = refList(body.add ?? []);
       const drop = refList(body.drop ?? []);
       if (!add || !drop || !(add.length + drop.length)) return { error: "unknown skill" };
-      tail = ["pick", c.id, ...(add.length ? [...add, "--add"] : []), ...(drop.length ? [...drop, "--drop"] : [])];
+      tail = add.length ? ["enable", c.id, ...add, ...(drop.length ? ["--disable", ...drop] : [])] : ["disable", c.id, ...drop];
       const why = await refused(["stack", ...tail, "--dry-run", "--json"]);
       if (why) return { error: why };
     }
@@ -172,14 +172,15 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
     if (typeof name !== "string" || !installable.includes(name)) return { error: "unknown agent" };
     return { args: ["agents", "install", name, "--yes"], shown: `agents install ${name} --yes` };
   }
-  if (action === "connect" || action === "disconnect") {
+  if (action === "connector-on" || action === "connector-off") {
     const names = (await readState()).connectors.map((e) => e.name);
     if (typeof name !== "string" || !names.includes(name)) return { error: "unknown connector" };
-    return { args: [action, name, "--yes"], shown: `${action} ${name} --yes`, preview: [action, name, "--dry-run", "--json"] };
+    const tail = ["connector", action.slice("connector-".length), name];
+    return { args: [...tail, "--yes"], shown: `${tail.join(" ")} --yes`, preview: [...tail, "--dry-run", "--json"] };
   }
   // The explorer: ids only, never a <root>:<folder> address or a path. The CLI looks each up again in a fresh scan.
-  if (action === "skill-park" || action === "skill-unpark" || action === "skill-delete") {
-    if (typeof body.id !== "string" || !PARK_ID.test(body.id)) return { error: "unknown skill" };
+  if (action === "skill-disable" || action === "skill-enable" || action === "skill-remove") {
+    if (typeof body.id !== "string" || !DISABLED_ID.test(body.id)) return { error: "unknown skill" };
     const cmd = action.slice("skill-".length);
     return { args: [cmd, body.id, "--yes"], shown: `${cmd} ${body.id} --yes` };
   }
@@ -188,12 +189,12 @@ async function planAction(body: Record<string, unknown>): Promise<Plan> {
     return { args: ["restore", body.backup, "--yes"], shown: `restore ${body.backup} --yes` };
   }
   if (action === "skill-update") {
-    if (typeof body.id !== "string" || !PARK_ID.test(body.id)) return { error: "unknown skill" };
+    if (typeof body.id !== "string" || !DISABLED_ID.test(body.id)) return { error: "unknown skill" };
     return { args: ["skill", "update", body.id, "--yes"], shown: `skill update ${body.id} --yes` };
   }
   if (action === "plugin-set") {
     if (typeof body.id !== "string" || !PLUGIN.test(body.id) || typeof body.enabled !== "boolean") return { error: "unknown plugin" };
-    const verb = body.enabled ? "on" : "off";
+    const verb = body.enabled ? "enable" : "disable";
     return { args: ["plugin", verb, body.id, "--yes"], shown: `plugin ${verb} ${body.id} --yes` };
   }
   // The one action that takes a path: its shape here, the rest by checkProjectDir in the CLI.
@@ -292,7 +293,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
       if (req.method === "GET" && path === "/api/skill") {
         // Plain text, never HTML; errors are fixed strings, so nothing read from disk leaks through them.
         const id = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("id") ?? "";
-        if (!PARK_ID.test(id)) return send(res, 400, "unknown skill\n");
+        if (!DISABLED_ID.test(id)) return send(res, 400, "unknown skill\n");
         const { stdout, code } = await runCli(["skills", "show", id, "--json"]);
         if (code !== 0) return send(res, 404, "no readable SKILL.md for that id\n");
         const shown = JSON.parse(stdout) as { text: string; bytes: number; truncated: boolean };

@@ -2,8 +2,8 @@
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
  * (WebDriver; Linux and Windows only): the panel loads and its setup can be
  * walked without installing anything, a category's preset applies through
- * the fake skills CLI (no network), a skill of your own opens and parks and
- * unparks from the Skills tab, the window refuses
+ * the fake skills CLI (no network), a skill of your own opens, disables and
+ * enables again from the Skills tab, the window refuses
  * to leave the local panel, the page can't reach Tauri, and quitting stops
  * the server. Writes a screenshot to $SHOTS when set.
  *
@@ -92,7 +92,7 @@ try {
   const primary = `//div[@id="setup-actions"]//button[@data-variant="default"]`;
   await waitFor(`//ul[@id="setup-agents"]`, "the agents step");
   await click(primary); // Next, or Continue without an agent
-  assert.equal(await text(`//*[@id="setup-title"]`), "Wire the core rules");
+  assert.equal(await text(`//*[@id="setup-title"]`), "Set up hashstack's rules");
   await click(`//div[@id="setup-actions"]//button[.="Skip"]`);
   assert.equal(await text(`//*[@id="setup-title"]`), "Turn on categories for your work");
   await click(primary); // Continue, no categories picked
@@ -117,7 +117,7 @@ try {
   }
   assert.equal(await text(`//*[@id="activity-command"]`), "hashstack stack set academic thesis-skills --yes");
   const installed = () => run(`return document.getElementById("skill-academic-thesis-writing")?.dataset.state ?? ""`);
-  for (let i = 0; (await installed()) !== "installed"; i++) {
+  for (let i = 0; (await installed()) !== "enabled"; i++) {
     if (i > 50) throw new Error(`the card never showed the new state: ${await installed()}`);
     await sleep(200);
   }
@@ -125,7 +125,7 @@ try {
   assert.equal(readFileSync(LOG, "utf8").trim().split("\n").length, 1, "one pinned install through the fake skills CLI");
   await click(`//button[@id="activity-close"]`);
 
-  // The Skills tab: open your own skill, read its SKILL.md as text, park it, then unpark it.
+  // The Skills tab: open your own skill, read its SKILL.md as text, disable it, then enable it.
   const row = `//table[@id="skills"]//tr[.//button[.="e2e-notes"]]`;
   const finished = async (command: RegExp) => {
     // The confirm and the sheet fade out before they unmount; until then they cover the page.
@@ -149,15 +149,15 @@ try {
   await waitFor(`//pre[@id="skill-text"]`, "the SKILL.md reader");
   assert.match(await text(`//pre[@id="skill-text"]`), /<b>Shown as text\.<\/b>/);
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-explorer-reader.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
-  await click(`//button[@id="skill-park"]`);
+  await click(`//button[@id="skill-disable"]`);
   await click(`//button[@id="confirm-ok"]`);
-  await finished(/^hashstack park [0-9a-f]{12} --yes$/);
-  await rowState("parked");
+  await finished(/^hashstack disable [0-9a-f]{12} --yes$/);
+  await rowState("disabled");
   await click(`${row}//button`);
-  await click(`//button[@id="skill-unpark"]`);
+  await click(`//button[@id="skill-enable"]`);
   await click(`//button[@id="confirm-ok"]`);
-  await finished(/^hashstack unpark [0-9a-f]{12} --yes$/);
-  await rowState("active");
+  await finished(/^hashstack enable [0-9a-f]{12} --yes$/);
+  await rowState("enabled");
 
   // The deploy form, then the narrow layout, both drawn by the system web view.
   await click(`//button[@id="tab-deploy"]`);

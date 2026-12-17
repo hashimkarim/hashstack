@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { PlanBody } from "@/components/stack"
-import { AGENT_NAMES, fmt, plural, previewAction } from "@/lib/hashstack"
+import { fmt, plural, previewAction } from "@/lib/hashstack"
+import { WORDS } from "../../../src/words.ts"
 import type { Layer, Preview, State } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
@@ -83,7 +84,7 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
           What's counted
         </CollapsibleTrigger>
         <CollapsibleContent className="pt-2 text-xs leading-relaxed text-muted-foreground">
-          Agents read this before your first message, so smaller is faster and cheaper. It counts the core rules, your overlay, and the
+          Agents read this before your first message, so smaller is faster and cheaper. It counts hashstack's rules, your personal rules, and the
           descriptions of skills in <code className="font-mono">~/.agents/skills</code> and <code className="font-mono">~/.claude/skills</code>.
           Plugin skills, MCP servers and the rest of your rule files aren't counted, so the real total is higher.
         </CollapsibleContent>
@@ -92,14 +93,14 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
   )
 }
 
-/** What a switch does besides the rule files, in one line: "unparks 2, parks 4, downloads 1, disables 1 plugin", in the order the steps are listed. */
+/** What a switch does besides the rule files, in one line: "enables 2, disables 4, downloads 1, disables 1 plugin", in the order the steps are listed. */
 function switchSummary(p: Preview): string {
   const { ops } = p
   const count = (op: string) => ops.filter((o) => o.op === op).length
   const plugins = (on: boolean) => ops.filter((o) => o.op === "plugin" && o.enabled === on).length
   const parts = [
-    count("unpark") && `unparks ${count("unpark")}`,
-    count("park") && `parks ${count("park")}`,
+    count("enable") && `enables ${count("enable")}`,
+    count("disable") && `disables ${count("disable")}`,
     count("install") && `downloads ${ops.reduce((n, o) => n + (o.op === "install" ? (o.names?.length ?? 0) : 0), 0)}`,
     plugins(true) && `enables ${plural(plugins(true), "plugin")}`,
     plugins(false) && `disables ${plural(plugins(false), "plugin")}`,
@@ -116,8 +117,8 @@ function Profiles({ s }: { s: State }) {
     const name = await confirm({
       title: empty ? "New empty profile" : "Save current setup as a profile",
       body: empty
-        ? "A profile with no rule files or skill choices. Switching to it leaves your skills as they are; then wire or write the rules you want."
-        : "Stores your rule files, category picks, parked skills and plugin switches under this name, and makes it the active profile.",
+        ? "A profile with no rule files or skill choices. Switching to it leaves your skills as they are; then set up or write the rules you want."
+        : "Stores your rule files, category picks, disabled skills and plugin switches under this name, and makes it the active profile.",
       ok: empty ? "Create" : "Save",
       input: { label: "Profile name", placeholder: "work" },
     })
@@ -185,7 +186,7 @@ function Profiles({ s }: { s: State }) {
                   <DropdownMenuItem
                     key={p.name}
                     disabled={active}
-                    title={p.agents.length ? `Rules for ${p.agents.map((a) => AGENT_NAMES[a] ?? a).join(", ")}` : "No rule files"}
+                    title={p.agents.length ? `Rules for ${p.agents.map((a) => WORDS.agent[a as keyof typeof WORDS.agent] ?? a).join(", ")}` : "No rule files"}
                     onSelect={() => switchTo(p.name)}
                     className="data-disabled:opacity-100"
                   >

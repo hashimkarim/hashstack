@@ -1,6 +1,6 @@
 // Updating skills (slice 12), end to end in temp HOMEs: a skill hashstack
-// installed moves to the shipped manifest's pin and never past it, a parked
-// one updates its stored copy and stays parked, your own lock-tracked skill
+// installed moves to the shipped manifest's pin and never past it, a disabled
+// one updates its stored copy and stays disabled, your own lock-tracked skill
 // goes through the unpinned `skills update`, and a plugin skill through
 // `claude plugin update` and the drift check. The manifest is the shipped one,
 // so a pin that moved is simulated the other way round: the install record
@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { idOf } from "../src/inventory.ts";
 import { loadManifest } from "../src/stack-files.ts";
-import { parkStore } from "../src/park.ts";
+import { disabledStore } from "../src/disable.ts";
 import { installedFile } from "../src/plugins.ts";
 import { treeUrl } from "../src/skills-cli.ts";
 import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
@@ -45,7 +45,7 @@ const ok = (r: ReturnType<typeof cli>) => { assert.equal(r.status, 0, r.stdout +
 const calls = (h: string): string[][] => (existsSync(join(h, "fake.log")) ? read(join(h, "fake.log")).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).argv) : []);
 const npxCalls = (h: string) => calls(h).filter((a) => a[0] !== "claude");
 const clear = (h: string) => writeFileSync(join(h, "fake.log"), "");
-type Row = { id: string; name: string; state: string; owner: { kind: string }; behind?: { have: string; pin: string }; tracked?: { source: string } };
+type Row = { id: string; name: string; state: string; owner: { kind: string }; updateAvailable?: { have: string; pin: string }; tracked?: { source: string } };
 const rows = (h: string): Row[] => JSON.parse(ok(cli(h, ["skills", "--json"])));
 const row = (h: string, name: string) => {
   const r = rows(h).filter((x) => x.name === name);
@@ -64,15 +64,15 @@ test("a managed skill behind its pin is listed as behind and updates to the mani
   const h = home();
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   const { repo, ref: pin } = pinOf("anthropic-skills");
-  assert.equal(row(h, "frontend-design").behind, undefined, "at its pin, nothing to update");
+  assert.equal(row(h, "frontend-design").updateAvailable, undefined, "at its pin, nothing to update");
   installedAt(h, "anthropic-skills:frontend-design", OLD);
 
   const r = row(h, "frontend-design");
-  assert.deepEqual(r.behind, { have: OLD, pin });
-  assert.equal(row(h, "unslop").behind, undefined);
-  const listed = ok(cli(h, ["skills", "--behind"]));
+  assert.deepEqual(r.updateAvailable, { have: OLD, pin });
+  assert.equal(row(h, "unslop").updateAvailable, undefined);
+  const listed = ok(cli(h, ["skills", "--updates"]));
   assert.match(listed, /frontend-design {2}\[update available\]/);
-  assert.match(listed, new RegExp(`installed at ${OLD.slice(0, 12)}, pinned at ${pin.slice(0, 12)} \\(hashstack skill update ${r.id}\\)`));
+  assert.match(listed, new RegExp(`installed at ${OLD.slice(0, 12)}, tested version ${pin.slice(0, 12)} \\(hashstack skill update ${r.id}\\)`));
   assert.doesNotMatch(listed, /unslop/);
 
   clear(h);
@@ -81,7 +81,7 @@ test("a managed skill behind its pin is listed as behind and updates to the mani
   assert.deepEqual(npxCalls(h), [["-y", "skills@1.11.0", "add", treeUrl(repo, pin), "-g", "-s", "frontend-design", "-y"]], "exactly the pin, by commit");
   assert.equal(json(RECORD(h)).skills["anthropic-skills:frontend-design"].ref, pin);
   assert.equal(json(LOCK(h)).skills["frontend-design"].ref, pin);
-  assert.equal(row(h, "frontend-design").behind, undefined);
+  assert.equal(row(h, "frontend-design").updateAvailable, undefined);
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
 
   clear(h);
@@ -98,43 +98,43 @@ test("a failed update leaves the record at the old commit, so the skill still sh
   assert.equal(r.status, 1);
   assert.match(r.stderr, /skills add exited 1/);
   assert.equal(json(RECORD(h)).skills["anthropic-skills:frontend-design"].ref, OLD);
-  assert.deepEqual(row(h, "frontend-design").behind?.have, OLD);
+  assert.deepEqual(row(h, "frontend-design").updateAvailable?.have, OLD);
   assert.ok(existsSync(join(AGENTS(h, "frontend-design"), "SKILL.md")));
 });
 
-test("a parked managed skill updates its stored copy and stays parked; unparking later brings the new version back", () => {
+test("a disabled managed skill updates its stored copy and stays disabled; enabling later brings the new version back", () => {
   const h = home();
-  ok(cli(h, ["stack", "pick", "design", "open-design:design-brief", "--add", "--yes"]));
-  ok(cli(h, ["stack", "pick", "design", "open-design:design-brief", "--drop", "--yes"])); // parked: managed, nobody picks it
+  ok(cli(h, ["stack", "enable", "design", "open-design:design-brief", "--yes"]));
+  ok(cli(h, ["stack", "disable", "design", "open-design:design-brief", "--yes"])); // disabled: managed, nobody picks it
   const { repo, ref: pin } = pinOf("open-design");
   installedAt(h, "open-design:design-brief", OLD);
   const r = row(h, "design-brief");
-  assert.equal(r.state, "parked");
-  assert.deepEqual(r.behind, { have: OLD, pin });
+  assert.equal(r.state, "disabled");
+  assert.deepEqual(r.updateAvailable, { have: OLD, pin });
 
-  // A failed install while parked: it is parked again, at the old commit.
+  // A failed install while disabled: it is disabled again, at the old commit.
   let failed = cli(h, ["skill", "update", r.id, "--yes"], { HASHSTACK_FAKE_FAIL_REPO: "nexu-io/open-design" });
   assert.equal(failed.status, 1, failed.stdout);
-  assert.equal(row(h, "design-brief").state, "parked");
+  assert.equal(row(h, "design-brief").state, "disabled");
   assert.ok(!existsSync(AGENTS(h, "design-brief")));
   assert.equal(json(RECORD(h)).skills["open-design:design-brief"].ref, OLD);
 
   clear(h);
-  assert.match(ok(cli(h, ["skill", "update", r.id, "--yes"])), /updated open-design:design-brief to [0-9a-f]{12}; it stays parked/);
+  assert.match(ok(cli(h, ["skill", "update", r.id, "--yes"])), /updated open-design:design-brief to [0-9a-f]{12}; it stays disabled/);
   assert.deepEqual(npxCalls(h), [["-y", "skills@1.11.0", "add", treeUrl(repo, pin), "-g", "-s", "design-brief", "-y"]]);
   const after = row(h, "design-brief");
-  assert.equal(after.state, "parked");
-  assert.equal(after.behind, undefined);
+  assert.equal(after.state, "disabled");
+  assert.equal(after.updateAvailable, undefined);
   assert.ok(!existsSync(AGENTS(h, "design-brief")), "nothing left in place");
   assert.ok(!existsSync(join(h, ".claude", "skills", "design-brief")), "nor Claude's link");
   assert.equal(json(LOCK(h)).skills["design-brief"], undefined, "the lockfile entry stays out");
-  const meta = json(join(parkStore(h), r.id, "meta.json"));
-  assert.equal(meta.lockEntry.entry.ref, pin, "the parked entry is the new version's");
+  const meta = json(join(disabledStore(h), r.id, "meta.json"));
+  assert.equal(meta.lockEntry.entry.ref, pin, "the disabled entry is the new version's");
   assert.equal(meta.managed, "open-design:design-brief");
-  assert.ok(existsSync(join(parkStore(h), r.id, "files", "design-brief", "SKILL.md")));
+  assert.ok(existsSync(join(disabledStore(h), r.id, "files", "design-brief", "SKILL.md")));
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
 
-  ok(cli(h, ["stack", "pick", "design", "open-design:design-brief", "--add", "--yes"]));
+  ok(cli(h, ["stack", "enable", "design", "open-design:design-brief", "--yes"]));
   assert.equal(json(LOCK(h)).skills["design-brief"].ref, pin);
   assert.ok(existsSync(join(AGENTS(h, "design-brief"), "SKILL.md")));
   failed = cli(h, ["skill", "update", r.id, "--yes"]);
@@ -152,9 +152,9 @@ test("your own lock-tracked skill updates through skills update with its one nam
   const mine = row(h, "alpha-one");
   assert.equal(mine.owner.kind, "yours");
   assert.deepEqual(mine.tracked, { source: "fixture-org/alpha-skills" });
-  assert.equal(mine.behind, undefined, "hashstack can't know: it isn't pinned by hashstack");
+  assert.equal(mine.updateAvailable, undefined, "hashstack can't know: it isn't pinned by hashstack");
   assert.equal(row(h, "notes").tracked, undefined);
-  assert.match(ok(cli(h, ["skills"])), /from fixture-org\/alpha-skills, not pinned by hashstack/);
+  assert.match(ok(cli(h, ["skills"])), /from fixture-org\/alpha-skills, not held to a tested version by hashstack/);
 
   clear(h);
   const out = ok(cli(h, ["skill", "update", mine.id, "--yes"], {}, bin));
@@ -183,7 +183,7 @@ function pluginVersion(h: string, v: string, skills: string[]) {
 }
 const sha = (p: string) => createHash("sha256").update(readFileSync(p)).digest("hex");
 
-test("a plugin skill updates through claude plugin update; a skill of it that was parked and came back is parked again", () => {
+test("a plugin skill updates through claude plugin update; a skill of it that was disabled and came back is disabled again", () => {
   const h = home();
   mkdirSync(join(h, ".claude", "plugins"), { recursive: true });
   writeFileSync(join(h, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { [PLUGIN]: true } }, null, 2));
@@ -194,7 +194,7 @@ test("a plugin skill updates through claude plugin update; a skill of it that wa
   const before = guarded.map(sha);
 
   const alpha = idOf({ plugin: PLUGIN, skill: "alpha" });
-  ok(cli(h, ["park", alpha, "--yes"]));
+  ok(cli(h, ["disable", alpha, "--yes"]));
   assert.match(ok(cli(h, ["skills"])), /beta\n {8}plugin fixture-plugin@fixture-mkt 1\.0\.0/, "the row shows Claude's version");
 
   // Up to date: Claude says so, nothing moves.
@@ -207,12 +207,12 @@ test("a plugin skill updates through claude plugin update; a skill of it that wa
   writeFileSync(join(h, ".claude", "fake-plugin-next.json"), JSON.stringify({ [PLUGIN]: { version: "2.0.0", installPath: "$HOME/.claude/plugins/cache/fixture-mkt/fixture-plugin/2.0.0" } }));
   clear(h);
   const out = ok(cli(h, ["skill", "update", beta, "--yes"]));
-  assert.match(out, /parked {2}alpha again: the update brought it back/);
+  assert.match(out, /disabled alpha again: the update re-enabled it/);
   assert.match(out, /updated fixture-plugin@fixture-mkt 1\.0\.0 -> 2\.0\.0/);
   assert.deepEqual(calls(h).filter((a) => a[1] === "plugin" && a[2] !== "list"), [["claude", "plugin", "update", PLUGIN]], "Claude's own update, without -y");
-  assert.ok(!existsSync(join(cache(h, "2.0.0"), "skills", "alpha")), "alpha stays parked");
-  assert.equal(json(join(parkStore(h), alpha, "meta.json")).plugin.version, "2.0.0", "the stored copy is the new version's");
-  assert.equal(row(h, "alpha").state, "parked");
+  assert.ok(!existsSync(join(cache(h, "2.0.0"), "skills", "alpha")), "alpha stays disabled");
+  assert.equal(json(join(disabledStore(h), alpha, "meta.json")).plugin.version, "2.0.0", "the stored copy is the new version's");
+  assert.equal(row(h, "alpha").state, "disabled");
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
   assert.deepEqual(guarded.map(sha), before, "Claude's settings and plugin list are never written");
 });
@@ -224,52 +224,52 @@ test("hashstack update counts the skills behind their pin and updates none of th
   installedAt(h, "unslop:unslop", OLD);
   clear(h);
   const out = ok(cli(h, ["update"])); // no --yes: no pull, no apply; the count is read-only
-  assert.match(out, /2 skills are behind the manifest's pin: hashstack skills --behind lists them, hashstack skill update <id> updates one/);
+  assert.match(out, /2 skills have updates available: hashstack skills --updates lists them, hashstack skill update <id> updates one/);
   assert.deepEqual(npxCalls(h), []);
   assert.equal(json(RECORD(h)).skills["unslop:unslop"].ref, OLD);
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
 });
 
-test("two picks that share a folder: update moves the one in place, and its parked partner keeps its own record", () => {
+test("two picks that share a folder: update moves the one in place, and its disabled partner keeps its own record", () => {
   const h = home();
   ok(cli(h, ["sources", "open-design", "--all"]));
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
-  ok(cli(h, ["stack", "pick", "design", "open-design:frontend-design", "--add", "--yes"])); // Anthropic's is parked in the folder's slot
+  ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "--yes"])); // Anthropic's is disabled in the folder's slot
   installedAt(h, "open-design:frontend-design", OLD);
   installedAt(h, "anthropic-skills:frontend-design", OLD);
   const { repo, ref: pin } = pinOf("open-design");
-  const live = rows(h).filter((r) => r.dir === "frontend-design" && r.state !== "parked");
+  const live = rows(h).filter((r) => r.dir === "frontend-design" && r.state !== "disabled");
   assert.equal(live.length, 1);
-  assert.deepEqual(live[0].behind, { have: OLD, pin }, "the row is the pick in place");
+  assert.deepEqual(live[0].updateAvailable, { have: OLD, pin }, "the row is the pick in place");
 
   clear(h);
   assert.match(ok(cli(h, ["skill", "update", live[0].id, "--yes"])), /updated open-design:frontend-design/);
   assert.deepEqual(npxCalls(h), [["-y", "skills@1.11.0", "add", treeUrl(repo, pin), "-g", "-s", "frontend-design", "-y"]]);
   const record = json(RECORD(h)).skills;
   assert.equal(record["open-design:frontend-design"].ref, pin);
-  assert.equal(record["anthropic-skills:frontend-design"].ref, OLD, "the parked partner isn't touched");
+  assert.equal(record["anthropic-skills:frontend-design"].ref, OLD, "the disabled partner isn't touched");
   assert.equal(json(LOCK(h)).skills["frontend-design"].source, "nexu-io/open-design");
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
 });
 
 test("a connector's skill updates to the connector's pin", () => {
   const h = home();
-  ok(cli(h, ["connect", "android-agent-lab", "--yes"]));
+  ok(cli(h, ["connector", "on", "android-agent-lab", "--yes"]));
   const record = json(RECORD(h)).skills;
   const ref = Object.keys(record).find((r) => r.startsWith("android-agent-lab:"))!;
   installedAt(h, ref, OLD);
-  const r = rows(h).find((x) => x.owner.kind === "connector" && x.behind)!;
-  assert.equal(r.behind?.have, OLD);
+  const r = rows(h).find((x) => x.owner.kind === "connector" && x.updateAvailable)!;
+  assert.equal(r.updateAvailable?.have, OLD);
   clear(h);
   ok(cli(h, ["skill", "update", r.id, "--yes"]));
   const [call] = npxCalls(h);
-  assert.equal(call[3], treeUrl(record[ref].repo, r.behind!.pin));
+  assert.equal(call[3], treeUrl(record[ref].repo, r.updateAvailable!.pin));
   assert.equal(call[2], "add");
-  assert.equal(json(RECORD(h)).skills[ref].ref, r.behind!.pin);
+  assert.equal(json(RECORD(h)).skills[ref].ref, r.updateAvailable!.pin);
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
 });
 
-test("a project's copy of a skill that is also installed globally: update and parked update touch only the project's copy, never the global one", () => {
+test("a project's copy of a skill that is also installed globally: update and disabled update touch only the project's copy, never the global one", () => {
   const h = home();
   const project = realpathSync(mkdtempSync(join(tmpdir(), "hs-project-")));
   ok(cli(h, ["stack", "set", "scraping", "scrapling", "--yes"]));
@@ -279,17 +279,17 @@ test("a project's copy of a skill that is also installed globally: update and pa
   const before = json(RECORD(h)).skills["scrapling:scrapling-official"];
   const id = idOf({ project, root: "agents", name: "scrapling-official" });
 
-  ok(cli(h, ["park", id, "--yes"]));
+  ok(cli(h, ["disable", id, "--yes"]));
   clear(h);
-  const parked = cli(h, ["skill", "update", id, "--yes"]);
-  assert.equal(parked.status, 1, parked.stdout + parked.stderr);
-  assert.match(parked.stderr, /in a project folder; hashstack updates only global skills/);
+  const disabled = cli(h, ["skill", "update", id, "--yes"]);
+  assert.equal(disabled.status, 1, disabled.stdout + disabled.stderr);
+  assert.match(disabled.stderr, /in a project folder; hashstack updates only global skills/);
   assert.deepEqual(npxCalls(h), [], "nothing was installed");
-  assert.ok(existsSync(join(globalCopy, "SKILL.md")), "the global copy was parked or replaced");
+  assert.ok(existsSync(join(globalCopy, "SKILL.md")), "the global copy was disabled or replaced");
   assert.deepEqual(json(RECORD(h)).skills["scrapling:scrapling-official"], before, "the global record moved");
-  assert.ok(!existsSync(join(project, ".agents", "skills", "scrapling-official")), "the project's copy stays parked");
+  assert.ok(!existsSync(join(project, ".agents", "skills", "scrapling-official")), "the project's copy stays disabled");
 
-  ok(cli(h, ["unpark", id, "--yes"]));
+  ok(cli(h, ["enable", id, "--yes"]));
   clear(h);
   const live = cli(h, ["skill", "update", id, "--yes"]);
   assert.match(live.stderr, /in a project folder; hashstack updates only global skills/);

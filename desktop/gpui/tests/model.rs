@@ -1,4 +1,5 @@
 use hashstack_desktop::model::{self, Kind, LayerKind};
+use hashstack_desktop::words;
 
 // The goldens the CLI generates (tests/panel-contract.test.ts): the model reads what `status --json` really prints.
 const FIXTURE: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/status.json");
@@ -20,7 +21,7 @@ fn parses_status_json() {
     assert_eq!(design.recommended, Some(("frontend-design-unslop".into(), "frontend-design + unslop".into())));
     assert_eq!(design.skills, [("frontend-design".to_string(), true), ("unslop".to_string(), true)]);
     let coding = s.categories.iter().find(|c| c.name == "coding").unwrap();
-    assert_eq!(coding.mode, "Custom");
+    assert_eq!(coding.mode, "Your own mix");
     assert_eq!(coding.skills.len(), 2);
     let hardware = s.categories.iter().find(|c| c.name == "hardware").unwrap();
     assert!(!hardware.on && hardware.mode == "Off");
@@ -29,7 +30,7 @@ fn parses_status_json() {
     assert!(!s.connectors.iter().find(|c| c.name == "themespace").unwrap().installs_something, "themespace is manual-only");
     assert!(s.core_bytes > 0);
     let claude = s.agents.iter().find(|a| a.name == "claude").unwrap();
-    assert!(claude.found && claude.rules_ok, "populated wired Claude's rules");
+    assert!(claude.found && claude.rules_ok, "populated set up Claude's rules");
 }
 
 #[test]
@@ -83,9 +84,16 @@ fn words_and_commands_match_the_web_panel() {
     assert_eq!(model::state_label(&get("release")), "Coming soon");
     let themespace = get("themespace");
     assert_eq!(model::verb(&themespace), Some("Mark as connected"));
-    assert_eq!(model::command(&themespace), ["connect", "themespace", "--yes"]);
-    assert_eq!(model::state_label(&get("android-agent-lab")), "Connected");
-    assert_eq!(model::command(&get("android-agent-lab")), ["disconnect", "android-agent-lab", "--yes"]);
+    assert_eq!(model::command(&themespace), ["connector", "on", "themespace", "--yes"]);
+    assert_eq!(model::verb(&get("android-agent-lab")), Some("Turn off"));
+    assert_eq!(model::state_label(&get("android-agent-lab")), "On");
+    assert_eq!(model::command(&get("android-agent-lab")), ["connector", "off", "android-agent-lab", "--yes"]);
+    // Labels come from the generated words (src/words.ts), not hand-kept strings.
+    assert_eq!(model::agent_label("gemini"), words::agent("gemini").unwrap());
+    assert_eq!(model::agent_label("agy"), "Antigravity");
+    assert_eq!(model::rules_label("setUp"), words::rules("setUp").unwrap());
+    assert_eq!(model::rules_label("projectLevel"), "Rules live in each project");
+    assert!(!model::confirm_text(&design).contains("parked"), "{}", model::confirm_text(&design));
 }
 
 #[test]

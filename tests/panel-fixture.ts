@@ -78,8 +78,8 @@ const BUILD: Record<Scenario, () => Built> = {
   fresh: () => fresh(),
 
   /**
-   * A set-up machine: Design on its recommended preset, Coding on Custom
-   * picks, a connector connected, rules wired, your own skills (one twice,
+   * A set-up machine: Design on its recommended preset, Coding on your own mix
+   * picks, a connector connected, rules set up, your own skills (one twice,
    * one deleted), an empty project folder listed, and two Claude plugins,
    * one read from its marketplace folder.
    */
@@ -92,13 +92,13 @@ const BUILD: Record<Scenario, () => Built> = {
     skill(join(home, ".claude", "skills", "sql-review"), "sql-review", "Review SQL migrations for locking.");
     skill(join(home, ".claude", "skills", "old-notes"), "old-notes", "Notes nobody reads any more.");
     mkdirSync(join(home, "work", "demo"), { recursive: true });
-    run(b, ["rewire", "--yes"]);
+    run(b, ["rules", "refresh", "--yes"]);
     run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"]);
-    run(b, ["stack", "pick", "coding", "dzhng-skills:write-spec", "dzhng-skills:review", "--add", "--yes"]);
-    run(b, ["connect", "android-agent-lab", "--yes"]);
+    run(b, ["stack", "enable", "coding", "dzhng-skills:write-spec", "dzhng-skills:review", "--yes"]);
+    run(b, ["connector", "on", "android-agent-lab", "--yes"]);
     run(b, ["projects", "add", join(home, "work", "demo"), "--yes"]);
     const rows: { id: string; name: string }[] = JSON.parse(run(b, ["skills", "--json"]).stdout);
-    run(b, ["delete", rows.find((r) => r.name === "old-notes")!.id, "--yes"]);
+    run(b, ["remove", rows.find((r) => r.name === "old-notes")!.id, "--yes"]);
     return b;
   },
 
@@ -117,7 +117,7 @@ const BUILD: Record<Scenario, () => Built> = {
     skill(join(home, ".agents", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.");
     run(b, ["sources", "open-design", "--all"]);
     run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"]);
-    run(b, ["stack", "pick", "coding", "open-design:frontend-design", "--add", "--yes"]);
+    run(b, ["stack", "enable", "coding", "open-design:frontend-design", "--yes"]);
     return b;
   },
 
@@ -141,7 +141,7 @@ const BUILD: Record<Scenario, () => Built> = {
   /**
    * What hashstack won't touch: Claude's skills folder is a link into your
    * dotfiles, and `claude` isn't on PATH, so every plugin's state is unknown
-   * and none of their skills can be parked.
+   * and none of their skills can be disabled.
    */
   protected: () => {
     const b = fresh(false);
@@ -171,8 +171,8 @@ function commands(scenario: Scenario): Record<string, string[]> {
   if (scenario === "populated") {
     Object.assign(all, {
       "steps-set-design-off": ["stack", "set", "design", "off", "--dry-run", "--json"],
-      "steps-pick-coding": ["stack", "pick", "coding", "dzhng-skills:review", "--drop", "--dry-run", "--json"],
-      "steps-disconnect": ["disconnect", "android-agent-lab", "--dry-run", "--json"],
+      "steps-pick-coding": ["stack", "disable", "coding", "dzhng-skills:review", "--dry-run", "--json"],
+      "steps-disconnect": ["connector", "off", "android-agent-lab", "--dry-run", "--json"],
       "steps-profile-use": ["profile", "use", "minimal", "--dry-run", "--json"],
       "steps-try": ["try", "scraping", "scrapling", "--project", "~/work/demo", "--dry-run", "--json"],
     });

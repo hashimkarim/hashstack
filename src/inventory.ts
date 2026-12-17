@@ -1,25 +1,25 @@
 /**
  * What is on disk: every skill any agent can see, with its owner, readers,
- * token cost, duplicates and state. Read-only: no writes, no spawns, and the
- * park store is never scanned (parked skills arrive as keys). Shapes:
+ * token cost, skills installed twice or similar, and state. Read-only: no writes, no spawns, and the
+ * disabled store is never scanned (disabled skills arrive as keys). Shapes:
  * specs/done/stack/data.md.
  */
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import type { SkillRef } from "./manifest.ts";
-import type { AgentId, Confidence, Owner, ParkKey, ReaderRoot, Scope, SkillRow } from "./contract.ts";
+import type { AgentName, Confidence, Owner, DisableKey, ReaderRoot, Scope, SkillRow } from "./contract.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS, USER_ROOTS } from "./readers.ts";
 
 export type InstallRecordView = Record<SkillRef, { dir: string; scope: Scope; ref?: string }>;
-/** Where a park in the store stands; park.ts parkStatus() says which. */
-export type ParkStatus = "parked" | "unfinished" | "back" | "both" | "empty" | "swapping";
+/** Where a disabled entry stands; disable.ts disabledStatus() says which. */
+export type DisabledStatus = "disabled" | "unfinished" | "back" | "both" | "empty" | "swapping";
 /**
  * A record from `claude plugin list --json` (tests/fixtures/stack/plugin-list.json).
  * `enabled` is "unknown" when it was read from installed_plugins.json because `claude` couldn't answer.
  */
 export type PluginRecord = { id: string; version: string; enabled: boolean | "unknown"; installPath: string; readFromFolder?: string };
-/** A skill inside a plugin. `path` is its folder; `unit` is what park moves: that folder, or only its SKILL.md when the folder is the plugin's root or a path its manifest declares. */
+/** A skill inside a plugin. `path` is its folder; `unit` is what disable moves: that folder, or only its SKILL.md when the folder is the plugin's root or a path its manifest declares. */
 export type PluginSkill = { skill: string; path: string; unit: string };
 /** Read-only view of Claude's installed plugins; plugins.ts implements it. */
 export interface PluginPort {
@@ -35,7 +35,7 @@ export type ScanOptions = {
   selected?: Record<SkillRef, string>;
   /** Refs of connected connectors, mapped to the connector. */
   connected?: Record<SkillRef, string>;
-  parked?: ParkKey[];
+  disabled?: DisableKey[];
   plugins?: PluginPort;
   /** The commit each offered ref is pinned at now (manifest and connectors). */
   pins?: Record<SkillRef, string>;
@@ -43,13 +43,13 @@ export type ScanOptions = {
   tracked?: Record<string, string>;
 };
 
-/** A skill's stable id, and its park id: holds no home path, so it is the same across temp HOMEs. */
-export function idOf(key: ParkKey): string {
+/** A skill's stable id, and its disabled id: holds no home path, so it is the same across temp HOMEs. */
+export function idOf(key: DisableKey): string {
   return createHash("sha256").update(JSON.stringify(key, Object.keys(key).sort())).digest("hex").slice(0, 12);
 }
 
-/** The key that parks this row. */
-export function keyOf(row: Pick<SkillRow, "where" | "owner" | "dir">): ParkKey {
+/** The key that disables this row. */
+export function keyOf(row: Pick<SkillRow, "where" | "owner" | "dir">): DisableKey {
   if (row.where.root === "plugin") return { plugin: row.owner.kind === "plugin" ? row.owner.plugin : "", skill: row.dir };
   const { scope, root } = row.where;
   return scope === "global" ? { root, name: row.dir } : { project: scope.project, root, name: row.dir };
@@ -123,19 +123,19 @@ export function skillDirs(record: Pick<PluginRecord, "id" | "installPath" | "rea
 const STRENGTH: Record<Confidence, number> = { probed: 3, documented: 2, unconfirmed: 1 };
 
 function readersOf(entries: Entry[]): SkillRow["readers"] {
-  const best = new Map<AgentId, Confidence>();
+  const best = new Map<AgentName, Confidence>();
   for (const e of entries) {
-    for (const [agent, reads] of Object.entries(READERS) as [AgentId, (typeof READERS)[AgentId]][]) {
+    for (const [agent, reads] of Object.entries(READERS) as [AgentName, NonNullable<(typeof READERS)[AgentName]>][]) {
       const c = e.root === "plugin" ? reads.plugins : (e.scope === "global" ? reads.user : reads.project)[e.root];
       if (c && (!best.has(agent) || STRENGTH[c] > STRENGTH[best.get(agent)!])) best.set(agent, c);
     }
   }
-  return (Object.keys(READERS) as AgentId[]).filter((a) => best.has(a)).map((agent) => ({ agent, confidence: best.get(agent)! }));
+  return (Object.keys(READERS) as AgentName[]).filter((a) => best.has(a)).map((agent) => ({ agent, confidence: best.get(agent)! }));
 }
 
 export const sameScope = (a: Scope, b: Scope) => (a === "global" || b === "global" ? a === b : a.project === b.project);
 
-/** Every skill any agent can see under `home`, plus thin rows for parked keys. */
+/** Every skill any agent can see under `home`, plus thin rows for disabled keys. */
 export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
   const groups = new Map<string, Group>();
   const add = (identity: string, file: string | undefined, entry: Entry, plugin?: string, skill?: string) => {
@@ -187,19 +187,19 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
     const ref = hit[0];
     const category = opts.selected?.[ref];
     const connector = opts.connected?.[ref];
-    return category ? { kind: "category", category, ref } : connector ? { kind: "connector", connector } : { kind: "managed-unselected", ref };
+    return category ? { kind: "category", category, ref } : connector ? { kind: "connector", connector } : { kind: "notChosen", ref };
   };
-  /** behind for a managed skill whose pin moved; tracked for your own skill the global lockfile names a source for. */
+  /** updateAvailable for a managed skill whose pin moved; tracked for your own skill the global lockfile names a source for. */
   const updates = (row: SkillRow) => {
     const hit = recordOf(row.dir, row.where);
     const pin = hit && opts.pins?.[hit[0]];
-    if (hit && pin && hit[1].ref && hit[1].ref !== pin) row.behind = { have: hit[1].ref, pin };
+    if (hit && pin && hit[1].ref && hit[1].ref !== pin) row.updateAvailable = { have: hit[1].ref, pin };
     const source = opts.tracked?.[row.dir];
-    if (row.owner.kind === "yours" && row.where.root === CLI_ROOT && !row.where.link && row.where.scope === "global" && row.state !== "parked" && source) row.tracked = { source };
+    if (row.owner.kind === "yours" && row.where.root === CLI_ROOT && !row.where.link && row.where.scope === "global" && row.state !== "disabled" && source) row.tracked = { source };
   };
 
   const rows: SkillRow[] = [];
-  const byKey = new Map<string, SkillRow>(); // every entry's key, so a parked key matches a link to the skill too
+  const byKey = new Map<string, SkillRow>(); // every entry's key, so a disabled key matches a link to the skill too
   for (const g of groups.values()) {
     const where = g.entries.find((e) => !e.link) ?? g.entries[0];
     const dir = g.skill ?? basename(where.path);
@@ -210,8 +210,8 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
       bytes, tokens: tokensOf(bytes),
       where, owner: ownerOf(dir, where, g.plugin),
       readers: g.file ? readersOf(g.entries) : [],
-      state: g.file ? "active" : "missing",
-      duplicates: [], near: [],
+      state: g.file ? "enabled" : "missing",
+      installedTwice: [], similar: [],
     };
     row.id = idOf(keyOf(row));
     updates(row);
@@ -219,10 +219,10 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
     for (const e of g.entries) byKey.set(idOf(keyOf({ where: e, owner: row.owner, dir: g.skill ?? basename(e.path) })), row);
   }
 
-  for (const key of opts.parked ?? []) {
+  for (const key of opts.disabled ?? []) {
     const id = idOf(key);
     const back = byKey.get(id);
-    if (back) { back.state = "drifted"; continue; } // it came back (a plugin update, `skills update`); apply re-parks it
+    if (back) { back.state = "reenabled"; continue; } // it came back (a plugin update, `skills update`); apply disables it again
     const plugin = "plugin" in key;
     const dir = plugin ? key.skill : key.name;
     const scope: Scope = "project" in key ? { project: key.project } : "global";
@@ -231,16 +231,16 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
     const row: SkillRow = {
       id, name: dir, dir, description: "", bytes: 0, tokens: 0,
       where, owner: ownerOf(dir, where, plugin ? key.plugin : undefined),
-      readers: [], state: "parked", duplicates: [], near: [],
+      readers: [], state: "disabled", installedTwice: [], similar: [],
     };
     updates(row);
     rows.push(row);
   }
 
-  for (const r of rows) r.duplicates = rows.filter((o) => o !== r && o.name === r.name).map((o) => o.id);
-  for (const [a, b, score] of nearPairs(rows)) {
-    a.near.push({ id: b.id, score });
-    b.near.push({ id: a.id, score });
+  for (const r of rows) r.installedTwice = rows.filter((o) => o !== r && o.name === r.name).map((o) => o.id);
+  for (const [a, b, score] of similarPairs(rows)) {
+    a.similar.push({ id: b.id, score });
+    b.similar.push({ id: a.id, score });
   }
   return rows;
 }
@@ -252,11 +252,11 @@ function shingles(text: string): Set<string> {
   return new Set(words.slice(1).map((w, i) => `${words[i]} ${w}`));
 }
 
-/** Jaccard similarity of description shingles at or above this flags a near-duplicate. */
-const NEAR = 0.5;
+/** Jaccard similarity of description shingles at or above this flags two skills as similar. */
+const SIMILAR = 0.5;
 
 /** Differently named rows whose descriptions say nearly the same thing. Advisory only. */
-function nearPairs(rows: SkillRow[]): [SkillRow, SkillRow, number][] {
+function similarPairs(rows: SkillRow[]): [SkillRow, SkillRow, number][] {
   const sets = rows.map((r) => shingles(r.description));
   const out: [SkillRow, SkillRow, number][] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -265,7 +265,7 @@ function nearPairs(rows: SkillRow[]): [SkillRow, SkillRow, number][] {
       let shared = 0;
       for (const s of sets[i]) if (sets[j].has(s)) shared++;
       const score = shared / (sets[i].size + sets[j].size - shared);
-      if (score >= NEAR) out.push([rows[i], rows[j], Math.round(score * 100) / 100]);
+      if (score >= SIMILAR) out.push([rows[i], rows[j], Math.round(score * 100) / 100]);
     }
   }
   return out;
@@ -273,14 +273,14 @@ function nearPairs(rows: SkillRow[]): [SkillRow, SkillRow, number][] {
 
 /**
  * What loads into every session: one entry per skill folder name, first in
- * scan order (Claude's folder before .agents), active rows only. Parked and
+ * scan order (Claude's folder before .agents), enabled rows only. Disabled and
  * missing rows cost nothing.
  */
 export function tokenBill(rows: SkillRow[]): { name: string; bytes: number; owner: Owner }[] {
   const seen = new Set<string>();
   const bill: { name: string; bytes: number; owner: Owner }[] = [];
   for (const r of rows) {
-    if ((r.state !== "active" && r.state !== "drifted") || seen.has(r.dir)) continue;
+    if ((r.state !== "enabled" && r.state !== "reenabled") || seen.has(r.dir)) continue;
     seen.add(r.dir);
     bill.push({ name: r.dir, bytes: r.bytes, owner: r.owner });
   }

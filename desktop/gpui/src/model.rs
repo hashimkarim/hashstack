@@ -2,6 +2,7 @@
 //! which already names each category's mode and groups the token bill. No UI
 //! code here, so all of it is covered by `cargo test`.
 
+use crate::words;
 use serde_json::Value;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -9,7 +10,7 @@ pub struct Agent {
     pub name: String,
     pub found: bool,
     pub rules: Option<String>,
-    /// The rules need nothing (the CLI's `rulesOk`): wired, or read per project.
+    /// The rules need nothing (the CLI's `rulesOk`): set up, or read per project.
     pub rules_ok: bool,
 }
 
@@ -27,7 +28,7 @@ pub struct Entry {
     pub description: String,
     pub coming_soon: bool,
     pub on: bool,
-    /// A category's current choice as the CLI names it (`modeTitle`): a preset's title, "Custom" or "Off".
+    /// A category's current choice as the CLI names it (`modeTitle`): a preset's title, "Your own mix" or "Off".
     pub mode: String,
     /// A category's recommended preset (id, title): what its switch turns on.
     pub recommended: Option<(String, String)>,
@@ -58,7 +59,7 @@ fn list(v: &Value) -> impl Iterator<Item = &Value> {
 
 /// Skills of a source that `wanted` keeps, as (folder, installed).
 fn skills_of(source: &Value, wanted: impl Fn(&Value) -> bool) -> Vec<(String, bool)> {
-    list(&source["skills"]).filter(|sk| wanted(sk)).map(|sk| (s(&sk["dir"]), sk["state"] == "installed")).collect()
+    list(&source["skills"]).filter(|sk| wanted(sk)).map(|sk| (s(&sk["dir"]), sk["state"] == "enabled")).collect()
 }
 
 fn categories(v: &Value) -> Vec<Entry> {
@@ -93,7 +94,7 @@ fn connectors(v: &Value) -> Vec<Entry> {
                 description: s(&c["description"]),
                 coming_soon: false,
                 on,
-                mode: if on { "Connected" } else { "Off" }.to_owned(),
+                mode: if on { "On" } else { "Off" }.to_owned(),
                 recommended: None,
                 installs_something: c["source"]["kind"] != "manual",
                 skills: skills_of(&c["source"], |_| true),
@@ -176,23 +177,11 @@ pub fn thousands(n: u64) -> String {
 }
 
 pub fn agent_label(name: &str) -> &str {
-    match name {
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        "gemini" => "Gemini CLI",
-        "cursor" => "Cursor",
-        other => other,
-    }
+    words::agent(name).unwrap_or(name)
 }
 
 pub fn rules_label(rules: &str) -> &str {
-    match rules {
-        "wired" => "rules wired",
-        "not wired" => "rules not wired",
-        "missing" => "no rules file",
-        "project-level" => "project rules only",
-        other => other,
-    }
+    words::rules(rules).unwrap_or(rules)
 }
 
 /// The button text for an entry, matching the web panel's words; None when there is nothing to switch.
@@ -201,8 +190,8 @@ pub fn verb(e: &Entry) -> Option<&'static str> {
         (Kind::Category, _, _) if e.coming_soon || e.recommended.is_none() => None,
         (Kind::Category, true, _) => Some("Turn off"),
         (Kind::Category, false, _) => Some("Turn on"),
-        (Kind::Connector, true, _) => Some("Disconnect"),
-        (Kind::Connector, false, true) => Some("Connect"),
+        (Kind::Connector, true, _) => Some("Turn off"),
+        (Kind::Connector, false, true) => Some("Turn on"),
         (Kind::Connector, false, false) => Some("Mark as connected"),
     }
 }
@@ -220,18 +209,18 @@ pub fn command(e: &Entry) -> Vec<String> {
             let preset = e.recommended.as_ref().map(|(id, _)| id.clone()).unwrap_or_default();
             vec!["stack".into(), "set".into(), e.name.clone(), preset, "--yes".into()]
         }
-        (Kind::Connector, false) => vec!["connect".into(), e.name.clone(), "--yes".into()],
-        (Kind::Connector, true) => vec!["disconnect".into(), e.name.clone(), "--yes".into()],
+        (Kind::Connector, false) => vec!["connector".into(), "on".into(), e.name.clone(), "--yes".into()],
+        (Kind::Connector, true) => vec!["connector".into(), "off".into(), e.name.clone(), "--yes".into()],
     }
 }
 
 /// What confirming will do, in the same words as the web panel's dialog.
 pub fn confirm_text(e: &Entry) -> String {
     match (e.kind, e.on, e.installs_something) {
-        (_, true, true) => "Its skills are parked: moved where no agent reads them, so turning it on again is instant and works offline.".into(),
+        (_, true, true) => "Its skills are disabled: moved where no agent reads them, so turning it on again is instant and works offline.".into(),
         (_, true, false) => "This removes it from your hashstack config. Undo its steps the way you did them.".into(),
         (Kind::Category, false, _) => format!(
-            "Installs the recommended preset, {}, into ~/.agents/skills, for every agent. Other presets and single skills are in the web panel.",
+            "Installs the recommended choice, {}, into ~/.agents/skills, for every agent. Other choices and single skills are in the web panel.",
             e.recommended.as_ref().map(|(_, t)| t.as_str()).unwrap_or_default()
         ),
         (Kind::Connector, false, true) => format!("Installs {} skills into ~/.agents/skills, for every agent.", e.skills.len()),

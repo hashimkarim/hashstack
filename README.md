@@ -15,7 +15,7 @@
 <sub>Banner and badges are generated — edit `BADGES` in [scripts/badges.ts](scripts/badges.ts) and rerun when a fact changes.</sub>
 
 A curated starting point for working with AI coding agents (Claude Code,
-Codex, Gemini CLI) — one short rulebook that loads everywhere, plus skills
+Codex, Gemini) — one short rulebook that loads everywhere, plus skills
 chosen by category for what you actually do. Keep it as-is, or customize it
 in an overlay that updates never touch.
 
@@ -33,13 +33,13 @@ bet:
 2. **Skills by category, off until you choose.** The categories are
    listed under [Categories & credits](#categories--credits). In each one
    pick a curated preset, tick single skills, or leave it off; a skill you
-   turn off is parked, not deleted. `hashstack status` shows the token
-   cost of what's on.
+   turn off is disabled, not deleted. `hashstack status` shows what's
+   loaded into every session.
 3. **Install, never fork.** Third-party suites are installed from their
    upstream repos, with credit — pinned to a reviewed commit and limited to
    the curated skills, not the whole repo. Updates arrive when the curated
    manifest moves its pins; a weekly CI check reports how far each pin has
-   drifted and flags curated skills renamed upstream. Nothing is vendored.
+   fallen behind and flags curated skills renamed upstream. Nothing is vendored.
 4. **Your overlay survives updates.** Personal rules and overrides live in
    `~/.config/hashstack/overlay/`, never inside this repo.
 
@@ -60,7 +60,7 @@ directly and imports the core from the checkout, so `git pull` updates it.
 An installed package can move (the npx cache does), so it copies the core to
 `~/.config/hashstack/core/` and agents import that copy instead.
 
-`init` detects your agents, wires the core rules in (with your confirmation),
+`init` detects your agents, sets up hashstack's rules (with your confirmation),
 asks what you work on, and sets each matching category to its recommended
 preset. Nothing installs without a yes.
 
@@ -74,29 +74,29 @@ with `--yes` once they agree. Offer them two ways:
 **In the chat (CLI).**
 
 1. Clone the repo as above, then run `node src/cli.ts status --json`. It is
-   read-only. `agents` shows which agents were found and whether their rule
-   files are wired. `stack.categories` lists each category with its
+   read-only. `agents` shows which agents were found and whether their rules
+   are set up. `stack.categories` lists each category with its
    `question`, `description`, its `presets` (one is `recommended`) and the
    skills each source offers.
 2. Ask the user each category's `question` in your own words, and say which
    preset you'd pick. Tell them which rule files will get one line importing
    the core (one per detected agent, e.g. `~/.claude/CLAUDE.md`). Skip
    categories marked `comingSoon`.
-3. With their go-ahead, run `node src/cli.ts rewire --yes` to wire the core,
+3. With their go-ahead, run `node src/cli.ts rules refresh --yes` to set up the rules,
    then `node src/cli.ts stack set <category> <preset> --yes` for each
    category they chose. Run each `stack set` with `--dry-run` first to see
-   its steps without changing anything (`rewire` has no dry run).
+   its steps without changing anything (`rules refresh` has no dry run).
 4. `stack set` installs the preset's skills itself, through the pinned
    `npx skills add -g`. A preset that names a `manual` source only prints its
    steps. Show those steps to the user, and run them yourself only if they
    ask you to.
-5. Finish with `node src/cli.ts status` and show them the context bill.
+5. Finish with `node src/cli.ts status` and show them what's loaded into every session.
 
 **In a window (GUI).** Run `node src/cli.ts ui` as a background process. It
 opens the control panel in their browser and prints its address, a
 `http://127.0.0.1:<port>/#t=<token>` URL. Give them that URL in case no
 browser opened; on a remote machine use `--no-open` and forward the port.
-They pick categories and connectors themselves. Stop the process when
+They pick categories and connected apps themselves. Stop the process when
 they're done. The token is only valid for that run, so don't save it.
 
 Either way: don't run `init --yes`, which says yes to every category. Don't
@@ -109,25 +109,25 @@ Run `hashstack` with no command for every flag.
 
 | Command | Does |
 |---|---|
-| `init` | Detect agents, wire core rules, ask what you work on, set matching categories to their recommended presets |
-| `status` / `doctor` | Agents, each category's choice, your context bill, health (read-only) |
-| `skills` | Every skill any agent can see: who reads it, who owns it, what it costs, its duplicates ([below](#the-skill-list)) |
+| `init` | Detect agents, set up hashstack's rules, ask what you work on, set matching categories to their recommended presets |
+| `status` / `health` | Agents, each category's choice, what's loaded into every session, health (read-only) |
+| `skills` | Every skill any agent can see: who reads it, who owns it, what it costs, whether it's installed twice ([below](#the-skill-list)) |
 | `skill update` | Update one skill ([below](#updating-skills)) |
 | `projects` | The project folders whose skills are listed too |
 | `stack` | Choose skills by category, then make the disk match ([below](#categories-and-presets)) |
 | `sources` | Each source's curated skills, or everything it has at its pin ([below](#everything-upstream-compare-and-try)) |
 | `compare` | A category's presets side by side, with when each was last reviewed (read-only) |
 | `try` | Install a preset or a mix into one project only; your global setup is untouched |
-| `connectors`, `connect`, `disconnect` | Optional apps that plug into your agents ([below](#connectors)) |
+| `connector` | List connected apps, or turn one on or off ([below](#connected-apps)) |
 | `deploy` | Your deploy targets and where their secrets live ([below](#deploy-targets)) |
-| `update` | Pull hashstack, refresh rule files, apply your categories and connectors, count skills behind their pin |
-| `rewire` | Refresh rule files after editing your overlay, optionally for agents not installed yet |
-| `backup`, `restore` | Back up your agents' rule and settings files; `restore` puts back a backup or a deleted skill |
-| `park`, `unpark`, `delete` | Turn a skill off without losing it, bring it back, or delete it with a backup first ([below](#parking-and-deleting-skills)) |
-| `plugin` | List Claude's plugins and turn one on or off ([below](#skills-inside-claude-plugins)) |
+| `update` | Pull hashstack, refresh rule files, apply your categories and connected apps, count skills with an update available |
+| `rules refresh`, `rules setup` | Refresh rule files after editing your personal rules; `setup` also writes them for agents not installed yet |
+| `backup`, `restore` | Back up your agents' rule and settings files; `restore` puts back a backup or a removed skill |
+| `disable`, `enable`, `remove` | Turn a skill off without losing it, bring it back, or remove it with a backup first ([below](#disabling-and-removing-skills)) |
+| `plugin` | List Claude's plugins and enable or disable one ([below](#skills-inside-claude-plugins)) |
 | `profile` | Save and switch whole setups ([below](#backups-and-profiles)) |
 | `ui` | A local control panel in your browser ([below](#the-control-panel)) |
-| `agents` | Coding agents: installed, signed in, rules wired; install one with its official installer |
+| `agents` | Coding agents: installed, signed in, rules set up; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
 
 ### The skill list
@@ -137,16 +137,16 @@ agent's skills folder, from Claude plugins, and from the project folders
 you've added. A skill linked into several folders is one row, with every
 agent that reads it. Each row shows its owner (a category, a connector, a
 Claude plugin, installed by hashstack but no longer picked, or yours), its
-always-on token cost, and its state: active, parked, missing (a broken
-link) or drifted (a parked skill that came back). Rows with the
-same name are flagged as duplicates; rows with very similar descriptions are
-flagged as near-duplicates, as a hint only. Where agents read skills is a
+always-on token cost, and its state: enabled, disabled, broken link, or
+re-enabled by a plugin update (a disabled skill that came back). Rows with
+the same name are flagged as installed twice; rows with very similar
+descriptions are flagged as similar, as a hint only. Where agents read skills is a
 table with a confidence mark per agent: documented, confirmed by probe, or
-unconfirmed. The command only reads. Parked rows come from hashstack's own
-park record, not from the park folder, so they show no description or cost.
-`status` adds up the always-on cost of active and drifted rows, leaving out
-skills inside Claude plugins. A plugin skill that can't be parked says why,
-in the list and as `parkRefused` in `--json`.
+unconfirmed. The command only reads. Disabled rows come from hashstack's
+own record, not from the disabled folder, so they show no description or
+cost. `status` adds up the always-on cost of enabled and re-enabled rows,
+leaving out skills inside Claude plugins. A plugin skill that can't be
+disabled says why, in the list and as `disableRefused` in `--json`.
 
 `hashstack skills show <id>` prints a skill's `SKILL.md`, up to its first
 256 KB. Project folders are added with `hashstack projects add <folder>`: an
@@ -157,8 +157,9 @@ never searches for projects on its own.
 
 The skills you want are grouped into categories. In each one you pick a
 curated preset with `stack set`, turn it `off`, or tick and untick single
-skills with `stack pick`, which makes it Custom (`stack pick design a b --add
-c --drop` ticks `a` and `b` and unticks `c` in one go). `hashstack stack`
+skills with `stack enable` and `stack disable`, which makes it your own mix
+(`stack enable design a b --disable c` ticks `a` and `b` and unticks `c` in
+one go). `hashstack stack`
 shows each category's choice and the steps that would make the disk match.
 Every category starts off.
 
@@ -167,32 +168,32 @@ Every category starts off.
   without a terminal and without `--yes`, nothing changes). If a step fails,
   the choice stays saved, the report names the steps not done, and
   `stack apply` finishes the job.
-- **Turning a skill off parks it**, so switching back is instant and works
-  offline. Nothing is deleted by a change of choice; `delete` is the only way
+- **Turning a skill off disables it**, so switching back is instant and works
+  offline. Nothing is deleted by a change of choice; `remove` is the only way
   to remove a skill.
 - **Two skills that install into the same folder can't both be on.** The
   plan warns, and the panel unticks one when you tick the other.
 - **hashstack only touches the skills it installed.** A skill that is already
-  on disk but wasn't installed by hashstack is shown as "present, not
-  managed" and left alone; `stack adopt <id>` hands it to hashstack, and
+  on disk but wasn't installed by hashstack is shown as "installed
+  outside hashstack" and left alone; `stack manage <id>` hands it to hashstack, and
   hashstack never installs over it.
-- `--dry-run` on `stack set`, `stack pick`, `stack apply`, `try`, `connect`,
-  `disconnect` and `profile use` prints the steps and changes nothing;
+- `--dry-run` on `stack set`, `stack enable`, `stack disable`, `stack apply`,
+  `try`, `connector on|off` and `profile use` prints the steps and changes nothing;
   `--json` prints them as data.
 - Your choices live in `~/.config/hashstack/config.json`. A file without
-  `"version": 2` counts as empty, and `status` notes it until you choose
+  `"version": 3` counts as empty, and `status` notes it until you choose
   again.
-- `update` also applies your categories, and `plugin on|off` is remembered.
-  If something brings a parked skill back, the next apply parks it again.
-  A skill folder that came back different from its parked copy is shown to
-  you with that copy instead.
+- `update` also applies your categories, and `plugin enable|disable` is remembered.
+  If something brings a disabled skill back, the next apply disables it
+  again. A skill folder that came back different from its disabled copy is
+  shown to you with that copy instead.
 
 ### Everything upstream, Compare and Try
 
 - **Everything upstream.** Each source offers a curated few of its skills.
   `hashstack sources <id> --all` lists every skill the pinned skills CLI
-  would install from it at the pinned commit (`add <url> -l`), and Custom
-  accepts any of them: `stack pick design open-design:<name> --add`. The
+  would install from it at the pinned commit (`add <url> -l`), and your own mix
+  accepts any of them: `stack enable design open-design:<name>`. The
   listing is fetched once per pinned commit and cached in
   `~/.cache/hashstack/upstream/`; nothing else fetches it, so `status` and
   apply stay offline. A name is accepted only if it is in that cached listing.
@@ -211,7 +212,7 @@ Every category starts off.
   folder must be an existing folder that isn't your home folder, a
   filesystem root, or inside an agent's config folder or hashstack's own.
   hashstack never installs over a skill already in the project. To remove a
-  trial, park or delete its rows in the skill list.
+  trial, disable or remove its rows in the skill list.
 
 ### Backups and profiles
 
@@ -231,12 +232,12 @@ yours below. **Profiles** keeps them apart: your files become the profile
 `hashstack profile split` makes the same split from the CLI.
 
 A profile is a saved setup: the three rule files, each category's choice,
-connected connectors, skills you parked by hand, and whether each Claude
+connected apps, skills you disabled by hand, and whether each Claude
 plugin is on. Switching to one rewrites the rule files in place, saves the
 profile's choices as yours, and makes the disk match through the same steps
 as `stack apply`; agents pick it up in their next session. Switching saves
 the active profile first, so edits made since are kept. Skills you leave are
-parked, so switching back is instant and works offline; only a skill that
+disabled, so switching back is instant and works offline; only a skill that
 was never installed is downloaded, at its pinned commit. `profile use
 <name> --dry-run` prints the steps first.
 
@@ -247,51 +248,51 @@ was never installed is downloaded, at its pinned commit. `profile use
 - Plugins switch only if the profile names them and they're still
   installed. A plugin installed after the profile was saved is left as it is
   and listed as "not in this profile".
-- A preset that no longer exists becomes Custom with the skills it picked
+- A preset that no longer exists becomes your own mix with the skills it picked
   when the profile was saved, with a warning.
 - A profile made with `--empty` holds no choices: switching to it swaps the
   rule files and leaves your skills as they are.
 
-One example ships: **minimal**, core rules only and every category off.
+One example ships: **minimal**, hashstack's rules only and every category off.
 `profile use minimal` creates it the first time. Add as many as you like:
 `profile new <name>` copies your current setup (`--empty` starts blank),
 `profile save <name>` stores the current setup under a name, and `profile
 remove <name>` deletes one that isn't active. The control panel lists them,
-with minimal, and shows what a switch will park, unpark, download and
-switch before it runs.
+with minimal, and shows what a switch will disable, enable, download
+and switch before it runs.
 
-### Parking and deleting skills
+### Disabling and removing skills
 
-**Parking** turns a skill off without deleting it. hashstack moves the
-skill's folder to `~/.config/hashstack/parked/`, where no agent looks, so
+**Disabling** turns a skill off without deleting it. hashstack moves the
+skill's folder to `~/.config/hashstack/disabled/`, where no agent looks, so
 switching back is instant and works offline. Agents notice from their next
-session. `hashstack park` with no id lists parked and deleted skills, with
-the ids `unpark` and `restore` take.
+session. `hashstack skills --state disabled` lists disabled skills;
+`enable` or `restore` with no id prints the ids they take.
 
 - Other agents' links to the skill are noted, removed, and put back when you
-  unpark.
+  enable it.
 - A skill the skills CLI installed is also taken out of that CLI's lockfile,
-  so `npx skills update` doesn't reinstall it. Unparking puts the entry back
+  so `npx skills update` doesn't reinstall it. Enabling puts the entry back
   exactly as it was. If the lockfile is in a format hashstack hasn't seen,
   it refuses before it moves anything.
 - hashstack never runs `skills remove`. That command also deletes folders
   with the same name that belong to other agents.
-- A link into a folder you keep elsewhere, such as a git checkout, is parked
+- A link into a folder you keep elsewhere, such as a git checkout, is disabled
   as the link. What it points to is never touched.
-- hashstack never parks over something. If the original place is taken
-  again when you unpark, it stops and shows you both copies.
-- Parking a skill a category picks unticks it there, so that category
-  becomes Custom; the plan is shown before anything changes. Unparking a
+- hashstack never disables over something. If the original place is taken
+  again when you enable, it stops and shows you both copies.
+- Disabling a skill a category picks takes it out there, so that category
+  becomes your own mix; the plan is shown before anything changes. Enabling a
   skill hashstack installed ticks it again, when exactly one category offers
-  it. Otherwise no category picks it, and the next apply parks it again.
+  it. Otherwise no category picks it, and the next apply disables it again.
 
-**Deleting** is a separate, explicit step. It parks the skill and then moves
+**Removing** is a separate, explicit step. It disables the skill and then moves
 it to `~/.config/hashstack/backups/skills/`. `hashstack restore <id>` puts
 it back where it was, links and lockfile entry included; it is the same
 `restore` as for rule-file backups, and the id's shape says which. A skill
-that a category picks or a connector brings can't be deleted while it
-does, because the next apply would install it again: park it or
-disconnect first.
+that a category picks or a connector brings can't be removed while it
+does, because the next apply would install it again: disable it or
+turn the connected app off first.
 
 Each of these asks before it changes anything (`--yes` skips the question).
 They run one at a time: if one is already running, the next reports that
@@ -301,17 +302,17 @@ for you to clear, never taken over.
 ### Updating skills
 
 Versions move only when the curated manifest moves. Nothing updates on its
-own: `hashstack skills --behind` and the panel's "Update available" filter
-list the skills hashstack installed whose pin has moved, and `hashstack
+own: `hashstack skills --updates` and the panel's "Update available" filter
+list the skills hashstack installed whose tested version has moved, and `hashstack
 skill update <id>` updates one of them.
 
 - **A skill hashstack installed** is installed again at the manifest's pin,
-  never past it. A parked one updates its parked copy and stays parked.
+  never past it. A disabled one updates its disabled copy and stays disabled.
 - **Your own skill** is updated with `skills update`, unpinned: it moves to
   whatever its skills lockfile entry names. hashstack shows "upstream
   unknown" for one the lockfile doesn't name a source for.
 - **A skill inside a Claude plugin** updates with its plugin, through `claude
-  plugin update`. Skills of that plugin you parked stay parked.
+  plugin update`. Skills of that plugin you disabled stay disabled.
 
 An update replaces the skill's folder, so edits you made to it are lost.
 
@@ -320,28 +321,28 @@ An update replaces the skill's folder, so edits you made to it are lost.
 Claude Code owns plugin folders. hashstack reads them, but it never edits
 Claude's settings, its list of installed plugins or its marketplaces.
 
-- **`plugin off` is the switch Claude supports.** `hashstack plugin off <id>`
-  runs `claude plugin disable <id>` and then checks that the plugin really is
-  off; `plugin on` does the reverse. `plugin list` shows every installed
+- **`plugin disable` is the switch Claude supports.** `hashstack plugin
+  disable <id>` runs `claude plugin disable <id>` and then checks that the
+  plugin really is off; `plugin enable` does the reverse. `plugin list` shows every installed
   plugin, including the ones that are off (their skills aren't listed,
   because no agent loads them).
-- **You can park a single skill inside a plugin.** Only that skill's folder
+- **You can disable a single skill inside a plugin.** Only that skill's folder
   moves; the plugin's other skills, commands, hooks and manifest stay.
   hashstack needs `claude` on your PATH for this, to see where Claude reads
   the plugin from.
 - **Official plugins auto-update.** An update installs a fresh copy of the
-  plugin, so a parked plugin skill comes back until hashstack next runs
-  `apply`. `hashstack skills` shows it as drifted in the meantime, and
-  parking it again keeps the new version's copy in place of the old one.
+  plugin, so a disabled plugin skill comes back until hashstack next runs
+  `apply`. `hashstack skills` shows it as re-enabled by a plugin update in
+  the meantime, and disabling it again keeps the new version's copy in place of the old one.
   hashstack has no background process: drift is noticed when hashstack runs.
 - Some plugins are read straight from their marketplace folder, a git
   checkout that Claude updates. Moving a skill there wouldn't hide it, so
-  hashstack refuses: "park not supported for this plugin; turn the plugin
-  off instead".
-- Unparking puts the skill into the plugin's current version. If the plugin
+  hashstack refuses: "disabling is not supported for this plugin; disable
+  the plugin instead".
+- Enabling puts the skill into the plugin's current version. If the plugin
   has been updated since and that version no longer has the skill, hashstack
-  reports it "moved or removed upstream" and keeps the parked copy. If the
-  current version already has the skill again, the parked copy is dropped.
+  reports it "moved or removed upstream" and keeps the disabled copy. If the
+  current version already has the skill again, the disabled copy is dropped.
 
 ### The control panel
 
@@ -370,7 +371,7 @@ time under the same lock and with the same confirm, and shows its output.
 - **The sidebar's token count** covers the core, your overlay and installed
   skill descriptions; plugin skills and MCP servers aren't counted.
 
-**First run.** On a machine hashstack hasn't set up yet (no rules wired, no
+**First run.** On a machine hashstack hasn't set up yet (no rules set up, no
 category on, nothing connected), the panel opens as a short setup;
 finishing or skipping it runs `hashstack init --done`, and **Setup** reopens
 it. Rules don't need an agent yet: the setup can write all three rule files
@@ -380,8 +381,8 @@ status command; nothing it prints is read. An agent's **Install** button
 runs the vendor's official one-line installer after you confirm the exact
 command. It is the one thing the panel runs from the internet unpinned: it
 installs into your home folder and may add that folder to your shell
-profile or user `PATH`. Signing in stays in your terminal. hashstack wires
-rules only for Claude Code, Codex and the Gemini/Antigravity rules file;
+profile or user `PATH`. Signing in stays in your terminal. hashstack sets up
+rules only for Claude Code, Codex, and the rules file Gemini and Antigravity share;
 other agents are listed with a link to their own install guide.
 
 The page is built with React, Tailwind and shadcn/ui from [`web/`](web/),
@@ -406,7 +407,7 @@ package so the CLI keeps zero dependencies.
 - **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
   that reads `hashstack status --json` and runs the same CLI commands. It
   covers the session stack, each category (title, current choice, and a
-  switch between its recommended preset and Off) and connectors. Presets
+  switch between its recommended preset and Off) and connected apps. Presets
   beyond the recommended one, single skills and deploy targets stay in the
   web panel.
 
@@ -422,7 +423,7 @@ call them damaged): macOS asks you to approve the app under System Settings
 anyway". Each app carries its own copy of the CLI; the `hashstack` command
 itself still comes from npm or a checkout. Your rule files have one owner:
 if they already import a hashstack checkout's core, an installed copy (an
-app or npm) leaves the wiring to that checkout and says so, and a checkout
+app or npm) leaves the rules setup to that checkout and says so, and a checkout
 replaces an installed copy's import rather than adding a second one.
 
 Both apps need Node.js 22.20 or newer, because the CLI and the skill
@@ -462,12 +463,12 @@ yours to keep clean. Profiles live in
 `DEPLOY.md` there only when deploying; one pointer line in your overlay tells
 them where it is, so it costs nothing in other sessions.
 
-## Connectors
+## Connected apps
 
-Connectors are optional apps by the same author that plug into your agents.
-They're never connected by `init`, only listed. They're kept apart from the
+Connected apps are optional apps by the same author that plug into your
+agents (`hashstack connector`). They're never turned on by `init`, only listed. They're kept apart from the
 categories ([stack/connectors.json](stack/connectors.json)), but use the same
-source format and the same pinned install and park steps:
+source format and the same pinned install and disable steps:
 
 | Connector | What it adds |
 |---|---|
@@ -498,7 +499,7 @@ Each category's recommended preset is listed first.
 A licence or credit set on a single offer overrides its source's; the panel
 and `status --json` show each skill's own.
 
-The always-on core rules live in their own repo,
+hashstack's always-on rules live in their own repo,
 [hstack-core](https://github.com/hashimkarim/hstack-core), which carries
 the full credits (pstack, gstack, mattpocock/skills, Karpathy's
 guidelines) and tracks those upstreams so new ideas get re-distilled,

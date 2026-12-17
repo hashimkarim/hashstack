@@ -42,6 +42,7 @@
       "conflicts": [
         {
           "kind": "plugin",
+          "label": "Conflicts with a Claude plugin",
           "refs": [
             "anthropic-skills:frontend-design"
           ],
@@ -49,7 +50,8 @@
           "why": "The Claude plugin provides the same skill, so Claude would load it twice."
         },
         {
-          "kind": "same-name",
+          "kind": "samePlace",
+          "label": "These two can't both be on",
           "refs": [
             "anthropic-skills:frontend-design",
             "open-design:frontend-design"
@@ -124,7 +126,7 @@
         "commits": {
           "astryx": "a04378dd5aeb1db79ed529207b18e926e90ade8a"
         },
-        "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the pinned copy."
+        "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the tested version."
       },
       "conflicts": []
     },

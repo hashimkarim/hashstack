@@ -42,7 +42,7 @@ test("status is read-only and reports categories", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /categories:\n {2}design {5}off/);
   assert.match(r.stdout, /release {4}coming soon/);
-  assert.match(r.stdout, /context bill/);
+  assert.match(r.stdout, /loaded into every session/);
   assert.ok(!existsSync(join(home, ".config")), "status wrote nothing");
 });
 
@@ -110,15 +110,15 @@ test("import lines use forward slashes and escape spaces, as Claude Code reads t
   mkdirSync(join(home, ".claude"));
   mkdirSync(join(home, ".config", "hashstack", "overlay"), { recursive: true });
   writeFileSync(join(home, ".config", "hashstack", "overlay", "AGENTS.md"), "## mine\n");
-  const r = run(["rewire", "--yes"], home);
+  const r = run(["rules", "refresh", "--yes"], home);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const imports = readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.startsWith("@"));
   assert.equal(imports.length, 2, imports.join("\n"));
   assert.match(imports[0], /\/core\/AGENTS\.md$/);
   assert.match(imports[1], /\/hs\\ space-[^/]*\/\.config\/hashstack\/overlay\/AGENTS\.md$/);
   for (const l of imports) assert.ok(!/\\(?! )/.test(l), `only escaped spaces may use a backslash: ${l}`);
-  // Rewiring again recognises its own line instead of adding a second one.
-  run(["rewire", "--yes"], home);
+  // Refreshing again recognises its own line instead of adding a second one.
+  run(["rules", "refresh", "--yes"], home);
   const lines = readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.endsWith("/core/AGENTS.md"));
   assert.equal(lines.length, 1);
 });
@@ -137,17 +137,17 @@ test("the context bill counts skills written with Windows line endings", () => {
   assert.ok(bytes("windows")! > 0, `a CRLF skill counts too: ${JSON.stringify(skills)}`);
 });
 
-test("init wiring is idempotent across agents (temp HOME)", () => {
+test("init rules setup is idempotent across agents (temp HOME)", () => {
   const home = mkdtempSync(join(tmpdir(), "hs-"));
   for (const dir of [".claude", ".codex", ".gemini"]) mkdirSync(join(home, dir), { recursive: true });
   writeFileSync(join(home, ".claude", "CLAUDE.md"), "# my rules\n");
   writeFileSync(join(home, ".codex", "AGENTS.md"), "# codex rules\n");
   writeFileSync(join(home, ".gemini", "GEMINI.md"), "# gemini rules\n");
-  // overlay present: must be wired too
+  // overlay present: must be set up too
   mkdirSync(join(home, ".config", "hashstack", "overlay"), { recursive: true });
   writeFileSync(join(home, ".config", "hashstack", "overlay", "AGENTS.md"), "## my overlay rule\n");
 
-  const first = run(["rewire", "--yes"], home); // rewire refreshes rules without pulling or installing
+  const first = run(["rules", "refresh", "--yes"], home); // rules refresh refreshes rules without pulling or installing
   assert.equal(first.status, 0, first.stderr);
 
   const snapshot = ["claude/CLAUDE.md", "codex/AGENTS.md", "gemini/GEMINI.md"].map((p) =>
@@ -162,7 +162,7 @@ test("init wiring is idempotent across agents (temp HOME)", () => {
     assert.match(s, /my overlay rule/);
   }
 
-  const second = run(["rewire", "--yes"], home);
+  const second = run(["rules", "refresh", "--yes"], home);
   assert.equal(second.status, 0, second.stderr);
   const snapshot2 = ["claude/CLAUDE.md", "codex/AGENTS.md", "gemini/GEMINI.md"].map((p) =>
     readFileSync(join(home, "." + p), "utf8"),
@@ -191,11 +191,11 @@ test("status never leaks manifest metadata", () => {
 });
 
 test("connectors are listed and off by default", () => {
-  const r = run(["connectors"], mkdtempSync(join(tmpdir(), "hs-")));
+  const r = run(["connector"], mkdtempSync(join(tmpdir(), "hs-")));
   assert.equal(r.status, 0);
   assert.match(r.stdout, /android-agent-lab/);
   assert.match(r.stdout, /off/);
-  const u = run(["connect", "nope"], mkdtempSync(join(tmpdir(), "hs-")));
+  const u = run(["connector", "on", "nope"], mkdtempSync(join(tmpdir(), "hs-")));
   assert.equal(u.status, 1);
   assert.match(u.stderr, /unknown connector/);
 });
@@ -228,7 +228,7 @@ test("deploy profiles store references, never values", () => {
   assert.match(doc, /app@deploy\.example\.com \(port 2222\)/);
   assert.match(doc, /secret SSH_KEY: file:~\/\.ssh\/id_ed25519/);
 
-  // --yes accepted the overlay pointer; rewiring embedded it for agents without imports
+  // --yes accepted the overlay pointer; refreshing rules embedded it for agents without imports
   const overlay = readFileSync(join(home, ".config", "hashstack", "overlay", "AGENTS.md"), "utf8");
   assert.match(overlay, /deploy\/DEPLOY\.md/);
   const again = run(["deploy", "add", "web", "--url", "https://new.example.com", "--yes"], home);
@@ -282,24 +282,24 @@ test("rule files keep one hashstack owner: a checkout wins over an installed cop
     readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.startsWith("@") && l.endsWith("/core/AGENTS.md"));
   const checkoutCore = `@${join(ROOT, "core", "AGENTS.md").replaceAll("\\", "/")}`;
 
-  // Checkout first: the installed copy leaves the wiring alone and says whose it is.
+  // Checkout first: the installed copy leaves the rules setup alone and says whose it is.
   const a = mkdtempSync(join(tmpdir(), "hs-"));
   mkdirSync(join(a, ".claude"));
-  assert.equal(run(["rewire", "--yes"], a).status, 0);
+  assert.equal(run(["rules", "refresh", "--yes"], a).status, 0);
   assert.deepEqual(coreImports(a), [checkoutCore]);
-  const r = installed(["rewire", "--yes"], a);
+  const r = installed(["rules", "refresh", "--yes"], a);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(coreImports(a), [checkoutCore], "the installed copy added a second core import");
   assert.match(r.stdout, new RegExp(`checkout at ${ROOT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   const claude = JSON.parse(installed(["status", "--json"], a).stdout).agents.find((x: { name: string }) => x.name === "claude");
-  assert.equal(claude.rules, "wired", "the installed copy reported the checkout's wiring as not wired");
+  assert.equal(claude.rules, "setUp", "the installed copy reported the checkout's rules as not set up");
 
   // Installed copy first: the checkout takes over instead of stacking a second import.
   const c = mkdtempSync(join(tmpdir(), "hs-"));
   mkdirSync(join(c, ".claude"));
-  assert.equal(installed(["rewire", "--yes"], c).status, 0);
+  assert.equal(installed(["rules", "refresh", "--yes"], c).status, 0);
   assert.deepEqual(coreImports(c), [`@${join(c, ".config", "hashstack", "core", "AGENTS.md").replaceAll("\\", "/")}`]);
-  assert.equal(run(["rewire", "--yes"], c).status, 0);
+  assert.equal(run(["rules", "refresh", "--yes"], c).status, 0);
   assert.deepEqual(coreImports(c), [checkoutCore]);
 });
 
@@ -310,11 +310,11 @@ test("first run is derived from what's set up, not only from a flag", () => {
   assert.equal(run(["init", "--done"], fresh).status, 0);
   assert.equal(done(fresh), true);
 
-  // A machine set up by hand never sees the wizard: wired rules count.
-  const wired = mkdtempSync(join(tmpdir(), "hs-"));
-  mkdirSync(join(wired, ".claude"));
-  assert.equal(run(["rewire", "--yes"], wired).status, 0);
-  assert.equal(done(wired), true);
+  // A machine set up by hand never sees the wizard: rules set up count.
+  const setUp = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(setUp, ".claude"));
+  assert.equal(run(["rules", "refresh", "--yes"], setUp).status, 0);
+  assert.equal(done(setUp), true);
 });
 
 test("agents lists the featured three with their official installers", () => {
@@ -364,16 +364,16 @@ test("agents install runs the vendor installer and trusts only the binary it lea
   assert.match(silent.r.stdout, /not installed: Claude Code/);
 });
 
-test("rewire --all writes rule files for agents that aren't installed yet", () => {
+test("rules setup writes rule files for agents that aren't installed yet", () => {
   const home = mkdtempSync(join(tmpdir(), "hs-"));
   const files = [join(".claude", "CLAUDE.md"), join(".codex", "AGENTS.md"), join(".gemini", "GEMINI.md")];
   // No agent on PATH, so nothing counts as installed.
   const bare = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home, { only: dirname(process.execPath) }) });
-  assert.equal(bare(["rewire", "--yes"]).status, 0);
-  for (const f of files) assert.ok(!existsSync(join(home, f)), `plain rewire leaves ${f} alone without its agent`);
-  assert.equal(bare(["rewire", "--all", "--yes"]).status, 0);
+  assert.equal(bare(["rules", "refresh", "--yes"]).status, 0);
+  for (const f of files) assert.ok(!existsSync(join(home, f)), `plain rules refresh leaves ${f} alone without its agent`);
+  assert.equal(bare(["rules", "setup", "--yes"]).status, 0);
   const agents = JSON.parse(bare(["status", "--json"]).stdout).agents;
-  for (const name of ["claude", "codex", "gemini"]) assert.equal(agents.find((a: { name: string }) => a.name === name).rules, "wired", name);
+  for (const name of ["claude", "codex", "gemini"]) assert.equal(agents.find((a: { name: string }) => a.name === name).rules, "setUp", name);
 });
 
 // No agent on PATH, so only what a test writes counts.
@@ -411,11 +411,11 @@ test("the first rule file hashstack writes is backed up first", () => {
   const home = mkdtempSync(join(tmpdir(), "hs-"));
   mkdirSync(join(home, ".claude"));
   writeFileSync(join(home, ".claude", "CLAUDE.md"), "mine\n");
-  const r = bareRun(home, ["rewire", "--yes"]);
+  const r = bareRun(home, ["rules", "refresh", "--yes"]);
   assert.match(r.stdout, /backup {2}1 rule and settings file to/);
   const [id] = bareRun(home, ["backup", "list"]).stdout.trim().split(/\s+/);
   assert.equal(readFileSync(join(home, ".config", "hashstack", "backups", id, "files", ".claude", "CLAUDE.md"), "utf8"), "mine\n");
-  assert.doesNotMatch(bareRun(home, ["rewire", "--yes"]).stdout, /backup/, "only before the first write");
+  assert.doesNotMatch(bareRun(home, ["rules", "refresh", "--yes"]).stdout, /backup/, "only before the first write");
 });
 
 test("profiles swap rule files in place and keep edits to the one you leave", () => {
@@ -442,13 +442,13 @@ test("profile split keeps your rules apart from hashstack's", () => {
   const claude = join(home, ".claude", "CLAUDE.md");
   mkdirSync(join(home, ".claude"));
   writeFileSync(claude, "my own rule\n");
-  assert.equal(bareRun(home, ["rewire", "--yes"]).status, 0); // merged first, as an earlier run would have
+  assert.equal(bareRun(home, ["rules", "refresh", "--yes"]).status, 0); // merged first, as an earlier run would have
   assert.equal(bareRun(home, ["profile", "split", "--yes"]).status, 0);
   assert.equal(readFileSync(join(home, ".config", "hashstack", "profiles", "my-setup", ".claude", "CLAUDE.md"), "utf8"), "my own rule\n");
   assert.doesNotMatch(readFileSync(claude, "utf8"), /my own rule/);
   const s = JSON.parse(bareRun(home, ["status", "--json"]).stdout);
   assert.equal(s.rules.profiles.active, "hashstack");
-  assert.equal(s.agents.find((a: { name: string }) => a.name === "claude").rules, "wired");
+  assert.equal(s.agents.find((a: { name: string }) => a.name === "claude").rules, "setUp");
   assert.equal(bareRun(home, ["profile", "use", "my-setup"]).status, 0);
   assert.equal(readFileSync(claude, "utf8"), "my own rule\n");
 });
@@ -492,7 +492,7 @@ test("a corrupt hashstack file is named by its path, never quoted, by the comman
     ["profiles/profiles.json", ["profile", "list"]],
     ["profiles/work/stack.json", ["profile", "use", "work", "--dry-run", "--json"]],
     ["backups/2026-01-01T00-00-00-000Z/manifest.json", ["backup", "list"]],
-    ["parked/0123456789ab/meta.json", ["status", "--json"]],
+    ["disabled/0123456789ab/meta.json", ["status", "--json"]],
   ];
   for (const [rel, args] of cases) {
     const home = mkdtempSync(join(tmpdir(), "hs-"));
@@ -500,4 +500,29 @@ test("a corrupt hashstack file is named by its path, never quoted, by the comman
     const r = bareRun(home, args);
     assert.ok(!(r.stdout + r.stderr).includes(MARK), `${rel}, ${args.join(" ")}:\n${r.stdout}${r.stderr}`);
   }
+});
+
+// The skill list filters on SkillRow.state (D36): one flag for every state.
+const byState = (home: string, state: string) =>
+  (JSON.parse(run(["skills", "--json", "--state", state], home).stdout) as { where: { root: string }; state: string }[]).map((r) => `${r.where.root}:${r.state}`);
+
+test("skills --state disabled lists disabled skills", () => {
+  const home = tempHome("installed");
+  assert.equal(run(["disable", "agents:alpha-one", "--yes"], home).status, 0);
+  assert.deepEqual(byState(home, "disabled"), ["agents:disabled"]);
+  assert.deepEqual(byState(home, "enabled"), ["codex:enabled"], "the codex copy is its own folder and stays on");
+  const bad = run(["skills", "--state", "nope"], home);
+  assert.equal(bad.status, 1, "an unknown state is refused, not ignored");
+});
+
+test("skills --state reenabled filters", () => {
+  const home = tempHome("installed");
+  const folder = join(home, ".agents", "skills", "alpha-one");
+  const text = readFileSync(join(folder, "SKILL.md"), "utf8");
+  assert.equal(run(["disable", "agents:alpha-one", "--yes"], home).status, 0);
+  // Something (a plugin update, `skills update`) puts the folder back while hashstack still has it disabled.
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "SKILL.md"), text);
+  assert.deepEqual(byState(home, "reenabled"), ["agents:reenabled"]);
+  assert.deepEqual(byState(home, "disabled"), []);
 });

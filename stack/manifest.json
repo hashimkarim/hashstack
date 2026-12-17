@@ -1,5 +1,5 @@
 {
-  "_comment": "hashstack stack manifest. Third-party skills are INSTALLED FROM UPSTREAM at the pinned commit, never copied into this repo. Each category offers presets; Custom ticks any offered skill. Shapes and rules: specs/done/stack/data.md.",
+  "_comment": "hashstack stack manifest. Third-party skills are INSTALLED FROM UPSTREAM at the pinned commit, never copied into this repo. Each category offers presets; Pick my own enables any offered skill. Shapes and rules: specs/done/stack/data.md.",
   "sources": {
     "anthropic-skills": {
       "repo": "anthropics/skills",
@@ -323,7 +323,7 @@
             "commits": {
               "astryx": "a04378dd5aeb1db79ed529207b18e926e90ade8a"
             },
-            "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the pinned copy."
+            "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the tested version."
           }
         },
         "ui-ux-pro-max": {

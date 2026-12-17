@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { record as remember } from "../src/install-record.ts";
-import { park, parkStatus, readParkStore, swap, unpark } from "../src/park.ts";
+import { disable, disabledStatus, readDisabledStore, swap, enable } from "../src/disable.ts";
 import { install } from "../src/skills-cli.ts";
 import { checkProjectDir, configPath } from "../src/stack-config.ts";
 import { CLI, ROOT, fakeBin, fakeRunner, isolatedEnv, tempHome } from "./helpers.ts";
@@ -65,9 +65,9 @@ test("sources lists curated skills offline; --all fetches the whole listing once
   assert.equal(cli(h, ["sources", "nope"]).status, 1);
 });
 
-test("Custom accepts a show-all ref only when it is in the cached listing; forged names are refused, and a cleared cache doesn't park an installed pick", () => {
+test("An own mix accepts a show-all ref only when it is in the cached listing; forged names are refused, and a cleared cache doesn't disable an installed pick", () => {
   const h = home();
-  const add = (ref: string) => cli(h, ["stack", "pick", "design", ref, "--add", "--yes"]);
+  const add = (ref: string) => cli(h, ["stack", "enable", "design", ref, "--yes"]);
   assert.match(add("open-design:frontend-design").stderr, /isn't in open-design's listing at its pin/);
   ok(cli(h, ["sources", "open-design", "--all"]));
   for (const forged of ["open-design:not-listed", "open-design:../up", "open-design:a&calc", "nope:frontend-design"]) {
@@ -79,12 +79,12 @@ test("Custom accepts a show-all ref only when it is in the cached listing; forge
   assert.ok(existsSync(join(AGENTS(h, "frontend-design"), "SKILL.md")));
   assert.match(read(join(AGENTS(h, "frontend-design"), "SKILL.md")), /a second frontend skill/);
   const shown = sourceSkills(h, "open-design").find((s) => s.ref === "open-design:frontend-design");
-  assert.deepEqual([shown?.state, shown?.curated], ["installed", false], "a show-all pick is shown in its card so it can be unticked");
+  assert.deepEqual([shown?.state, shown?.curated], ["enabled", false], "a show-all pick is shown in its card so it can be unticked");
 
   rmSync(join(h, ".cache"), { recursive: true });
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/, "its install record vouches for it without the cache");
-  ok(cli(h, ["stack", "pick", "design", "open-design:frontend-design", "--drop", "--yes"]));
-  assert.ok(!existsSync(AGENTS(h, "frontend-design")), "a drop is accepted without the listing, and parks");
+  ok(cli(h, ["stack", "disable", "design", "open-design:frontend-design", "--yes"]));
+  assert.ok(!existsSync(AGENTS(h, "frontend-design")), "a drop is accepted without the listing, and disables");
 });
 
 test("two picks for one folder swap through apply, offline, each apply leaving nothing to do", () => {
@@ -96,40 +96,40 @@ test("two picks for one folder swap through apply, offline, each apply leaving n
   const lockSource = () => json(join(h, ".agents", ".skill-lock.json")).skills["frontend-design"]?.source;
   assert.match(skill(), /design-judgment/);
 
-  // Ticking open-design's frontend-design unticks Anthropic's: park one, install the other, in one apply.
-  const there = ok(cli(h, ["stack", "pick", "design", "open-design:frontend-design", "--add", "--yes"]));
-  assert.match(there, /park {5}agents:frontend-design[\s\S]*install {2}frontend-design from nexu-io\/open-design/);
+  // Ticking open-design's frontend-design unticks Anthropic's: disable one, install the other, in one apply.
+  const there = ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "--yes"]));
+  assert.match(there, /disable {2}agents:frontend-design[\s\S]*install {2}frontend-design from nexu-io\/open-design/);
   assert.match(skill(), /a second frontend skill/);
   assert.equal(lockSource(), "nexu-io/open-design");
   assert.equal(readlinkSync(join(h, ".claude", "skills", "frontend-design")), join("..", "..", ".agents", "skills", "frontend-design"));
   clean();
   const states = () => Object.fromEntries(design(h).sources.flatMap((s: { skills?: { ref: string; state: string }[] }) => s.skills ?? []).filter((s: { ref: string }) => s.ref.endsWith(":frontend-design")).map((s: { ref: string; state: string }) => [s.ref, s.state]));
-  assert.deepEqual(states(), { "anthropic-skills:frontend-design": "parked", "open-design:frontend-design": "installed" });
-  // The live folder is open-design's: skills lists it as that pick, and compare doesn't give the parked partner its cost.
+  assert.deepEqual(states(), { "anthropic-skills:frontend-design": "disabled", "open-design:frontend-design": "enabled" });
+  // The live folder is open-design's: skills lists it as that pick, and compare doesn't give the disabled partner its cost.
   const rows = JSON.parse(ok(cli(h, ["skills", "--json"]))) as { dir: string; state: string; owner: { ref?: string } }[];
-  assert.equal(rows.find((r) => r.dir === "frontend-design" && r.state !== "parked")?.owner.ref, "open-design:frontend-design");
+  assert.equal(rows.find((r) => r.dir === "frontend-design" && r.state !== "disabled")?.owner.ref, "open-design:frontend-design");
   const cmp = JSON.parse(ok(cli(h, ["compare", "design", "frontend-design-unslop", "--json"])));
   assert.equal(cmp.presets[0].skills.find((x: { ref: string }) => x.ref === "anthropic-skills:frontend-design").tokens, null);
 
   // Back: a swap, with no skills CLI run.
   const calls = npxCalls(h).length;
   const back = ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
-  assert.match(back, /swap {5}~\/.agents\/skills\/frontend-design: park open-design:frontend-design/);
+  assert.match(back, /swap {5}~\/.agents\/skills\/frontend-design: disable open-design:frontend-design/);
   assert.equal(npxCalls(h).length, calls, "swapping back works offline");
   assert.match(skill(), /design-judgment/);
   assert.equal(lockSource(), "anthropics/skills");
   assert.ok(existsSync(join(h, ".claude", "skills", "frontend-design", "SKILL.md")), "Claude's link is back");
-  assert.deepEqual(states(), { "anthropic-skills:frontend-design": "installed" }, "an unpicked show-all skill leaves the card");
+  assert.deepEqual(states(), { "anthropic-skills:frontend-design": "enabled" }, "an unpicked show-all skill leaves the card");
   clean();
 
   // And there again, as a swap the other way.
-  assert.match(ok(cli(h, ["stack", "pick", "design", "open-design:frontend-design", "--add", "--yes"])), /swap /);
+  assert.match(ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "--yes"])), /swap /);
   assert.match(skill(), /a second frontend skill/);
   clean();
 
-  // Off can't keep two parked copies in one slot: it says which park to delete, and parks the rest.
+  // Off can't keep two disabled copies in one slot: it says which disable to delete, and disables the rest.
   const off = ok(cli(h, ["stack", "set", "design", "off", "--yes"]));
-  assert.match(off, /open-design:frontend-design can't be parked: the folder's park slot holds the parked copy of anthropic-skills:frontend-design/);
+  assert.match(off, /open-design:frontend-design can't be disabled: the folder's disabled slot holds the disabled copy of anthropic-skills:frontend-design/);
   assert.ok(!existsSync(AGENTS(h, "unslop")));
 });
 
@@ -137,7 +137,7 @@ test("a profile keeps a show-all pick that shares a folder: switching profiles s
   const h = home();
   ok(cli(h, ["sources", "open-design", "--all"]));
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
-  ok(cli(h, ["stack", "pick", "design", "open-design:frontend-design", "--add", "--yes"]));
+  ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "--yes"]));
   ok(cli(h, ["profile", "save", "open"]));
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   ok(cli(h, ["profile", "save", "plain"]));
@@ -174,8 +174,8 @@ test("compare gives each preset's skills, count, cost, needs, licence, check and
 
 test("checkProjectDir refuses agents' and hashstack's folders, over-long paths and NUL, on the real path", () => {
   const h = tempHome();
-  for (const d of [".claude/skills", ".codex", ".gemini", ".cursor", ".agents", ".config/hashstack/parked"]) mkdirSync(join(h, d), { recursive: true });
-  for (const d of [".claude", ".claude/skills", ".codex", ".gemini", ".cursor", ".agents", ".config/hashstack", ".config/hashstack/parked"]) {
+  for (const d of [".claude/skills", ".codex", ".gemini", ".cursor", ".agents", ".config/hashstack/disabled"]) mkdirSync(join(h, d), { recursive: true });
+  for (const d of [".claude", ".claude/skills", ".codex", ".gemini", ".cursor", ".agents", ".config/hashstack", ".config/hashstack/disabled"]) {
     assert.throws(() => checkProjectDir(h, join(h, d)), /a folder your agents or hashstack keep for themselves/, d);
   }
   const sneaky = join(mkdtempSync(join(tmpdir(), "hs-link-")), "proj");
@@ -221,7 +221,7 @@ test("try installs into one project only: HOME and a sibling project stay byte-i
   assert.deepEqual(Object.keys(rec.skills).sort(), ["anthropic-skills:frontend-design", "unslop:unslop"], "the global record is unchanged");
   assert.equal(rec.projects[project]["stitch:stitch::generate-design"].dir, "stitch-generate-design");
   assert.deepEqual(globalState(), globalStack, "the global stack reads the same");
-  assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/, "apply never parks a trial");
+  assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/, "apply never disables a trial");
   const rows = JSON.parse(ok(cli(h, ["skills", "--json"]))) as { name: string; where: { scope: unknown } }[];
   assert.deepEqual(rows.find((r) => r.name === "stitch::generate-design")?.where.scope, { project, projectDisplay: project }, "the explorer lists it under the project");
 
@@ -255,7 +255,7 @@ test("try refuses bad folders, unknown picks and installing over a project's own
   assert.deepEqual(json(configPath(h)).projects, [project], "refused tries added no project");
 });
 
-test("a swap interrupted at any move is reported as swapping, refused by park and unpark, and finished by running it again", () => {
+test("a swap interrupted at any move is reported as swapping, refused by disable and enable, and finished by running it again", () => {
   const A = ["anthropics/skills", "c82f95bc9d46711013adb11f692bcd915f559ce0"] as const;
   const B = ["nexu-io/open-design", "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b"] as const;
   for (let failAt = 1; failAt <= 3; failAt++) {
@@ -266,21 +266,21 @@ test("a swap interrupted at any move is reported as swapping, refused by park an
       remember(h, `${src}:frontend-design`, { repo, ref, dir: "frontend-design", scope: "global", installedAt: "2026-12-15T00:00:00.000Z" });
     };
     put(A, "anthropic-skills");
-    const { meta } = park(h, { root: "agents", name: "frontend-design" }, env);
+    const { meta } = disable(h, { root: "agents", name: "frontend-design" }, env);
     assert.equal(meta.managed, "anthropic-skills:frontend-design");
     put(B, "open-design");
     let moves = 0;
     const rename = (from: string, to: string) => { if (++moves === failAt) throw new Error("killed"); renameSync(from, to); };
-    assert.throws(() => swap(h, meta.parkId, "open-design:frontend-design", env, { rename }), /killed/);
-    assert.equal(parkStatus(h, readParkStore(h).parked[0], env), "swapping");
-    assert.throws(() => unpark(h, meta.parkId, env), /swap of two skills .* is unfinished/);
-    assert.throws(() => park(h, { root: "agents", name: "frontend-design" }, env), /is unfinished/);
-    swap(h, meta.parkId, "open-design:frontend-design", env);
+    assert.throws(() => swap(h, meta.disabledId, "open-design:frontend-design", env, { rename }), /killed/);
+    assert.equal(disabledStatus(h, readDisabledStore(h).disabled[0], env), "swapping");
+    assert.throws(() => enable(h, meta.disabledId, env), /swap of two skills .* is unfinished/);
+    assert.throws(() => disable(h, { root: "agents", name: "frontend-design" }, env), /is unfinished/);
+    swap(h, meta.disabledId, "open-design:frontend-design", env);
     assert.match(read(join(AGENTS(h, "frontend-design"), "SKILL.md")), /design-judgment/, `failAt ${failAt}: A is back`);
-    const [now] = readParkStore(h).parked;
+    const [now] = readDisabledStore(h).disabled;
     assert.equal(now.managed, "open-design:frontend-design");
-    assert.match(read(join(h, ".config", "hashstack", "parked", now.parkId, "files", "frontend-design", "SKILL.md")), /a second frontend skill/);
-    assert.equal(parkStatus(h, now, env), "both");
+    assert.match(read(join(h, ".config", "hashstack", "disabled", now.disabledId, "files", "frontend-design", "SKILL.md")), /a second frontend skill/);
+    assert.equal(disabledStatus(h, now, env), "both");
     assert.equal(json(join(h, ".agents", ".skill-lock.json")).skills["frontend-design"].source, "anthropics/skills");
   }
 });
