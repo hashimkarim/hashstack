@@ -328,3 +328,35 @@ export type Compared = {
   }[];
   listed: Listing[];
 };
+
+// ---------------------------------------------------------------- health (health --json)
+
+/** One button: an action from src/actions.ts with the body the panel sends (it previews first, like any action), or a docs link. `label` from src/words.ts. */
+export type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | { docs: string; label: string };
+export type AttentionKind =
+  | "needMissing" | "testedVersionMoved" | "pluginConflict" | "unfinishedApply" | "rulesNotSetUp"
+  | "reenabledByPlugin" | "updateAvailable" | "brokenLink" | "installedTwice" | "disabledByHand" | "configNotice";
+/** One item of Home's "Needs your attention". `key` is stable across runs for one finding; `title` and `detail` from src/words.ts templates. */
+export type Attention = { kind: AttentionKind; key: string; title: string; detail: string; severity: "act" | "info"; fix: Fix | null };
+/** Whether a preset's requirement is met on this computer (src/needs.ts). */
+export type NeedResult = {
+  source: string; label: string; docs: string | null;
+  state: "met" | "notFound" | "cantCheck";
+  found?: { bin: string; path: string; version?: string };
+  why?: string;
+};
+/** A warning with its one fix (slice 09 fills `fix`). */
+export type ConflictView = { kind: Warning["kind"]; refs: SkillRef[]; plugin?: string; why: string; label: string; fix: Fix | null };
+/** `health --json`: what needs you, after first paint (it may be slower than status). */
+export type Health = {
+  checkedAt: string;
+  /** Home's "Needs your attention", in order: act before info. */
+  attention: Attention[];
+  needs: NeedResult[];
+  /** `unavailable` when Claude is missing or failed: the rest of health still answers. */
+  plugins:
+    | { state: "ok"; conflicts: ConflictView[]; cost: { plugin: string; skills: number; bytes: number; tokens: number }[]; reenabled: string[] }
+    | { state: "unavailable"; reason: string };
+  /** The standing checks: skills lockfile, personal rules, each agent found. */
+  checks: { label: string; ok: boolean; detail: string }[];
+};

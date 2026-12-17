@@ -302,6 +302,8 @@ export function intend(cfg: StackConfig, read: StackRead, intents: Intent[]):
 `hashstack health [--json]` (was `doctor`). Slower than status: it may run
 `claude plugin list --json` once, probe PATH and run version probes through
 the `Runner`. It never fetches. Panel and gpui call it after first paint.
+Until 07c, `plugins` reads `{ state: "unavailable" }` (health doesn't
+start `claude` yet), and until 07b `needs` is empty (B07a-1).
 
 ```ts
 type Health = {
@@ -329,14 +331,14 @@ type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | 
 | Kind | Source | Fix |
 |---|---|---|
 | `needMissing` | `needs.ts` result `notFound` | docs link (secrets and env vars are never probed) |
-| `testedVersionMoved` | preset `check.commits[repo]` ≠ the source's `ref` | none; info only (curator fault, enforced in CI) |
+| `testedVersionMoved` | a chosen preset's `check.commits[source]` ≠ the source's `ref` | none; info only (curator fault, enforced in CI) |
 | `pluginConflict` | manifest `conflicts[].plugin` and Claude reports it enabled | `changes-apply` with one `plugin` intent, `on: false` ("Disable the plugin", as mockup C2) |
-| `unfinishedApply` | `stack apply --dry-run` has steps | `stack-apply` |
+| `unfinishedApply` | `stack apply --dry-run` has steps, other than only re-disabling `reenabled` rows (that is `reenabledByPlugin`) | `stack-apply` |
 | `rulesNotSetUp` | an installed agent with rules `notSetUp` or `missing` | `rules-refresh` |
 | `reenabledByPlugin` | row state `reenabled` | `stack-apply` |
-| `updateAvailable` | rows with `updateAvailable` | `skill-update-all` |
+| `updateAvailable` | global rows with `updateAvailable`; one item for all of them (B08-5) | `skill-update-all` |
 | `brokenLink` | row state `missing` | `skill-remove` |
-| `installedTwice` | rows whose `installedTwice` is not empty (the existing same-name check in `src/inventory.ts`) | none; info only (D39) |
+| `installedTwice` | loaded rows (`enabled`, `reenabled`) whose `installedTwice` names another loaded row (the existing same-name check in `src/inventory.ts`); one item per name | none; info only (D39) |
 | `disabledByHand` | a chosen skill also in config `disabled` (the check `plan.ts` already warns about) | `changes-apply` with one `disk` intent, `on: true` (D39) |
 | `configNotice` | `stack-config.ts` `notice()` | none |
 

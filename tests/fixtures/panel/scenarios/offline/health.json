@@ -1,0 +1,66 @@
+{
+  "checkedAt": "2026-01-01T00:00:00.000Z",
+  "attention": [
+    {
+      "kind": "unfinishedApply",
+      "key": "unfinishedApply",
+      "title": "Apply didn't finish",
+      "detail": "2 steps left",
+      "severity": "act",
+      "fix": {
+        "action": "stack-apply",
+        "body": {},
+        "label": "Finish it"
+      }
+    },
+    {
+      "kind": "rulesNotSetUp",
+      "key": "rulesNotSetUp:claude",
+      "title": "Claude Code doesn't have your rules yet",
+      "detail": "Claude Code sessions start without hashstack's rules.",
+      "severity": "act",
+      "fix": {
+        "action": "rules-refresh",
+        "body": {},
+        "label": "Set up rules"
+      }
+    }
+  ],
+  "needs": [],
+  "plugins": {
+    "state": "unavailable",
+    "reason": "Claude plugins aren't checked yet"
+  },
+  "checks": [
+    {
+      "label": "Skills lockfile",
+      "ok": true,
+      "detail": "none yet (~/.agents/.skill-lock.json)"
+    },
+    {
+      "label": "Your personal rules",
+      "ok": true,
+      "detail": "none (optional; ~/.config/hashstack/overlay/AGENTS.md)"
+    },
+    {
+      "label": "Claude Code",
+      "ok": false,
+      "detail": "No rules file"
+    },
+    {
+      "label": "Codex",
+      "ok": true,
+      "detail": "Not found"
+    },
+    {
+      "label": "Gemini",
+      "ok": true,
+      "detail": "Not found"
+    },
+    {
+      "label": "Cursor",
+      "ok": true,
+      "detail": "Not found"
+    }
+  ]
+}

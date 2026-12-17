@@ -204,6 +204,24 @@ Text hashstack writes in those files and shows in the UI
 source and reworded to these words in 02 (for example the Astryx note's
 "pinned copy" becomes "tested version").
 
+## Attention items (`health --json`, slice 07a)
+
+Each `Attention` carries a title and a detail from `WORDS.attention`, and
+its fix's button label. `<name>` is a skill's name, `<agent>` an agent's
+label, `<n>` a count; templates live in `src/words.ts` as functions, so
+`words.rs` doesn't carry them (the clients show the CLI's text).
+
+| Kind | Title | Detail | Fix label |
+|---|---|---|---|
+| `unfinishedApply` | Apply didn't finish | `<n>` steps left | Finish it |
+| `rulesNotSetUp` | `<agent>` doesn't have your rules yet | `<agent>` sessions start without hashstack's rules. | Set up rules |
+| `reenabledByPlugin` | `<name>` was re-enabled by a plugin update | You had disabled it; applying disables it again. | Disable again |
+| `updateAvailable` | `<n>` skills have an update | Each moves to its tested version. | Update all |
+| `brokenLink` | `<name>` is a broken link | `<path>` points at a folder that isn't there. | Remove |
+| `installedTwice` | `<name>` is installed twice | Copies in `<paths>`. | – (info) |
+| `testedVersionMoved` | `<choice>` wasn't tested at this version | `<category>`'s `<source>` is pinned at a commit this choice wasn't checked at. | – (info) |
+| `configNotice` | Your saved choices read as empty | the notice from `stack-config.ts` | – (info) |
+
 ## Kept on purpose
 
 These names stay, so a reader shouldn't "fix" them: `preset`, `picks` and
