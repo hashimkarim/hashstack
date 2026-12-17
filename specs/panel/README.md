@@ -7,9 +7,21 @@ and step.
 
 ## Next Agent Prompt
 
-**Status (2026-12-17):** done: 00, 01, 02, 04, 05a1, 05a2, 05a3, G0.
-In flight on worktrees: 03a (previews; merging 04 into it), 05b1
-(manifest fields). Merged-slice notes:
+**Status (2026-12-17):** done: 00, 01, 02, 03a, 04, 05a1, 05a2, 05a3,
+05b1, G0. In flight on worktrees: 03b, 05b2, 08. Merged-slice notes:
+
+- **03a:** every writing command takes `--dry-run --json` and prints one
+  `Steps`; `src/steps.ts` owns step text; `src/actions.ts` is the action
+  allowlist (shape checks, `input` for stdin); the server refuses
+  `/api/action` (409) without a successful preview of the same body.
+  `populated` has a `steps-<action>` golden for every action, and
+  `ACTION_BODIES` in `tests/panel-fixture.ts` needs a body for any new
+  action. Old per-switch ids stay until W1a (B03a4).
+- **05b1:** offers carry `path` (the skills CLI's `skillPath`), presets
+  `about`, requirements `check`. New or moved pins: throwaway
+  `skills add -p`, then `node scripts/curate.ts <repo> <sha> --paths
+  <skills-lock.json>`. The weekly network e2e confirms 5 unconfirmed
+  tie-break paths (B05b1-2) on its first run.
 
 - **04:** `src/changes.ts` owns intents; every config command goes
   through `intend` and `stack apply --changes <file|->`. The B02a
@@ -37,8 +49,8 @@ In flight on worktrees: 03a (previews; merging 04 into it), 05b1
   same change. The Design page (`desktop/gpui/src/category.rs`) sends one
   batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
 
-**Your next pickup:** merge 03a and 05b1 when they finish, then 03b and
-08 (after 03a), 05b2 (after 05b1). Demo HOME for any slice:
+**Your next pickup:** merge 03b, 05b2 and 08 as they finish; then 07a
+(after 08), 06 (after 05b2). Demo HOME for any slice:
 `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
@@ -78,7 +90,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [00](slices/00-spec-and-before-shots.md) spec, words, contracts, before shots, H1
 - [x] [01](slices/01-contract-and-goldens.md) contract types and generated goldens
 - [x] [02](slices/02-rename-cutover.md) hard rename cutover
-- [ ] [03a](slices/03a-every-write-previews.md) every write previews; server enforces
+- [x] [03a](slices/03a-every-write-previews.md) every write previews; server enforces
 - [ ] [03b](slices/03b-restore-skips-claude-settings.md) restore never writes `~/.claude/settings.json`
 - [x] [04](slices/04-batch-changes.md) batch changes (`stack apply --changes`)
 - [x] [05a1](slices/05a1-spike-skill-md-route.md) spike: SKILL.md route (H2)
