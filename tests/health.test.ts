@@ -13,6 +13,7 @@ import type { Attention, AttentionKind, Health, SkillRow } from "../src/contract
 import { health } from "../src/health.ts";
 import { idOf } from "../src/inventory.ts";
 import { EMPTY, type StackConfig } from "../src/stack-config.ts";
+import { WORDS } from "../src/words.ts";
 import { planOf, readState, type Place, type StackRead } from "../src/stack-state.ts";
 import { build, run } from "./panel-fixture.ts";
 import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
@@ -63,6 +64,15 @@ test("an interrupted apply is one attention item whose fix is stack-apply", () =
   const out = run(b, ["health"]).stdout;
   assert.match(out, new RegExp(`Apply didn't finish: ${left} steps? left\n`));
   assert.match(out, /Finish it: hashstack stack apply\n/);
+});
+
+test("in every scenario, an unfinished apply is raised exactly when stack apply has steps, with the same count", () => {
+  const goldens = join(FIXTURES, "panel", "scenarios");
+  for (const scenario of readdirSync(goldens)) {
+    const steps = (JSON.parse(readFileSync(join(goldens, scenario, "steps-apply.json"), "utf8")) as { steps: unknown[] }).steps.length;
+    const item = of(JSON.parse(readFileSync(join(goldens, scenario, "health.json"), "utf8")) as Health, "unfinishedApply");
+    assert.deepEqual(item.map((a) => a.detail), steps ? [WORDS.attention.unfinishedApply.detail(steps)] : [], scenario);
+  }
 });
 
 test("a skill a plugin update re-enabled is one item whose fix is stack-apply, not an unfinished apply", () => {
