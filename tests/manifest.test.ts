@@ -1,9 +1,11 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { allSources, parseManifest, refOf, SKILL_PATH, splitRef, type Manifest } from "../src/manifest.ts";
-import { loadConnectors, loadManifest } from "../src/stack-files.ts";
+import { allSources, parseManifest, parseSummaries, refOf, SKILL_PATH, splitRef, summaryKey, type Manifest } from "../src/manifest.ts";
+import { loadConnectors, loadManifest, loadSummaries } from "../src/stack-files.ts";
 import { FIXTURES, ROOT } from "./helpers.ts";
 
 const SHA = "1".repeat(40);
@@ -172,4 +174,51 @@ test("check-pins passes against the recorded listings: every offer is installabl
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "check-pins.ts"), "--recorded", join(FIXTURES, "stack", "upstream")], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /FAIL/);
+});
+
+// check-pins against the recorded listings, with `summaries` as the summaries file.
+const checkPinsWith = (summaries: unknown) => {
+  const file = join(mkdtempSync(join(tmpdir(), "hs-summaries-")), "summaries.json");
+  writeFileSync(file, JSON.stringify(summaries));
+  return spawnSync(process.execPath, [join(ROOT, "scripts", "check-pins.ts"), "--recorded", join(FIXTURES, "stack", "upstream"), "--summaries", file], { encoding: "utf8" });
+};
+// A real current pin and a skill listed at it.
+const pin = () => Object.values(loadManifest(ROOT).sources).flatMap((s) => (s.kind === "skills-cli" ? [{ repo: s.repo, ref: s.ref, name: s.offer[0].name }] : []))[0];
+
+test("summaries parse, and every key is a current pin", () => {
+  assert.ok(!Array.isArray(loadSummaries(ROOT)));
+  const { repo, ref, name } = pin();
+  const r = checkPinsWith({ version: 1, summaries: { [summaryKey(repo, ref)]: { [name]: "One plain sentence." } } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /FAIL/);
+});
+
+test("a stale key fails check-pins", () => {
+  const { repo, ref, name } = pin();
+  const stale = summaryKey(repo, "2".repeat(40));
+  let r = checkPinsWith({ version: 1, summaries: { [stale]: { [name]: "One plain sentence." } } });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, new RegExp(`FAIL summaries ${stale}: not a current pin`));
+  r = checkPinsWith({ version: 1, summaries: { [summaryKey(repo, ref)]: { "not-listed-here": "One plain sentence." } } });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /not in the listing at the pin: not-listed-here/);
+  // A stale key still parses: a moved pin hides the summary, it doesn't stop the stack loading.
+  assert.ok(!Array.isArray(parseSummaries({ version: 1, summaries: { [stale]: { [name]: "One plain sentence." } } })));
+});
+
+test("a summary is one sentence of at most 140 characters", () => {
+  const key = summaryKey("fixture-org/alpha-skills", SHA);
+  const errorsFor = (text: unknown, k = key, version: unknown = 1) => {
+    const r = parseSummaries({ version, summaries: { [k]: { "alpha-one": text } } });
+    return Array.isArray(r) ? r : [];
+  };
+  assert.deepEqual(errorsFor("Builds a DESIGN.md file from a Venice.ai project."), []);
+  assert.deepEqual(errorsFor(`X${"x".repeat(138)}.`), []);
+  assert.match(errorsFor(`X${"x".repeat(139)}.`).join(), /is 141 characters; at most 140/);
+  for (const text of ["Two sentences. Not one.", "no capital letter.", "No full stop", "Asks a question? Then answers."]) {
+    assert.match(errorsFor(text).join(), /must be one sentence/, text);
+  }
+  assert.match(errorsFor("").join(), /must be a non-empty string/);
+  assert.match(errorsFor("Fine.", "fixture-org/alpha-skills@main").join(), /key must be/);
+  assert.match(errorsFor("Fine.", key, 2).join(), /version: must be 1/);
 });

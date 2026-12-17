@@ -1165,3 +1165,57 @@ generated fixtures.
 - **Why:** each is the smallest change that gives that action an honest
   preview.
 - **Slice:** 03a. **Verdict:** taken.
+
+### B05b2-1. What `--summaries` calls unclear
+- **Decision:** a listing description is a candidate when it is empty,
+  under 40 characters, or not an English sentence: it must start with a
+  capital letter or a digit and end in `.`, `!` or `?` (a closing quote
+  or bracket may follow). A description written in Chinese fails the
+  first rule on purpose: the panel is in English. Length is not a
+  criterion: the 500 to 1000 character descriptions (kicad-happy) are
+  long but clear, so they are not candidates. Every skill listed at a
+  pin is scanned, not only the offered ones, because a source can show
+  everything it has at its pin.
+- **Why:** at the pins today this gives 9 candidates, of which 2 are
+  offered (Stitch `design-md` and `stitch-loop`, which only lack a full
+  stop). A 40-character floor keeps clear short lines such as dzhng's
+  `retro` (44) out.
+- **Alternative:** a "longer than N" rule so rows get a short line for
+  the long descriptions too. That widens the slice's three rules, so it
+  is left to the human at H3.
+- **Slice:** 05b2. **Verdict:** taken; the human may widen it at H3.
+
+### B05b2-2. Candidates go to stdout; the file holds approved text only
+- **Decision:** `curate.ts --summaries [--recorded <dir>]` prints a
+  `stack/summaries.json`-shaped object with empty strings on stdout and
+  one line per candidate on stderr. It never writes the file.
+  `parseSummaries` rejects an empty string, so a half-filled file can't
+  ship. It checks shape only (key `<owner/repo>@<40-hex>`, skill name, one
+  sentence of at most 140 characters). A key for an old commit still
+  parses; `check-pins` fails on it, just as B05b1-5 kept D23 out of the
+  parser.
+- **Why:** the file is reviewed text (H3). Writing placeholders into it
+  would mix candidates with approved lines.
+- **Alternative:** write candidates into the file and allow empty
+  strings. Rejected because an empty string would then be valid on a
+  user's machine.
+- **Slice:** 05b2. **Verdict:** taken.
+
+### B05b2-3. `check-pins --summaries <file>` as the test seam
+- **Decision:** `check-pins` reads `stack/summaries.json`, or the file
+  `--summaries` names. The tests use the flag with a temp file keyed to a
+  real recorded pin, so "a stale key fails check-pins" runs the real
+  script without touching the shipped file. The name check runs in both
+  recorded and live modes, on the listing the offer check already reads.
+- **Why:** the shipped file is empty until H3, so testing it alone would
+  prove nothing.
+- **Alternative:** a pure `summaryProblems()` export tested directly.
+  That would leave the script's wiring untested.
+- **Slice:** 05b2. **Verdict:** taken.
+
+### B05b2-4. H3 outcome
+- **Decision:** `stack/summaries.json` lands with an empty `summaries`
+  object. The 9 proposed summaries, each written from the SKILL.md at
+  the pin, wait for the user's review at H3. If the user stays silent,
+  the file stays empty.
+- **Slice:** 05b2. **Verdict:** pending H3.
