@@ -89,9 +89,10 @@ unauthenticated GETs.
   wins where a name has two.
 - **Result:**
   - Raw fetch: all 716 raw GETs returned 200 (45 offer SKILL.md files:
-    144 ms min, 200 ms median, 370 ms max, six at a time). Every offer's
-    raw body hashes to its tree entry's git blob sha, so what is fetched
-    is byte for byte the file at the pin.
+    144 ms min, 200 ms median, 370 ms max, six at a time). Every network
+    offer's raw body (50 of 52; the 2 connector offers were read from the
+    local clone, not fetched) hashes to its tree entry's git blob sha, so
+    what is fetched is byte for byte the file at the pin.
   - Tree plus frontmatter name: **47 of 52 offers unique and equal to the
     lockfile `skillPath`; 5 ambiguous** (two folders carry the name). None
     resolved to a wrong folder. In all 5, both SKILL.md copies are
@@ -120,8 +121,9 @@ unauthenticated GETs.
   - R2's "565 SKILL.md files" in open-design counts paths ending in
     `SKILL.md`; 3 of them are `references/source-*-SKILL.md`. There are 562
     `skill.md` blobs.
-  - The probe's `cli/assets/skills/` copy of ui-ux-pro-max does not exist
-    at this pin (only its siblings do), so that offer has one candidate.
+  - The probe (same pin, `8b1c526…`) names a `cli/assets/skills/` copy.
+    That copy exists for 6 sibling skills, not for ui-ux-pro-max itself, so
+    that offer has one candidate.
 - **Feeds:** D2 as amended by B05a1-1, slices 05b1 and 06.
 
 | Source | Offer | Tree path (frontmatter name) | Lockfile `skillPath` | Match | Raw | Bytes |

@@ -698,9 +698,11 @@ generated fixtures.
   throwaway `skills add -p` lockfile at curate time, the same source the
   weekly `stack-network.e2e.ts` checks against. It does not derive the
   path from tree plus frontmatter name. For slice 06's non-curated entries,
-  the tree route serves a name only when it has one candidate, or when
-  every candidate has the same blob sha. Otherwise there is no text before
-  install.
+  the duplicate-name case is open. The proposal for the 06 reslice: serve
+  text only when a name has one candidate, or when every candidate has the
+  same blob sha. That would leave 7 open-design skills with no text before
+  install; whether that is acceptable is a product call for 06, not this
+  spike.
 - **Why:** research R7. Raw fetch by path passed everywhere: 716 GETs all
   200, and every body matches its tree blob sha. Name matching found the
   install's folder for 47 of 52 offers. The other 5 are ambiguous, never
