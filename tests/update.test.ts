@@ -17,7 +17,7 @@ import { loadManifest } from "../src/stack-files.ts";
 import { disabledStore } from "../src/disable.ts";
 import { installedFile } from "../src/plugins.ts";
 import { treeUrl } from "../src/skills-cli.ts";
-import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
+import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, snapshot, tempHome } from "./helpers.ts";
 
 const OLD = "0123456789abcdef0123456789abcdef01234567";
 const read = (p: string) => readFileSync(p, "utf8");
@@ -53,6 +53,16 @@ const row = (h: string, name: string) => {
   return r[0];
 };
 
+/** `skill update <id>`'s preview: its step lines; it runs nothing and writes nothing. */
+function previewUpdate(h: string, id: string): string[] {
+  clear(h);
+  const before = snapshot(h);
+  const p = JSON.parse(ok(cli(h, ["skill", "update", id, "--dry-run", "--json"])));
+  assert.equal(snapshot(h), before, "the preview writes nothing");
+  assert.deepEqual(calls(h), [], "the preview runs nothing");
+  return p.steps.map((x: { kind: string; text: string }) => `${x.kind}: ${x.text}`);
+}
+
 /** As if the manifest had moved since: the record says `ref` was installed. */
 function installedAt(h: string, skillRef: string, ref: string) {
   const f = json(RECORD(h));
@@ -75,6 +85,7 @@ test("a managed skill behind its pin is listed as behind and updates to the mani
   assert.match(listed, new RegExp(`installed at ${OLD.slice(0, 12)}, tested version ${pin.slice(0, 12)} \\(hashstack skill update ${r.id}\\)`));
   assert.doesNotMatch(listed, /unslop/);
 
+  assert.deepEqual(previewUpdate(h, r.id), [`install: Update anthropic-skills:frontend-design from ${OLD.slice(0, 12)} to the tested version ${pin.slice(0, 12)}`]);
   clear(h);
   const out = ok(cli(h, ["skill", "update", r.id, "--yes"]));
   assert.match(out, new RegExp(`updated anthropic-skills:frontend-design to ${pin.slice(0, 12)}`));
@@ -119,6 +130,7 @@ test("a disabled managed skill updates its stored copy and stays disabled; enabl
   assert.ok(!existsSync(AGENTS(h, "design-brief")));
   assert.equal(json(RECORD(h)).skills["open-design:design-brief"].ref, OLD);
 
+  assert.deepEqual(previewUpdate(h, r.id), [`install: Update open-design:design-brief from ${OLD.slice(0, 12)} to the tested version ${pin.slice(0, 12)}; it stays disabled`]);
   clear(h);
   assert.match(ok(cli(h, ["skill", "update", r.id, "--yes"])), /updated open-design:design-brief to [0-9a-f]{12}; it stays disabled/);
   assert.deepEqual(npxCalls(h), [["-y", "skills@1.11.0", "add", treeUrl(repo, pin), "-g", "-s", "design-brief", "-y"]]);

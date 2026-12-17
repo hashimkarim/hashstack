@@ -158,11 +158,13 @@ try {
   assert.match(await text(`//pre[@id="skill-text"]`), /<b>Shown as text\.<\/b>/);
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-explorer-reader.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
   await click(`//button[@id="skill-disable"]`);
+  await waitFor(`//ol[@id="steps"]/li[@data-kind="disable"]`, "the disable step in the confirm dialog");
   await click(`//button[@id="confirm-ok"]`);
   await finished(/^hashstack disable [0-9a-f]{12} --yes$/);
   await rowState("disabled");
   await click(`${row}//button`);
   await click(`//button[@id="skill-enable"]`);
+  await waitFor(`//ol[@id="steps"]/li[@data-kind="enable"]`, "the enable step in the confirm dialog");
   await click(`//button[@id="confirm-ok"]`);
   await finished(/^hashstack enable [0-9a-f]{12} --yes$/);
   await rowState("enabled");

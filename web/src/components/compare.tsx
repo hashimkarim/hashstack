@@ -154,9 +154,9 @@ function TryDialog({ c, p, projects, onClose, onDone }: { c: Category; p: Column
       empty: "Nothing to install there.",
       ok: "Install",
       failed: setError,
+      confirmed: onDone, // closed before the run, so its output shows
     })
     if (exit == null) setAsking(false)
-    else onDone()
   }
 
   return (

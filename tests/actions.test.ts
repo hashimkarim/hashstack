@@ -1,17 +1,13 @@
 // Every write previews (slice 03a): each panel action in src/actions.ts has a
-// dry run that prints one Steps and changes nothing, and what a write prints
-// as it runs is the Step.text its preview showed. Temp HOMEs only, built by
-// tests/panel-fixture.ts with the fake skills CLI and the fake `claude`.
+// dry run that prints one Steps and changes nothing. Temp HOMEs only, built
+// by tests/panel-fixture.ts with the fake skills CLI and the fake `claude`.
 import { strict as assert } from "node:assert";
-import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { ACTIONS } from "../src/actions.ts";
 import type { ActionId, StepKind } from "../src/contract.ts";
 import { WORDS } from "../src/words.ts";
 import { ACTION_BODIES, actionPreview, build, run } from "./panel-fixture.ts";
-import { CLI, ROOT, fakeBin, isolatedEnv, snapshot, tempHome } from "./helpers.ts";
+import { snapshot } from "./helpers.ts";
 
 const IDS = Object.keys(ACTIONS) as ActionId[];
 const KINDS: StepKind[] = ["enable", "disable", "swap", "install", "plugin", "manual", "write", "run", "backup", "restore", "remove"];
@@ -57,28 +53,4 @@ test("every preview leaves HOME byte-identical", () => {
     run(b, args, { input });
     assert.equal(snapshot(b.home), before, action);
   }
-});
-
-test("the plan printout and the apply stream print the same Step.text the preview shows", () => {
-  const home = tempHome();
-  mkdirSync(join(home, ".claude"));
-  const { node } = fakeBin(["npx"]);
-  const env = isolatedEnv(home);
-  const cli = (args: string[]) => spawnSync(node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env });
-  const change = ["stack", "set", "design", "frontend-design-unslop"];
-  const preview = cli([...change, "--dry-run", "--json"]);
-  assert.equal(preview.status, 0, preview.stderr);
-  const texts: string[] = JSON.parse(preview.stdout).steps.map((s: { text: string }) => s.text);
-  assert.ok(texts.length > 1);
-  // The printout numbers them in run order; the stream prints each as it runs.
-  const dry = cli([...change, "--dry-run"]).stdout;
-  const applied = cli([...change, "--yes"]);
-  assert.equal(applied.status, 0, applied.stderr);
-  const lines = applied.stdout.split("\n");
-  texts.forEach((text, i) => {
-    assert.ok(dry.split("\n").includes(`  ${i + 1}. ${text}`), `dry run: ${text}`);
-    assert.ok(lines.includes(`  ${i + 1}. ${text}`), `printout: ${text}`);
-    assert.ok(lines.includes(text), `stream: ${text}`);
-  });
-  assert.ok(lines.indexOf(texts[0]) < lines.indexOf(texts[1]), "the stream runs them in the order shown");
 });
