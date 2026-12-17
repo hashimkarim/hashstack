@@ -57,6 +57,54 @@ unauthenticated GETs.
   store and bumping the config version loses nothing here.
 - **Feeds:** D15.
 
+### R9. PATH from a desktop launch (re-run 2026-12-17, slice 05a3)
+- **Measured:** a debug build of the Tauri app with `HASHSTACK_CLI`
+  pointing at a throwaway probe (not committed) that stood in for
+  the CLI child. It recorded the app's PATH, the child's PATH, which Node
+  ran, and what `src/cli.ts`'s `locate()` (`which <bin>`) finds for
+  python3, node, npx, git, gh, uv, uvx, claude, pio, cargo, bun, brew and
+  wokwi-cli. Each launch went through a temporary `.desktop` file under
+  `systemd-run --user` (the user manager's environment), with XDG
+  dirs redirected to scratch; the files and units were removed after.
+  PATHs below are summarised with `~`, not quoted.
+- **Linux, GNOME 50 on Wayland, Fedora 44: measured.** GDM starts the
+  session through a login shell, so gnome-shell's PATH already holds the
+  shell profile's additions (`~/.local/bin`, `~/.cargo/bin`, `~/.bun/bin`,
+  nvm, Homebrew, conda, then `/usr/local/bin`, `/usr/bin`). The user
+  manager's PATH is byte-identical to gnome-shell's and to three apps
+  already running from the menu (`app-gnome-*.scope`), so the
+  `systemd-run` launch stands in for a menu click; it was not a literal
+  click. The app found a new-enough Node on that PATH and passed it to the
+  child unchanged. **Found:** every probed tool the terminal finds.
+  **Missed:** none (wokwi-cli isn't installed anywhere).
+- **Order differs:** from the desktop session `node` resolved to nvm's
+  24.14, from the agent's terminal to Homebrew's 26.13. A need with
+  `version.min` can read differently between a terminal and a desktop
+  launch even when the tool is found.
+- **Simulated, PATH forced to systemd's default**
+  (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin`, a session that
+  never sourced the profile). Not evidence of any real launcher. The
+  distro's `/usr/bin/node` (22.23) was new enough, so the app passed that
+  bare PATH to the child. **Found:** python3, node, npx, git, gh, cargo
+  (distro packages). **Missed:** uv, uvx, claude, pio, bun, brew, all
+  installed under the home folder or Homebrew.
+- **Simulated, no Node on the app's PATH** (PATH forced to a scratch dir
+  holding only `which`). `desktop/common/node.rs` asked `$SHELL -ilc` for
+  its PATH, found Node there and gave the child the login shell's PATH;
+  the child found uv, uvx, claude, pio, bun and brew. Its missing git and
+  gh and a GTK crash (no `bwrap`) are artifacts of a PATH without
+  `/usr/bin`, not desktop findings. That login shell took 35 s cold and
+  4.1 s warm against `node.rs`'s 5 s cap. The first try exited 1 after
+  8 s without a report; the cause was not determined.
+- **macOS: not available, unmeasured.** (Reported, not measured: a
+  launchd app gets `/usr/bin:/bin:/usr/sbin:/sbin`, without Homebrew.)
+- **Windows: not available, unmeasured.**
+- **Finding from the code:** the desktop apps already do a login-shell
+  lookup, for Node only, and hand its PATH to the CLI when the app's own
+  PATH has no Node 22.20+. So the CLI sees a bare desktop PATH only when
+  a new-enough Node is already on it.
+- **Feeds:** B05a3-1, B05a3-2, the `cantCheck` row in words.md, 07b.
+
 ## Findings from the code
 
 ### F1. Rule-backup restore writes `~/.claude/settings.json`
@@ -131,5 +179,5 @@ not to the CLI gap slice 08.
 |---|---|---|---|---|
 | SKILL.md route | 05a1 | Does tree plus frontmatter-name match find the same folder as a real install's `skillPath`, for every curated offer? | 100% match on the curated sources; a raw fetch of each path returns 200 | use the `skills add -p` fallback (D2), record it, H2 |
 | Dialogs and palette under CSP | 05a2 | Do shadcn Dialog, Sheet and a command palette render and focus-trap with `style-src 'self'` and no inline styles? | no CSP violation in the console; keyboard works | fall back to shadcn Dialog plus a plain listbox |
-| PATH from a desktop launch | 05a3 | What PATH does the Tauri window's CLI child see when launched from the desktop menu, and can `locate()` find a user-installed tool? | the observed PATH recorded per OS available | word `cantCheck` for a desktop PATH; no login-shell lookup |
+| PATH from a desktop launch (run 2026-12-17, see R9) | 05a3 | What PATH does the Tauri window's CLI child see when launched from the desktop menu, and can `locate()` find a user-installed tool? | the observed PATH recorded per OS available | word `cantCheck` for a desktop PATH; no login-shell lookup |
 | gpui budget | G0 | What does one category page end to end cost in gpui against W2? | ≤ 2.5× | H2: the human may move gpui to a second wave |
