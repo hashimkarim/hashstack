@@ -11,10 +11,11 @@ import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
 import { idOf, NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
-import type { CardSource, Compared, Layer, ListedRow, Preview, SkillRow, SkillState, SourceListing, StackView } from "./contract.ts";
+import type { CardSource, Compared, Layer, ListedRow, SkillRow, SkillState, SourceListing, StackView } from "./contract.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
 import { inPlace, disabledStatus, pluginDisableRefusal, readDisabledStore } from "./disable.ts";
-import { describe, live, plan, slotKey, STEP_ORDER, stepText, type Want } from "./plan.ts";
+import { live, plan, slotKey, type Want } from "./plan.ts";
+import { toSteps } from "./steps.ts";
 import { lockOf, lockSources } from "./skills-cli.ts";
 import { cached, cachedAvailable, inListing, isPickable } from "./upstream.ts";
 import type { Runner } from "./run.ts";
@@ -267,20 +268,10 @@ export function stackState(p: StackPlan): StackView {
       };
     }),
     conflicts: p.resolved.warnings,
-    plan: preview(p),
+    plan: toSteps("stack-apply", p),
     notices: p.notices,
   };
 }
-
-/** The steps as data: what `--dry-run --json` prints and the panel's Apply confirm shows. `steps` is each step's kind and text without its verb, `order` the order a preview groups the kinds in. */
-export const preview = (p: Pick<StackPlan, "ops" | "origin" | "warnings" | "notices"> & { resolved?: Pick<Resolved, "warnings"> }): Preview => ({
-  ops: p.ops,
-  lines: p.ops.map((op) => describe(op, p.origin)),
-  steps: p.ops.map((op) => ({ op: op.op, text: stepText(op, p.origin) })),
-  order: STEP_ORDER,
-  warnings: [...(p.resolved?.warnings ?? []).map((w) => `${w.refs.join(" + ")}: ${w.why}`), ...p.warnings],
-  notices: p.notices,
-});
 
 // ---------------------------------------------------------------- compare and sources
 

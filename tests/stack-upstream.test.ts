@@ -98,7 +98,7 @@ test("two picks for one folder swap through apply, offline, each apply leaving n
 
   // Ticking open-design's frontend-design unticks Anthropic's: disable one, install the other, in one apply.
   const there = ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "--yes"]));
-  assert.match(there, /disable {2}agents:frontend-design[\s\S]*install {2}frontend-design from nexu-io\/open-design/);
+  assert.match(there, /Disable agents:frontend-design[\s\S]*Install frontend-design from nexu-io\/open-design/);
   assert.match(skill(), /a second frontend skill/);
   assert.equal(lockSource(), "nexu-io/open-design");
   assert.equal(readlinkSync(join(h, ".claude", "skills", "frontend-design")), join("..", "..", ".agents", "skills", "frontend-design"));
@@ -114,7 +114,7 @@ test("two picks for one folder swap through apply, offline, each apply leaving n
   // Back: a swap, with no skills CLI run.
   const calls = npxCalls(h).length;
   const back = ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
-  assert.match(back, /swap {5}~\/.agents\/skills\/frontend-design: disable open-design:frontend-design/);
+  assert.match(back, /Switch skills at ~\/.agents\/skills\/frontend-design: disable open-design:frontend-design/);
   assert.equal(npxCalls(h).length, calls, "swapping back works offline");
   assert.match(skill(), /design-judgment/);
   assert.equal(lockSource(), "anthropics/skills");
@@ -123,7 +123,7 @@ test("two picks for one folder swap through apply, offline, each apply leaving n
   clean();
 
   // And there again, as a swap the other way.
-  assert.match(ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "--yes"])), /swap /);
+  assert.match(ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "--yes"])), /Switch skills at /);
   assert.match(skill(), /a second frontend skill/);
   clean();
 
@@ -143,10 +143,10 @@ test("a profile keeps a show-all pick that shares a folder: switching profiles s
   ok(cli(h, ["profile", "save", "plain"]));
   const skill = () => read(join(AGENTS(h, "frontend-design"), "SKILL.md"));
   const calls = npxCalls(h).length;
-  assert.match(ok(cli(h, ["profile", "use", "open", "--yes"])), /swap /);
+  assert.match(ok(cli(h, ["profile", "use", "open", "--yes"])), /Switch skills at /);
   assert.match(skill(), /a second frontend skill/);
   assert.ok(design(h).picks.includes("open-design:frontend-design"), "the show-all pick came back with the profile");
-  assert.match(ok(cli(h, ["profile", "use", "plain", "--yes"])), /swap /);
+  assert.match(ok(cli(h, ["profile", "use", "plain", "--yes"])), /Switch skills at /);
   assert.match(skill(), /design-judgment/);
   assert.equal(npxCalls(h).length, calls, "no skills CLI run either way");
 });
@@ -204,8 +204,8 @@ test("try installs into one project only: HOME and a sibling project stay byte-i
   const [homeBefore, siblingBefore] = [snapshot(h, own), snapshot(sibling)];
 
   const preview = JSON.parse(ok(cli(h, ["try", "design", "stitch", "--project", project, "--dry-run", "--json"])));
-  assert.deepEqual(preview.ops.map((o: { op: string }) => o.op), ["install"]);
-  assert.deepEqual(preview.ops[0].scope, { project });
+  assert.deepEqual(preview.steps.map((x: { kind: string }) => x.kind), ["install"]);
+  assert.match(preview.steps[0].text, new RegExp(` into ${project}$`), "into the project only");
   assert.deepEqual(readdirSync(project), [], "a preview changes nothing");
 
   const out = ok(cli(h, ["try", "design", "stitch", "--project", project, "--yes"]));

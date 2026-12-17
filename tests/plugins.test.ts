@@ -404,7 +404,7 @@ test("plugin enable|disable is remembered in config, and stack apply switches it
 
   const preview = cli(home, bin, ["stack", "apply", "--dry-run"]);
   assert.equal(preview.status, 0, preview.stderr);
-  assert.match(preview.stdout, new RegExp(`disable {2}${ID} alpha\\n {2}plugin {3}disable ${ID}`));
+  assert.match(preview.stdout, new RegExp(`Disable ${ID} alpha\\n {2}2\. Disable the Claude plugin ${ID}`));
   const r = cli(home, bin, ["stack", "apply", "--yes"]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(installed(home, run).find((p) => p.id === ID)?.enabled, false);

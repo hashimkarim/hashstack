@@ -36,9 +36,12 @@ const copy = (from: string, to: string) => {
 };
 
 // ---------------------------------------------------------------- backups
+/** The backed-up paths that exist now: what a backup would copy. */
+export const backedUpFiles = (home: string): string[] => BACKED_UP.filter((p) => existsSync(join(home, p)));
+
 export function backup(home: string, dir: string): BackupManifest {
   const id = stampId(dir);
-  const present = BACKED_UP.filter((p) => existsSync(join(home, p)));
+  const present = backedUpFiles(home);
   for (const p of present) copy(join(home, p), join(dir, id, "files", p));
   const m: BackupManifest = { id, created: new Date().toISOString(), present, absent: BACKED_UP.filter((p) => !present.includes(p)) };
   writeJson(join(dir, id, "manifest.json"), m);
@@ -180,8 +183,7 @@ export function saveProfile(home: string, dir: string, name: string, stack: Stac
 
 /** A new profile, holding the current rule files if `rules`, and `stack` unless it is null. It doesn't become active. */
 export function newProfile(home: string, dir: string, name: string, from: { rules: boolean; stack: StackProfile | null }) {
-  checkName(name);
-  if (existsSync(join(dir, name))) throw new Error(`profile ${name} already exists`);
+  checkNew(dir, name);
   mkdirSync(join(dir, name), { recursive: true });
   if (from.rules) snapshot(home, dir, name);
   if (from.stack) writeStack(dir, name, from.stack);
@@ -222,9 +224,20 @@ export function useProfile(home: string, dir: string, name: string, outgoing: St
   return savedAs;
 }
 
-export function removeProfile(dir: string, name: string) {
+/** Throws why a new profile can't take this name. */
+export function checkNew(dir: string, name: string) {
+  checkName(name);
+  if (existsSync(join(dir, name))) throw new Error(`profile ${name} already exists`);
+}
+
+/** Throws why this profile can't be removed. */
+export function checkRemove(dir: string, name: string) {
   checkName(name);
   if (!existsSync(join(dir, name))) throw new Error(`no profile ${name}`);
   if (profiles(dir).active === name) throw new Error(`${name} is the active profile; switch to another first`);
+}
+
+export function removeProfile(dir: string, name: string) {
+  checkRemove(dir, name);
   rmSync(join(dir, name), { recursive: true });
 }

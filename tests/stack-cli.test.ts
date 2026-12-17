@@ -72,7 +72,7 @@ function oneCopyEach(h: string, dirs: string[]) {
 test("set a preset, pick a skill to make it your own mix, set Off to disable everything, set the preset again to enable offline", () => {
   const h = home();
   const set = ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
-  assert.match(set, /install {2}frontend-design from anthropics\/skills@c82f95bc9d46\n {2}install {2}unslop from heydamir\/unslop/);
+  assert.match(set, /Install frontend-design from anthropics\/skills@c82f95bc9d46[\s\S]*Install unslop from heydamir\/unslop/);
   assert.ok(existsSync(join(AGENTS(h, "frontend-design"), "SKILL.md")));
   assert.equal(readlinkSync(CLAUDE(h, "unslop")), join("..", "..", ".agents", "skills", "unslop"));
   assert.deepEqual(managedRefs(h), ["anthropic-skills:frontend-design", "unslop:unslop"]);
@@ -85,7 +85,7 @@ test("set a preset, pick a skill to make it your own mix, set Off to disable eve
   assert.equal(state.categories.find((c: { id: string }) => c.id === "design").mode, "ownMix");
 
   const off = ok(cli(h, ["stack", "set", "design", "off", "--yes"]));
-  assert.match(off, /disable {2}agents:frontend-design/);
+  assert.match(off, /Disable agents:frontend-design/);
   assert.deepEqual(readdirSync(AGENTS(h)), []);
   assert.deepEqual(readdirSync(CLAUDE(h)), [], "Claude's links go with them");
   assert.deepEqual(lockNames(h), [], "their skills lockfile entries are kept in the disable store");
@@ -94,7 +94,7 @@ test("set a preset, pick a skill to make it your own mix, set Off to disable eve
 
   const calls = npxCalls(h);
   const back = ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
-  assert.match(back, /enable {3}~\/.agents\/skills\/frontend-design/);
+  assert.match(back, /Enable ~\/.agents\/skills\/frontend-design/);
   assert.equal(npxCalls(h), calls, "enabling runs no skills CLI, so it works offline");
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
   assert.deepEqual(lockNames(h), ["frontend-design", "unslop"]);
@@ -109,10 +109,9 @@ test("pick takes adds and drops in one call, and --dry-run --json previews a dra
   const calls = npxCalls(h);
   const draft = ["stack", "enable", "design", "open-design:design-brief", "--disable", "unslop:unslop"];
   const preview = JSON.parse(ok(cli(h, [...draft, "--dry-run", "--json"])));
-  assert.deepEqual(preview.ops.map((o: { op: string }) => o.op), ["disable", "install"]);
-  assert.deepEqual(preview.ops[1].names, ["design-brief"]);
-  assert.match(preview.lines[0], /^disable {2}agents:unslop$/);
-  assert.match(preview.lines[1], /^install {2}design-brief from nexu-io\/open-design@/);
+  assert.deepEqual(preview.steps.map((x: { kind: string }) => x.kind), ["disable", "install"]);
+  assert.match(preview.steps[0].text, /^Disable agents:unslop$/);
+  assert.match(preview.steps[1].text, /^Install design-brief from nexu-io\/open-design@/);
   assert.deepEqual(preview.warnings, []);
   assert.match(ok(cli(h, [...draft, "--dry-run"])), /dry run: nothing saved or changed/);
   assert.equal(snapshot(h), before, "a dry run saves and changes nothing");
@@ -121,7 +120,7 @@ test("pick takes adds and drops in one call, and --dry-run --json previews a dra
   ok(cli(h, [...draft, "--yes"]));
   assert.deepEqual(load(h).categories.design, { ownMix: ["anthropic-skills:frontend-design", "open-design:design-brief"] });
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["design-brief", "frontend-design"]);
-  assert.deepEqual(JSON.parse(ok(cli(h, ["stack", "apply", "--dry-run", "--json"]))).ops, []);
+  assert.deepEqual(JSON.parse(ok(cli(h, ["stack", "apply", "--dry-run", "--json"]))).steps, []);
 });
 
 test("stack --json carries each card: presets with checks, sources with credit, licence and needs, and where each skill stands", () => {
@@ -174,16 +173,16 @@ test("a failure mid-apply keeps the saved choice, names what's left, and a rerun
   ok(cli(h, ["stack", "set", "design", "open-design", "--yes"]));
   const r = cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"], { HASHSTACK_FAKE_FAIL_REPO: "anthropics/skills" });
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /disable {2}agents:design-brief\ndisable {2}agents:reference-design-contract\ninstall  frontend-design/);
-  assert.match(r.stderr, /failed {3}install {2}frontend-design from anthropics\/skills@c82f95bc9d46: skills add exited 1/);
-  assert.match(r.stderr, /not done:\n {2}install {2}unslop from heydamir\/unslop/);
+  assert.match(r.stdout, /Disable agents:design-brief\nDisable agents:reference-design-contract\nInstall frontend-design/);
+  assert.match(r.stderr, /failed {3}Install frontend-design from anthropics\/skills@c82f95bc9d46: skills add exited 1/);
+  assert.match(r.stderr, /not done:\n {2}Install unslop from heydamir\/unslop/);
   assert.match(r.stderr, /stack apply` finishes the job/);
   assert.deepEqual(load(h).categories.design, { preset: "frontend-design-unslop" }, "the choice was saved before applying");
   assert.ok(!managedRefs(h).includes("anthropic-skills:frontend-design"), "a skill that didn't land isn't recorded");
   assert.ok(!existsSync(lockPath(h)), "the writer lock is released");
 
   const again = ok(cli(h, ["stack", "apply", "--yes"]));
-  assert.match(again, /install {2}frontend-design[\s\S]*install {2}unslop/);
+  assert.match(again, /Install frontend-design[\s\S]*Install unslop/);
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
   assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
 });
@@ -214,8 +213,8 @@ test("kill test: a process killed after an install lands, before it would be rec
 
   const rerun = ok(cli(h, ["stack", "apply", "--yes"]));
   assert.doesNotMatch(rerun, /present, not managed/, "the killed install still belongs to hashstack");
-  assert.doesNotMatch(rerun, /install {2}frontend-design/);
-  assert.match(rerun, /install {2}unslop/);
+  assert.doesNotMatch(rerun, /Install frontend-design/);
+  assert.match(rerun, /Install unslop/);
   assert.deepEqual(managedRefs(h), ["anthropic-skills:frontend-design", "unslop:unslop"]);
   oneCopyEach(h, ["frontend-design", "unslop"]);
   assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
@@ -244,7 +243,7 @@ test("kill test: killed between a disable's move and its link and lockfile updat
   oneCopyEach(h, ["frontend-design", "unslop"]);
 
   const disabled = ok(cli(h, ["stack", "apply", "--yes"]));
-  assert.match(disabled, /disable {2}agents:frontend-design\ndisable {2}agents:unslop/);
+  assert.match(disabled, /Disable agents:frontend-design\nDisable agents:unslop/);
   assert.ok(!exists(CLAUDE(h, "frontend-design")));
   assert.deepEqual(lockNames(h), []);
   oneCopyEach(h, ["frontend-design", "unslop"]);
@@ -257,7 +256,7 @@ test("kill test: killed between a disable's move and its link and lockfile updat
   oneCopyEach(h, ["frontend-design", "unslop"]);
 
   const back = ok(cli(h, ["stack", "apply", "--yes"]));
-  assert.match(back, /enable {3}~\/.agents\/skills\/frontend-design\nenable {3}~\/.agents\/skills\/unslop/);
+  assert.match(back, /Enable ~\/.agents\/skills\/frontend-design\nEnable ~\/.agents\/skills\/unslop/);
   assert.equal(readlinkSync(CLAUDE(h, "unslop")), join("..", "..", ".agents", "skills", "unslop"));
   assert.deepEqual(lockNames(h), ["frontend-design", "unslop"]);
   assert.deepEqual(disables(h), []);
@@ -273,15 +272,15 @@ test("a skill already on disk is present, not managed: never installed over or d
   const set = ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   const id = idOf({ root: "agents", name: "frontend-design" });
   assert.match(set, new RegExp(`anthropic-skills:frontend-design is installed outside hashstack .*hashstack stack manage ${id}`));
-  assert.doesNotMatch(set, /install {2}frontend-design/);
+  assert.doesNotMatch(set, /Install frontend-design/);
   const card = (s: string) => JSON.parse(s).categories.find((c: { id: string }) => c.id === "design").sources.find((x: { id: string }) => x.id === "anthropic-skills").skills[0];
   assert.equal(card(ok(cli(h, ["stack", "--json"]))).state, "outsideHashstack", "the panel shows it as someone else's");
-  assert.match(ok(cli(h, ["stack", "set", "design", "off", "--yes"])), /disable {2}agents:unslop\n/);
+  assert.match(ok(cli(h, ["stack", "set", "design", "off", "--yes"])), /Disable agents:unslop\n/);
   assert.equal(snapshot(AGENTS(h, "frontend-design")), theirs, "off disables only what hashstack installed");
 
   const managed = ok(cli(h, ["stack", "manage", id, "--yes"]));
   assert.match(managed, /managed ~\/.agents\/skills\/frontend-design as anthropic-skills:frontend-design/);
-  assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /disable {2}agents:frontend-design/);
+  assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /Disable agents:frontend-design/);
   assert.ok(!exists(AGENTS(h, "frontend-design")));
   const refused = cli(h, ["stack", "manage", "agents:nothing-here", "--yes"]);
   assert.equal(refused.status, 1);
@@ -298,7 +297,7 @@ test("a disabled skill that comes back is disabled again when identical, and sho
 
   const r = ok(cli(h, ["stack", "apply", "--yes"]));
   assert.match(r, /warning {2}agents:unslop is in place and disabled, and the two copies differ/);
-  assert.match(r, /disable {2}agents:frontend-design/);
+  assert.match(r, /Disable agents:frontend-design/);
   assert.ok(!exists(AGENTS(h, "frontend-design")));
   assert.deepEqual(lockNames(h), ["unslop"]);
   assert.match(read(join(AGENTS(h, "unslop"), "SKILL.md")), /edited since/, "the different copy is left for the user");
@@ -318,7 +317,7 @@ test("status --json carries stack and no bundles, and reports an unreadable disa
   const design = s.stack.categories.find((c: { id: string }) => c.id === "design");
   assert.deepEqual(design.mode, { preset: "frontend-design-unslop" });
   assert.deepEqual(design.picks, ["anthropic-skills:frontend-design", "unslop:unslop"]);
-  assert.deepEqual(s.stack.plan.ops, []);
+  assert.deepEqual(s.stack.plan.steps, []);
   assert.match(s.stack.notices[0], /0123456789ab\/meta\.json can't be read/);
   assert.match(s.stack.notices[1], /ba9876543210\/meta\.json can't be read \(not a disabled record\)/);
   assert.match(ok(cli(h, ["status"])), /note: .*0123456789ab\/meta\.json can't be read/);
@@ -347,10 +346,11 @@ test("a config without version 3 reads as empty with one notice, and the first s
 test("connect installs a connector's skills through the plan, disconnect disables them, and a manual connector only prints its steps", () => {
   const h = home();
   const preview = JSON.parse(ok(cli(h, ["connector", "on", "android-agent-lab", "--dry-run", "--json"])));
-  assert.deepEqual(preview.ops.map((o: { op: string; names?: string[] }) => [o.op, o.names]), [["install", ["adb-coordination", "android-agent-lab-projects"]]]);
+  assert.deepEqual(preview.steps.map((x: { kind: string }) => x.kind), ["install"]);
+  assert.match(preview.steps[0].text, /^Install adb-coordination, android-agent-lab-projects from /);
   assert.equal(npxCalls(h), 0);
   const on = ok(cli(h, ["connector", "on", "android-agent-lab", "--yes"]));
-  assert.match(on, /install {2}adb-coordination, android-agent-lab-projects from hashimkarim\/android-agent-lab@79b6d844096e/);
+  assert.match(on, /Install adb-coordination, android-agent-lab-projects from hashimkarim\/android-agent-lab@79b6d844096e/);
   assert.deepEqual(load(h).connected, ["android-agent-lab"]);
   assert.deepEqual(managedRefs(h), ["android-agent-lab:adb-coordination", "android-agent-lab:android-agent-lab-projects"]);
   const owners = JSON.parse(ok(cli(h, ["skills", "--json"]))).map((r: { owner: unknown }) => r.owner);
@@ -361,14 +361,14 @@ test("connect installs a connector's skills through the plan, disconnect disable
   assert.deepEqual(aal.source.skills.map((x: { state: string }) => x.state), ["enabled", "enabled"]);
 
   const off = ok(cli(h, ["connector", "off", "android-agent-lab", "--yes"]));
-  assert.match(off, /disable {2}agents:adb-coordination/);
+  assert.match(off, /Disable agents:adb-coordination/);
   assert.deepEqual(readdirSync(AGENTS(h)), []);
   assert.deepEqual(load(h).connected, []);
 
   const manual = ok(cli(h, ["connector", "on", "themespace", "--yes"]));
-  assert.match(manual, /by hand {2}themespace: Design or remix a theme/);
+  assert.match(manual, /Set up by hand: themespace: Design or remix a theme/);
   assert.deepEqual(load(h).connected, ["themespace"]);
-  assert.match(ok(cli(h, ["connector", "off", "themespace", "--yes"])), /by hand {2}themespace: no longer selected; remove it the way you installed it/);
+  assert.match(ok(cli(h, ["connector", "off", "themespace", "--yes"])), /Set up by hand: themespace: no longer selected; remove it the way you installed it/);
   const unknown = cli(h, ["connector", "on", "nope", "--yes"]);
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /unknown connector: nope/);
@@ -378,7 +378,7 @@ test("update applies the categories that are set", () => {
   const h = home();
   save(h, { categories: { design: { preset: "frontend-design-unslop" } }, showAll: {}, disabled: [], plugins: {}, projects: [] });
   const r = ok(cli(h, ["update", "--yes"]));
-  assert.match(r, /install {2}frontend-design/);
+  assert.match(r, /Install frontend-design/);
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
 });
 

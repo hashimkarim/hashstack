@@ -47,6 +47,12 @@ function call(path: string, opts: { method?: string; host?: string; token?: stri
     req.end(payload);
   });
 }
+/** Every write: its preview first (which must succeed), then the action, with the same body. */
+async function act(body: Record<string, unknown>): Promise<Reply> {
+  const preview = await call("/api/preview", { method: "POST", body });
+  assert.equal(preview.status, 200, `preview of ${JSON.stringify(body).slice(0, 80)}: ${preview.body}`);
+  return call("/api/action", { method: "POST", body });
+}
 const config = () => JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8"));
 
 test("the server binds loopback and puts the token only in the URL fragment", () => {
@@ -116,45 +122,70 @@ test("status ships rulesOk, profileRules, layer tokens and display paths", async
 });
 
 test("actions accept only known actions and manifest names", async () => {
-  const bad = [
+  // Refused by their shape, before anything runs.
+  const malformed = [
     { action: "update", name: null },
     { action: "enable", name: "academic" }, // the bundle model's actions are gone
     { action: "disable", name: "academic" },
     { action: "connector-on", name: "../../etc" },
     { action: "connector-on", name: "themespace; rm -rf ~" },
-    { action: "connector-on", name: "coding" }, // a category is not a connector
     { action: "constructor", name: "coding" }, // inherited keys are not actions
     { action: "agent-install", name: "grok" }, // listed, but no official installer to run
     { action: "agent-install", name: "claude; curl evil | sh" },
     { action: "agent-install", name: "constructor" },
-    { action: "profile-use", name: "nope" }, // not a saved profile
     { action: "profile-remove", name: "../x" },
     { action: "profile-new", name: "Bad Name" },
     { action: "profile-save", name: "a;rm -rf ~" },
-    { action: "stack-set", category: "nope", preset: "off" },
-    { action: "stack-set", category: "release", preset: "off" }, // coming soon
-    { action: "stack-set", category: "design", preset: "nope" },
     { action: "stack-set", category: "design", preset: "--yes" },
-    { action: "stack-set", category: "constructor", preset: "off" },
-    { action: "stack-pick", category: "design", add: ["nope:x"] },
     { action: "stack-pick", category: "design", add: ["--dry-run"] },
     { action: "stack-pick", category: "design", add: "anthropic-skills:frontend-design" },
     { action: "stack-pick", category: "design", add: [], drop: [] },
     { action: "stack-pick", category: "design", add: Array(65).fill("anthropic-skills:frontend-design") },
   ];
-  for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
+  for (const body of malformed) {
+    assert.equal((await call("/api/preview", { method: "POST", body })).status, 400, JSON.stringify(body));
+    assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
+  }
+  // Well-formed names that mean nothing here: the CLI's dry run refuses them, so the action never unlocks.
+  const unknown = [
+    { action: "connector-on", name: "coding" }, // a category is not a connector
+    { action: "profile-use", name: "nope" }, // not a saved profile
+    { action: "stack-set", category: "nope", preset: "off" },
+    { action: "stack-set", category: "release", preset: "off" }, // coming soon
+    { action: "stack-set", category: "design", preset: "nope" },
+    { action: "stack-set", category: "constructor", preset: "off" },
+    { action: "stack-pick", category: "design", add: ["nope:x"] },
+    { action: "deploy-remove", name: "constructor" }, // inherited keys are not targets
+    { action: "profile-remove", name: "constructor" },
+  ];
+  for (const body of unknown) {
+    assert.equal((await call("/api/preview", { method: "POST", body })).status, 400, JSON.stringify(body));
+    assert.equal((await call("/api/action", { method: "POST", body })).status, 409, JSON.stringify(body));
+  }
+});
+
+test("an action without a fetched preview is refused", async () => {
+  const body = { action: "connector-on", name: "themespace" };
+  const r = await call("/api/action", { method: "POST", body });
+  assert.equal(r.status, 409);
+  assert.match(r.body, /preview/);
+  assert.ok(!config().connected?.includes("themespace"), "nothing ran");
+  // A preview unlocks one run: the same body again needs a new preview.
+  assert.equal(JSON.parse((await act(body)).body.trim().split("\n").at(-1)!).exit, 0);
+  assert.equal((await call("/api/action", { method: "POST", body })).status, 409);
+  assert.equal(JSON.parse((await act({ action: "connector-off", name: "themespace" })).body.trim().split("\n").at(-1)!).exit, 0);
 });
 
 test("turning a connector on and off runs the CLI and streams its result", async () => {
   // themespace is manual-only, so this never reaches npx.
-  const on = await call("/api/action", { method: "POST", body: { action: "connector-on", name: "themespace" } });
+  const on = await act({ action: "connector-on", name: "themespace" });
   assert.equal(on.status, 200);
   const lines = on.body.trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines[0].command, "hashstack connector on themespace --yes");
   assert.equal(lines.at(-1).exit, 0);
   assert.ok(config().connected.includes("themespace"));
 
-  const off = await call("/api/action", { method: "POST", body: { action: "connector-off", name: "themespace" } });
+  const off = await act({ action: "connector-off", name: "themespace" });
   assert.equal(JSON.parse(off.body.trim().split("\n").at(-1)!).exit, 0);
   assert.ok(!config().connected.includes("themespace"));
 });
@@ -163,30 +194,33 @@ test("a stack change is previewed by the CLI without saving, then runs as one co
   const preview = await call("/api/preview", { method: "POST", body: { action: "stack-pick", category: "design", add: ["anthropic-skills:frontend-design", "unslop:unslop"], drop: ["open-design:design-brief"] } });
   assert.equal(preview.status, 200, preview.body);
   const p = JSON.parse(preview.body);
-  assert.deepEqual(p.ops.map((o: { op: string }) => o.op), ["install", "install"]);
-  assert.match(p.lines[0], /^install {2}frontend-design from anthropics\/skills@/);
+  assert.equal(p.action, "stack-pick");
+  assert.deepEqual(p.steps.map((x: { kind: string }) => x.kind), ["install", "install"]);
+  assert.match(p.steps[0].text, /^Install frontend-design from anthropics\/skills@/);
+  assert.equal(p.lines, undefined);
+  assert.equal(p.order, undefined);
   assert.deepEqual(config().categories, {}, "a preview saves nothing");
-  assert.equal((await call("/api/preview", { method: "POST", body: { action: "rules-refresh" } })).status, 400, "only stack changes preview");
   assert.equal((await call("/api/preview", { method: "POST", body: { action: "stack-set", category: "nope", preset: "off" } })).status, 400);
 
   // Off has nothing to install, so this never reaches npx.
-  const set = await call("/api/action", { method: "POST", body: { action: "stack-set", category: "academic", preset: "off" } });
+  const set = await act({ action: "stack-set", category: "academic", preset: "off" });
   const lines = set.body.trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines[0].command, "hashstack stack set academic off --yes");
   assert.equal(lines.at(-1).exit, 0);
   assert.equal(config().categories.academic, "off");
-  const apply = await call("/api/action", { method: "POST", body: { action: "stack-apply" } });
+  const apply = await act({ action: "stack-apply" });
   assert.equal(JSON.parse(apply.body.trim().split("\n")[0]).command, "hashstack stack apply --yes");
 });
 
 test("a profile switch is previewed first; the shipped example can be previewed before it exists, and only saved names or examples pass", async () => {
   const preview = await call("/api/preview", { method: "POST", body: { action: "profile-use", name: "minimal" } });
   assert.equal(preview.status, 200, preview.body);
-  assert.deepEqual(Object.keys(JSON.parse(preview.body)), ["ops", "lines", "steps", "order", "warnings", "notices"]);
+  assert.deepEqual(Object.keys(JSON.parse(preview.body)), ["action", "title", "steps", "warnings", "notices", "excluded", "kept", "nothingToDo"]);
   const state = JSON.parse((await call("/api/state")).body);
   assert.deepEqual(state.rules.profiles.examples, ["minimal"], "previewing created nothing");
   assert.equal((await call("/api/preview", { method: "POST", body: { action: "profile-use", name: "nope" } })).status, 400);
-  assert.equal((await call("/api/action", { method: "POST", body: { action: "profile-remove", name: "minimal" } })).status, 400, "an example that isn't saved can't be removed");
+  assert.equal((await call("/api/preview", { method: "POST", body: { action: "profile-remove", name: "minimal" } })).status, 400, "an example that isn't saved can't be removed");
+  assert.equal((await call("/api/action", { method: "POST", body: { action: "profile-remove", name: "minimal" } })).status, 409);
 });
 
 const SECRET = "ghp_" + "A".repeat(36); // shaped like a GitHub token
@@ -224,20 +258,21 @@ test("deploy targets: a secret-shaped value in any field is refused, never echoe
 });
 
 test("deploy targets: save, edit (replacing, not merging) and remove through the page", async () => {
-  const save = await call("/api/action", { method: "POST", body: { action: "deploy-save", target: target() } });
+  const save = await act({ action: "deploy-save", target: target() });
   const lines = save.body.trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines[0].command, "hashstack deploy add web", "the shown command carries no field values");
   assert.equal(lines.at(-1).exit, 0, save.body);
   assert.match(deployFile(), /file:~\/\.ssh\/id_ed25519/);
 
-  const edit = await call("/api/action", { method: "POST", body: { action: "deploy-save", target: target({ notes: "", secrets: [{ key: "API", ref: "env:API_TOKEN" }] }) } });
+  const edit = await act({ action: "deploy-save", target: target({ notes: "", secrets: [{ key: "API", ref: "env:API_TOKEN" }] }) });
   assert.equal(JSON.parse(edit.body.trim().split("\n").at(-1)!).exit, 0);
   const saved = JSON.parse(deployFile()).web;
   assert.deepEqual(saved.secrets, { API: "env:API_TOKEN" });
   assert.equal(saved.notes, undefined);
 
-  assert.equal((await call("/api/action", { method: "POST", body: { action: "deploy-remove", name: "nope" } })).status, 400);
-  const rm = await call("/api/action", { method: "POST", body: { action: "deploy-remove", name: "web" } });
+  assert.equal((await call("/api/preview", { method: "POST", body: { action: "deploy-remove", name: "nope" } })).status, 400);
+  assert.equal((await call("/api/action", { method: "POST", body: { action: "deploy-remove", name: "nope" } })).status, 409);
+  const rm = await act({ action: "deploy-remove", name: "web" });
   assert.equal(JSON.parse(rm.body.trim().split("\n").at(-1)!).exit, 0);
   assert.equal(JSON.parse(deployFile()).web, undefined);
 });
@@ -272,9 +307,17 @@ test("the setup wizard reads agents from the CLI and can be marked done", async 
   assert.equal(agents.status, 200);
   const list = JSON.parse(agents.body);
   assert.deepEqual(list.filter((a: { featured: boolean }) => a.featured).map((a: { id: string }) => a.id), ["claude", "codex", "agy"]);
-  const done = await call("/api/action", { method: "POST", body: { action: "setup-done" } });
+  const done = await act({ action: "setup-done" });
   assert.equal(done.status, 200);
   assert.match(done.body, /"command":"hashstack init --done"/);
   assert.equal(config().setupDone, true);
   assert.equal(JSON.parse((await call("/api/state")).body).setup.done, true);
+});
+
+test("a preview for another body doesn't unlock an action", async () => {
+  assert.equal((await call("/api/preview", { method: "POST", body: { action: "stack-set", category: "academic", preset: "off" } })).status, 200);
+  assert.equal((await call("/api/action", { method: "POST", body: { action: "stack-set", category: "design", preset: "off" } })).status, 409, "another category");
+  assert.equal((await call("/api/action", { method: "POST", body: { action: "stack-apply" } })).status, 409, "another action");
+  // The same body with its keys in another order is the same body.
+  assert.equal((await call("/api/action", { method: "POST", body: { preset: "off", category: "academic", action: "stack-set" } })).status, 200);
 });

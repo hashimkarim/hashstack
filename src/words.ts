@@ -35,7 +35,37 @@ export const WORDS = {
   /** A conflict warning (`conflicts[].kind`). */
   conflict: { conflict: "These two conflict", plugin: "Conflicts with a Claude plugin", samePlace: "These two can't both be on" },
   /** A plan step's kind. */
-  step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand" },
+  step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand", write: "Write", run: "Run", backup: "Back up", restore: "Restore", remove: "Remove" },
+  /** The confirm title of each action's steps (`Steps.title`), by action id. */
+  action: {
+    "stack-apply": "Make the disk match your choices?",
+    "skill-remove": "Remove this skill?",
+    "skill-restore": "Restore this skill?",
+    "skill-update": "Update this skill?",
+    "stack-manage": "Let hashstack look after this skill?",
+    "plugin-update": "Update this Claude plugin?",
+    "rules-refresh": "Refresh your agents' rules?",
+    "rules-setup": "Set up rules for every agent?",
+    "rules-profiles": "Make profiles from your rules?",
+    backup: "Back up your rule and settings files?",
+    "profile-use": "Switch profiles?",
+    "profile-save": "Save this profile?",
+    "profile-new": "Create this profile?",
+    "profile-remove": "Remove this profile?",
+    "projects-add": "Add this project folder?",
+    try: "Try in one project?",
+    "deploy-save": "Save this deploy target?",
+    "deploy-remove": "Remove this deploy target?",
+    "agent-install": "Install this agent?",
+    "setup-done": "Finish setup?",
+    "stack-set": "Apply this choice?",
+    "stack-pick": "Apply these skills?",
+    "connector-on": "Turn on this connected app?",
+    "connector-off": "Turn off this connected app?",
+    "skill-disable": "Disable this skill?",
+    "skill-enable": "Enable this skill?",
+    "plugin-set": "Switch this Claude plugin?",
+  },
   /** The always-on layers that aren't a category or a connector. */
   layer: { core: "hashstack's rules", overlay: "Your personal rules", own: "Your own skills" },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */

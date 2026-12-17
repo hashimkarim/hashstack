@@ -398,7 +398,7 @@ test("turning a category off disables its skills, never runs skills remove", () 
   assert.equal(cli("stack", "set", "coding", "dzhng-skills").status, 0);
   const r = cli("stack", "set", "coding", "off");
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /disable {2}agents:write-spec/);
+  assert.match(r.stdout, /Disable agents:write-spec/);
   assert.doesNotMatch(r.stdout, /skills remove/);
   const calls = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).argv[2]);
   assert.deepEqual(calls, ["add"], "the only skills CLI call was the install");

@@ -1,0 +1,75 @@
+/**
+ * Step text: the one owner of every line a preview, a confirm, the plan
+ * printout and the apply stream show. A `Step`'s text is the whole line,
+ * verb included. Plan steps come from `stepText`; every other write (rule
+ * files, backups, profiles, deploy targets, config) has its builder here.
+ * Shapes: specs/panel/data.md, "Steps".
+ */
+import type { ActionId, Op, Step, StepKind, Steps, Warning } from "./contract.ts";
+import { keyLabel } from "./plan.ts";
+import { WORDS } from "./words.ts";
+
+const TITLES: Record<ActionId, string> = WORDS.action;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const step = (kind: StepKind, text: string, destructive = false): Step => ({ kind, text, destructive });
+
+/** A plan step's line. `origin` names a disabled entry by where it came from. */
+export function stepText(op: Op, origin: (disabledId: string) => string | undefined = () => undefined): string {
+  switch (op.op) {
+    case "enable": return `Enable ${origin(op.disabledId) ?? op.disabledId}`;
+    case "disable": return `Disable ${keyLabel(op.key)}`;
+    case "swap": return `Switch skills at ${origin(op.disabledId) ?? op.disabledId}: disable ${op.out}, bring back its disabled partner`;
+    case "install": return `Install ${op.names.join(", ")} from ${op.repo}@${op.ref.slice(0, 12)}${op.scope === "global" ? "" : ` into ${op.scope.project}`}`;
+    case "plugin": return `${op.enabled ? "Enable" : "Disable"} the Claude plugin ${op.id}`;
+    case "manual": return `Set up by hand: ${op.source}: ${op.note}`;
+  }
+}
+
+/** One `Steps` for an action: its title from words.ts, the steps in run order. */
+export function stepsOf(action: ActionId, list: Step[], more: { warnings?: string[]; notices?: string[] } = {}): Steps {
+  return { action, title: TITLES[action], steps: list, warnings: more.warnings ?? [], notices: more.notices ?? [], excluded: [], kept: [], nothingToDo: list.length === 0 };
+}
+
+/** A plan as `Steps`: each op's line, the selection's conflicts first among the warnings. `before` are steps that run ahead of the plan (a profile switch's rule files). */
+export function toSteps(
+  action: ActionId,
+  p: { ops: Op[]; origin?: (disabledId: string) => string | undefined; warnings: string[]; notices: string[]; resolved?: { warnings: Warning[] } },
+  before: Step[] = [],
+): Steps {
+  return stepsOf(action, [...before, ...p.ops.map((op) => step(op.op, stepText(op, p.origin)))], {
+    warnings: [...(p.resolved?.warnings ?? []).map((w) => `${w.refs.join(" + ")}: ${w.why}`), ...p.warnings],
+    notices: p.notices,
+  });
+}
+
+/** The lines of every write that isn't a plan step. Paths arrive in their `~` form. */
+export const say = {
+  backup: (files: number, dir: string) => step("backup", `Back up ${plural(files, "rule and settings file")} to ${dir}`),
+  copyCore: (to: string) => step("write", `Copy hashstack's rules to ${to}`),
+  pointRules: (file: string) => step("write", `Point ${file} at hashstack's rules`),
+  refreshRules: (file: string) => step("write", `Refresh hashstack's rules in ${file}`),
+  prependRules: (file: string) => step("write", `Add hashstack's rules to the top of ${file}`),
+  setUpRules: (files: string[]) => step("write", `Set up hashstack's rules in ${files.join(", ")}`),
+  deployPointer: (overlay: string) => step("write", `Add one line to your personal rules (${overlay}) so agents know where deploy targets live`),
+  deploySave: (name: string, how: "new" | "replace" | "merge") =>
+    step("write", `Save the deploy target ${name}${how === "replace" ? ", replacing the saved one" : how === "merge" ? ", merged into the saved one" : ""}`),
+  deployRemove: (name: string) => step("remove", `Remove the deploy target ${name}`, true),
+  setupDone: () => step("write", "Mark first-run setup done"),
+  agentInstall: (label: string, command: string) => step("run", `Run the official ${label} installer: ${command}`),
+  skillUpdate: (ref: string, have: string, pin: string, disabled: boolean) =>
+    step("install", `Update ${ref} from ${have.slice(0, 12)} to the tested version ${pin.slice(0, 12)}${disabled ? "; it stays disabled" : ""}`),
+  skillsUpdate: (name: string) => step("run", `Run skills update ${name}: your own skill moves to whatever its skills lockfile entry names`),
+  pluginUpdate: (plugin: string) => step("run", `Run claude plugin update ${plugin}`),
+  skillRemove: (origin: string) => step("remove", `Remove ${origin}, keeping a backup`, true),
+  skillRestore: (origin: string) => step("restore", `Restore ${origin}`, true),
+  manage: (path: string, ref: string) => step("write", `Let hashstack look after ${path} as ${ref}`),
+  projectAdd: (dir: string) => step("write", `List the skills in ${dir} too`),
+  profileSave: (name: string) => step("write", `Save your rule files and stack as the profile ${name}, and make it active`),
+  profileNew: (name: string, empty: boolean) => step("write", `Create the profile ${name}${empty ? ", empty" : " from your rule files and stack"}`),
+  profileRemove: (name: string) => step("remove", `Remove the saved profile ${name}`, true),
+  profileUse: (name: string) => step("write", `Switch the rule files to the profile ${name}`),
+  profileSplit: (mine: string, ours: string) => [
+    step("write", `Save your rule files and stack as the profile ${mine}`),
+    step("write", `Create the profile ${ours} and switch to it`),
+  ],
+};

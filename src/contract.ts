@@ -95,18 +95,29 @@ export type Op =
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
   | { op: "plugin"; id: string; enabled: boolean }
   | { op: "manual"; source: string; note: string };
+/** Every action the panel and gpui may ask the server to run (src/actions.ts). The last seven are the old panel's per-switch actions, removed with it in W1a. */
+export type ActionId =
+  | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "stack-manage" | "plugin-update"
+  | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
+  | "projects-add" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
+  | "stack-set" | "stack-pick" | "connector-on" | "connector-off" | "skill-disable" | "skill-enable" | "plugin-set";
+export type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
+/** One step, its whole line in `text`, verb included ("Disable agents:frontend-design"). */
+export type Step = { kind: StepKind; text: string; destructive: boolean };
 /**
- * What every `--dry-run --json` prints: the steps, each described, and what
- * to know first. `steps` is each step's kind and text without its verb,
- * `order` the order a preview groups the kinds in.
+ * What every `--dry-run --json` prints (src/steps.ts): the steps in run
+ * order, numbered from 1 by whoever shows them, and what to know first.
+ * `title` is the action's confirm title, from src/words.ts.
  */
-export type Preview = {
-  ops: Op[];
-  lines: string[];
-  steps: { op: Op["op"]; text: string }[];
-  order: Op["op"][];
+export type Steps = {
+  action: ActionId;
+  title: string;
+  steps: Step[];
   warnings: string[];
   notices: string[];
+  excluded: string[];
+  kept: { kept: SkillRef; dropped: SkillRef; why: string }[];
+  nothingToDo: boolean;
 };
 
 // ---------------------------------------------------------------- status --json
@@ -139,7 +150,7 @@ export type Category = {
   pairs: { refs: SkillRef[]; why: string }[];
 };
 /** `status --json`'s `stack`, and `stack --json`. */
-export type StackView = { categories: Category[]; conflicts: Warning[]; plan: Preview; notices: string[] };
+export type StackView = { categories: Category[]; conflicts: Warning[]; plan: Steps; notices: string[] };
 export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource };
 /** Always-on bytes by who put them there, the core first. `name` is the category or connector; `tokens` is tokensOf(bytes). */
 export type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
