@@ -177,10 +177,12 @@ pub struct Category {
 pub struct Preset {
     pub id: String,
     pub title: String,
+    pub about: String,
     pub recommended: bool,
     pub picks: Vec<SkillRef>,
     pub manual: Vec<String>,
     pub check: Option<Check>,
+    pub requires: Vec<Requirement>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -208,6 +210,33 @@ pub struct Requirement {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub docs: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<NeedCheck>,
+}
+
+/// How a requirement is checked: programs on PATH (with an optional
+/// minimum version), or only by hand. The CLI decides whether it is met.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum NeedCheck {
+    Programs {
+        bin: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<VersionCheck>,
+    },
+    ByHand(ByHand),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ByHand {
+    #[serde(rename = "by-hand")]
+    ByHand,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VersionCheck {
+    pub args: Vec<String>,
+    pub min: String,
 }
 
 /// A source as a card shows it.
