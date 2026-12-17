@@ -690,3 +690,49 @@ generated fixtures.
 - **Alternative:** reword check-pins' output too (outside the panel's
   vocabulary).
 - **Slice:** 02. **Verdict:** taken.
+
+### B05a3-1. The desktop apps already do a login-shell lookup, for Node
+- **Decision:** record, not change: `desktop/common/node.rs` asks
+  `$SHELL -ilc` for its PATH when the app's own PATH has no Node 22.20+,
+  and hands that PATH to the CLI. data.md's "there is no login-shell
+  lookup" holds for `needs.ts` (the CLI adds none of its own), not for
+  the desktop apps. 07b words needs for the PATH the CLI is given and
+  doesn't add a second lookup.
+- **Why:** R9 measured both branches: with a new-enough Node on the bare
+  PATH the CLI got the bare PATH and missed every home-folder tool; without
+  one it got the login shell's PATH and found them.
+- **Alternative:** drop the lookup in `node.rs` to match the data.md
+  sentence (breaks nvm-only machines launched from a menu), or run it for
+  every launch (a 4 to 35 s login shell on every start, measured).
+- **Slice:** 05a3. **Verdict:** taken; the data.md sentence is for the
+  owner of 07b to reword when it moves `locate()`.
+
+### B05a3-2. `notFound` stays; a desktop-default PATH turns it into `cantCheck`
+- **Decision:** a need whose `bin` isn't found reads `notFound`, unless
+  PATH looks like a desktop default, in which case it reads `cantCheck`
+  with the words.md reason "This app may not see your terminal's PATH;
+  check this in a terminal". "Looks like a desktop default" is one check:
+  no PATH entry is inside the home folder (`os.homedir()`, after
+  resolving). A found `bin` reads `met` whatever the PATH.
+- **Why:** the slice's trigger for making every desktop need `cantCheck`
+  ("misses common tools on every OS") isn't met: the one OS measured
+  (Linux, GNOME) gives a menu app the login shell's PATH and missed
+  nothing. The bare PATH that does miss tools (R9's systemd-default run)
+  has no home entry, and every tool it missed lived under home or
+  Homebrew. The reason doesn't say the tool is absent.
+- **Alternative:** `cantCheck` for every miss when launched from the
+  desktop (needs a "launched from the desktop" signal the CLI doesn't
+  have, and hides real misses on the machine measured); or detect known
+  default PATH strings per OS (brittle, and macOS and Windows are
+  unmeasured).
+- **Slice:** 05a3. **Verdict:** taken; revisit when macOS or Windows is
+  measured (a Homebrew-only Mac launched by launchd fits the check).
+
+### B05a3-3. R9 summarises PATHs instead of quoting them
+- **Decision:** R9 names PATH entries by kind with `~` and leaves out the
+  maintainer's full PATH.
+- **Why:** the repo is public and the raw PATH lists every tool and
+  folder on the maintainer's machine; the finding only needs which kinds
+  of entry were there and which tools were found.
+- **Alternative:** quote the PATHs verbatim.
+- **Slice:** 05a3. **Verdict:** taken.

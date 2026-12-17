@@ -80,6 +80,7 @@ it stays only for categories and connected apps.
 | "Gemini / Antigravity" (web), "Gemini CLI" (gpui) | Gemini | the `gemini` agent's one label, owned by `src/words.ts`; `agy` is "Antigravity" (D17, D32) |
 | – (new rail groups) | On this computer, Upkeep | mockup C2's rail headings |
 | profiles, backups (two places) | Profiles and backups | one page and rail item (D38) |
+| – (new need reason) | This app may not see your terminal's PATH; check this in a terminal | a need's `cantCheck` reason when a `bin` isn't found and PATH looks like a desktop default: no entry under the home folder (B05a3-2, research.md R9) |
 
 Cut, not renamed (no data source; see decisions D20 to D23): "You've edited
 it", plugin "Update available", "N of M steps done".
