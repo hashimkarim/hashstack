@@ -1,9 +1,560 @@
-//! What the window shows, as plain data: parsed from `hashstack status --json`,
-//! which already names each category's mode and groups the token bill. No UI
-//! code here, so all of it is covered by `cargo test`.
+//! What the window shows, as plain data. The contract types mirror
+//! `src/contract.ts` field for field and are checked against every golden
+//! the CLI generates (`tests/model.rs`); the `State` view below is the home
+//! screen's reading of `Status`. No UI code here, so all of it is covered by
+//! `cargo test`.
+//!
+//! Values that are only shown are kept as the CLI's keys (`String`) and
+//! labelled through `words`; values the code branches on are enums.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 
 use crate::words;
-use serde_json::Value;
+
+pub type SkillRef = String;
+
+// ---------------------------------------------------------------- status --json
+
+/// Everything `status --json` prints (`State` in `src/contract.ts`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub setup: Setup,
+    pub agents: Vec<StatusAgent>,
+    pub rules: Rules,
+    pub core: Core,
+    pub skills: Vec<SkillBytes>,
+    pub layers: Vec<Layer>,
+    pub stack: StackView,
+    pub home: String,
+    pub projects: Vec<String>,
+    pub projects_display: Vec<String>,
+    pub removed: Vec<Removed>,
+    pub connectors: Vec<Connector>,
+    pub deploy: Vec<Target>,
+    pub deploy_rules: DeployRules,
+    pub profile_rules: ProfileRules,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Setup {
+    pub done: bool,
+}
+
+/// `name` is a `words::agent` key, `rules` a `words::rules` key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusAgent {
+    pub name: String,
+    pub label: String,
+    pub found: bool,
+    pub rules: Option<String>,
+    pub rules_label: Option<String>,
+    pub rules_ok: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Rules {
+    pub files: Vec<RuleFile>,
+    pub profiles: Profiles,
+    pub backups: Vec<RuleBackup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RuleFile {
+    pub agent: String,
+    pub path: String,
+    pub exists: bool,
+    pub own: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Profiles {
+    pub active: Option<String>,
+    pub list: Vec<Profile>,
+    pub examples: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Profile {
+    pub name: String,
+    pub agents: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RuleBackup {
+    pub id: String,
+    pub files: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Core {
+    pub bytes: u64,
+    pub overlay_bytes: u64,
+    pub overlay: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SkillBytes {
+    pub name: String,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LayerKind {
+    Core,
+    Overlay,
+    Category,
+    Connector,
+    Own,
+}
+
+/// Always-on bytes by who put them there, the core first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Layer {
+    pub kind: LayerKind,
+    /// The category or connector.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub label: String,
+    pub bytes: u64,
+    /// The CLI's token count for these bytes; the ruler's total is their sum.
+    pub tokens: u64,
+    pub skills: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StackView {
+    pub categories: Vec<Category>,
+    pub conflicts: Vec<Warning>,
+    pub plan: Preview,
+    pub notices: Vec<String>,
+}
+
+/// What config.json stores per category.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Choice {
+    Off,
+    Preset(String),
+    OwnMix(Vec<SkillRef>),
+}
+
+/// What a category shows: an own mix equal to a preset's picks shows as that preset.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    Off,
+    OwnMix,
+    Preset(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub question: String,
+    pub coming_soon: bool,
+    pub choice: Choice,
+    pub mode: Mode,
+    /// "Off", "Your own mix" or the preset's title.
+    pub mode_title: String,
+    pub picks: Vec<SkillRef>,
+    pub manual: Vec<String>,
+    pub presets: Vec<Preset>,
+    pub sources: Vec<CardSource>,
+    pub listed: Vec<Listing>,
+    pub pairs: Vec<Pair>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Preset {
+    pub id: String,
+    pub title: String,
+    pub recommended: bool,
+    pub picks: Vec<SkillRef>,
+    pub manual: Vec<String>,
+    pub check: Option<Check>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Check {
+    pub date: String,
+    pub commits: BTreeMap<String, String>,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Listing {
+    pub title: String,
+    pub note: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pair {
+    pub refs: Vec<SkillRef>,
+    pub why: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Requirement {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs: Option<String>,
+}
+
+/// A source as a card shows it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum CardSource {
+    #[serde(rename = "skills-cli")]
+    SkillsCli {
+        id: String,
+        repo: String,
+        #[serde(rename = "ref")]
+        pin: String,
+        licence: String,
+        credit: String,
+        requires: Vec<Requirement>,
+        skills: Vec<CardSkill>,
+    },
+    #[serde(rename = "manual")]
+    Manual { id: String, url: String, note: String, credit: String, licence: Option<String>, requires: Vec<Requirement> },
+}
+
+/// `state` is a `words::card` key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CardSkill {
+    #[serde(rename = "ref")]
+    pub skill: SkillRef,
+    pub name: String,
+    pub dir: String,
+    pub licence: String,
+    pub credit: String,
+    pub state: String,
+    pub curated: bool,
+}
+
+/// `kind` is a `words::conflict` key; `label` its words.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Warning {
+    pub kind: String,
+    pub label: String,
+    pub refs: Vec<SkillRef>,
+    pub why: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Connector {
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub question: String,
+    pub on: bool,
+    pub source: CardSource,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Removed {
+    pub id: String,
+    pub origin: String,
+    pub origin_display: String,
+    pub removed_at: String,
+}
+
+/// A deploy target: references, never values.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Target {
+    pub name: String,
+    pub kind: Option<String>,
+    pub host: Option<String>,
+    pub user: Option<String>,
+    pub port: Option<u64>,
+    pub url: Option<String>,
+    pub notes: Option<String>,
+    pub secrets: Vec<SecretRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SecretRef {
+    pub key: String,
+    #[serde(rename = "ref")]
+    pub reference: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployRules {
+    pub name: String,
+    pub secret_key: String,
+    pub looks_secret: String,
+    pub refs: Vec<RefRule>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RefRule {
+    pub pattern: String,
+    pub hint: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProfileRules {
+    pub name: String,
+}
+
+// ---------------------------------------------------------------- steps
+
+/// What every `--dry-run --json` prints today. Slice 03a replaces it with `Steps`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Preview {
+    pub ops: Vec<Op>,
+    pub lines: Vec<String>,
+    pub steps: Vec<PreviewStep>,
+    pub order: Vec<String>,
+    pub warnings: Vec<String>,
+    pub notices: Vec<String>,
+}
+
+/// One step: `op` is a `words::step` key, `text` the step without its verb.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PreviewStep {
+    pub op: String,
+    pub text: String,
+}
+
+/// One step of a plan.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Op {
+    Enable { disabled_id: String },
+    Disable { key: DisableKey },
+    Swap { disabled_id: String, out: SkillRef },
+    Install {
+        repo: String,
+        #[serde(rename = "ref")]
+        pin: String,
+        names: Vec<String>,
+        refs: Vec<SkillRef>,
+        scope: Scope,
+    },
+    Plugin { id: String, enabled: bool },
+    Manual { source: String, note: String },
+}
+
+/// What a disable moves; `root` is a reader root (`ReaderRoot`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DisableKey {
+    Project { project: String, root: String, name: String },
+    Root { root: String, name: String },
+    Plugin { plugin: String, skill: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scope {
+    Global,
+    Project(String),
+}
+
+// ---------------------------------------------------------------- skills, plugins, sources, compare
+
+/// One row of `skills --json` (`ListedRow`). `state` is a `words::state` key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedRow {
+    pub id: String,
+    pub name: String,
+    pub dir: String,
+    pub description: String,
+    pub bytes: u64,
+    pub tokens: u64,
+    #[serde(rename = "where")]
+    pub place: Where,
+    pub owner: Owner,
+    pub readers: Vec<Reader>,
+    pub state: String,
+    pub installed_twice: Vec<String>,
+    pub similar: Vec<SimilarRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_available: Option<UpdateAvailable>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracked: Option<Tracked>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disable_refused: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove_refused: Option<String>,
+    /// "pin", "unpinned" or "plugin": what Update runs, when it would change something.
+    pub update: Option<String>,
+}
+
+/// `root` is a reader root, or "plugin".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Where {
+    pub scope: ListedScope,
+    pub root: String,
+    pub path: String,
+    pub path_display: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_display: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListedScope {
+    Global(Global),
+    #[serde(rename_all = "camelCase")]
+    Project { project: String, project_display: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Global {
+    Global,
+}
+
+/// Who put a skill there; `kind` is a `words::owner` key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Owner {
+    Category {
+        category: String,
+        #[serde(rename = "ref")]
+        skill: SkillRef,
+    },
+    Connector { connector: String },
+    Plugin { plugin: String },
+    NotChosen {
+        #[serde(rename = "ref")]
+        skill: SkillRef,
+    },
+    Yours,
+}
+
+/// `confidence`: "documented", "probed" or "unconfirmed".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Reader {
+    pub agent: String,
+    pub confidence: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SimilarRow {
+    pub id: String,
+    pub score: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UpdateAvailable {
+    pub have: String,
+    pub pin: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tracked {
+    pub source: String,
+}
+
+/// One row of `plugin list --json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginListed {
+    pub id: String,
+    pub version: String,
+    pub enabled: PluginEnabled,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disable_refused: Option<String>,
+}
+
+/// "unknown" when `claude` couldn't answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PluginEnabled {
+    Known(bool),
+    Unknown(Unknown),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Unknown {
+    Unknown,
+}
+
+/// A source's listing at its pin (`sources [<id>] [--all] --json`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SourceListing {
+    pub id: String,
+    pub repo: String,
+    #[serde(rename = "ref")]
+    pub pin: String,
+    /// "curated", "cached", "failed" or "empty".
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub skills: Vec<ListedSkill>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ListedSkill {
+    pub name: String,
+    pub dir: String,
+    pub description: String,
+    pub curated: bool,
+}
+
+/// A category's presets side by side (`compare <category> --json`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Compared {
+    pub category: String,
+    pub current: Mode,
+    pub presets: Vec<ComparedPreset>,
+    pub listed: Vec<Listing>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ComparedPreset {
+    pub id: String,
+    pub title: String,
+    pub recommended: bool,
+    pub skills: Vec<ComparedSkill>,
+    pub count: u64,
+    pub tokens: KnownTokens,
+    pub requires: Vec<Requirement>,
+    pub manual: Vec<String>,
+    pub check: Option<Check>,
+    pub conflicts: Vec<Warning>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ComparedSkill {
+    #[serde(rename = "ref")]
+    pub skill: SkillRef,
+    pub name: String,
+    pub licence: String,
+    pub credit: String,
+    pub tokens: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KnownTokens {
+    pub known: u64,
+    pub unknown: u64,
+}
+
+// ---------------------------------------------------------------- the home screen's view
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Agent {
@@ -49,112 +600,68 @@ pub struct State {
     pub layers: Vec<Layer>,
 }
 
-fn s(v: &Value) -> String {
-    v.as_str().unwrap_or_default().to_owned()
+/// A source's skills that `wanted` keeps, as (folder, installed); a manual source has none.
+fn skills_of(source: &CardSource, wanted: impl Fn(&CardSkill) -> bool) -> Vec<(String, bool)> {
+    match source {
+        CardSource::SkillsCli { skills, .. } => skills.iter().filter(|sk| wanted(sk)).map(|sk| (sk.dir.clone(), sk.state == "enabled")).collect(),
+        CardSource::Manual { .. } => Vec::new(),
+    }
 }
 
-fn list(v: &Value) -> impl Iterator<Item = &Value> {
-    v.as_array().into_iter().flatten()
-}
-
-/// Skills of a source that `wanted` keeps, as (folder, installed).
-fn skills_of(source: &Value, wanted: impl Fn(&Value) -> bool) -> Vec<(String, bool)> {
-    list(&source["skills"]).filter(|sk| wanted(sk)).map(|sk| (s(&sk["dir"]), sk["state"] == "enabled")).collect()
-}
-
-fn categories(v: &Value) -> Vec<Entry> {
-    list(v)
-        .map(|c| {
-            let picks: Vec<&str> = list(&c["picks"]).filter_map(Value::as_str).collect();
-            let presets: Vec<&Value> = list(&c["presets"]).collect();
-            Entry {
+impl From<&Status> for State {
+    fn from(s: &Status) -> Self {
+        let categories = s
+            .stack
+            .categories
+            .iter()
+            .map(|c| Entry {
                 kind: Kind::Category,
-                name: s(&c["id"]),
-                title: s(&c["title"]),
-                description: s(&c["description"]),
-                coming_soon: c["comingSoon"] == true,
-                on: c["mode"] != "off",
-                mode: s(&c["modeTitle"]),
-                recommended: presets.iter().find(|p| p["recommended"] == true).map(|p| (s(&p["id"]), s(&p["title"]))),
+                name: c.id.clone(),
+                title: c.title.clone(),
+                description: c.description.clone(),
+                coming_soon: c.coming_soon,
+                on: c.mode != Mode::Off,
+                mode: c.mode_title.clone(),
+                recommended: c.presets.iter().find(|p| p.recommended).map(|p| (p.id.clone(), p.title.clone())),
                 installs_something: true,
-                skills: list(&c["sources"]).flat_map(|src| skills_of(src, |sk| picks.contains(&sk["ref"].as_str().unwrap_or_default()))).collect(),
-            }
-        })
-        .collect()
-}
-
-fn connectors(v: &Value) -> Vec<Entry> {
-    list(v)
-        .map(|c| {
-            let on = c["on"] == true;
-            Entry {
+                skills: c.sources.iter().flat_map(|src| skills_of(src, |sk| c.picks.contains(&sk.skill))).collect(),
+            })
+            .collect();
+        let connectors = s
+            .connectors
+            .iter()
+            .map(|c| Entry {
                 kind: Kind::Connector,
-                name: s(&c["name"]),
-                title: s(&c["title"]),
-                description: s(&c["description"]),
+                name: c.name.clone(),
+                title: c.title.clone(),
+                description: c.description.clone(),
                 coming_soon: false,
-                on,
-                mode: if on { "On" } else { "Off" }.to_owned(),
+                on: c.on,
+                mode: if c.on { "On" } else { "Off" }.to_owned(),
                 recommended: None,
-                installs_something: c["source"]["kind"] != "manual",
-                skills: skills_of(&c["source"], |_| true),
-            }
-        })
-        .collect()
-}
-
-fn layer(l: &Value) -> Layer {
-    let kind = match l["kind"].as_str() {
-        Some("core") => LayerKind::Core,
-        Some("overlay") => LayerKind::Overlay,
-        Some("category") => LayerKind::Category,
-        Some("connector") => LayerKind::Connector,
-        _ => LayerKind::Own,
-    };
-    Layer {
-        label: s(&l["label"]),
-        kind,
-        bytes: l["bytes"].as_u64().unwrap_or(0),
-        tokens: l["tokens"].as_u64().unwrap_or(0),
-        skills: l["skills"].as_u64().map(|n| n as usize),
+                installs_something: !matches!(c.source, CardSource::Manual { .. }),
+                skills: skills_of(&c.source, |_| true),
+            })
+            .collect();
+        State {
+            agents: s
+                .agents
+                .iter()
+                .map(|a| Agent { name: a.name.clone(), found: a.found, rules: a.rules.clone(), rules_ok: a.rules_ok == Some(true) })
+                .collect(),
+            core_bytes: s.core.bytes,
+            overlay_bytes: s.core.overlay_bytes,
+            skills: s.skills.iter().map(|sk| (sk.name.clone(), sk.bytes)).collect(),
+            categories,
+            connectors,
+            layers: s.layers.clone(),
+        }
     }
 }
 
 pub fn parse(json: &str) -> Result<State, String> {
-    let v: Value = serde_json::from_str(json).map_err(|e| format!("hashstack status --json returned something unreadable: {e}"))?;
-    if !v["stack"]["categories"].is_array() {
-        return Err("hashstack status --json has no stack categories; is this an older hashstack?".into());
-    }
-    Ok(State {
-        agents: list(&v["agents"])
-            .map(|a| Agent { name: s(&a["name"]), found: a["found"] == true, rules: a["rules"].as_str().map(String::from), rules_ok: a["rulesOk"] == true })
-            .collect(),
-        core_bytes: v["core"]["bytes"].as_u64().unwrap_or(0),
-        overlay_bytes: v["core"]["overlayBytes"].as_u64().unwrap_or(0),
-        skills: list(&v["skills"]).map(|sk| (s(&sk["name"]), sk["bytes"].as_u64().unwrap_or(0))).collect(),
-        categories: categories(&v["stack"]["categories"]),
-        connectors: connectors(&v["connectors"]),
-        layers: list(&v["layers"]).map(layer).collect(),
-    })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LayerKind {
-    Core,
-    Overlay,
-    Category,
-    Connector,
-    Own,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Layer {
-    pub label: String,
-    pub kind: LayerKind,
-    pub bytes: u64,
-    /// The CLI's token count for these bytes; the ruler's total is their sum.
-    pub tokens: u64,
-    pub skills: Option<usize>,
+    let status: Status = serde_json::from_str(json).map_err(|e| format!("hashstack status --json returned something unreadable: {e}"))?;
+    Ok(State::from(&status))
 }
 
 /// Always-on bytes grouped by who put them there, base first: the core, the

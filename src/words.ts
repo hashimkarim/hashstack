@@ -38,6 +38,8 @@ export const WORDS = {
   step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand" },
   /** The always-on layers that aren't a category or a connector. */
   layer: { core: "hashstack's rules", overlay: "Your personal rules", own: "Your own skills" },
+  /** Controls the panel and the gpui app share: the page links, the category page's own-mix choice, the Apply button. */
+  ui: { home: "Home", pickMyOwn: "Pick my own", applyChanges: "Apply changes", cancel: "Cancel" },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */
   secret: {
     env: { label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" },

@@ -7,19 +7,21 @@ use gpui_kit::{
     *,
 };
 
+use crate::category::CategoryPage;
 use crate::cli::Cli;
 use crate::model::{self, Entry, Kind, Layer, LayerKind, State};
+use crate::words;
 
 const STACK_HEIGHT: f32 = 380.;
 const MIN_LAYER: f32 = 26.;
 // gpui takes one family name, with no generic "monospace", and falls back to
 // a proportional font when it's missing: name each platform's own mono font.
 #[cfg(target_os = "windows")]
-const MONO: &str = "Consolas";
+pub(crate) const MONO: &str = "Consolas";
 #[cfg(target_os = "macos")]
-const MONO: &str = "Menlo";
+pub(crate) const MONO: &str = "Menlo";
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-const MONO: &str = "Adwaita Mono";
+pub(crate) const MONO: &str = "Adwaita Mono";
 
 /// Waiting for a yes before running.
 #[derive(Clone)]
@@ -43,6 +45,8 @@ pub struct Panel {
     pending: Option<Pending>,
     output: Option<Output>,
     busy: bool,
+    /// The open category page, if any (the G0 spike); None is Home.
+    page: Option<Entity<CategoryPage>>,
 }
 
 /// Colours from the README badges, so the window reads as the same product as
@@ -76,7 +80,7 @@ impl Panel {
 
     /// A panel with known state and no CLI call: used by the screenshots.
     pub fn with_state(cli: Cli, state: Option<Result<State, String>>) -> Self {
-        Self { cli, state, pending: None, output: None, busy: false }
+        Self { cli, state, pending: None, output: None, busy: false, page: None }
     }
 
     pub fn state(&self) -> Option<&Result<State, String>> {
@@ -97,6 +101,27 @@ impl Panel {
 
     pub fn set_output(&mut self, output: Option<Output>) {
         self.output = output;
+    }
+
+    pub fn page(&self) -> Option<&Entity<CategoryPage>> {
+        self.page.as_ref()
+    }
+
+    pub fn set_page(&mut self, page: Option<Entity<CategoryPage>>) {
+        self.page = page;
+    }
+
+    fn open(&mut self, id: String, cx: &mut Context<Self>) {
+        let cli = self.cli.clone();
+        self.page = Some(cx.new(|cx| CategoryPage::new(cli, id, cx)));
+        cx.notify();
+    }
+
+    /// Back to Home, re-reading the state the page may have changed.
+    fn home(&mut self, cx: &mut Context<Self>) {
+        self.page = None;
+        self.reload(cx);
+        cx.notify();
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -193,6 +218,9 @@ impl Panel {
             .border_b_1()
             .border_color(theme.border)
             .child(div().text_2xl().font_family(MONO).font_weight(FontWeight::BOLD).child("hashstack"))
+            .children(self.page.is_some().then(|| {
+                Button::new("home").ghost().label(words::ui("home").unwrap_or_default()).on_click(cx.listener(|p, _, _, cx| p.home(cx)))
+            }))
             .child(agents)
             .child(
                 Button::new("rules-refresh")
@@ -288,7 +316,16 @@ impl Panel {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child(e.title.clone()))
+                            .child(if e.kind == Kind::Category && !e.coming_soon {
+                                let name = e.name.clone();
+                                Button::new(SharedString::from(format!("open-{}", e.name)))
+                                    .link()
+                                    .label(e.title.clone())
+                                    .on_click(cx.listener(move |p, _, _, cx| p.open(name.clone(), cx)))
+                                    .into_any_element()
+                            } else {
+                                div().font_weight(FontWeight::SEMIBOLD).child(e.title.clone()).into_any_element()
+                            })
                             .child(div().text_xs().text_color(if e.on { accent } else { theme.muted_foreground }).child(model::state_label(e))),
                     )
                     .child(div().text_sm().text_color(theme.muted_foreground).child(e.description.clone()))
@@ -390,14 +427,14 @@ impl Panel {
 /// Output as a Markdown code block, so the text view shows it verbatim in a
 /// monospace font and lets it be selected and copied. The fence is longer
 /// than any run of backticks in the text.
-fn code_block(text: &str) -> String {
+pub(crate) fn code_block(text: &str) -> String {
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
     format!("{fence}text\n{}\n{fence}", text.trim_end())
 }
 
 /// The skills CLI colours its output; a window shows it as plain text.
-fn strip_ansi(s: &str) -> String {
+pub(crate) fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
@@ -422,6 +459,16 @@ impl Render for Panel {
             _ => None,
         };
         let header = self.header(state.as_ref(), cx);
+        if let Some(page) = &self.page {
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .bg(cx.theme().background)
+                .text_color(cx.theme().foreground)
+                .child(header)
+                .child(div().flex_1().min_h_0().child(page.clone()));
+        }
         let body = match &self.state {
             None => div().p_8().child("Reading your stack…"),
             Some(Err(e)) => div()

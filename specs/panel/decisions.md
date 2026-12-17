@@ -690,3 +690,89 @@ generated fixtures.
 - **Alternative:** reword check-pins' output too (outside the panel's
   vocabulary).
 - **Slice:** 02. **Verdict:** taken.
+
+### BG0a. gpui models every golden today, and only goldens
+- **Decision:** `model.rs` types every output that has a golden (`Status`,
+  `ListedRow`, `PluginListed`, `SourceListing`, `Compared`, and today's
+  `Preview` for `steps-*`), each checked by writing it back and comparing
+  to the golden (`parses_every_golden`). A golden file with no type fails
+  the test. `Health`, `SkillDescription`, `SkillText` and 03a's `Steps`
+  wait for their goldens (07a, 06, 03a), which turn the test red until
+  `model.rs` follows.
+- **Why:** a type with no golden can't be checked, and data.md's draft
+  shapes would change before those slices land; the test makes the
+  follow-up impossible to forget.
+- **Alternative:** write those types from data.md now (unchecked).
+- **Slice:** G0. **Verdict:** taken.
+
+### BG0b. Unknown fields are ignored at runtime; the test catches drift
+- **Decision:** no `deny_unknown_fields`. Missing or retyped fields fail
+  to parse; extra fields are ignored by the app and caught by the
+  round-trip in `parses_every_golden`. Values only shown (agent, rules,
+  card and row states, conflict and step kinds) stay the CLI's keys as
+  `String`, labelled through `words`; values the code branches on
+  (`Mode`, `Choice`, `Op`, `CardSource`, `Owner`, `LayerKind`) are enums.
+- **Why:** parallel slices add status fields; a strict app would break on
+  each one, while the test still names the field.
+- **Alternative:** strict parsing everywhere.
+- **Slice:** G0. **Verdict:** taken.
+
+### BG0c. The home view reads the typed `Status`
+- **Decision:** the home screen's `State`/`Entry` view (02's scaffolding)
+  is built from the typed `Status` (`State::from`); the `serde_json::Value`
+  reader is gone, and the view's `Layer` is the contract's.
+- **Why:** one parser of `status --json`, not two.
+- **Alternative:** keep the `Value` reader beside the typed model until G1.
+- **Slice:** G0. **Verdict:** taken.
+
+### BG0d. `Cli::preview` and `Cli::run` take the same arguments
+- **Decision:** `preview(args)` runs `args --dry-run --json` and parses
+  stdout; the caller runs `args --yes` with `run`, which still joins
+  stdout and stderr for the output panel. `json` parses stdout only; a
+  non-zero exit's error is stderr.
+- **Why:** one argument list per action, as `ACTIONS` will have; the
+  existing home switches keep their `--yes` arguments untouched until G1.
+- **Alternative:** `run` appends `--yes` itself (changes every caller now).
+- **Slice:** G0. **Verdict:** taken.
+
+### BG0e. Four shared labels for the spike
+- **Decision:** `WORDS.ui` = Home, Pick my own, Apply changes, Cancel
+  (words.md gained the Home and Cancel rows), so the page uses `words.rs`
+  only; the panel bundle was rebuilt because it imports `WORDS` whole.
+- **Why:** the slice forbids label literals in the spike page.
+- **Alternative:** reuse "Your own mix" for the radio and skip Cancel and
+  Home (wrong words, no way back).
+- **Slice:** G0. **Verdict:** taken; merging another slice that edits
+  `src/words.ts` means re-running `node scripts/words.ts` and the panel build.
+
+### BG0f. The spike's stand-in and how the page is reached
+- **Decision:** `category::draft_args` is the one place a draft becomes
+  CLI arguments: a choice is `stack set <c> <preset|off>`, switches are
+  `stack enable <c> <on…> --disable <off…>`; 04's `stack apply --changes -`
+  replaces that function's body. Home's category titles open the page;
+  a Home button in the header goes back. The page is generic over the
+  category id.
+- **Why:** the slice's stand-in, kept to one function so it is thrown
+  away in one place.
+- **Alternative:** a separate window or an env var to open Design.
+- **Slice:** G0. **Verdict:** taken.
+
+### BG0g. Tests that change the environment take turns
+- **Decision:** `tests/common::isolate` holds a process-wide lock for the
+  test's life; each test passes its own name.
+- **Why:** `tests/ui.rs` and `tests/cli.rs` now hold two tests each, and
+  HOME and PATH are the process's.
+- **Alternative:** one test per binary.
+- **Slice:** G0. **Verdict:** taken.
+
+### BG0h. H2, gpui part: ratio pending, default continue
+- **Decision:** the spike's cost is in research.md R10 (page about 0.6 h
+  and about 530 lines, one pass). W2 has not run, so the ratio can't be
+  computed; gpui continues in this spec (the default) until it is.
+  The shots' only critique notes were low-contrast unselected radios in
+  dark and no visible scrollbar; both are gpui-component defaults and
+  G2a's to judge.
+- **Why:** H2 is non-blocking; the comparison needs W2's numbers.
+- **Alternative:** hold G1 to G5 until the ratio exists (they already wait
+  for the web lane).
+- **Slice:** G0. **Verdict:** taken; recompute when W2 is done.

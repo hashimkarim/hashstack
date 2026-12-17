@@ -57,6 +57,22 @@ unauthenticated GETs.
   store and bumping the config version loses nothing here.
 - **Feeds:** D15.
 
+### R10. gpui budget (G0, measured 2026-12-17)
+- **Measured:** the cost of the Design page end to end in gpui (choice
+  list, skill switches, Apply that previews then runs), apart from the
+  foundation it sits on. Agent wall time, not counting a rate-limit pause.
+- **Result:** one pass; about 0.6 h and about 530 changed lines for the
+  page (`desktop/gpui/src/category.rs` 393 with its unit test, the Home
+  link and Home button in `ui.rs`, the `ui.rs` test, two screenshot
+  states, four labels). The foundation was about 0.5 h and about 610 net
+  lines (the typed contract in `model.rs`, `Cli::json`/`preview`, the
+  golden and stderr tests). One build error on the way (gpui's `test`
+  macro shadows `#[test]` under a glob import). gpui-component's `Radio`,
+  `Switch` and `Button` covered every control; none was built by hand.
+- **Ratio against W2:** pending; computed when W2 is done on the
+  web-lane branch (H2). Compare the page figures only.
+- **Feeds:** H2; G1 to G5.
+
 ## Findings from the code
 
 ### F1. Rule-backup restore writes `~/.claude/settings.json`

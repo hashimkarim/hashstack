@@ -111,3 +111,36 @@ fn layer_tokens_are_the_clis() {
     assert_eq!((core.bytes, core.tokens), (s.core_bytes, (s.core_bytes as f64 / 4.0).round() as u64));
     assert!(model::layers(&s).iter().all(|l| l.tokens > 0));
 }
+
+/// Parses `json` as `T`, and proves `T` holds every field: writing it back gives the same JSON.
+fn round_trip<T: serde::de::DeserializeOwned + serde::Serialize>(path: &std::path::Path, json: &str) {
+    let typed: T = serde_json::from_str(json).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let original: serde_json::Value = serde_json::from_str(json).unwrap();
+    assert_eq!(serde_json::to_value(&typed).unwrap(), original, "{} has a field the model doesn't keep", path.display());
+}
+
+#[test]
+fn parses_every_golden() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/panel/scenarios");
+    let mut read = 0;
+    for scenario in std::fs::read_dir(&root).unwrap() {
+        for file in std::fs::read_dir(scenario.unwrap().path()).unwrap() {
+            let path = file.unwrap().path();
+            let json = std::fs::read_to_string(&path).unwrap();
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            // A golden with no type here fails: a new CLI output gets its model first.
+            match name {
+                "status" => round_trip::<model::Status>(&path, &json),
+                "skills" => round_trip::<Vec<model::ListedRow>>(&path, &json),
+                "plugins" => round_trip::<Vec<model::PluginListed>>(&path, &json),
+                "sources" => round_trip::<Vec<model::SourceListing>>(&path, &json),
+                n if n.starts_with("sources-") => round_trip::<model::SourceListing>(&path, &json),
+                n if n.starts_with("compare-") => round_trip::<model::Compared>(&path, &json),
+                n if n.starts_with("steps-") => round_trip::<model::Preview>(&path, &json),
+                other => panic!("{}: no model type for the golden {other}", path.display()),
+            }
+            read += 1;
+        }
+    }
+    assert!(read >= 36, "every scenario's goldens were read ({read})");
+}
