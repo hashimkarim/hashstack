@@ -26,5 +26,11 @@
     "manual"
   ],
   "warnings": [],
-  "notices": []
+  "notices": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Disable dzhng-skills:review in Coding workflow"
+    }
+  ]
 }

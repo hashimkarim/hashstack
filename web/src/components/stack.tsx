@@ -12,7 +12,7 @@ import { CompareDialog } from "@/components/compare"
 import { CopyButton, CreditLink, PanelHead } from "@/components/panels"
 import { UpstreamList, UpstreamProvider, useUpstream } from "@/components/upstream"
 import { plural, previewAction, short } from "@/lib/hashstack"
-import type { CardSkill, CardSource, Category, Choice, Preview, State } from "../../../src/contract.ts"
+import type { CardSkill, CardSource, Category, Choice, Intent, Preview, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 import { displayMode, picksOf, sameSet, toggle, type Presets } from "../../../src/selection.ts"
 import { usePanel } from "@/lib/panel"
@@ -36,12 +36,14 @@ function savedDraft(c: Category): Choice {
 const same = (c: Category, a: Choice, b: Choice) =>
   shown(c, a) === shown(c, b) && (shown(c, a) !== "ownMix" || sameSet(picksOf(a, presetsOf(c)), picksOf(b, presetsOf(c))))
 
-/** The one CLI command for a draft: `stack set` for a preset or Off, else `stack enable|disable` with what changed. */
+/** The one CLI command for a draft: `stack set` for a preset or Off, else one batch of skill switches, disables first. */
 function actionFor(c: Category, d: Choice): { action: string; extra: Record<string, unknown> } {
   const value = shown(c, d)
   if (value !== "ownMix") return { action: "stack-set", extra: { category: c.id, preset: value } }
   const now = picksOf(d, presetsOf(c))
-  return { action: "stack-pick", extra: { category: c.id, add: now.filter((r) => !c.picks.includes(r)), drop: c.picks.filter((r) => !now.includes(r)) } }
+  const skill = (ref: string, on: boolean): Intent => ({ kind: "skill", category: c.id, ref, on })
+  const intents = [...c.picks.filter((r) => !now.includes(r)).map((r) => skill(r, false)), ...now.filter((r) => !c.picks.includes(r)).map((r) => skill(r, true))]
+  return { action: "changes-apply", extra: { intents } }
 }
 
 /** The dry run's steps, grouped: what Apply will install, disable and enable. */

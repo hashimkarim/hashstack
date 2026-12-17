@@ -38,5 +38,11 @@
     "manual"
   ],
   "warnings": [],
-  "notices": []
+  "notices": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Turn off Android Agent Lab"
+    }
+  ]
 }

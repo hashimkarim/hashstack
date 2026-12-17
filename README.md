@@ -157,9 +157,11 @@ never searches for projects on its own.
 
 The skills you want are grouped into categories. In each one you pick a
 curated preset with `stack set`, turn it `off`, or tick and untick single
-skills with `stack enable` and `stack disable`, which makes it your own mix
-(`stack enable design a b --disable c` ticks `a` and `b` and unticks `c` in
-one go). `hashstack stack`
+skills with `stack enable` and `stack disable`, which makes it your own mix.
+`stack apply --changes <file|->` takes several changes at once (choices,
+skill switches, Enable all for a source, connected apps, plugins, hand
+disables) as `{"version": 1, "intents": [...]}` and saves and applies them
+as one batch; a single command is the same batch of one. `hashstack stack`
 shows each category's choice and the steps that would make the disk match.
 Every category starts off.
 
@@ -178,7 +180,8 @@ Every category starts off.
   outside hashstack" and left alone; `stack manage <id>` hands it to hashstack, and
   hashstack never installs over it.
 - `--dry-run` on `stack set`, `stack enable`, `stack disable`, `stack apply`,
-  `try`, `connector on|off` and `profile use` prints the steps and changes nothing;
+  `disable|enable <id>`, `plugin enable|disable`, `try`, `connector on|off`
+  and `profile use` prints the steps and changes nothing;
   `--json` prints them as data.
 - Your choices live in `~/.config/hashstack/config.json`. A file without
   `"version": 3` counts as empty, and `status` notes it until you choose

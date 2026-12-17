@@ -12,6 +12,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Intent } from "../src/contract.ts";
+import { idOf } from "../src/inventory.ts";
 import { lockPath } from "../src/lock.ts";
 import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
 
@@ -50,8 +52,8 @@ function plugins(home: string, extra: object[] = []) {
 }
 
 /** Runs the real CLI in a scenario's HOME; throws with its output when it fails and `ok` is set. */
-export function run(b: Built, args: string[], opts: { ok?: boolean; env?: NodeJS.ProcessEnv } = {}) {
-  const r = spawnSync(b.node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...b.env, ...opts.env } });
+export function run(b: Built, args: string[], opts: { ok?: boolean; env?: NodeJS.ProcessEnv; input?: string } = {}) {
+  const r = spawnSync(b.node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...b.env, ...opts.env }, input: opts.input });
   if ((opts.ok ?? true) && r.status !== 0) throw new Error(`hashstack ${args.join(" ")} failed (${r.status ?? r.signal}):\n${r.stdout}${r.stderr}`);
   return r;
 }
@@ -157,9 +159,13 @@ const BUILD: Record<Scenario, () => Built> = {
 
 export const build = (scenario: Scenario): Built => BUILD[scenario]();
 
-/** The commands each golden holds, by file name (without .json). */
-function commands(scenario: Scenario): Record<string, string[]> {
-  const all: Record<string, string[]> = {
+/** A batch of changes, previewed: the command reads them on stdin. */
+const CHANGES = ["stack", "apply", "--changes", "-", "--dry-run", "--json"];
+const changes = (intents: Intent[]) => ({ args: CHANGES, input: JSON.stringify({ version: 1, intents }) });
+
+/** The commands each golden holds, by file name (without .json); a batch also has its stdin. */
+function commands(scenario: Scenario): Record<string, string[] | { args: string[]; input: string }> {
+  const all: Record<string, string[] | { args: string[]; input: string }> = {
     status: ["status", "--json"],
     skills: ["skills", "--json"],
     plugins: ["plugin", "list", "--json"],
@@ -175,8 +181,16 @@ function commands(scenario: Scenario): Record<string, string[]> {
       "steps-disconnect": ["connector", "off", "android-agent-lab", "--dry-run", "--json"],
       "steps-profile-use": ["profile", "use", "minimal", "--dry-run", "--json"],
       "steps-try": ["try", "scraping", "scrapling", "--project", "~/work/demo", "--dry-run", "--json"],
+      "steps-changes-mixed": changes([
+        { kind: "choose", category: "design", to: "ownMix" },
+        { kind: "skill", category: "design", ref: "unslop:unslop", on: false },
+        { kind: "connector", id: "themespace", on: true },
+        { kind: "plugin", id: PLUGIN, on: false },
+        { kind: "disk", id: idOf({ root: "claude", name: "sql-review" }), on: false },
+      ]),
     });
   }
+  if (scenario === "conflicts") all["steps-changes-enable-all"] = changes([{ kind: "source", category: "design", source: "open-design", on: true }]);
   return all;
 }
 
@@ -192,8 +206,9 @@ export function normalise(json: string, home: string): string {
 /** Every golden of a scenario: file name → normalised JSON. */
 export function outputs(scenario: Scenario, b: Built = build(scenario)): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [name, args] of Object.entries(commands(scenario))) {
-    out[name] = normalise(run(b, args.map((a) => a.replace(/^~(?=\/)/, b.home))).stdout, b.home);
+  for (const [name, command] of Object.entries(commands(scenario))) {
+    const { args, input } = Array.isArray(command) ? { args: command, input: undefined } : command;
+    out[name] = normalise(run(b, args.map((a) => a.replace(/^~(?=\/)/, b.home)), { input }).stdout, b.home);
   }
   return out;
 }
