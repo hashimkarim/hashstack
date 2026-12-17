@@ -12,7 +12,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Logo } from "@/components/logo"
 import { Mark } from "@/components/sidebar"
 import { CopyButton, Group } from "@/components/panels"
-import { AGENT_NAMES, api, logoId, plural, type CatalogAgent, type State } from "@/lib/hashstack"
+import { AGENT_NAMES, api, logoId, plural } from "@/lib/hashstack"
+import type { CatalogAgent, State } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 

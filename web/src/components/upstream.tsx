@@ -6,10 +6,11 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { CircleAlert, LoaderCircle } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { short, upstream, type CardSource, type Listing } from "@/lib/hashstack"
+import { short, upstream } from "@/lib/hashstack"
+import type { CardSource, SourceListing } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 
-type Entry = { state: "loading" } | { state: "done"; listing: Listing } | { state: "error"; message: string }
+type Entry = { state: "loading" } | { state: "done"; listing: SourceListing } | { state: "error"; message: string }
 type Upstream = { open: (key: string) => boolean; entry: (source: string) => Entry | undefined; toggle: (key: string, source: string) => void }
 
 const Ctx = createContext<Upstream | null>(null)

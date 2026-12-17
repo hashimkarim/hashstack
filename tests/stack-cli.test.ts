@@ -424,7 +424,7 @@ test("a project folder in config is listed by skills, and its skills park and un
   save(h, { ...load(h), projects: [project] });
   const rows = JSON.parse(ok(cli(h, ["skills", "--json"]))) as { id: string; name: string; where: { scope: unknown } }[];
   const local = rows.find((r) => r.name === "local");
-  assert.deepEqual(local?.where.scope, { project });
+  assert.deepEqual(local?.where.scope, { project, projectDisplay: project }, "a project outside HOME shows as itself");
   ok(cli(h, ["park", local!.id, "--yes"]));
   assert.ok(!existsSync(join(project, ".agents", "skills", "local")));
   ok(cli(h, ["unpark", local!.id, "--yes"]));

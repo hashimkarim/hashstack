@@ -1,0 +1,42 @@
+{
+  "ops": [
+    {
+      "op": "park",
+      "key": {
+        "root": "agents",
+        "name": "frontend-design"
+      }
+    },
+    {
+      "op": "park",
+      "key": {
+        "root": "agents",
+        "name": "unslop"
+      }
+    }
+  ],
+  "lines": [
+    "park     agents:frontend-design",
+    "park     agents:unslop"
+  ],
+  "steps": [
+    {
+      "op": "park",
+      "text": "agents:frontend-design"
+    },
+    {
+      "op": "park",
+      "text": "agents:unslop"
+    }
+  ],
+  "order": [
+    "unpark",
+    "park",
+    "swap",
+    "install",
+    "plugin",
+    "manual"
+  ],
+  "warnings": [],
+  "notices": []
+}

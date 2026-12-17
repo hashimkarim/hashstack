@@ -16,9 +16,10 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
-import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type ParkKey, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
-import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS, type AgentId } from "./readers.ts";
-import { picksOf, toggle, type Choice } from "./selection.ts";
+import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
+import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
+import { picksOf, toggle } from "./selection.ts";
+import type { AgentId, Choice, ParkKey, PluginListed, RulesState, SkillRow, SkillText, State } from "./contract.ts";
 import { COMMIT, offerOf, refOf, splitRef, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
@@ -232,7 +233,7 @@ function withoutOurs(text: string): string {
 }
 const hasOwnRules = (f: string) => existsSync(f) && withoutOurs(read(f)).trim() !== "";
 
-const rulesState = (name: string): string => {
+const rulesState = (name: string): RulesState => {
   const f = AGENTS[name].rules;
   if (!f) return "project-level";
   if (!existsSync(f)) return "missing";
@@ -242,10 +243,14 @@ const rulesState = (name: string): string => {
 };
 
 /** Everything `status` knows, as data. The control panel and the gpui app read only this. */
-function state() {
+function state(): State {
   const cfg = loadStack(HOME);
   const detected = detectAgents();
-  const agents = Object.keys(AGENTS).map((name) => ({ name, found: detected[name], rules: detected[name] ? rulesState(name) : null }));
+  const agents = Object.keys(AGENTS).map((name) => {
+    const rules = detected[name] ? rulesState(name) : null;
+    // Rules need nothing when they are wired, or when the agent reads them per project.
+    return { name, found: detected[name], rules, rulesOk: rules && (rules === "wired" || rules === "project-level") };
+  });
   const r = stackRead(cfg);
   const p = planOf(r);
   const bill = tokenBill(r.rows());
@@ -266,7 +271,8 @@ function state() {
     stack: stackState(p),
     home: HOME,
     projects: r.projects.dirs,
-    deleted: listSkillBackups(HOME).map((b) => ({ id: b.backupId, origin: b.origin, deletedAt: b.deletedAt })),
+    projectsDisplay: r.projects.dirs.map((d) => tilde(HOME, d)),
+    deleted: listSkillBackups(HOME).map((b) => ({ id: b.backupId, origin: b.origin, originDisplay: tilde(HOME, b.origin), deletedAt: b.deletedAt })),
     connectors: Object.entries(p.connectors).map(([name, c]) => ({
       name, title: c.title, description: c.description, question: c.question, on: cfg.connected.includes(name), source: cardSource(p, name, c.source),
     })),
@@ -288,6 +294,7 @@ function state() {
       looksSecret: LOOKS_SECRET.source,
       refs: REF_KINDS.map(([re, hint]) => ({ pattern: re.source, hint })),
     },
+    profileRules: { name: PROFILE_NAME.source },
   };
 }
 
@@ -369,7 +376,7 @@ function cmdSkillShow(id: string | undefined, json: boolean) {
     const truncated = bytes > buf.length;
     // A cut can split a multibyte character; drop the half character it leaves.
     const text = truncated ? buf.toString("utf8").replace(/\uFFFD$/, "") : buf.toString("utf8");
-    if (json) return console.log(JSON.stringify({ id, text, bytes, truncated }));
+    if (json) return console.log(JSON.stringify({ id, text, bytes, truncated } satisfies SkillText));
     process.stdout.write(text);
     if (truncated) console.error(`\n(cut at ${SHOW_LIMIT / 1024} KB of ${bytes} bytes)`);
   } catch (err) {
@@ -727,7 +734,7 @@ async function cmdPlugin(rest: string[], assumeYes: boolean) {
   const [verb, id] = rest.filter((a) => !a.startsWith("-"));
   if (verb === "list") {
     const records = claudePlugins.installed();
-    const listed = records.map((r) => { const why = pluginParkRefusal(HOME, r.id, records); return { id: r.id, version: r.version, enabled: r.enabled, ...(why ? { parkRefused: why } : {}) }; });
+    const listed = records.map((r): PluginListed => { const why = pluginParkRefusal(HOME, r.id, records); return { id: r.id, version: r.version, enabled: r.enabled, ...(why ? { parkRefused: why } : {}) }; });
     if (rest.includes("--json")) return console.log(JSON.stringify(listed, null, 2));
     if (!listed.length) return console.log("no Claude plugins installed");
     for (const p of listed) console.log(`  ${p.id}  ${p.version}  ${p.enabled === true ? "on" : p.enabled === false ? "off" : "unknown"}`);

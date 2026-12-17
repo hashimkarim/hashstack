@@ -2,7 +2,8 @@
 // record in; steps and warnings out. No disk, no fakes.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { idOf, type InstallRecordView, type ParkKey, type PluginRecord, type SkillRow } from "../src/inventory.ts";
+import { idOf, type InstallRecordView, type PluginRecord } from "../src/inventory.ts";
+import type { ParkKey, SkillRow } from "../src/contract.ts";
 import { plan, type Parked, type Want } from "../src/plan.ts";
 import type { Desired } from "../src/selection.ts";
 

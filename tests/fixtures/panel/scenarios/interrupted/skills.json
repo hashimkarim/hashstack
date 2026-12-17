@@ -1,0 +1,48 @@
+[
+  {
+    "id": "69f98f967ec2",
+    "name": "frontend-design",
+    "dir": "frontend-design",
+    "description": "Synthetic stand-in for a design-judgment skill, for tests.",
+    "bytes": 93,
+    "tokens": 23,
+    "where": {
+      "scope": "global",
+      "root": "agents",
+      "path": "~/.agents/skills/frontend-design",
+      "pathDisplay": "~/.agents/skills/frontend-design"
+    },
+    "owner": {
+      "kind": "category",
+      "category": "design",
+      "ref": "anthropic-skills:frontend-design"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      },
+      {
+        "agent": "codex",
+        "confidence": "documented"
+      },
+      {
+        "agent": "gemini",
+        "confidence": "probed"
+      },
+      {
+        "agent": "antigravity",
+        "confidence": "unconfirmed"
+      },
+      {
+        "agent": "cursor",
+        "confidence": "unconfirmed"
+      }
+    ],
+    "state": "active",
+    "duplicates": [],
+    "near": [],
+    "deleteRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "update": null
+  }
+]

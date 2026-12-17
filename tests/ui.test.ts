@@ -1,9 +1,10 @@
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { isolatedEnv, tempHome } from "./helpers.ts";
+import { CLI, isolatedEnv, tempHome } from "./helpers.ts";
 
 // The server's CLI children inherit this process's environment: give it a
 // throwaway HOME with the XDG and agent-home variables cleared, so no test can
@@ -87,6 +88,31 @@ test("state is the CLI's status --json", async () => {
   assert.ok(Array.isArray(s.connectors) && Array.isArray(s.deploy) && Array.isArray(s.skills));
   assert.ok(s.core.bytes > 0);
   assert.doesNotMatch(r.body, /_comment/);
+});
+
+test("status ships rulesOk, profileRules, layer tokens and display paths", async () => {
+  // A project folder and a deleted skill, so every display path has something to show.
+  // Run without blocking: the server under test lives in this process.
+  const hs = (...args: string[]) =>
+    new Promise<string>((resolve, reject) => execFile(process.execPath, [CLI, ...args], (err, out, errOut) => (err ? reject(new Error(errOut || err.message)) : resolve(out))));
+  const project = join(HOME, "work", "site");
+  mkdirSync(project, { recursive: true });
+  await hs("projects", "add", project, "--yes");
+  mkdirSync(join(HOME, ".claude", "skills", "old-notes"), { recursive: true });
+  writeFileSync(join(HOME, ".claude", "skills", "old-notes", "SKILL.md"), "---\nname: old-notes\ndescription: Notes nobody reads.\n---\n");
+  const id = JSON.parse(await hs("skills", "--json")).find((r: { name: string }) => r.name === "old-notes").id;
+  await hs("delete", id, "--yes");
+
+  const s = JSON.parse((await call("/api/state")).body);
+  for (const a of s.agents) assert.equal(a.rulesOk, a.rules === null ? null : a.rules === "wired" || a.rules === "project-level", a.name);
+  const profile = new RegExp(s.profileRules.name);
+  assert.ok(profile.test("my-setup") && !profile.test("Bad Name"), "the profile-name rule is the CLI's pattern");
+  assert.ok(s.layers.length > 0);
+  for (const l of s.layers) assert.equal(l.tokens, Math.round(l.bytes / 4), l.label);
+  assert.deepEqual(s.projects, [project]);
+  assert.deepEqual(s.projectsDisplay, ["~/work/site"]);
+  assert.equal(s.deleted.length, 1);
+  assert.equal(s.deleted[0].originDisplay, "~/.claude/skills/old-notes");
 });
 
 test("actions accept only known actions and manifest names", async () => {

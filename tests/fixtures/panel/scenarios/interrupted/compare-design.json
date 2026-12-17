@@ -1,0 +1,225 @@
+{
+  "category": "design",
+  "current": {
+    "preset": "frontend-design-unslop"
+  },
+  "presets": [
+    {
+      "id": "frontend-design-unslop",
+      "title": "frontend-design + unslop",
+      "recommended": true,
+      "skills": [
+        {
+          "ref": "anthropic-skills:frontend-design",
+          "name": "frontend-design",
+          "licence": "Apache-2.0 (per skill)",
+          "credit": "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills",
+          "tokens": 23
+        },
+        {
+          "ref": "unslop:unslop",
+          "name": "unslop",
+          "licence": "CC-BY-4.0",
+          "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop",
+          "tokens": null
+        }
+      ],
+      "count": 2,
+      "tokens": {
+        "known": 23,
+        "unknown": 1
+      },
+      "requires": [],
+      "manual": [],
+      "check": {
+        "date": "2026-12-15",
+        "commits": {
+          "anthropic-skills": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+          "unslop": "896748a3220f50b16070b065941d9abba9e9b4f3"
+        },
+        "note": "Design judgment for new UI, plus a remediation pass that makes existing screens look less generic. unslop's optional story videos need Playwright and ffmpeg."
+      },
+      "conflicts": []
+    },
+    {
+      "id": "open-design",
+      "title": "Open Design (standalone subset)",
+      "recommended": false,
+      "skills": [
+        {
+          "ref": "open-design:design-brief",
+          "name": "design-brief",
+          "licence": "Apache-2.0",
+          "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
+          "tokens": null
+        },
+        {
+          "ref": "open-design:reference-design-contract",
+          "name": "reference-design-contract",
+          "licence": "Apache-2.0",
+          "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
+          "tokens": null
+        }
+      ],
+      "count": 2,
+      "tokens": {
+        "known": 0,
+        "unknown": 2
+      },
+      "requires": [],
+      "manual": [],
+      "check": {
+        "date": "2026-12-15",
+        "commits": {
+          "open-design": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b"
+        },
+        "note": "Writes a DESIGN.md and design contract from a brief or references. Only the skills that work without the Open Design app are offered; the PPTX audit needs python-pptx."
+      },
+      "conflicts": []
+    },
+    {
+      "id": "astryx",
+      "title": "Astryx",
+      "recommended": false,
+      "skills": [
+        {
+          "ref": "astryx:astryx",
+          "name": "astryx",
+          "licence": "MIT",
+          "credit": "Astryx (MIT) — https://github.com/meta/astryx",
+          "tokens": null
+        }
+      ],
+      "count": 1,
+      "tokens": {
+        "known": 0,
+        "unknown": 1
+      },
+      "requires": [
+        {
+          "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+          "docs": "https://github.com/meta/astryx"
+        }
+      ],
+      "manual": [],
+      "check": {
+        "date": "2026-12-15",
+        "commits": {
+          "astryx": "a04378dd5aeb1db79ed529207b18e926e90ade8a"
+        },
+        "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the pinned copy."
+      },
+      "conflicts": []
+    },
+    {
+      "id": "ui-ux-pro-max",
+      "title": "UI UX Pro Max",
+      "recommended": false,
+      "skills": [
+        {
+          "ref": "ui-ux-pro-max:ui-ux-pro-max",
+          "name": "ui-ux-pro-max",
+          "licence": "MIT",
+          "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+          "tokens": null
+        }
+      ],
+      "count": 1,
+      "tokens": {
+        "known": 0,
+        "unknown": 1
+      },
+      "requires": [
+        {
+          "label": "Python 3 on PATH",
+          "docs": "https://www.python.org/downloads/"
+        }
+      ],
+      "manual": [],
+      "check": {
+        "date": "2026-12-15",
+        "commits": {
+          "ui-ux-pro-max": "8b1c52645dde6310ec1e2635b26ee59cd54a28c1"
+        },
+        "note": "Searches a bundled catalogue of styles, palettes and font pairings with a Python script. Needs Python 3; design-system and ui-styling add Node and shadcn tooling."
+      },
+      "conflicts": []
+    },
+    {
+      "id": "stitch",
+      "title": "Stitch",
+      "recommended": false,
+      "skills": [
+        {
+          "ref": "stitch:stitch::generate-design",
+          "name": "stitch::generate-design",
+          "licence": "Apache-2.0",
+          "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
+          "tokens": null
+        },
+        {
+          "ref": "stitch:stitch::manage-design-system",
+          "name": "stitch::manage-design-system",
+          "licence": "Apache-2.0",
+          "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
+          "tokens": null
+        },
+        {
+          "ref": "stitch:design-md",
+          "name": "design-md",
+          "licence": "Apache-2.0",
+          "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
+          "tokens": null
+        },
+        {
+          "ref": "stitch:enhance-prompt",
+          "name": "enhance-prompt",
+          "licence": "Apache-2.0",
+          "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
+          "tokens": null
+        },
+        {
+          "ref": "stitch:stitch-loop",
+          "name": "stitch-loop",
+          "licence": "Apache-2.0",
+          "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
+          "tokens": null
+        },
+        {
+          "ref": "stitch:stitch::react-components",
+          "name": "stitch::react-components",
+          "licence": "Apache-2.0",
+          "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
+          "tokens": null
+        }
+      ],
+      "count": 6,
+      "tokens": {
+        "known": 0,
+        "unknown": 6
+      },
+      "requires": [
+        {
+          "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
+          "docs": "https://stitch.withgoogle.com/docs/mcp/setup/"
+        }
+      ],
+      "manual": [],
+      "check": {
+        "date": "2026-12-15",
+        "commits": {
+          "stitch": "953d8f86cb1d19517afc93350e376b56778ee73e"
+        },
+        "note": "Generates and iterates on screens through Google Stitch, then turns them into code. Needs the Stitch MCP server and an API key, set up in your agent."
+      },
+      "conflicts": []
+    }
+  ],
+  "listed": [
+    {
+      "title": "Open Design app",
+      "note": "A desktop app, not a skill set. Its standalone skills are offered above.",
+      "url": "https://github.com/nexu-io/open-design"
+    }
+  ]
+}

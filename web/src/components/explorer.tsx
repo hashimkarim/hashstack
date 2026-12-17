@@ -14,11 +14,12 @@ import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Logo } from "@/components/logo"
 import { CreditLink, Empty, Group, PanelHead } from "@/components/panels"
-import { api, plural, short, tilde, type PluginListed, type SkillRow, type State } from "@/lib/hashstack"
+import { api, plural, short } from "@/lib/hashstack"
+import type { ListedRow, PluginListed, State } from "../../../src/contract.ts"
 import { usePanel, type ConfirmRequest } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
-export type Skills = { skills: SkillRow[]; plugins: PluginListed[]; error: string | null }
+export type Skills = { skills: ListedRow[]; plugins: PluginListed[]; error: string | null }
 
 /** The explorer's data, fetched again whenever the panel's state reloads, which it does after every action. */
 export function useSkills(s: State | null): Skills {
@@ -46,26 +47,26 @@ const READERS: Record<string, [string, string]> = {
   antigravity: ["Antigravity", "agy"],
   cursor: ["Cursor", "cursor"],
 }
-const OWNER_KINDS: [SkillRow["owner"]["kind"], string][] = [
+const OWNER_KINDS: [ListedRow["owner"]["kind"], string][] = [
   ["category", "A category"],
   ["connector", "A connector"],
   ["plugin", "A Claude plugin"],
   ["managed-unselected", "Not picked"],
   ["yours", "Yours"],
 ]
-const STATES: [SkillRow["state"], string][] = [
+const STATES: [ListedRow["state"], string][] = [
   ["active", "Active"],
   ["parked", "Parked"],
   ["drifted", "Came back"],
   ["missing", "Broken link"],
 ]
 const ALL = "all"
-const live = (r: SkillRow) => r.state !== "parked" && r.state !== "missing"
+const live = (r: ListedRow) => r.state !== "parked" && r.state !== "missing"
 /** The agent folder a row sits in, short: ".claude" for ~/.claude/skills/x. */
-const home = (s: State, r: SkillRow) =>
-  r.where.path ? tilde(s.home, r.where.path.slice(0, r.where.path.lastIndexOf("/"))).replace(/^~\//, "").replace(/\/skills$/, "") : "the park store"
+const home = (r: ListedRow) =>
+  r.where.path ? r.where.pathDisplay.slice(0, r.where.pathDisplay.lastIndexOf("/")).replace(/^~\//, "").replace(/\/skills$/, "") : "the park store"
 
-function ownerText(s: State, r: SkillRow): string {
+function ownerText(s: State, r: ListedRow): string {
   const o = r.owner
   if (o.kind === "category") return s.stack.categories.find((c) => c.id === o.category)?.title ?? o.category
   if (o.kind === "connector") return s.connectors.find((c) => c.name === o.connector)?.title ?? o.connector
@@ -73,7 +74,7 @@ function ownerText(s: State, r: SkillRow): string {
   return o.kind === "yours" ? "Yours" : "Not picked"
 }
 
-function StateChip({ state }: { state: SkillRow["state"] }) {
+function StateChip({ state }: { state: ListedRow["state"] }) {
   const label = STATES.find(([k]) => k === state)?.[1]
   if (state === "active") return <span className="text-muted-foreground">{label}</span>
   return (
@@ -91,7 +92,7 @@ function StateChip({ state }: { state: SkillRow["state"] }) {
   )
 }
 
-function Readers({ r }: { r: SkillRow }) {
+function Readers({ r }: { r: ListedRow }) {
   if (!r.readers.length) return <span className="text-muted-foreground">No agent</span>
   return (
     <span className="flex items-center gap-1">
@@ -133,7 +134,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 type Text = { id: string; text: string; cut: string | null } | { id: string; error: string }
 
 /** The row's SKILL.md, fetched as plain text and shown in a <pre>: never rendered as HTML or markdown. */
-function Reader({ r }: { r: SkillRow }) {
+function Reader({ r }: { r: ListedRow }) {
   const [text, setText] = useState<Text | null>(null)
   useEffect(() => {
     if (!live(r)) return
@@ -159,7 +160,7 @@ function Reader({ r }: { r: SkillRow }) {
   )
 }
 
-function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: SkillRow[]; onOpen: (id: string) => void; plugins: PluginListed[] }) {
+function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows: ListedRow[]; onOpen: (id: string) => void; plugins: PluginListed[] }) {
   const { run, confirm, running } = usePanel()
   const o = r.owner
   const ref = o.kind === "category" || o.kind === "managed-unselected" ? o.ref : null
@@ -306,10 +307,10 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
           </Fact>
           <Fact label="Owner">{o.kind === "plugin" ? <code className="font-mono text-xs">{o.plugin}</code> : ownerText(s, r)}</Fact>
           <Fact label="Where">
-            {r.where.path ? <code className="font-mono text-xs break-all">{tilde(s.home, r.where.path)}</code> : "In the park store"}
-            {r.where.link && <code className="block font-mono text-xs break-all text-muted-foreground">→ {tilde(s.home, r.where.link)}</code>}
+            {r.where.path ? <code className="font-mono text-xs break-all">{r.where.pathDisplay}</code> : "In the park store"}
+            {r.where.link && <code className="block font-mono text-xs break-all text-muted-foreground">→ {r.where.linkDisplay}</code>}
           </Fact>
-          <Fact label="Scope">{r.where.scope === "global" ? "Every project" : tilde(s.home, r.where.scope.project)}</Fact>
+          <Fact label="Scope">{r.where.scope === "global" ? "Every project" : r.where.scope.projectDisplay}</Fact>
           <Fact label="Read by">
             {r.readers.length ? r.readers.map((x) => `${READERS[x.agent]?.[0] ?? x.agent}${x.confidence === "unconfirmed" ? " (unconfirmed)" : x.confidence === "probed" ? " (confirmed by probe)" : ""}`).join(", ") : "No agent"}
           </Fact>
@@ -358,7 +359,7 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: SkillRow; rows: 
                     <span className="text-xs text-muted-foreground">
                       {" "}
                       · {d.why}
-                      {other?.where.path && ` · ${tilde(s.home, other.where.path)}`}
+                      {other?.where.path && ` · ${other.where.pathDisplay}`}
                     </span>
                   </li>
                 )
@@ -402,14 +403,14 @@ function PluginRow({ p, onRun }: { p: PluginListed; onRun?: () => void }) {
 }
 
 /** "Claude Code updated x; 1 skill you parked came back", per plugin, with Park again and Keep it. */
-function Drift({ rows }: { rows: SkillRow[] }) {
+function Drift({ rows }: { rows: ListedRow[] }) {
   const { run, confirm, running } = usePanel()
-  const groups = new Map<string, SkillRow[]>()
+  const groups = new Map<string, ListedRow[]>()
   for (const r of rows) {
     const key = r.owner.kind === "plugin" ? r.owner.plugin : ""
     groups.set(key, [...(groups.get(key) ?? []), r])
   }
-  async function each(group: SkillRow[], again: boolean) {
+  async function each(group: ListedRow[], again: boolean) {
     const names = group.map((r) => r.name).join(", ")
     const ok = await confirm(
       again
@@ -547,9 +548,9 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
         <Filter id="filter-scope" label="Folder" value={scope} onChange={setScope}>
           <NativeSelectOption value={ALL}>Home and projects</NativeSelectOption>
           <NativeSelectOption value="global">Home folder only</NativeSelectOption>
-          {s.projects.map((p) => (
+          {s.projects.map((p, i) => (
             <NativeSelectOption key={p} value={p}>
-              {tilde(s.home, p)}
+              {s.projectsDisplay[i]}
             </NativeSelectOption>
           ))}
         </Filter>
@@ -590,9 +591,9 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
                       {r.name}
                     </button>
                     <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground">
-                      {r.where.scope !== "global" && <span className="shrink-0">In {tilde(s.home, r.where.scope.project)}</span>}
+                      {r.where.scope !== "global" && <span className="shrink-0">In {r.where.scope.projectDisplay}</span>}
                       {/* Same-name rows differ only by where they live, so say where. */}
-                      {r.duplicates.length > 0 && <span className="min-w-0 shrink-0 truncate text-warn max-sm:shrink">Duplicate in {home(s, r)}</span>}
+                      {r.duplicates.length > 0 && <span className="min-w-0 shrink-0 truncate text-warn max-sm:shrink">Duplicate in {home(r)}</span>}
                       {r.near.length > 0 && <span className="shrink-0">Similar</span>}
                       {r.behind && (
                         <Badge variant="outline" className="h-4 shrink-0 px-1 text-[11px] font-normal text-foreground">
@@ -639,7 +640,7 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
             {s.deleted.map((b) => (
               <li key={b.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <span className="min-w-0 flex-1">
-                  <code className="block truncate font-mono text-[13px]">{tilde(s.home, b.origin)}</code>
+                  <code className="block truncate font-mono text-[13px]">{b.originDisplay}</code>
                   <span className="text-xs text-muted-foreground">Deleted {b.deletedAt.slice(0, 16).replace("T", " ")} UTC</span>
                 </span>
                 <Button size="sm" variant="outline" disabled={running} onClick={() => restore(b)}>

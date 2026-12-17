@@ -1,0 +1,210 @@
+// The one scenario producer for the panel's golden fixtures. build(scenario)
+// makes a temp HOME the way a person would get there, by running the real
+// CLI under isolatedEnv() with the fake skills CLI and the fake `claude`;
+// outputs() runs every --json command a client reads and normalises it.
+// tests/panel-contract.test.ts compares those to
+// tests/fixtures/panel/scenarios/<scenario>/<output>.json.
+//
+// As a script it is the playable demo every visual slice uses:
+//   node tests/panel-fixture.ts populated --serve
+// builds the HOME and starts `hashstack ui --no-open` under it, printing the URL.
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { lockPath } from "../src/lock.ts";
+import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
+
+export const SCENARIOS = ["fresh", "populated", "conflicts", "interrupted", "offline", "protected"] as const;
+export type Scenario = (typeof SCENARIOS)[number];
+export type Built = { home: string; env: NodeJS.ProcessEnv; node: string };
+
+/** Every ISO timestamp in a golden reads as this, and every stamp id (a timestamp with `-` for `:` and `.`) as its stamp form. */
+export const FIXED_TIME = "2026-01-01T00:00:00.000Z";
+const FIXED_STAMP = "2026-01-01T00-00-00-000Z";
+
+const PLUGIN = "fixture-plugin@fixture-mkt";
+const OFFICIAL = "frontend-design@claude-plugins-official";
+
+function skill(dir: string, name: string, description: string) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n\nThe ${name} skill.\n`);
+}
+
+/**
+ * The fixture plugins (tests/fixtures/stack): one in Claude's cache and one
+ * Claude reads from its marketplace folder, plus `extra` records for the
+ * fake `claude` to list. Without `claude` on PATH, hashstack reads
+ * installed_plugins.json and every plugin's state is unknown.
+ */
+function plugins(home: string, extra: object[] = []) {
+  const read = (p: string) => readFileSync(p, "utf8").replaceAll("$HOME", home);
+  const cache = join(home, ".claude", "plugins", "cache", "fixture-mkt", "fixture-plugin", "1.0.0");
+  mkdirSync(join(cache, ".claude-plugin"), { recursive: true });
+  writeFileSync(join(cache, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "fixture-plugin", version: "1.0.0" }));
+  skill(join(cache, "skills", "alpha"), "alpha", "Plugin skill alpha.");
+  skill(join(home, ".claude", "plugins", "marketplaces", "fixture-mkt", "plugins", "inline-plugin", "skills", "gamma"), "gamma", "Plugin skill gamma.");
+  writeFileSync(join(home, ".claude", "plugins", "installed_plugins.json"), read(join(FIXTURES, "stack", "installed_plugins.json")));
+  const list = [...JSON.parse(read(join(FIXTURES, "stack", "plugin-list.json"))), ...extra];
+  writeFileSync(join(home, ".claude", "fake-plugin-list.json"), JSON.stringify(list, null, 2));
+}
+
+/** Runs the real CLI in a scenario's HOME; throws with its output when it fails and `ok` is set. */
+export function run(b: Built, args: string[], opts: { ok?: boolean; env?: NodeJS.ProcessEnv } = {}) {
+  const r = spawnSync(b.node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...b.env, ...opts.env } });
+  if ((opts.ok ?? true) && r.status !== 0) throw new Error(`hashstack ${args.join(" ")} failed (${r.status ?? r.signal}):\n${r.stdout}${r.stderr}`);
+  return r;
+}
+
+/**
+ * A HOME where Claude is present (so the skills CLI links into
+ * ~/.claude/skills), with PATH holding only the fakes and `dirname` (the
+ * fakes' launcher needs it): no real agent can be detected, so every
+ * machine builds the same HOME. `claude: false` leaves the fake `claude` out.
+ */
+function fresh(claude = true): Built {
+  const home = realpathSync(tempHome()); // the real path: macOS's tmpdir sits behind a link
+  mkdirSync(join(home, ".claude"));
+  const fake = fakeBin(claude ? ["npx", "claude"] : ["npx"]);
+  const tools = join(fake.dir, "tools");
+  mkdirSync(tools);
+  const dirname = ["/usr/bin/dirname", "/bin/dirname"].find((p) => existsSync(p));
+  if (dirname) symlinkSync(dirname, join(tools, "dirname"));
+  return { home, node: fake.node, env: isolatedEnv(home, { only: [fake.dir, tools].join(delimiter) }) };
+}
+
+const BUILD: Record<Scenario, () => Built> = {
+  /** First run: nothing chosen, nothing installed. */
+  fresh: () => fresh(),
+
+  /**
+   * A set-up machine: Design on its recommended preset, Coding on Custom
+   * picks, a connector connected, rules wired, your own skills (one twice,
+   * one deleted), an empty project folder listed, and two Claude plugins,
+   * one read from its marketplace folder.
+   */
+  populated: () => {
+    const b = fresh();
+    const { home } = b;
+    plugins(home);
+    skill(join(home, ".claude", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.");
+    skill(join(home, ".agents", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.");
+    skill(join(home, ".claude", "skills", "sql-review"), "sql-review", "Review SQL migrations for locking.");
+    skill(join(home, ".claude", "skills", "old-notes"), "old-notes", "Notes nobody reads any more.");
+    mkdirSync(join(home, "work", "demo"), { recursive: true });
+    run(b, ["rewire", "--yes"]);
+    run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"]);
+    run(b, ["stack", "pick", "coding", "dzhng-skills:write-spec", "dzhng-skills:review", "--add", "--yes"]);
+    run(b, ["connect", "android-agent-lab", "--yes"]);
+    run(b, ["projects", "add", join(home, "work", "demo"), "--yes"]);
+    const rows: { id: string; name: string }[] = JSON.parse(run(b, ["skills", "--json"]).stdout);
+    run(b, ["delete", rows.find((r) => r.name === "old-notes")!.id, "--yes"]);
+    return b;
+  },
+
+  /**
+   * Things that can't all hold: two picks for one folder (Design's
+   * frontend-design and Coding's show-all pick of another one), a Claude
+   * plugin that brings the same skill, and your own skill twice.
+   */
+  conflicts: () => {
+    const b = fresh();
+    const { home } = b;
+    const official = join(home, ".claude", "plugins", "cache", "claude-plugins-official", "frontend-design", "1.0.0");
+    skill(join(official, "skills", "frontend-design"), "frontend-design", "Official frontend design plugin skill.");
+    plugins(home, [{ id: OFFICIAL, version: "1.0.0", scope: "user", enabled: true, installPath: official, installedAt: FIXED_TIME, lastUpdated: FIXED_TIME, projectEnabled: false }]);
+    skill(join(home, ".claude", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.");
+    skill(join(home, ".agents", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.");
+    run(b, ["sources", "open-design", "--all"]);
+    run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"]);
+    run(b, ["stack", "pick", "coding", "open-design:frontend-design", "--add", "--yes"]);
+    return b;
+  },
+
+  /** An apply killed after its first install landed; the writer lock it left is cleared, as the CLI asks. */
+  interrupted: () => {
+    const b = fresh();
+    const killed = run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"], { ok: false, env: { HASHSTACK_FAKE_KILL_PARENT: "1" } });
+    if (killed.signal !== "SIGKILL") throw new Error(`interrupted: the apply wasn't killed:\n${killed.stdout}${killed.stderr}`);
+    rmSync(lockPath(b.home));
+    return b;
+  },
+
+  /** No network, for this HOME's every command: Design was chosen, but nothing could be installed or listed. */
+  offline: () => {
+    const b = fresh();
+    b.env.HASHSTACK_FAKE_OFFLINE = "1";
+    run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"], { ok: false });
+    return b;
+  },
+
+  /**
+   * What hashstack won't touch: Claude's skills folder is a link into your
+   * dotfiles, and `claude` isn't on PATH, so every plugin's state is unknown
+   * and none of their skills can be parked.
+   */
+  protected: () => {
+    const b = fresh(false);
+    const { home } = b;
+    const dotfiles = join(home, "dotfiles", "claude-skills");
+    skill(join(dotfiles, "sql-review"), "sql-review", "Review SQL migrations for locking.");
+    symlinkSync(dotfiles, join(home, ".claude", "skills"));
+    plugins(home);
+    run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"]);
+    return b;
+  },
+};
+
+export const build = (scenario: Scenario): Built => BUILD[scenario]();
+
+/** The commands each golden holds, by file name (without .json). */
+function commands(scenario: Scenario): Record<string, string[]> {
+  const all: Record<string, string[]> = {
+    status: ["status", "--json"],
+    skills: ["skills", "--json"],
+    plugins: ["plugin", "list", "--json"],
+    sources: ["sources", "--json"],
+    "compare-design": ["compare", "design", "--json"],
+    "steps-apply": ["stack", "apply", "--dry-run", "--json"],
+  };
+  if (scenario === "offline") all["sources-open-design-all"] = ["sources", "open-design", "--all", "--json"];
+  if (scenario === "populated") {
+    Object.assign(all, {
+      "steps-set-design-off": ["stack", "set", "design", "off", "--dry-run", "--json"],
+      "steps-pick-coding": ["stack", "pick", "coding", "dzhng-skills:review", "--drop", "--dry-run", "--json"],
+      "steps-disconnect": ["disconnect", "android-agent-lab", "--dry-run", "--json"],
+      "steps-profile-use": ["profile", "use", "minimal", "--dry-run", "--json"],
+      "steps-try": ["try", "scraping", "scrapling", "--project", "~/work/demo", "--dry-run", "--json"],
+    });
+  }
+  return all;
+}
+
+/** A command's JSON with the temp HOME as `~` and every ISO timestamp fixed, re-indented. */
+export function normalise(json: string, home: string): string {
+  const text = json
+    .replaceAll(home, "~")
+    .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, FIXED_TIME)
+    .replace(/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z/g, FIXED_STAMP);
+  return JSON.stringify(JSON.parse(text), null, 2) + "\n";
+}
+
+/** Every golden of a scenario: file name → normalised JSON. */
+export function outputs(scenario: Scenario, b: Built = build(scenario)): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, args] of Object.entries(commands(scenario))) {
+    out[name] = normalise(run(b, args.map((a) => a.replace(/^~(?=\/)/, b.home))).stdout, b.home);
+  }
+  return out;
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [scenario, flag] = process.argv.slice(2);
+  if (!SCENARIOS.includes(scenario as Scenario) || (flag !== undefined && flag !== "--serve")) {
+    console.error(`usage: node tests/panel-fixture.ts <${SCENARIOS.join("|")}> [--serve]`);
+    process.exit(1);
+  }
+  const b = build(scenario as Scenario);
+  console.log(`HOME=${b.home}`);
+  if (flag === "--serve") spawn(b.node, [CLI, "ui", "--no-open"], { cwd: ROOT, env: b.env, stdio: "inherit" });
+}

@@ -4,13 +4,9 @@
  * picksOf, displayMode and toggle for its drafts. Shapes: specs/done/stack/data.md.
  */
 import { folderOf, offerOf, refOf, SKILL_NAME, splitRef, type Connector, type Manifest, type Preset, type SkillRef } from "./manifest.ts";
+import type { Choice, Mode, Warning } from "./contract.ts";
 
-/** What config.json stores per category. A category that isn't listed is "off". */
-export type Choice = "off" | { preset: string } | { custom: SkillRef[] };
-/** What the panel shows: a custom list equal to a preset's picks shows as that preset. */
-export type Mode = "off" | "custom" | { preset: string };
 export type Desired = { ref: SkillRef; repo: string; pin: string; name: string };
-export type Warning = { kind: "conflict" | "plugin" | "same-name"; refs: SkillRef[]; why: string; plugin?: string };
 /**
  * Who selects a ref: every category whose choice names it, then the connected
  * connectors that bring it. A category's pick that is ignored still names its

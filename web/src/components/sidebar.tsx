@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { PlanBody } from "@/components/stack"
-import { AGENT_NAMES, fmt, PROFILE_RE, plural, previewAction, tokens, type Layer, type Preview, type State } from "@/lib/hashstack"
+import { AGENT_NAMES, fmt, plural, previewAction } from "@/lib/hashstack"
+import type { Layer, Preview, State } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -41,7 +42,7 @@ const CATEGORY_SHADES = ["bg-category", "bg-category/55", "bg-category/75", "bg-
 
 function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
   const ls = s.layers
-  const total = ls.reduce((n, l) => n + l.bytes, 0)
+  const total = ls.reduce((n, l) => n + l.tokens, 0)
   // Keyed by the category's place in the manifest, so a category keeps its shade as sizes change.
   const shade = (l: Layer) => CATEGORY_SHADES[Math.max(0, s.stack.categories.findIndex((c) => c.id === l.name)) % CATEGORY_SHADES.length]
   const swatch = (l: Layer) => (l.kind === "category" ? shade(l) : SWATCH[l.kind])
@@ -51,15 +52,15 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
         Loaded into every session
       </h2>
       <p id="total" className="text-sm text-muted-foreground">
-        <strong className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">≈ {fmt(tokens(total))}</strong> tokens
+        <strong className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">≈ {fmt(total)}</strong> tokens
       </p>
       {/* One bar, the core first: each layer is as wide as its share of the bill. */}
       <div id="bar" aria-hidden="true" className="flex h-2 gap-px overflow-hidden rounded-full bg-muted">
         {ls.map((l) => (
-          <span key={l.label} className={swatch(l)} style={{ flexGrow: l.bytes }} title={`${l.label}: ≈ ${fmt(tokens(l.bytes))} tokens`} />
+          <span key={l.label} className={swatch(l)} style={{ flexGrow: l.bytes }} title={`${l.label}: ≈ ${fmt(l.tokens)} tokens`} />
         ))}
       </div>
-      <ol id="column" aria-label={`About ${fmt(tokens(total))} tokens loaded into every session`} className="flex flex-col gap-0.5 text-sm">
+      <ol id="column" aria-label={`About ${fmt(total)} tokens loaded into every session`} className="flex flex-col gap-0.5 text-sm">
         {ls.map((l) => (
           <li key={l.label} className="flex items-center gap-2 py-0.5">
             <span className={cn("size-2 shrink-0 rounded-[3px]", swatch(l))} />
@@ -73,7 +74,7 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
               )}
               {l.skills != null && <span className="text-muted-foreground"> {plural(l.skills, "skill")}</span>}
             </span>
-            <span className="text-muted-foreground tabular-nums">{fmt(tokens(l.bytes))}</span>
+            <span className="text-muted-foreground tabular-nums">{fmt(l.tokens)}</span>
           </li>
         ))}
       </ol>
@@ -121,7 +122,7 @@ function Profiles({ s }: { s: State }) {
       input: { label: "Profile name", placeholder: "work" },
     })
     if (name == null) return
-    if (!PROFILE_RE.test(name)) return fail("Profile names are lowercase letters, digits and dashes, like work or my-setup.")
+    if (!new RegExp(s.profileRules.name).test(name)) return fail("Profile names are lowercase letters, digits and dashes, like work or my-setup.")
     run(empty ? "profile-new" : "profile-save", name, empty ? { empty: true } : {})
   }
   async function switchTo(name: string) {

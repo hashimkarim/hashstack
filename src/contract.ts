@@ -1,0 +1,230 @@
+/**
+ * The wire types: every shape that crosses the CLI boundary, as the `--json`
+ * commands print it. The one owner: the CLI modules that produce these
+ * import them from here, the web panel imports them type-only, and the gpui
+ * model is checked against the goldens generated from the same output
+ * (tests/panel-contract.test.ts). Shapes: specs/panel/data.md.
+ *
+ * Types only, imported only from src/manifest.ts (pure), so nothing from
+ * Node reaches the panel's build (tests/contract.test.ts).
+ */
+import type { Check, Listing, Requirement, SkillRef } from "./manifest.ts";
+
+export type { Check, Listing, Requirement, SkillRef };
+
+// ---------------------------------------------------------------- selection
+
+/** What config.json stores per category. A category that isn't listed is "off". */
+export type Choice = "off" | { preset: string } | { custom: SkillRef[] };
+/** What the panel shows: a custom list equal to a preset's picks shows as that preset. */
+export type Mode = "off" | "custom" | { preset: string };
+export type Warning = { kind: "conflict" | "plugin" | "same-name"; refs: SkillRef[]; why: string; plugin?: string };
+
+// ---------------------------------------------------------------- skills on disk
+
+/** A skills folder an agent reads (src/readers.ts `ROOTS` maps each to its path). */
+export type ReaderRoot = "claude" | "agents" | "codex" | "gemini" | "cursor" | "gemini-config" | "antigravity" | "claude-synced";
+export type AgentId = "claude" | "codex" | "gemini" | "antigravity" | "cursor";
+/** documented: the agent's docs say so; probed: a recorded probe saw it happen; unconfirmed: neither. */
+export type Confidence = "documented" | "probed" | "unconfirmed";
+export type Scope = "global" | { project: string };
+/** What park.ts moves: a folder in a reader root, or a skill inside a Claude plugin. A row's id is idOf(its key). */
+export type ParkKey =
+  | { root: ReaderRoot; name: string }
+  | { project: string; root: ReaderRoot; name: string }
+  | { plugin: string; skill: string };
+export type Owner =
+  | { kind: "category"; category: string; ref: SkillRef }
+  | { kind: "connector"; connector: string }
+  | { kind: "plugin"; plugin: string }
+  | { kind: "managed-unselected"; ref: SkillRef }
+  | { kind: "yours" };
+/** One skill any agent can see, as the inventory scan finds it (src/inventory.ts). */
+export type SkillRow = {
+  id: string;
+  name: string; dir: string; description: string;
+  bytes: number;
+  tokens: number;
+  where: { scope: Scope; root: ReaderRoot | "plugin"; path: string; link?: string };
+  owner: Owner;
+  readers: { agent: AgentId; confidence: Confidence }[];
+  state: "active" | "parked" | "drifted" | "missing";
+  duplicates: string[];
+  near: { id: string; score: number }[];
+  /** A skill hashstack installed whose recorded commit isn't its source's pin now. */
+  behind?: { have: string; pin: string };
+  /** Your own skill whose skills-lockfile entry names a source, so `skills update` can move it (unpinned). */
+  tracked?: { source: string };
+};
+/**
+ * One row of `skills --json`: the scan row with a `~`-form beside each path
+ * (`<field>Display`), and what each explorer action would do.
+ */
+export type ListedRow = Omit<SkillRow, "where"> & {
+  where: {
+    scope: "global" | { project: string; projectDisplay: string };
+    root: ReaderRoot | "plugin";
+    path: string;
+    pathDisplay: string;
+    link?: string;
+    linkDisplay?: string;
+  };
+  /** Why park would refuse it; set only for plugin skills. */
+  parkRefused?: string;
+  /** Why delete would refuse it: a category picks it, or a connected connector brings it. */
+  deleteRefused?: string;
+  /** What Update runs, when it would change something: to the pin, through skills update, or through claude plugin update. */
+  update: "pin" | "unpinned" | "plugin" | null;
+};
+/** One row of `plugin list --json`. `enabled` is "unknown" when `claude` couldn't answer. */
+export type PluginListed = { id: string; version: string; enabled: boolean | "unknown"; parkRefused?: string };
+/** `skills show <id> --json`. */
+export type SkillText = { id: string; text: string; bytes: number; truncated: boolean };
+
+// ---------------------------------------------------------------- steps
+
+/** One step of a plan (src/plan.ts). */
+export type Op =
+  | { op: "unpark"; parkId: string }
+  | { op: "park"; key: ParkKey }
+  /** Two managed picks that share a folder: `out`, in place, takes the folder's park slot and the parked one comes back. */
+  | { op: "swap"; parkId: string; out: SkillRef }
+  /** `refs[i]` is the SkillRef of `names[i]`, so the install record is keyed without the manifest. */
+  | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
+  | { op: "plugin"; id: string; enabled: boolean }
+  | { op: "manual"; source: string; note: string };
+/**
+ * What every `--dry-run --json` prints: the steps, each described, and what
+ * to know first. `steps` is each step's kind and text without its verb,
+ * `order` the order a preview groups the kinds in.
+ */
+export type Preview = {
+  ops: Op[];
+  lines: string[];
+  steps: { op: Op["op"]; text: string }[];
+  order: Op["op"][];
+  warnings: string[];
+  notices: string[];
+};
+
+// ---------------------------------------------------------------- status --json
+
+/** Where one card skill stands on disk. */
+export type SkillState = "installed" | "parked" | "unmanaged" | "absent";
+/** `curated: false`: a current pick from the source's whole listing (show everything upstream). */
+export type CardSkill = { ref: SkillRef; name: string; dir: string; licence: string; credit: string; state: SkillState; curated: boolean };
+/** A source as a card shows it: credit, licence, needs, and each offered skill with where it stands. */
+export type CardSource =
+  | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[] }
+  | { id: string; kind: "manual"; url: string; note: string; credit: string; licence: string | null; requires: Requirement[] };
+export type Preset = { id: string; title: string; recommended: boolean; picks: SkillRef[]; manual: string[]; check: Check | null };
+export type Category = {
+  id: string;
+  title: string;
+  description: string;
+  question: string;
+  comingSoon: boolean;
+  choice: Choice;
+  mode: Mode;
+  /** "Off", "Custom" or the preset's title. */
+  modeTitle: string;
+  picks: SkillRef[];
+  manual: string[];
+  presets: Preset[];
+  sources: CardSource[];
+  listed: Listing[];
+  /** Skills in this card that install into one folder: ticking one unticks the other. */
+  pairs: { refs: SkillRef[]; why: string }[];
+};
+/** `status --json`'s `stack`, and `stack --json`. */
+export type StackView = { categories: Category[]; conflicts: Warning[]; plan: Preview; notices: string[] };
+export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource };
+/** Always-on bytes by who put them there, the core first. `name` is the category or connector; `tokens` is tokensOf(bytes). */
+export type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
+export type RulesState = "wired" | "not wired" | "missing" | "project-level";
+/** A deploy target: references, never values. */
+export type Target = {
+  name: string;
+  kind: string | null;
+  host: string | null;
+  user: string | null;
+  port: number | null;
+  url: string | null;
+  notes: string | null;
+  secrets: { key: string; ref: string }[];
+};
+/** Everything `status --json` prints. */
+export type State = {
+  setup: { done: boolean };
+  /** `rulesOk`: the rules need nothing (wired, or read per project); null when the agent isn't found. */
+  agents: { name: string; found: boolean; rules: RulesState | null; rulesOk: boolean | null }[];
+  rules: {
+    files: { agent: string; path: string; exists: boolean; own: boolean }[];
+    /** `examples`: shipped profiles not created yet; switching to one creates it. */
+    profiles: { active: string | null; list: { name: string; agents: string[] }[]; examples: string[] };
+    backups: { id: string; files: number }[];
+  };
+  core: { bytes: number; overlayBytes: number; overlay: string };
+  skills: { name: string; bytes: number }[];
+  layers: Layer[];
+  stack: StackView;
+  home: string;
+  /** Project folders whose skills are listed too; `projectsDisplay` is the same list in `~` form. */
+  projects: string[];
+  projectsDisplay: string[];
+  /** Deleted skills, kept as backups. */
+  deleted: { id: string; origin: string; originDisplay: string; deletedAt: string }[];
+  connectors: Connector[];
+  deploy: Target[];
+  /** The page checks input with these before sending; the server re-checks. */
+  deployRules: { name: string; secretKey: string; looksSecret: string; refs: { pattern: string; hint: string }[] };
+  /** The profile-name pattern's source. */
+  profileRules: { name: string };
+};
+
+// ---------------------------------------------------------------- agents, sources, compare
+
+/** One row of `agents --json`. */
+export type CatalogAgent = {
+  id: string;
+  label: string;
+  blurb: string;
+  docs: string;
+  featured: boolean;
+  installed: boolean;
+  /** Where it was found, or null. */
+  path: string | null;
+  /** The official installer's command line, when there is one. */
+  install: string | null;
+  signedIn: boolean | null;
+  signIn: string | null;
+  /** This agent's rules state, when it shares rules with a detected agent. */
+  rules: RulesState | null;
+};
+/** A source's listing at its pin (`sources [<id>] [--all] --json`). */
+export type SourceListing = {
+  id: string;
+  repo: string;
+  ref: string;
+  state: "curated" | "cached" | "failed" | "empty";
+  error?: string;
+  skills: { name: string; dir: string; description: string; curated: boolean }[];
+};
+/** A category's presets side by side (`compare <category> --json`). */
+export type Compared = {
+  category: string;
+  current: Mode;
+  presets: {
+    id: string;
+    title: string;
+    recommended: boolean;
+    skills: { ref: SkillRef; name: string; licence: string; credit: string; tokens: number | null }[];
+    count: number;
+    tokens: { known: number; unknown: number };
+    requires: Requirement[];
+    manual: string[];
+    check: Check | null;
+    conflicts: Warning[];
+  }[];
+  listed: Listing[];
+};

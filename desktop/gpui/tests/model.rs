@@ -1,6 +1,15 @@
 use hashstack_desktop::model::{self, Kind, LayerKind};
 
-const FIXTURE: &str = include_str!("fixtures/state.json");
+// The goldens the CLI generates (tests/panel-contract.test.ts): the model reads what `status --json` really prints.
+const FIXTURE: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/status.json");
+const SCENARIOS: [(&str, &str); 6] = [
+    ("fresh", include_str!("../../../tests/fixtures/panel/scenarios/fresh/status.json")),
+    ("populated", FIXTURE),
+    ("conflicts", include_str!("../../../tests/fixtures/panel/scenarios/conflicts/status.json")),
+    ("interrupted", include_str!("../../../tests/fixtures/panel/scenarios/interrupted/status.json")),
+    ("offline", include_str!("../../../tests/fixtures/panel/scenarios/offline/status.json")),
+    ("protected", include_str!("../../../tests/fixtures/panel/scenarios/protected/status.json")),
+];
 
 #[test]
 fn parses_status_json() {
@@ -19,6 +28,19 @@ fn parses_status_json() {
     assert!(s.connectors.iter().all(|c| c.kind == Kind::Connector));
     assert!(!s.connectors.iter().find(|c| c.name == "themespace").unwrap().installs_something, "themespace is manual-only");
     assert!(s.core_bytes > 0);
+    let claude = s.agents.iter().find(|a| a.name == "claude").unwrap();
+    assert!(claude.found && claude.rules_ok, "populated wired Claude's rules");
+}
+
+#[test]
+fn parses_every_scenario() {
+    for (name, json) in SCENARIOS {
+        let s = model::parse(json).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(!s.categories.is_empty() && !s.connectors.is_empty(), "{name}");
+        assert_eq!(s.layers[0].kind, LayerKind::Core, "{name}");
+        // An agent that isn't found has no rules to be fine.
+        assert!(s.agents.iter().all(|a| a.found || !a.rules_ok), "{name}");
+    }
 }
 
 #[test]
@@ -71,5 +93,13 @@ fn numbers_read_like_the_web_panel() {
     assert_eq!(model::thousands(3464), "3,464");
     assert_eq!(model::thousands(783), "783");
     assert_eq!(model::thousands(1_234_567), "1,234,567");
-    assert_eq!(model::tokens(13_856), 3464);
+}
+
+#[test]
+fn layer_tokens_are_the_clis() {
+    let s = model::parse(FIXTURE).unwrap();
+    let core = &model::layers(&s)[0];
+    // The CLI's count (about four bytes a token), passed through, not recomputed.
+    assert_eq!((core.bytes, core.tokens), (s.core_bytes, (s.core_bytes as f64 / 4.0).round() as u64));
+    assert!(model::layers(&s).iter().all(|l| l.tokens > 0));
 }

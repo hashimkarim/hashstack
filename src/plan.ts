@@ -13,17 +13,8 @@
 import { folderOf, type SkillRef } from "./manifest.ts";
 import type { Desired } from "./selection.ts";
 import { CLI_ROOT } from "./readers.ts";
-import { idOf, type InstallRecordView, type ParkKey, type ParkStatus, type PluginRecord, type Scope, type SkillRow } from "./inventory.ts";
-
-export type Op =
-  | { op: "unpark"; parkId: string }
-  | { op: "park"; key: ParkKey }
-  /** Two managed picks that share a folder: `out`, in place, takes the folder's park slot and the parked one comes back. */
-  | { op: "swap"; parkId: string; out: SkillRef }
-  /** `refs[i]` is the SkillRef of `names[i]`, so the install record is keyed without the manifest. */
-  | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
-  | { op: "plugin"; id: string; enabled: boolean }
-  | { op: "manual"; source: string; note: string };
+import { idOf, type InstallRecordView, type ParkStatus, type PluginRecord } from "./inventory.ts";
+import type { Op, ParkKey, Scope, SkillRow } from "./contract.ts";
 
 export type Want = {
   skills: Desired[];

@@ -12,7 +12,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { configDir, parseJson, writeJson } from "./store.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
-import type { Choice } from "./selection.ts";
+import type { Choice } from "./contract.ts";
 import type { ParkKey } from "./inventory.ts";
 import { isParkKey } from "./park.ts";
 

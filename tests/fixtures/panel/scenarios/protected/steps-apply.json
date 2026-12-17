@@ -1,0 +1,15 @@
+{
+  "ops": [],
+  "lines": [],
+  "steps": [],
+  "order": [
+    "unpark",
+    "park",
+    "swap",
+    "install",
+    "plugin",
+    "manual"
+  ],
+  "warnings": [],
+  "notices": []
+}

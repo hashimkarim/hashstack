@@ -1,0 +1,30 @@
+{
+  "ops": [
+    {
+      "op": "park",
+      "key": {
+        "root": "agents",
+        "name": "review"
+      }
+    }
+  ],
+  "lines": [
+    "park     agents:review"
+  ],
+  "steps": [
+    {
+      "op": "park",
+      "text": "agents:review"
+    }
+  ],
+  "order": [
+    "unpark",
+    "park",
+    "swap",
+    "install",
+    "plugin",
+    "manual"
+  ],
+  "warnings": [],
+  "notices": []
+}

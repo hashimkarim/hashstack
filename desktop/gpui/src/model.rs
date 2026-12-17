@@ -9,6 +9,8 @@ pub struct Agent {
     pub name: String,
     pub found: bool,
     pub rules: Option<String>,
+    /// The rules need nothing (the CLI's `rulesOk`): wired, or read per project.
+    pub rules_ok: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,7 +110,13 @@ fn layer(l: &Value) -> Layer {
         Some("connector") => LayerKind::Connector,
         _ => LayerKind::Own,
     };
-    Layer { label: s(&l["label"]), kind, bytes: l["bytes"].as_u64().unwrap_or(0), skills: l["skills"].as_u64().map(|n| n as usize) }
+    Layer {
+        label: s(&l["label"]),
+        kind,
+        bytes: l["bytes"].as_u64().unwrap_or(0),
+        tokens: l["tokens"].as_u64().unwrap_or(0),
+        skills: l["skills"].as_u64().map(|n| n as usize),
+    }
 }
 
 pub fn parse(json: &str) -> Result<State, String> {
@@ -117,7 +125,9 @@ pub fn parse(json: &str) -> Result<State, String> {
         return Err("hashstack status --json has no stack categories; is this an older hashstack?".into());
     }
     Ok(State {
-        agents: list(&v["agents"]).map(|a| Agent { name: s(&a["name"]), found: a["found"] == true, rules: a["rules"].as_str().map(String::from) }).collect(),
+        agents: list(&v["agents"])
+            .map(|a| Agent { name: s(&a["name"]), found: a["found"] == true, rules: a["rules"].as_str().map(String::from), rules_ok: a["rulesOk"] == true })
+            .collect(),
         core_bytes: v["core"]["bytes"].as_u64().unwrap_or(0),
         overlay_bytes: v["core"]["overlayBytes"].as_u64().unwrap_or(0),
         skills: list(&v["skills"]).map(|sk| (s(&sk["name"]), sk["bytes"].as_u64().unwrap_or(0))).collect(),
@@ -141,6 +151,8 @@ pub struct Layer {
     pub label: String,
     pub kind: LayerKind,
     pub bytes: u64,
+    /// The CLI's token count for these bytes; the ruler's total is their sum.
+    pub tokens: u64,
     pub skills: Option<usize>,
 }
 
@@ -149,11 +161,6 @@ pub struct Layer {
 /// The CLI groups them (`status --json` `layers`); this only hands them out.
 pub fn layers(state: &State) -> Vec<Layer> {
     state.layers.clone()
-}
-
-/// A rough token count: about four bytes of English per token.
-pub fn tokens(bytes: u64) -> u64 {
-    (bytes + 2) / 4
 }
 
 pub fn thousands(n: u64) -> String {
@@ -186,10 +193,6 @@ pub fn rules_label(rules: &str) -> &str {
         "project-level" => "project rules only",
         other => other,
     }
-}
-
-pub fn rules_ok(rules: &str) -> bool {
-    matches!(rules, "wired" | "project-level")
 }
 
 /// The button text for an entry, matching the web panel's words; None when there is nothing to switch.

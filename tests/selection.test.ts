@@ -1,7 +1,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { parseManifest, type Manifest } from "../src/manifest.ts";
-import { displayMode, resolve, toggle, type Choice } from "../src/selection.ts";
+import type { Choice } from "../src/contract.ts";
+import { displayMode, resolve, toggle } from "../src/selection.ts";
 
 const SHA = "1".repeat(40);
 const many = Array.from({ length: 65 }, (_, i) => ({ name: `big-${i + 1}` }));

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "fixture-plugin@fixture-mkt",
+    "version": "1.0.0",
+    "enabled": "unknown",
+    "parkRefused": "`claude plugin list` didn't answer, so hashstack can't tell where Claude reads fixture-plugin@fixture-mkt from; parking a plugin skill needs `claude` on your PATH"
+  },
+  {
+    "id": "inline-plugin@fixture-mkt",
+    "version": "1.0.0",
+    "enabled": "unknown",
+    "parkRefused": "`claude plugin list` didn't answer, so hashstack can't tell where Claude reads inline-plugin@fixture-mkt from; parking a plugin skill needs `claude` on your PATH"
+  }
+]

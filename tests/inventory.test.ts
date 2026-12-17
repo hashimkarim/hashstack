@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CLI, FIXTURES, ROOT, isolatedEnv, tempHome } from "./helpers.ts";
-import { idOf, scan, tokenBill, type PluginRecord, type SkillRow } from "../src/inventory.ts";
+import type { SkillRow } from "../src/contract.ts";
+import { idOf, scan, tokenBill, type PluginRecord } from "../src/inventory.ts";
 
 function skill(folder: string, name: string, description: string, eol = "\n") {
   mkdirSync(folder, { recursive: true });

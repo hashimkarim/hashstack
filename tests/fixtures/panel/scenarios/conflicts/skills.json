@@ -1,0 +1,253 @@
+[
+  {
+    "id": "69f98f967ec2",
+    "name": "frontend-design",
+    "dir": "frontend-design",
+    "description": "Synthetic stand-in for a design-judgment skill, for tests.",
+    "bytes": 93,
+    "tokens": 23,
+    "where": {
+      "scope": "global",
+      "root": "agents",
+      "path": "~/.agents/skills/frontend-design",
+      "pathDisplay": "~/.agents/skills/frontend-design"
+    },
+    "owner": {
+      "kind": "category",
+      "category": "design",
+      "ref": "anthropic-skills:frontend-design"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      },
+      {
+        "agent": "codex",
+        "confidence": "documented"
+      },
+      {
+        "agent": "gemini",
+        "confidence": "probed"
+      },
+      {
+        "agent": "antigravity",
+        "confidence": "unconfirmed"
+      },
+      {
+        "agent": "cursor",
+        "confidence": "unconfirmed"
+      }
+    ],
+    "state": "active",
+    "duplicates": [
+      "1fe97645470e"
+    ],
+    "near": [],
+    "deleteRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "update": null
+  },
+  {
+    "id": "47002f201d83",
+    "name": "release-notes",
+    "dir": "release-notes",
+    "description": "Draft release notes from merged pull requests.",
+    "bytes": 79,
+    "tokens": 20,
+    "where": {
+      "scope": "global",
+      "root": "claude",
+      "path": "~/.claude/skills/release-notes",
+      "pathDisplay": "~/.claude/skills/release-notes"
+    },
+    "owner": {
+      "kind": "yours"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      }
+    ],
+    "state": "active",
+    "duplicates": [
+      "29c104deca02"
+    ],
+    "near": [],
+    "update": null
+  },
+  {
+    "id": "3cf0b42efa51",
+    "name": "unslop",
+    "dir": "unslop",
+    "description": "Synthetic stand-in for a screen clean-up skill, for tests.",
+    "bytes": 84,
+    "tokens": 21,
+    "where": {
+      "scope": "global",
+      "root": "agents",
+      "path": "~/.agents/skills/unslop",
+      "pathDisplay": "~/.agents/skills/unslop"
+    },
+    "owner": {
+      "kind": "category",
+      "category": "design",
+      "ref": "unslop:unslop"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      },
+      {
+        "agent": "codex",
+        "confidence": "documented"
+      },
+      {
+        "agent": "gemini",
+        "confidence": "probed"
+      },
+      {
+        "agent": "antigravity",
+        "confidence": "unconfirmed"
+      },
+      {
+        "agent": "cursor",
+        "confidence": "unconfirmed"
+      }
+    ],
+    "state": "active",
+    "duplicates": [],
+    "near": [],
+    "deleteRefused": "unslop:unslop is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "update": null
+  },
+  {
+    "id": "29c104deca02",
+    "name": "release-notes",
+    "dir": "release-notes",
+    "description": "Draft release notes from merged pull requests.",
+    "bytes": 79,
+    "tokens": 20,
+    "where": {
+      "scope": "global",
+      "root": "agents",
+      "path": "~/.agents/skills/release-notes",
+      "pathDisplay": "~/.agents/skills/release-notes"
+    },
+    "owner": {
+      "kind": "yours"
+    },
+    "readers": [
+      {
+        "agent": "codex",
+        "confidence": "documented"
+      },
+      {
+        "agent": "gemini",
+        "confidence": "probed"
+      },
+      {
+        "agent": "antigravity",
+        "confidence": "unconfirmed"
+      },
+      {
+        "agent": "cursor",
+        "confidence": "unconfirmed"
+      }
+    ],
+    "state": "active",
+    "duplicates": [
+      "47002f201d83"
+    ],
+    "near": [],
+    "update": null
+  },
+  {
+    "id": "bb2c6d32eda5",
+    "name": "alpha",
+    "dir": "alpha",
+    "description": "Plugin skill alpha.",
+    "bytes": 44,
+    "tokens": 11,
+    "where": {
+      "scope": "global",
+      "root": "plugin",
+      "path": "~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha",
+      "pathDisplay": "~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha"
+    },
+    "owner": {
+      "kind": "plugin",
+      "plugin": "fixture-plugin@fixture-mkt"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      }
+    ],
+    "state": "active",
+    "duplicates": [],
+    "near": [],
+    "update": "plugin"
+  },
+  {
+    "id": "e32da7a87cf6",
+    "name": "gamma",
+    "dir": "gamma",
+    "description": "Plugin skill gamma.",
+    "bytes": 44,
+    "tokens": 11,
+    "where": {
+      "scope": "global",
+      "root": "plugin",
+      "path": "~/.claude/plugins/marketplaces/fixture-mkt/plugins/inline-plugin/skills/gamma",
+      "pathDisplay": "~/.claude/plugins/marketplaces/fixture-mkt/plugins/inline-plugin/skills/gamma"
+    },
+    "owner": {
+      "kind": "plugin",
+      "plugin": "inline-plugin@fixture-mkt"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      }
+    ],
+    "state": "active",
+    "duplicates": [],
+    "near": [],
+    "parkRefused": "park not supported for this plugin; turn the plugin off instead",
+    "update": "plugin"
+  },
+  {
+    "id": "1fe97645470e",
+    "name": "frontend-design",
+    "dir": "frontend-design",
+    "description": "Official frontend design plugin skill.",
+    "bytes": 73,
+    "tokens": 18,
+    "where": {
+      "scope": "global",
+      "root": "plugin",
+      "path": "~/.claude/plugins/cache/claude-plugins-official/frontend-design/1.0.0/skills/frontend-design",
+      "pathDisplay": "~/.claude/plugins/cache/claude-plugins-official/frontend-design/1.0.0/skills/frontend-design"
+    },
+    "owner": {
+      "kind": "plugin",
+      "plugin": "frontend-design@claude-plugins-official"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      }
+    ],
+    "state": "active",
+    "duplicates": [
+      "69f98f967ec2"
+    ],
+    "near": [],
+    "update": "plugin"
+  }
+]

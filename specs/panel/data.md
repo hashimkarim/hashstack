@@ -145,9 +145,11 @@ from `health --json` (`plugins.conflicts`), which the clients merge after
 first paint.
 
 Display paths: every path a client shows (`SkillRow.where.path`,
-`where.link`, `where.scope.project`, `removed[].origin`) ships a
-`~`-form sibling named `<field>Display`, made by `tilde()` in
-`src/inventory.ts` (01); the raw path stays for actions. This replaces the
+`where.link`, `where.scope.project` in `skills --json`; `removed[].origin`
+and `projects[]` in `status --json`) ships a `~`-form sibling named
+`<field>Display`, made by `tilde()` in `src/inventory.ts` (01); the raw
+path stays for actions. `projects` is a list of strings, so its sibling
+is the parallel list `projectsDisplay` (same order). This replaces the
 web `tilde()` copy.
 
 `compare <category> --json` presets carry `tokens: Tokens`, the same sum
@@ -431,12 +433,20 @@ text). A cache entry is keyed by commit, so it never goes stale.
 ## Golden fixtures
 
 `tests/panel-fixture.ts` builds each scenario in a temp HOME with
-`isolatedEnv()` and `fakeBin()` and runs the real CLI.
+`isolatedEnv()` and `fakeBin()` (PATH holds only the fakes, so agent
+detection reads the HOME alone) and runs the real CLI.
 `tests/panel-contract.test.ts` compares the outputs to
-`tests/fixtures/panel/scenarios/<scenario>/{status,health,skills,steps-*,show-*}.json`
-and rewrites them when `HASHSTACK_UPDATE_GOLDEN=1`. Paths inside goldens
-are normalised to `~`. gpui tests load them with `include_str!`; the web
-build type-checks a typed import of one golden per contract.
+`tests/fixtures/panel/scenarios/<scenario>/<output>.json` and rewrites
+them when `HASHSTACK_UPDATE_GOLDEN=1`. Slice 01 writes `status`, `skills`,
+`plugins` (`plugin list --json`), `sources`, `compare-design` and
+`steps-*` (the `--dry-run --json` previews); `health` (07a) and `show-*`
+(06) join with their commands. The temp HOME inside goldens is
+normalised to `~` and ISO timestamps to `2026-01-01T00:00:00.000Z`.
+gpui tests load them with `include_str!`. The web build type-checks
+against `src/contract.ts` itself, not against the goldens: TypeScript
+widens an imported JSON file's string literals to `string`, so a golden
+can't be assigned to the contract's unions (see decisions.md, "Added
+during the build", slice 01).
 
 Scenarios: `fresh`, `populated`, `conflicts`, `interrupted`, `offline`,
 `protected` (a linked root, a plugin read from its marketplace folder, an

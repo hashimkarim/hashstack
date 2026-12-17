@@ -1,0 +1,42 @@
+{
+  "ops": [
+    {
+      "op": "park",
+      "key": {
+        "root": "agents",
+        "name": "adb-coordination"
+      }
+    },
+    {
+      "op": "park",
+      "key": {
+        "root": "agents",
+        "name": "android-agent-lab-projects"
+      }
+    }
+  ],
+  "lines": [
+    "park     agents:adb-coordination",
+    "park     agents:android-agent-lab-projects"
+  ],
+  "steps": [
+    {
+      "op": "park",
+      "text": "agents:adb-coordination"
+    },
+    {
+      "op": "park",
+      "text": "agents:android-agent-lab-projects"
+    }
+  ],
+  "order": [
+    "unpark",
+    "park",
+    "swap",
+    "install",
+    "plugin",
+    "manual"
+  ],
+  "warnings": [],
+  "notices": []
+}

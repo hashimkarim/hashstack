@@ -7,7 +7,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { dirname, isAbsolute, join } from "node:path";
 import { parseJson } from "./store.ts";
 import { COMMIT, folderOf, REPO, SKILL_NAME } from "./manifest.ts";
-import { frontmatter, type Scope } from "./inventory.ts";
+import { frontmatter } from "./inventory.ts";
+import type { Scope } from "./contract.ts";
 import { CLI_ROOT, ROOTS } from "./readers.ts";
 import type { Runner, RunOpts } from "./run.ts";
 

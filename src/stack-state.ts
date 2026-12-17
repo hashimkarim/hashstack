@@ -10,19 +10,19 @@ import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Man
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
-import { idOf, NO_PLUGINS, scan, type tokenBill, type PluginPort, type PluginRecord, type SkillRow } from "./inventory.ts";
+import { idOf, NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
+import type { CardSource, Compared, Layer, ListedRow, Preview, SkillRow, SkillState, SourceListing, StackView } from "./contract.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
 import { inPlace, parkStatus, pluginParkRefusal, readParkStore } from "./park.ts";
 import { describe, live, plan, slotKey, STEP_ORDER, stepText, type Want } from "./plan.ts";
 import { lockOf, lockSources } from "./skills-cli.ts";
-import { cached, cachedAvailable, inListing, isPickable, type UpstreamSkill } from "./upstream.ts";
+import { cached, cachedAvailable, inListing, isPickable } from "./upstream.ts";
 import type { Runner } from "./run.ts";
 
 /** Where hashstack runs: the user's home, the package root (for `stack/`), and the environment. */
 export type Place = { home: string; root: string; env: NodeJS.ProcessEnv };
 export type StackRead = ReturnType<typeof readState>;
 export type StackPlan = ReturnType<typeof planOf>;
-type SkillState = "installed" | "parked" | "unmanaged" | "absent";
 
 /**
  * Everything one command reads, once, for config `cfg`. `plugins` is Claude's
@@ -133,11 +133,18 @@ function updateOf(row: SkillRow, records: PluginRecord[]): "pin" | "unpinned" | 
 /** Why park would refuse a row; set only for plugin skills. */
 export const parkRefusal = (home: string, row: SkillRow, records: PluginRecord[]) => (row.owner.kind === "plugin" ? pluginParkRefusal(home, row.owner.plugin, records) : null);
 
-/** A row as `skills --json` lists it: with what each explorer action would do, decided here so the panel doesn't re-derive it. */
-export function listedRow(home: string, row: SkillRow, records: PluginRecord[]) {
+/** A row as `skills --json` lists it: each path with its `~` form, and what each explorer action would do, decided here so the panel doesn't re-derive it. */
+export function listedRow(home: string, row: SkillRow, records: PluginRecord[]): ListedRow {
   const park = parkRefusal(home, row, records);
   const del = deleteRefusal(row);
-  return { ...row, ...(park ? { parkRefused: park } : {}), ...(del ? { deleteRefused: del } : {}), update: updateOf(row, records) };
+  const { scope, link } = row.where;
+  const where = {
+    ...row.where,
+    scope: scope === "global" ? scope : { ...scope, projectDisplay: tilde(home, scope.project) },
+    pathDisplay: tilde(home, row.where.path),
+    ...(link === undefined ? {} : { linkDisplay: tilde(home, link) }),
+  };
+  return { ...row, where, ...(park ? { parkRefused: park } : {}), ...(del ? { deleteRefused: del } : {}), update: updateOf(row, records) };
 }
 
 // ---------------------------------------------------------------- the plan and the category cards
@@ -190,7 +197,7 @@ export function manualChanges(read: Pick<StackRead, "manifest" | "connectors">, 
  * skill with where it stands. Current picks from it that aren't offered (show
  * all) follow, `curated: false`, so they can always be unticked.
  */
-export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[] = []) {
+export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[] = []): CardSource {
   if (s.kind === "manual") return { id, kind: s.kind, url: s.url, note: s.note, credit: s.credit, licence: s.licence ?? null, requires: s.requires ?? [] };
   const extra = picks.map(splitRef).filter((r) => r.source === id && !s.offer.some((o) => o.name === r.name)).map((r) => ({ name: r.name }));
   const skill = (o: { name: string; licence?: string; credit?: string }, curated: boolean) =>
@@ -207,8 +214,6 @@ export const sourcesOf = (c: Category) => new Set([...Object.values(c.presets).f
 /** What a category's current choice is called: "Off", "Custom" or the preset's title. */
 const modeTitle = (c: Category, mode: Resolved["modes"][string]) => (mode === "off" ? "Off" : mode === "custom" ? "Custom" : c.presets[mode.preset].title);
 
-export type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; skills: number | null };
-
 /**
  * `status --json`'s `layers`: always-on bytes grouped by who put them there,
  * base first: the core, the overlay, then each category, connector or "your
@@ -223,18 +228,19 @@ export function layers(p: Pick<StackPlan, "manifest" | "connectors">, bill: Retu
       : o.kind === "connector" ? { kind: "connector", name: o.connector, label: p.connectors[o.connector]?.title ?? o.connector }
       : { kind: "own", label: "Your own skills" };
     const key = `${at.kind}:${at.name ?? ""}`;
-    const g = groups.get(key) ?? { ...at, bytes: 0, skills: 0 };
+    const g = groups.get(key) ?? { ...at, bytes: 0, tokens: 0, skills: 0 };
     g.bytes += bytes;
+    g.tokens = tokensOf(g.bytes);
     g.skills = (g.skills ?? 0) + 1;
     groups.set(key, g);
   }
-  const base: Layer[] = [{ kind: "core", label: "Core rules", bytes: core.bytes, skills: null }];
-  if (core.overlayBytes) base.push({ kind: "overlay", label: "Your overlay", bytes: core.overlayBytes, skills: null });
+  const base: Layer[] = [{ kind: "core", label: "Core rules", bytes: core.bytes, tokens: tokensOf(core.bytes), skills: null }];
+  if (core.overlayBytes) base.push({ kind: "overlay", label: "Your overlay", bytes: core.overlayBytes, tokens: tokensOf(core.overlayBytes), skills: null });
   return base.concat([...groups.values()].sort((a, b) => b.bytes - a.bytes));
 }
 
 /** `status --json`'s `stack`, and `stack --json`: everything a category card shows. */
-export function stackState(p: StackPlan) {
+export function stackState(p: StackPlan): StackView {
   return {
     categories: Object.entries(p.manifest.categories).map(([id, c]) => {
       const picks = picksOf(p.cfg.categories[id], c);
@@ -266,7 +272,7 @@ export function stackState(p: StackPlan) {
 }
 
 /** The steps as data: what `--dry-run --json` prints and the panel's Apply confirm shows. `steps` is each step's kind and text without its verb, `order` the order a preview groups the kinds in. */
-export const preview = (p: Pick<StackPlan, "ops" | "origin" | "warnings" | "notices"> & { resolved?: Pick<Resolved, "warnings"> }) => ({
+export const preview = (p: Pick<StackPlan, "ops" | "origin" | "warnings" | "notices"> & { resolved?: Pick<Resolved, "warnings"> }): Preview => ({
   ops: p.ops,
   lines: p.ops.map((op) => describe(op, p.origin)),
   steps: p.ops.map((op) => ({ op: op.op, text: stepText(op, p.origin) })),
@@ -282,13 +288,13 @@ export const preview = (p: Pick<StackPlan, "ops" | "origin" | "warnings" | "noti
  * on disk (an inventory row); conflicts are what the selection resolver
  * would warn about with that preset next to your other categories' picks.
  */
-export function compareState(read: StackRead, cat: string, wanted: string[]) {
+export function compareState(read: StackRead, cat: string, wanted: string[]): Compared {
   const { manifest, cfg, installRecord, pluginsOn, place } = read;
   const c = Object.hasOwn(manifest.categories, cat) ? manifest.categories[cat] : undefined;
   if (!c || c.comingSoon) throw new Error(`unknown category: ${cat}. Categories: ${Object.keys(manifest.categories).filter((k) => !manifest.categories[k].comingSoon).join(", ")}`);
   for (const id of wanted) if (!Object.hasOwn(c.presets, id)) throw new Error(`no preset ${id} in ${cat}: ${Object.keys(c.presets).join(", ")}`);
   const byId = new Map(read.rows().map((r) => [r.id, r]));
-  const tokensOf = (ref: SkillRef, name: string): number | null => {
+  const tokensOfPick = (ref: SkillRef, name: string): number | null => {
     const rec = installRecord[ref];
     const row = byId.get(idOf(slotKey(rec, name)));
     // The folder's live copy may be a same-folder partner's, with this pick parked; an unrecorded one counts only under the pick's own name.
@@ -298,7 +304,7 @@ export function compareState(read: StackRead, cat: string, wanted: string[]) {
   const presets = Object.entries(c.presets).filter(([id]) => !wanted.length || wanted.includes(id)).map(([id, p]) => {
     const skills = p.picks.map((ref) => {
       const { source, name, offer } = offerOf(manifest.sources, ref)!; // a preset picks offers only
-      return { ref, name, licence: offer?.licence ?? source.licence, credit: offer?.credit ?? source.credit, tokens: tokensOf(ref, name) };
+      return { ref, name, licence: offer?.licence ?? source.licence, credit: offer?.credit ?? source.credit, tokens: tokensOfPick(ref, name) };
     });
     const requires = new Map<string, Requirement>();
     for (const sid of [...p.picks.map((r) => splitRef(r).source), ...(p.manual ?? [])]) for (const r of manifest.sources[sid]?.requires ?? []) requires.set(r.label, r);
@@ -312,8 +318,6 @@ export function compareState(read: StackRead, cat: string, wanted: string[]) {
   });
   return { category: cat, current: displayMode(cfg.categories[cat], c), presets, listed: c.listed ?? [] };
 }
-
-export type SourceListing = { id: string; repo: string; ref: string; state: "curated" | "cached" | "failed" | "empty"; error?: string; skills: UpstreamSkill[] };
 
 /**
  * Each skills-cli source's curated skills, or with `run` (`--all`) every

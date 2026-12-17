@@ -13,8 +13,6 @@ import type { Runner } from "./run.ts";
 import { writeJson } from "./store.ts";
 import { listAvailable, type Listed } from "./skills-cli.ts";
 
-export type UpstreamSkill = Listed & { curated: boolean };
-
 function cachePath(home: string, repo: string, ref: string): string {
   if (!REPO.test(repo) || !COMMIT.test(ref)) throw new Error(`not a pinned GitHub source: ${repo}@${ref}`);
   return join(home, ".cache", "hashstack", "upstream", `${repo.replace("/", "__")}@${ref}.json`);

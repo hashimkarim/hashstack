@@ -26,7 +26,7 @@ mod shots {
     use hashstack_desktop::model;
     use hashstack_desktop::ui::{Output, Panel, Pending};
 
-    const FIXTURE: &str = include_str!("fixtures/state.json");
+    const FIXTURE: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/status.json");
 
     pub fn run() {
         let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "screenshots".into()));

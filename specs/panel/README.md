@@ -7,14 +7,16 @@ and step.
 
 ## Next Agent Prompt
 
-**Status (2026-12-17):** the spec is written and revised; no code is
-built. Slice 00's before shots, targets and gpui shots are done
-(`assets/before/`, `assets/target/`), and so is the superseded-names line
-in the closed spec. H1 ran: no veto, defaults taken (decisions.md, "Added during the
-build"). Slice 00 is done.
+**Status (2026-12-17):** slices 00 and 01 are done. 01 added
+`src/contract.ts` (the one owner of wire types), the new `status --json`
+fields (`agents[].rulesOk`, `profileRules`, `layers[].tokens`, display
+paths), the scenario producer `tests/panel-fixture.ts` and the goldens
+under `tests/fixtures/panel/scenarios/`; the clients' rule copies are
+gone. No visual change (web and gpui shots byte-identical on
+`populated`). The Tauri e2e wasn't run locally (no Xvfb on this machine).
 
-**Your next pickup is [slice 01](slices/01-contract-and-goldens.md).**
-Then 02.
+**Your next pickup is [slice 02](slices/02-rename-cutover.md).**
+Demo HOME for any slice: `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
 
@@ -31,6 +33,10 @@ Warnings before you start:
   seam: with `HASHSTACK_UI_REQUEST_LOG=<file>` set, `src/ui.ts` appends
   each preview and action body to that file. `web/` has no test runner
   and none is added.
+- **Any change to a `--json` output regenerates the goldens**
+  (`HASHSTACK_UPDATE_GOLDEN=1 node --test tests/panel-contract.test.ts`);
+  so does a change to `core/AGENTS.md` (its size is in `status`). 02's
+  renames land in them; never hand-edit a golden.
 - **Firewalls** (below) bind every slice. The ones that bite: never call
   `skills remove`; never write `~/.claude/settings.json`,
   `installed_plugins.json` or marketplaces; managed skills never move past
@@ -44,7 +50,7 @@ Warnings before you start:
 Global TODO (check off as each slice lands; each line points at its file):
 
 - [x] [00](slices/00-spec-and-before-shots.md) spec, words, contracts, before shots, H1
-- [ ] [01](slices/01-contract-and-goldens.md) contract types and generated goldens
+- [x] [01](slices/01-contract-and-goldens.md) contract types and generated goldens
 - [ ] [02](slices/02-rename-cutover.md) hard rename cutover
 - [ ] [03a](slices/03a-every-write-previews.md) every write previews; server enforces
 - [ ] [03b](slices/03b-restore-skips-claude-settings.md) restore never writes `~/.claude/settings.json`

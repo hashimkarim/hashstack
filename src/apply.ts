@@ -10,7 +10,7 @@ import type { ParkKey, PluginPort } from "./inventory.ts";
 import { folderOf, type SkillRef } from "./manifest.ts";
 import { acquireLock } from "./lock.ts";
 import { park, swap, unpark } from "./park.ts";
-import type { Op } from "./plan.ts";
+import type { Op } from "./contract.ts";
 import { setEnabled } from "./plugins.ts";
 import type { Runner } from "./run.ts";
 import { install, skillsRoot, type Installed } from "./skills-cli.ts";

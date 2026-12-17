@@ -1,0 +1,390 @@
+[
+  {
+    "id": "anthropic-skills",
+    "repo": "anthropics/skills",
+    "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "frontend-design",
+        "dir": "frontend-design",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "unslop",
+    "repo": "heydamir/unslop",
+    "ref": "896748a3220f50b16070b065941d9abba9e9b4f3",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "unslop",
+        "dir": "unslop",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "open-design",
+    "repo": "nexu-io/open-design",
+    "ref": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "design-brief",
+        "dir": "design-brief",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "reference-design-contract",
+        "dir": "reference-design-contract",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "pptx-html-fidelity-audit",
+        "dir": "pptx-html-fidelity-audit",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "astryx",
+    "repo": "meta/astryx",
+    "ref": "a04378dd5aeb1db79ed529207b18e926e90ade8a",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "astryx",
+        "dir": "astryx",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "ui-ux-pro-max",
+    "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "ref": "8b1c52645dde6310ec1e2635b26ee59cd54a28c1",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "ui-ux-pro-max",
+        "dir": "ui-ux-pro-max",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "design-system",
+        "dir": "design-system",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "ui-styling",
+        "dir": "ui-styling",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "banner-design",
+        "dir": "banner-design",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "stitch",
+    "repo": "google-labs-code/stitch-skills",
+    "ref": "953d8f86cb1d19517afc93350e376b56778ee73e",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "stitch::generate-design",
+        "dir": "stitch-generate-design",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "stitch::manage-design-system",
+        "dir": "stitch-manage-design-system",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "design-md",
+        "dir": "design-md",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "enhance-prompt",
+        "dir": "enhance-prompt",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "stitch-loop",
+        "dir": "stitch-loop",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "stitch::react-components",
+        "dir": "stitch-react-components",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "dzhng-skills",
+    "repo": "dzhng/skills",
+    "ref": "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "write-spec",
+        "dir": "write-spec",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "implement-spec",
+        "dir": "implement-spec",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "close-spec",
+        "dir": "close-spec",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "review",
+        "dir": "review",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "code-review",
+        "dir": "code-review",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "refactor-change",
+        "dir": "refactor-change",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "write-docs",
+        "dir": "write-docs",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "write-tests",
+        "dir": "write-tests",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "explore-unknowns",
+        "dir": "explore-unknowns",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "screenshot-critique",
+        "dir": "screenshot-critique",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "compare-screenshots",
+        "dir": "compare-screenshots",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "kicad-happy",
+    "repo": "aklofas/kicad-happy",
+    "ref": "6b9767e19979cdef91631573753b1547efdbeab9",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "kicad",
+        "dir": "kicad",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "datasheets",
+        "dir": "datasheets",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "bom",
+        "dir": "bom",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "emc",
+        "dir": "emc",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "spice",
+        "dir": "spice",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "jlcpcb",
+        "dir": "jlcpcb",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "lcsc",
+        "dir": "lcsc",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "pcbway",
+        "dir": "pcbway",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "digikey",
+        "dir": "digikey",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "mouser",
+        "dir": "mouser",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "element14",
+        "dir": "element14",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "wokwi",
+    "repo": "wokwi/skills",
+    "ref": "9088be33feac37f19150ae8ed1c29632a5aec7b7",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "debug-esp32-firmware",
+        "dir": "debug-esp32-firmware",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "find-memory-leaks",
+        "dir": "find-memory-leaks",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "test-lvgl-ui",
+        "dir": "test-lvgl-ui",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "verify-esp-idf-build",
+        "dir": "verify-esp-idf-build",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "thesis-skills",
+    "repo": "hashimkarim/thesis-skills",
+    "ref": "03007f9e349b8c27bd0d211fe665cc9bd0e38494",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "thesis-writing",
+        "dir": "thesis-writing",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-research",
+        "dir": "thesis-research",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-literature-review",
+        "dir": "thesis-literature-review",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-citations",
+        "dir": "thesis-citations",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-latex",
+        "dir": "thesis-latex",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-presentation",
+        "dir": "thesis-presentation",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "convert-pdfs-to-markdown",
+        "dir": "convert-pdfs-to-markdown",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "scrapling",
+    "repo": "D4Vinci/Scrapling",
+    "ref": "47eb841fe5c8873d629f9dc5b5a09dddedc0f259",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "scrapling-official",
+        "dir": "scrapling-official",
+        "description": "",
+        "curated": true
+      }
+    ]
+  }
+]

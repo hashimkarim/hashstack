@@ -10,7 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { CreditLink } from "@/components/panels"
 import { PlanBody } from "@/components/stack"
-import { compare, plural, previewAction, short, type Category, type Compared, type Preview } from "@/lib/hashstack"
+import { compare, plural, previewAction, short } from "@/lib/hashstack"
+import type { Category, Compared, Preview } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 

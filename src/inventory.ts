@@ -8,14 +8,9 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import type { SkillRef } from "./manifest.ts";
-import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS, USER_ROOTS, type AgentId, type Confidence, type ReaderRoot } from "./readers.ts";
+import type { AgentId, Confidence, Owner, ParkKey, ReaderRoot, Scope, SkillRow } from "./contract.ts";
+import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS, USER_ROOTS } from "./readers.ts";
 
-export type Scope = "global" | { project: string };
-/** What park.ts moves: a folder in a reader root, or a skill inside a Claude plugin. A row's id is idOf(its key). */
-export type ParkKey =
-  | { root: ReaderRoot; name: string }
-  | { project: string; root: ReaderRoot; name: string }
-  | { plugin: string; skill: string };
 export type InstallRecordView = Record<SkillRef, { dir: string; scope: Scope; ref?: string }>;
 /** Where a park in the store stands; park.ts parkStatus() says which. */
 export type ParkStatus = "parked" | "unfinished" | "back" | "both" | "empty" | "swapping";
@@ -32,28 +27,6 @@ export interface PluginPort {
 }
 export const NO_PLUGINS: PluginPort = { installed: () => [] };
 
-export type Owner =
-  | { kind: "category"; category: string; ref: SkillRef }
-  | { kind: "connector"; connector: string }
-  | { kind: "plugin"; plugin: string }
-  | { kind: "managed-unselected"; ref: SkillRef }
-  | { kind: "yours" };
-export type SkillRow = {
-  id: string;
-  name: string; dir: string; description: string;
-  bytes: number;
-  tokens: number;
-  where: { scope: Scope; root: ReaderRoot | "plugin"; path: string; link?: string };
-  owner: Owner;
-  readers: { agent: AgentId; confidence: Confidence }[];
-  state: "active" | "parked" | "drifted" | "missing";
-  duplicates: string[];
-  near: { id: string; score: number }[];
-  /** A skill hashstack installed whose recorded commit isn't its source's pin now. */
-  behind?: { have: string; pin: string };
-  /** Your own skill whose skills-lockfile entry names a source, so `skills update` can move it (unpinned). */
-  tracked?: { source: string };
-};
 export type ScanOptions = {
   /** Project folders to scan (config.projects); nothing is crawled. */
   projects?: string[];

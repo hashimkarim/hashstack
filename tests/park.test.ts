@@ -9,7 +9,8 @@ import { test } from "node:test";
 import { managed, record } from "../src/install-record.ts";
 import { acquireLock, lockPath } from "../src/lock.ts";
 import { idOf } from "../src/inventory.ts";
-import { listSkillBackups, park, parkStore, READER_ROOTS, readParkStore, remove, restore, rootDir, skillBackups, treeHash, unpark, type ParkKey } from "../src/park.ts";
+import { listSkillBackups, park, parkStore, READER_ROOTS, readParkStore, remove, restore, rootDir, skillBackups, treeHash, unpark } from "../src/park.ts";
+import type { ParkKey } from "../src/contract.ts";
 import { install, lockOf } from "../src/skills-cli.ts";
 import { CLI, ROOT, fakeBin, fakeRunner, isolatedEnv, tempHome } from "./helpers.ts";
 

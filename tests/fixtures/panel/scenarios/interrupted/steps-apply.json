@@ -1,0 +1,35 @@
+{
+  "ops": [
+    {
+      "op": "install",
+      "repo": "heydamir/unslop",
+      "ref": "896748a3220f50b16070b065941d9abba9e9b4f3",
+      "names": [
+        "unslop"
+      ],
+      "refs": [
+        "unslop:unslop"
+      ],
+      "scope": "global"
+    }
+  ],
+  "lines": [
+    "install  unslop from heydamir/unslop@896748a3220f"
+  ],
+  "steps": [
+    {
+      "op": "install",
+      "text": "unslop from heydamir/unslop@896748a3220f"
+    }
+  ],
+  "order": [
+    "unpark",
+    "park",
+    "swap",
+    "install",
+    "plugin",
+    "manual"
+  ],
+  "warnings": [],
+  "notices": []
+}

@@ -6,7 +6,8 @@
 // tests rely on this). `-l` prints a recorded listing when one exists for the
 // repo and commit.
 // Every call is appended to $HASHSTACK_FAKE_LOG as one JSON line.
-// $HASHSTACK_FAKE_FAIL_REPO and $HASHSTACK_FAKE_KILL_PARENT inject failures.
+// $HASHSTACK_FAKE_FAIL_REPO and $HASHSTACK_FAKE_KILL_PARENT inject failures;
+// $HASHSTACK_FAKE_OFFLINE fails every add and listing, as with no network.
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
@@ -115,6 +116,7 @@ const SWEPT = [[".agents", "skills"], [".claude", "skills"], [".gemini", "skills
 switch (cmd) {
   case "add": {
     const { repo, ref } = parseSource(rest[0]);
+    if (process.env.HASHSTACK_FAKE_OFFLINE) fail(`fake npx: can't reach github.com for ${repo} (offline as asked)`);
     if (flag("-l") || flag("--list")) {
       if (flag("--json")) fail("The --json flag cannot be combined with --list.");
       const recorded = join(FIXTURES, "upstream", `${repo.replace("/", "_")}@${ref}.list.txt`);

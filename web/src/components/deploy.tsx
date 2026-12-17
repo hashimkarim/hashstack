@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, PanelHead } from "@/components/panels"
-import { SOURCES, sourceLabel, type State, type Target } from "@/lib/hashstack"
+import { SOURCES, sourceLabel } from "@/lib/hashstack"
+import type { State, Target } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 
 type SecretRow = { id: number; key: string; source: string; value: string }
@@ -22,7 +23,10 @@ type Field = (typeof FIELDS)[number]
 type Invalid = { field: Field | `secret-key-${number}` | `secret-value-${number}`; msg: string }
 
 /** The CLI's own rules, sent by the server, so a pasted secret is refused before it leaves the page. */
-function checkTarget(r: State["deployRules"], v: Record<Field, string>, rows: SecretRow[]): Invalid | { target: Target } {
+/** What the page sends to save a target: the form's fields as typed, and the secret references. */
+type TargetInput = Record<Field, string> & { secrets: { key: string; ref: string }[] }
+
+function checkTarget(r: State["deployRules"], v: Record<Field, string>, rows: SecretRow[]): Invalid | { target: TargetInput } {
   const looksSecret = new RegExp(r.looksSecret)
   if (looksSecret.test(v.name)) return { field: "name", msg: "That name looks like a secret. Use a short label such as my-site." }
   if (!new RegExp(r.name).test(v.name)) return { field: "name", msg: "Use lowercase letters, digits, dots, dashes or underscores for the name." }

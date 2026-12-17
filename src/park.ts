@@ -13,8 +13,9 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { forget, managedIn, record, type InstalledSkill } from "./install-record.ts";
 import { configDir, parseJson, stampId, writeJson } from "./store.ts";
 import { PLUGIN, type SkillRef } from "./manifest.ts";
-import { idOf, NO_PLUGINS, skillDirs, type ParkKey, type ParkStatus, type PluginPort, type PluginRecord, type Scope } from "./inventory.ts";
-import { CLI_ROOT, ROOTS, type ReaderRoot } from "./readers.ts";
+import { idOf, NO_PLUGINS, skillDirs, type ParkStatus, type PluginPort, type PluginRecord } from "./inventory.ts";
+import type { ParkKey, ReaderRoot, Scope } from "./contract.ts";
+import { CLI_ROOT, ROOTS } from "./readers.ts";
 import { findLockEntry, lockOf, putLockEntry, readLockEntry, takeLockEntry } from "./skills-cli.ts";
 
 export const READER_ROOTS = Object.keys(ROOTS) as ReaderRoot[];

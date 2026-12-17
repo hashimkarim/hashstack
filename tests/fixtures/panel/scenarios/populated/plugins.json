@@ -1,0 +1,13 @@
+[
+  {
+    "id": "fixture-plugin@fixture-mkt",
+    "version": "1.0.0",
+    "enabled": true
+  },
+  {
+    "id": "inline-plugin@fixture-mkt",
+    "version": "1.0.0",
+    "enabled": true,
+    "parkRefused": "park not supported for this plugin; turn the plugin off instead"
+  }
+]

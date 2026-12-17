@@ -514,3 +514,89 @@ generated fixtures.
 - **Alternative:** hold 01 for a line-by-line read of words.md: the
   user can still veto any non-binding row later, before 02 lands.
 - **Slice:** 00. **Verdict:** taken.
+
+### B01a. Contract names are today's; the scan row and the listed row are two types
+- **Decision:** `src/contract.ts` uses today's names (`State`, `Category`,
+  `Preview`, `Compared`, `SourceListing`…), which 02 renames. The scan row
+  keeps the name `SkillRow` (what `src/inventory.ts` produces); the row
+  `skills --json` prints, with display paths and refusals, is `ListedRow`.
+  The web panel's old hand-copied `SkillRow` (the listed shape) became
+  `ListedRow`.
+- **Why:** the slice says "today's shapes with today's names", and src
+  uses `SkillRow` for the scan row in six modules and two tests.
+- **Alternative:** call the listed row `SkillRow` (data.md's future name)
+  and rename the scan row now; that is 02's rename, done early.
+- **Slice:** 01. **Verdict:** taken.
+
+### B01b. The contract owns every type its shapes reach into
+- **Decision:** `Choice`, `Mode`, `Warning` (from `selection.ts`), `Op`
+  (`plan.ts`), `Scope`, `ParkKey`, `Owner`, `SkillRow` (`inventory.ts`),
+  `ReaderRoot`, `AgentId`, `Confidence` (`readers.ts`), `Layer` and
+  `SourceListing` (`stack-state.ts`) moved into `contract.ts`; those modules
+  and their importers import them from there, with no re-export.
+  `ReaderRoot` is spelled as a literal union in the contract and `ROOTS`
+  is typed `Record<ReaderRoot, string>` (it was `keyof typeof ROOTS`).
+  Producers annotate their returns with contract types (`state(): State`,
+  `listedRow(): ListedRow`, `preview(): Preview`, `stackState`,
+  `compareState`, `cardSource`, plugin list, `skills show`).
+- **Why:** `contract.ts` may import only `manifest.ts`; the wire shapes
+  contain these types. Nothing type-checks `src/` today, so the
+  annotations document; the goldens and the web `tsc` enforce.
+- **Alternative:** keep them where they were and declare look-alikes in
+  the contract (a second owner).
+- **Slice:** 01. **Verdict:** taken.
+
+### B01c. `projectsDisplay` and the listed row's display paths
+- **Decision:** `status --json` `projects` (a list of strings) gets the
+  parallel list `projectsDisplay`; `deleted[]` gets `originDisplay`; the
+  listed row gets `where.pathDisplay`, `where.linkDisplay` and
+  `where.scope.projectDisplay`. data.md was amended first.
+- **Why:** the web explorer showed `tilde(projects[i])` too, which data.md's
+  list missed; `skills --json` is where the row paths live.
+- **Alternative:** change `projects` to objects (a shape change of an
+  existing field).
+- **Slice:** 01. **Verdict:** taken.
+
+### B01d. Scenario contents where data.md was silent
+- **Decision:** PATH in every scenario holds only the fakes and `dirname`,
+  so agent detection reads the HOME alone. `populated` mirrors the old
+  gpui `state.json` (Design on its recommended preset, Coding Custom with
+  two picks, `android-agent-lab` connected) plus own skills (one twice,
+  one deleted), an empty project folder, and the fixture plugins,
+  including the one Claude reads from its marketplace folder: that plugin
+  lives here, not in `protected`, because one HOME can't have both
+  `readFromFolder` (needs `claude` to answer) and an unknown state (needs
+  `claude` absent). `protected` is the linked `~/.claude/skills` root and
+  unknown plugin states. `offline` sets a new fake lever,
+  `HASHSTACK_FAKE_OFFLINE`, for the HOME's every command (the fake skills
+  CLI had no way to fail a listing). No scenario has skills inside a
+  project, because project row ids hash the temp path. Each scenario
+  writes `status`, `skills`, `plugins`, `sources`, `compare-design`,
+  `steps-apply`; `populated` adds five previews, `offline` a failed
+  `sources --all`.
+- **Why:** goldens byte-stable across Node 22.20, 24 and 26 (checked) and
+  on any machine.
+- **Alternative:** failing a listing by deleting its recorded fixture.
+- **Slice:** 01. **Verdict:** taken.
+
+### B01e. The web build can't type-check a golden import
+- **Decision:** data.md's "the web build type-checks a typed import of one
+  golden per contract" is dropped; the web build checks against
+  `contract.ts`, and the goldens are checked by the CLI producers' output
+  and gpui's parse of every scenario.
+- **Why:** TypeScript widens an imported JSON file's string literals to
+  `string`, so `populated/status.json` is not assignable to `State`
+  (probed: `rules: string` vs `RulesState | null`).
+- **Alternative (open):** generate `const x = <golden> satisfies State`
+  TypeScript from the goldens and type-check it in the `panel` job; this
+  would also check `contract.ts` against real output, which nothing does
+  automatically now.
+- **Slice:** 01. **Verdict:** taken; the alternative is worth a later slice.
+
+### B01f. Ruler total is the sum of the layers' tokens
+- **Decision:** web and gpui show `Σ layers[].tokens` as the total, not
+  `tokensOf(Σ bytes)`, per data.md.
+- **Why:** the CLI owns the count. The two can differ by rounding (a few
+  tokens); on the `populated` scenario they are equal (963), so no shot
+  changed.
+- **Slice:** 01. **Verdict:** taken.

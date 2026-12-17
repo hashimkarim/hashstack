@@ -12,7 +12,8 @@ import { ExplorerPanel, useSkills, type Skills } from "@/components/explorer"
 import { DeployPanel } from "@/components/deploy"
 import { ActivitySheet, ConfirmDialog } from "@/components/overlays"
 import { Setup } from "@/components/setup"
-import { api, rulesOk, type State } from "@/lib/hashstack"
+import { api } from "@/lib/hashstack"
+import type { State } from "../../src/contract.ts"
 import { PanelProvider, usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -31,7 +32,7 @@ function counts(s: State, skills: Skills): Record<Tab, string> {
   const found = s.agents.filter((a) => a.found)
   const released = s.stack.categories.filter((c) => !c.comingSoon)
   return {
-    agents: `${found.filter((a) => rulesOk(a.rules)).length}/${found.length}`,
+    agents: `${found.filter((a) => a.rulesOk).length}/${found.length}`,
     stack: `${released.filter((c) => c.mode !== "off").length}/${released.length}`,
     skills: String(skills.skills.length),
     connectors: `${s.connectors.filter((c) => c.on).length}/${s.connectors.length}`,

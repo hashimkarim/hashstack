@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { parseJson, stampId, writeJson } from "./store.ts";
 import { stackFields, type SavedChoice, type StackConfig, type StackFields } from "./stack-config.ts";
 import type { Manifest } from "./manifest.ts";
-import type { Choice } from "./selection.ts";
+import type { Choice } from "./contract.ts";
 import { idOf, type PluginRecord } from "./inventory.ts";
 
 export const RULE_FILES = { claude: ".claude/CLAUDE.md", codex: ".codex/AGENTS.md", gemini: ".gemini/GEMINI.md" } as const;

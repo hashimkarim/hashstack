@@ -223,7 +223,7 @@ test("try installs into one project only: HOME and a sibling project stay byte-i
   assert.deepEqual(globalState(), globalStack, "the global stack reads the same");
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/, "apply never parks a trial");
   const rows = JSON.parse(ok(cli(h, ["skills", "--json"]))) as { name: string; where: { scope: unknown } }[];
-  assert.deepEqual(rows.find((r) => r.name === "stitch::generate-design")?.where.scope, { project }, "the explorer lists it under the project");
+  assert.deepEqual(rows.find((r) => r.name === "stitch::generate-design")?.where.scope, { project, projectDisplay: project }, "the explorer lists it under the project");
 
   // A skill installed globally can be tried too, without touching its global record; trying again is a no-op.
   ok(cli(h, ["try", "design", "anthropic-skills:frontend-design", "--project", project, "--yes"]));

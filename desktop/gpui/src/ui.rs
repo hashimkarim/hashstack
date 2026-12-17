@@ -169,7 +169,7 @@ impl Panel {
         let mut agents = div().flex().flex_wrap().gap_2().ml_auto();
         for a in state.map(|s| s.agents.as_slice()).unwrap_or_default().iter().filter(|a| a.found) {
             let rules = a.rules.as_deref().unwrap_or("");
-            let ok = model::rules_ok(rules);
+            let ok = a.rules_ok;
             agents = agents.child(
                 div()
                     .flex()
@@ -207,6 +207,7 @@ impl Panel {
         let dark = theme.is_dark();
         let layers = model::layers(state);
         let total: u64 = layers.iter().map(|l| l.bytes).sum();
+        let total_tokens: u64 = layers.iter().map(|l| l.tokens).sum();
         // Each layer is as tall as its share, with room for its label.
         let spare = (STACK_HEIGHT - MIN_LAYER * layers.len() as f32 - 3. * layers.len() as f32).max(0.);
         let row = |l: &Layer| {
@@ -227,7 +228,7 @@ impl Panel {
                         .child(l.label.clone())
                         .children(detail.map(|d| div().text_color(theme.muted_foreground).child(d))),
                 )
-                .child(div().text_sm().text_color(theme.muted_foreground).child(model::thousands(model::tokens(l.bytes))))
+                .child(div().text_sm().text_color(theme.muted_foreground).child(model::thousands(l.tokens)))
         };
         // Drawn top-down, so the core (first) ends up at the base.
         let mut column = div().flex().flex_col().gap(px(3.)).mt_2();
@@ -246,7 +247,7 @@ impl Panel {
                     .flex()
                     .items_end()
                     .gap_2()
-                    .child(div().text_3xl().font_weight(FontWeight::BOLD).child(format!("≈ {}", model::thousands(model::tokens(total)))))
+                    .child(div().text_3xl().font_weight(FontWeight::BOLD).child(format!("≈ {}", model::thousands(total_tokens))))
                     .child(div().text_color(theme.muted_foreground).pb_1().child("tokens")),
             )
             .child(div().text_sm().text_color(theme.muted_foreground).child(

@@ -23,6 +23,12 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --test "tests/*.test.ts"
+      # The goldens are generated from the real CLI; a change to any --json output must regenerate them.
+      - name: The panel goldens are fresh
+        run: |
+          HASHSTACK_UPDATE_GOLDEN=1 node --test tests/panel-contract.test.ts
+          git diff --exit-code tests/fixtures/panel
+          test -z "$(git status --porcelain tests/fixtures/panel)"
 
   panel:
     runs-on: ubuntu-latest

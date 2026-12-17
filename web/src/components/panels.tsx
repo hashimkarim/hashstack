@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Logo } from "@/components/logo"
-import { AGENT_NAMES, logoId, plural, RULES_TEXT, rulesOk, short, type CardSource, type Connector, type State } from "@/lib/hashstack"
+import { AGENT_NAMES, logoId, plural, RULES_TEXT, short } from "@/lib/hashstack"
+import type { CardSource, Connector, State } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -60,7 +61,7 @@ export function AgentsPanel({ s, onRewire }: { s: State; onRewire: () => void })
       {found.length ? (
         <Group id="agents">
           {found.map((a) => {
-            const ok = rulesOk(a.rules)
+            const ok = a.rulesOk === true
             return (
               <li key={a.name} className="flex items-center gap-3 px-4 py-3">
                 <Logo id={logoId(a.name)} />
@@ -70,7 +71,7 @@ export function AgentsPanel({ s, onRewire }: { s: State; onRewire: () => void })
                 </div>
                 <span className={cn("flex items-center gap-1.5 text-sm", ok ? "text-muted-foreground" : "text-warn")}>
                   {ok ? <CircleCheck className="size-4 text-ok" /> : <CircleAlert className="size-4" />}
-                  {RULES_TEXT[a.rules] ?? a.rules}
+                  {a.rules && (RULES_TEXT[a.rules] ?? a.rules)}
                 </span>
                 {!ok && (
                   <Button size="sm" variant="outline" onClick={onRewire}>

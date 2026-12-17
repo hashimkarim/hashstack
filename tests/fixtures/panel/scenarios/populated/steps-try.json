@@ -1,0 +1,37 @@
+{
+  "ops": [
+    {
+      "op": "install",
+      "repo": "D4Vinci/Scrapling",
+      "ref": "47eb841fe5c8873d629f9dc5b5a09dddedc0f259",
+      "names": [
+        "scrapling-official"
+      ],
+      "refs": [
+        "scrapling:scrapling-official"
+      ],
+      "scope": {
+        "project": "~/work/demo"
+      }
+    }
+  ],
+  "lines": [
+    "install  scrapling-official from D4Vinci/Scrapling@47eb841fe5c8 into ~/work/demo"
+  ],
+  "steps": [
+    {
+      "op": "install",
+      "text": "scrapling-official from D4Vinci/Scrapling@47eb841fe5c8 into ~/work/demo"
+    }
+  ],
+  "order": [
+    "unpark",
+    "park",
+    "swap",
+    "install",
+    "plugin",
+    "manual"
+  ],
+  "warnings": [],
+  "notices": []
+}

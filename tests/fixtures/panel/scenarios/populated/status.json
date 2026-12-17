@@ -6,22 +6,26 @@
     {
       "name": "claude",
       "found": true,
-      "rules": "missing"
+      "rules": "wired",
+      "rulesOk": true
     },
     {
       "name": "codex",
       "found": false,
-      "rules": null
+      "rules": null,
+      "rulesOk": null
     },
     {
       "name": "gemini",
       "found": false,
-      "rules": null
+      "rules": null,
+      "rulesOk": null
     },
     {
       "name": "cursor",
       "found": false,
-      "rules": null
+      "rules": null,
+      "rulesOk": null
     }
   ],
   "rules": {
@@ -29,7 +33,7 @@
       {
         "agent": "claude",
         "path": "~/.claude/CLAUDE.md",
-        "exists": false,
+        "exists": true,
         "own": false
       },
       {
@@ -47,14 +51,22 @@
     ],
     "profiles": {
       "active": null,
-      "list": []
+      "list": [],
+      "examples": [
+        "minimal"
+      ]
     },
-    "backups": []
+    "backups": [
+      {
+        "id": "2026-01-01T00-00-00-000Z",
+        "files": 1
+      }
+    ]
   },
   "core": {
     "bytes": 3133,
     "overlayBytes": 0,
-    "overlay": "/home/user/.config/hashstack/overlay/AGENTS.md"
+    "overlay": "~/.config/hashstack/overlay/AGENTS.md"
   },
   "skills": [
     {
@@ -78,8 +90,16 @@
       "bytes": 82
     },
     {
+      "name": "release-notes",
+      "bytes": 79
+    },
+    {
       "name": "review",
       "bytes": 74
+    },
+    {
+      "name": "sql-review",
+      "bytes": 64
     }
   ],
   "layers": [
@@ -87,6 +107,7 @@
       "kind": "core",
       "label": "Core rules",
       "bytes": 3133,
+      "tokens": 783,
       "skills": null
     },
     {
@@ -94,6 +115,7 @@
       "name": "android-agent-lab",
       "label": "Android Agent Lab",
       "bytes": 242,
+      "tokens": 61,
       "skills": 2
     },
     {
@@ -101,6 +123,7 @@
       "name": "design",
       "label": "Design",
       "bytes": 177,
+      "tokens": 44,
       "skills": 2
     },
     {
@@ -108,6 +131,14 @@
       "name": "coding",
       "label": "Coding workflow",
       "bytes": 156,
+      "tokens": 39,
+      "skills": 2
+    },
+    {
+      "kind": "own",
+      "label": "Your own skills",
+      "bytes": 143,
+      "tokens": 36,
       "skills": 2
     }
   ],
@@ -180,7 +211,7 @@
               "commits": {
                 "astryx": "a04378dd5aeb1db79ed529207b18e926e90ade8a"
               },
-              "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill, which shows as modified locally."
+              "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the pinned copy."
             }
           },
           {
@@ -237,7 +268,8 @@
                 "dir": "frontend-design",
                 "licence": "Apache-2.0 (per skill)",
                 "credit": "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills",
-                "state": "installed"
+                "state": "installed",
+                "curated": true
               }
             ]
           },
@@ -256,7 +288,8 @@
                 "dir": "unslop",
                 "licence": "CC-BY-4.0",
                 "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop",
-                "state": "installed"
+                "state": "installed",
+                "curated": true
               }
             ]
           },
@@ -275,7 +308,8 @@
                 "dir": "design-brief",
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "open-design:reference-design-contract",
@@ -283,7 +317,8 @@
                 "dir": "reference-design-contract",
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "open-design:pptx-html-fidelity-audit",
@@ -291,7 +326,8 @@
                 "dir": "pptx-html-fidelity-audit",
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           },
@@ -315,7 +351,8 @@
                 "dir": "astryx",
                 "licence": "MIT",
                 "credit": "Astryx (MIT) — https://github.com/meta/astryx",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           },
@@ -339,7 +376,8 @@
                 "dir": "ui-ux-pro-max",
                 "licence": "MIT",
                 "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "ui-ux-pro-max:design-system",
@@ -347,7 +385,8 @@
                 "dir": "design-system",
                 "licence": "MIT",
                 "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "ui-ux-pro-max:ui-styling",
@@ -355,7 +394,8 @@
                 "dir": "ui-styling",
                 "licence": "MIT",
                 "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "ui-ux-pro-max:banner-design",
@@ -363,7 +403,8 @@
                 "dir": "banner-design",
                 "licence": "MIT",
                 "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           },
@@ -387,7 +428,8 @@
                 "dir": "stitch-generate-design",
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "stitch:stitch::manage-design-system",
@@ -395,7 +437,8 @@
                 "dir": "stitch-manage-design-system",
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "stitch:design-md",
@@ -403,7 +446,8 @@
                 "dir": "design-md",
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "stitch:enhance-prompt",
@@ -411,7 +455,8 @@
                 "dir": "enhance-prompt",
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "stitch:stitch-loop",
@@ -419,7 +464,8 @@
                 "dir": "stitch-loop",
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "stitch:stitch::react-components",
@@ -427,7 +473,8 @@
                 "dir": "stitch-react-components",
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           }
@@ -504,7 +551,8 @@
                 "dir": "write-spec",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "installed"
+                "state": "installed",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:implement-spec",
@@ -512,7 +560,8 @@
                 "dir": "implement-spec",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:close-spec",
@@ -520,7 +569,8 @@
                 "dir": "close-spec",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:review",
@@ -528,7 +578,8 @@
                 "dir": "review",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "installed"
+                "state": "installed",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:code-review",
@@ -536,7 +587,8 @@
                 "dir": "code-review",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:refactor-change",
@@ -544,7 +596,8 @@
                 "dir": "refactor-change",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:write-docs",
@@ -552,7 +605,8 @@
                 "dir": "write-docs",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:write-tests",
@@ -560,7 +614,8 @@
                 "dir": "write-tests",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:explore-unknowns",
@@ -568,7 +623,8 @@
                 "dir": "explore-unknowns",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:screenshot-critique",
@@ -576,7 +632,8 @@
                 "dir": "screenshot-critique",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "dzhng-skills:compare-screenshots",
@@ -584,7 +641,8 @@
                 "dir": "compare-screenshots",
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           }
@@ -689,7 +747,8 @@
                 "dir": "kicad",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:datasheets",
@@ -697,7 +756,8 @@
                 "dir": "datasheets",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:bom",
@@ -705,7 +765,8 @@
                 "dir": "bom",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:emc",
@@ -713,7 +774,8 @@
                 "dir": "emc",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:spice",
@@ -721,7 +783,8 @@
                 "dir": "spice",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:jlcpcb",
@@ -729,7 +792,8 @@
                 "dir": "jlcpcb",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:lcsc",
@@ -737,7 +801,8 @@
                 "dir": "lcsc",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:pcbway",
@@ -745,7 +810,8 @@
                 "dir": "pcbway",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:digikey",
@@ -753,7 +819,8 @@
                 "dir": "digikey",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:mouser",
@@ -761,7 +828,8 @@
                 "dir": "mouser",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "kicad-happy:element14",
@@ -769,7 +837,8 @@
                 "dir": "element14",
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           },
@@ -793,7 +862,8 @@
                 "dir": "debug-esp32-firmware",
                 "licence": "MIT",
                 "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "wokwi:find-memory-leaks",
@@ -801,7 +871,8 @@
                 "dir": "find-memory-leaks",
                 "licence": "MIT",
                 "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "wokwi:test-lvgl-ui",
@@ -809,7 +880,8 @@
                 "dir": "test-lvgl-ui",
                 "licence": "MIT",
                 "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "wokwi:verify-esp-idf-build",
@@ -817,7 +889,8 @@
                 "dir": "verify-esp-idf-build",
                 "licence": "MIT",
                 "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           },
@@ -885,7 +958,8 @@
                 "dir": "thesis-writing",
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "thesis-skills:thesis-research",
@@ -893,7 +967,8 @@
                 "dir": "thesis-research",
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "thesis-skills:thesis-literature-review",
@@ -901,7 +976,8 @@
                 "dir": "thesis-literature-review",
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "thesis-skills:thesis-citations",
@@ -909,7 +985,8 @@
                 "dir": "thesis-citations",
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "thesis-skills:thesis-latex",
@@ -917,7 +994,8 @@
                 "dir": "thesis-latex",
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "thesis-skills:thesis-presentation",
@@ -925,7 +1003,8 @@
                 "dir": "thesis-presentation",
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               },
               {
                 "ref": "thesis-skills:convert-pdfs-to-markdown",
@@ -933,7 +1012,8 @@
                 "dir": "convert-pdfs-to-markdown",
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           }
@@ -991,7 +1071,8 @@
                 "dir": "scrapling-official",
                 "licence": "BSD-3-Clause",
                 "credit": "D4Vinci/Scrapling (BSD-3-Clause) — https://github.com/D4Vinci/Scrapling",
-                "state": "absent"
+                "state": "absent",
+                "curated": true
               }
             ]
           }
@@ -1020,11 +1101,35 @@
     "plan": {
       "ops": [],
       "lines": [],
+      "steps": [],
+      "order": [
+        "unpark",
+        "park",
+        "swap",
+        "install",
+        "plugin",
+        "manual"
+      ],
       "warnings": [],
       "notices": []
     },
     "notices": []
   },
+  "home": "~",
+  "projects": [
+    "~/work/demo"
+  ],
+  "projectsDisplay": [
+    "~/work/demo"
+  ],
+  "deleted": [
+    {
+      "id": "2026-01-01T00-00-00-000Z-35de1bb4a963",
+      "origin": "~/.claude/skills/old-notes",
+      "originDisplay": "~/.claude/skills/old-notes",
+      "deletedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
   "connectors": [
     {
       "name": "android-agent-lab",
@@ -1047,7 +1152,8 @@
             "dir": "adb-coordination",
             "licence": "MIT",
             "credit": "Android Agent Lab (MIT) — https://github.com/hashimkarim/android-agent-lab",
-            "state": "installed"
+            "state": "installed",
+            "curated": true
           },
           {
             "ref": "android-agent-lab:android-agent-lab-projects",
@@ -1055,7 +1161,8 @@
             "dir": "android-agent-lab-projects",
             "licence": "MIT",
             "credit": "Android Agent Lab (MIT) — https://github.com/hashimkarim/android-agent-lab",
-            "state": "installed"
+            "state": "installed",
+            "curated": true
           }
         ]
       }
@@ -1116,5 +1223,8 @@
         "hint": "file:~/path        key file path (e.g. ~/.ssh/id_ed25519)"
       }
     ]
+  },
+  "profileRules": {
+    "name": "^[a-z0-9][a-z0-9-]{0,39}$"
   }
 }

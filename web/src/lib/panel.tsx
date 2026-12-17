@@ -1,7 +1,8 @@
 // Panel-wide state: the last `status --json`, the one action that may run at a
 // time, and a promise-based confirm dialog every action goes through.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
-import { api, streamAction, stripAnsi, TOKEN, type State } from "@/lib/hashstack"
+import { api, streamAction, stripAnsi, TOKEN } from "@/lib/hashstack"
+import type { State } from "../../../src/contract.ts"
 
 export type Activity = { title: string; command: string; log: string; status: "running" | "ok" | "failed" }
 export type ConfirmRequest = {

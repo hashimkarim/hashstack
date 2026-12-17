@@ -1,0 +1,1392 @@
+[
+  {
+    "id": "anthropic-skills",
+    "repo": "anthropics/skills",
+    "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "frontend-design",
+        "dir": "frontend-design",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "unslop",
+    "repo": "heydamir/unslop",
+    "ref": "896748a3220f50b16070b065941d9abba9e9b4f3",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "unslop",
+        "dir": "unslop",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "open-design",
+    "repo": "nexu-io/open-design",
+    "ref": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b",
+    "state": "cached",
+    "skills": [
+      {
+        "name": "8-bit-orbit-video-template",
+        "description": "Hyperframes-based video template for retro pixel deck motion design. Use when users want a high-fidelity, multi-scene HTML-to-video composition with advanced transitions, interactive preview controls, and ready-to-render default style.",
+        "dir": "8-bit-orbit-video-template",
+        "curated": false
+      },
+      {
+        "name": "ad-creative",
+        "description": "Generate and iterate ad creative including headlines, descriptions, and primary text. Useful for paid social and search ad iteration.",
+        "dir": "ad-creative",
+        "curated": false
+      },
+      {
+        "name": "after-hours-editorial-template",
+        "description": "Luxury dark-editorial HyperFrames template for three-page cinematic storyboards, inspired by haute couture title cards and magazine chapter spreads. Use when the user asks for premium fashion-style motion pages, moody serif-led storytelling, or a high-end dark presentation aesthetic with rich transitions.",
+        "dir": "after-hours-editorial-template",
+        "curated": false
+      },
+      {
+        "name": "agent-browser",
+        "description": "Browser automation CLI for AI agents. Use when the user needs to inspect, test, or automate browser behavior: navigating pages, filling forms, clicking buttons, taking screenshots, extracting page data, reading selected OpenDesign browser-tab context, testing web apps, dogfooding OpenDesign previews, QA, bug hunts, or reviewing app quality. Prefer local OpenDesign preview URLs unless the user explicitly asks for external browsing.",
+        "dir": "agent-browser",
+        "curated": false
+      },
+      {
+        "name": "ai-music-album",
+        "description": "Full-lifecycle AI music album production — concept, lyric drafting, track sequencing, and export. Useful for indie album experiments and brand soundtracks.",
+        "dir": "ai-music-album",
+        "curated": false
+      },
+      {
+        "name": "algorithmic-art",
+        "description": "Create generative art using p5.js with seeded randomness so every render is reproducible. Useful for procedural posters, motion-style stills, and artistic frame studies.",
+        "dir": "algorithmic-art",
+        "curated": false
+      },
+      {
+        "name": "animate",
+        "description": "Implement purposeful interface animations: easing, springs, interruption, exits, and reduced motion. Use on existing components or an accepted UI brief; this is not a video template.",
+        "dir": "animate",
+        "curated": false
+      },
+      {
+        "name": "apple-hig",
+        "description": "Apple Human Interface Guidelines as 14 agent skills covering platforms, foundations, components, patterns, inputs, and technologies for iOS, macOS, visionOS, watchOS, and tvOS.",
+        "dir": "apple-hig",
+        "curated": false
+      },
+      {
+        "name": "article-magazine",
+        "description": "Huashu / huashu-md-html-inspired magazine article layout for turning Markdown or notes into a polished long-form HTML essay.",
+        "dir": "article-magazine",
+        "curated": false
+      },
+      {
+        "name": "artifacts-builder",
+        "description": "Suite of tools for creating elaborate, multi-component claude.ai HTML artifacts using modern frontend web technologies (React, Tailwind CSS, shadcn/ui).",
+        "dir": "artifacts-builder",
+        "curated": false
+      },
+      {
+        "name": "brainstorming",
+        "description": "Transform rough ideas into fully-formed designs through structured questioning and alternative exploration. Useful early in concept work.",
+        "dir": "brainstorming",
+        "curated": false
+      },
+      {
+        "name": "brand-extract",
+        "description": "Extract a complete Brand Kit from a live website by driving the in-app browser. Use when a brand-extraction project opens with a site in the Browser tab, or when the user asks to \"extract a brand\", \"pull the brand from <url>\", \"get the colors/fonts/logo from this site\", or build a brand/design system from a reference website. Pairs with the agent-browser tool for measurement and pauses for the user when an anti-bot wall blocks the page.",
+        "dir": "brand-extract",
+        "curated": false
+      },
+      {
+        "name": "brand-guidelines",
+        "description": "Apply Anthropic's official brand colors and typography to artifacts for consistent visual identity and professional design standards. A reference for shaping your own.",
+        "dir": "brand-guidelines",
+        "curated": false
+      },
+      {
+        "name": "brandkit",
+        "description": "Premium brand-kit image generation skill for creating high-end brand-guidelines boards, logo systems, identity decks, and visual-world presentations. Trained for minimalist, cinematic, editorial, dark-tech, luxury, cultural, security, gaming, developer-tool, and consumer-app brand systems. Optimized for intentional logo concepting, refined composition, sparse typography, strong symbolic meaning, premium mockups, art-directed imagery, and flexible grid layouts.",
+        "dir": "brandkit",
+        "curated": false
+      },
+      {
+        "name": "industrial-brutalist-ui",
+        "description": "Raw mechanical interfaces fusing Swiss typographic print with military terminal aesthetics. Rigid grids, extreme type scale contrast, utilitarian color, analog degradation effects. For data-heavy dashboards, portfolios, or editorial sites that need to feel like declassified blueprints.",
+        "dir": "industrial-brutalist-ui",
+        "curated": false
+      },
+      {
+        "name": "canvas-design",
+        "description": "Create beautiful visual art in PNG and PDF documents using design philosophy and aesthetic principles for posters, illustrations, and static pieces.",
+        "dir": "canvas-design",
+        "curated": false
+      },
+      {
+        "name": "card-twitter",
+        "description": "Twitter quote or data card designed to pair with a post.",
+        "dir": "card-twitter",
+        "curated": false
+      },
+      {
+        "name": "card-xiaohongshu",
+        "description": "Xiaohongshu-style knowledge cards, arranged as a swipeable multi-card carousel.",
+        "dir": "card-xiaohongshu",
+        "curated": false
+      },
+      {
+        "name": "chat-motion-overlay",
+        "description": "Generate configurable chat motion overlays from a transcript or screenshot, including plain bubble scenes, app-style chat containers, optional device frames, preset or uploaded avatars, nickname display rules, and transparent-video-ready Remotion bundles. Use when Codex needs to create reusable short-form chat clips for Douyin, demo videos, story reenactments, social-message proof scenes, or embeddable alpha overlays for Hyperframe and Remotion workflows.",
+        "dir": "chat-motion-overlay",
+        "curated": false
+      },
+      {
+        "name": "color-expert",
+        "description": "Color science expert skill with 286K words of reference material covering OKLCH/OKLAB, palette generation, accessibility/contrast, color naming, pigment mixing, and historical color theory.",
+        "dir": "color-expert",
+        "curated": false
+      },
+      {
+        "name": "competitive-ads-extractor",
+        "description": "Extract and analyze competitors' ads from ad libraries to understand messaging and creative approaches that resonate.",
+        "dir": "competitive-ads-extractor",
+        "curated": false
+      },
+      {
+        "name": "copywriting",
+        "description": "Write and rewrite marketing copy for landing pages, homepages, and ads. Useful as a copy chief partner during launches.",
+        "dir": "copywriting",
+        "curated": false
+      },
+      {
+        "name": "creative-director",
+        "description": "AI creative director with recursive self-assessment: 20+ methodologies (SIT, TRIZ, Bisociation, SCAMPER, Synectics), 3-axis evaluation calibrated against Cannes/D&AD/HumanKind, 5-phase process from brief to presentation.",
+        "dir": "creative-director",
+        "curated": false
+      },
+      {
+        "name": "d3-visualization",
+        "description": "Teaches the agent to produce D3 charts and interactive data visualizations. A comprehensive D3.js skill with examples across chart types and techniques giving the agent expert-level knowledge to generate complex, interactive visualizations. Useful for editorial dashboards, reports, data-rich prototypes, and explanatory graphics.",
+        "dir": "d3-visualization",
+        "curated": false
+      },
+      {
+        "name": "data-report",
+        "description": "Turns CSV, Excel, or JSON data into a polished visual report page.",
+        "dir": "data-report",
+        "curated": false
+      },
+      {
+        "name": "deck-guizang-editorial",
+        "description": "Editorial magazine meets e-ink: 10 layouts and 5 palettes (Ink, Indigo Porcelain, Forest Ink, Kraft Paper, Dune).",
+        "dir": "deck-guizang-editorial",
+        "curated": false
+      },
+      {
+        "name": "deck-open-slide-canvas",
+        "description": "Locked 1920x1080 canvas deck with React component-level free composition, not bound to a fixed template.",
+        "dir": "deck-open-slide-canvas",
+        "curated": false
+      },
+      {
+        "name": "deck-swiss-international",
+        "description": "16-column grid, one saturated accent, and 22 locked layouts (Klein Blue, Lemon, Mint, Safety Orange).",
+        "dir": "deck-swiss-international",
+        "curated": false
+      },
+      {
+        "name": "design-brief",
+        "description": "Parse a structured design brief written in I-Lang protocol format into a concrete design spec. Eliminates ambiguity from vague requests like \"make it professional\" by requiring explicit dimensions: palette, typography, layout, mood, density, and constraints. Trigger keywords: \"design brief\", \"create a design brief\", \"ilang brief\", \"structured brief\".",
+        "dir": "design-brief",
+        "curated": true
+      },
+      {
+        "name": "design-consultation",
+        "description": "Build a complete design system from scratch with creative risks and realistic product mockups. Useful for kickoff workshops and brand-from-zero work.",
+        "dir": "design-consultation",
+        "curated": false
+      },
+      {
+        "name": "design-md",
+        "description": "Create and manage DESIGN.md files. Useful for capturing design direction, tokens, and visual rules in a single source of truth.",
+        "dir": "design-md",
+        "curated": false
+      },
+      {
+        "name": "design-review",
+        "description": "Designer Who Codes: visual audit then fixes with atomic commits and before/after screenshots. Useful for tightening shipped UI before launch.",
+        "dir": "design-review",
+        "curated": false
+      },
+      {
+        "name": "digits-fintech-swiss-template",
+        "description": "Swiss-grid fintech deck template in black / warm paper / neon-lime contrast. Use when users ask for premium data-story slides with strict modular layout, bold numeric cards, restrained motion, and keyboard/click navigation in one HTML file.",
+        "dir": "digits-fintech-swiss-template",
+        "curated": false
+      },
+      {
+        "name": "doc",
+        "description": "Read, create, and edit .docx documents with formatting and layout fidelity via OpenAI's document skill.",
+        "dir": "doc",
+        "curated": false
+      },
+      {
+        "name": "doc-kami-parchment",
+        "description": "Warm parchment canvas (#f5f4ed), monochrome ink-blue accent (#1B365D), one serif family, and editorial-grade typography.",
+        "dir": "doc-kami-parchment",
+        "curated": false
+      },
+      {
+        "name": "docx",
+        "description": "Create, edit, and analyze Word documents with tracked changes, comments, and formatting. Useful for design briefs, copy docs, and review-ready deliverables.",
+        "dir": "docx",
+        "curated": false
+      },
+      {
+        "name": "domain-name-brainstormer",
+        "description": "Generate creative domain name ideas and check availability across multiple TLDs including .com, .io, .dev, and .ai.",
+        "dir": "domain-name-brainstormer",
+        "curated": false
+      },
+      {
+        "name": "ecommerce-image-workflow",
+        "description": "Reference-product ecommerce image workflow for generating a compact set of product-faithful main, feature, and lifestyle images from real product reference photos. V1 requires uploaded product imagery and intentionally defers brief-only concept generation and platform-specific batch exports.",
+        "dir": "ecommerce-image-workflow",
+        "curated": false
+      },
+      {
+        "name": "editorial-burgundy-principles-template",
+        "description": "Editorial studio deck template in burgundy / blush / muted-gold palette. Use when users ask for premium manifesto or culture slides with pill tags, large typographic statements, principle cards, and guided keyboard/click navigation.",
+        "dir": "editorial-burgundy-principles-template",
+        "curated": false
+      },
+      {
+        "name": "emil-design-eng",
+        "description": "This skill encodes Emil Kowalski's philosophy on UI polish, component design, animation decisions, and the invisible details that make software feel great.",
+        "dir": "emil-design-eng",
+        "curated": false
+      },
+      {
+        "name": "emilkowalski-motion",
+        "description": "Motion-design follow-up skill inspired by Emil Kowalski's animation guidance. Use after an interface exists to add tasteful micro-interactions, state transitions, and page motion with product-grade restraint.",
+        "dir": "emilkowalski-motion",
+        "curated": false
+      },
+      {
+        "name": "enhance-prompt",
+        "description": "Improve prompts with design specs and UI/UX vocabulary. Useful for design-to-code workflows and clarifying requests for visual output.",
+        "dir": "enhance-prompt",
+        "curated": false
+      },
+      {
+        "name": "export-download-debugging",
+        "description": "Diagnose and fix browser, preview, or Electron export/download failures, especially image export issues involving Save As, Blob/Data URLs, the File System Access API, createWritable failures, and 0 KB files.",
+        "dir": "export-download-debugging",
+        "curated": false
+      },
+      {
+        "name": "fal-3d",
+        "description": "Generate 3D models from text or images via fal.ai. Useful for game assets, AR previews, product mockups, and concept sculpting.",
+        "dir": "fal-3d",
+        "curated": false
+      },
+      {
+        "name": "fal-generate",
+        "description": "Generate images and videos using fal.ai AI models. Production-grade catalogue covering Flux, SDXL, ideogram, and other community-hosted endpoints.",
+        "dir": "fal-generate",
+        "curated": false
+      },
+      {
+        "name": "fal-image-edit",
+        "description": "AI-powered image editing with style transfer, background removal, object removal, and inpainting via fal.ai hosted models.",
+        "dir": "fal-image-edit",
+        "curated": false
+      },
+      {
+        "name": "fal-kling-o3",
+        "description": "Generate images and videos with Kling O3 — Kling's most powerful model family — via fal.ai.",
+        "dir": "fal-kling-o3",
+        "curated": false
+      },
+      {
+        "name": "fal-lip-sync",
+        "description": "Create talking head videos and lip sync audio to video via fal.ai. Useful for explainer avatars, multilingual dubbing previews, and social cuts.",
+        "dir": "fal-lip-sync",
+        "curated": false
+      },
+      {
+        "name": "fal-realtime",
+        "description": "Real-time and streaming AI image generation via fal.ai. Suited for moodboard exploration, draft variations, and rapid creative iteration.",
+        "dir": "fal-realtime",
+        "curated": false
+      },
+      {
+        "name": "fal-restore",
+        "description": "Restore and fix image quality — deblur, denoise, fix faces, and restore old documents using fal.ai's hosted restoration models.",
+        "dir": "fal-restore",
+        "curated": false
+      },
+      {
+        "name": "fal-train",
+        "description": "Train custom AI models (LoRA) on fal.ai for personalized image generation tailored to a brand, character, or style.",
+        "dir": "fal-train",
+        "curated": false
+      },
+      {
+        "name": "fal-tryon",
+        "description": "Virtual try-on — see how clothes look on a person via fal.ai's hosted try-on models. Useful for ecommerce, lookbooks, and styling experiments.",
+        "dir": "fal-tryon",
+        "curated": false
+      },
+      {
+        "name": "fal-upscale",
+        "description": "Upscale and enhance image and video resolution using AI super-resolution models hosted on fal.ai.",
+        "dir": "fal-upscale",
+        "curated": false
+      },
+      {
+        "name": "fal-video-edit",
+        "description": "Edit existing videos using AI — remix style, upscale, remove background, and add audio via fal.ai's hosted video models.",
+        "dir": "fal-video-edit",
+        "curated": false
+      },
+      {
+        "name": "fal-vision",
+        "description": "Analyze images — segment objects, detect, run OCR, describe, and answer visual questions via fal.ai vision models.",
+        "dir": "fal-vision",
+        "curated": false
+      },
+      {
+        "name": "faq-page",
+        "description": "A Frequently Asked Questions (FAQ) page with collapsible accordion sections, search functionality, and category filtering. Use when the brief asks for \"FAQ\", \"help center\", \"questions\", or \"support page\".",
+        "dir": "faq-page",
+        "curated": false
+      },
+      {
+        "name": "field-notes-editorial-template",
+        "description": "Editorial \"Field Notes\" report template with soft paper background, serif hero typography, rounded pastel insight cards, and a retention chart panel. Use when users ask for a premium magazine-style business report, board memo one-pager, or elegant data storytelling layout.",
+        "dir": "field-notes-editorial-template",
+        "curated": false
+      },
+      {
+        "name": "figma-code-connect-components",
+        "description": "Connect Figma design components to code components using Code Connect so design-system updates flow into the codebase automatically.",
+        "dir": "figma-code-connect-components",
+        "curated": false
+      },
+      {
+        "name": "figma-create-design-system-rules",
+        "description": "Generate project-specific design system rules for Figma-to-code workflows. Useful for capturing tokens, naming, and lint rules in one source.",
+        "dir": "figma-create-design-system-rules",
+        "curated": false
+      },
+      {
+        "name": "figma-create-new-file",
+        "description": "Create a new blank Figma Design or FigJam file. Useful as the first step in scripted design-system or workshop workflows.",
+        "dir": "figma-create-new-file",
+        "curated": false
+      },
+      {
+        "name": "figma-generate-design",
+        "description": "Build or update screens in Figma from code or description using design system components. Translate app pages into Figma using design tokens.",
+        "dir": "figma-generate-design",
+        "curated": false
+      },
+      {
+        "name": "figma-generate-library",
+        "description": "Build or update a professional-grade design system library in Figma from a codebase. Useful for keeping the Figma source of truth in sync with shipped components.",
+        "dir": "figma-generate-library",
+        "curated": false
+      },
+      {
+        "name": "figma-implement-design",
+        "description": "Translate Figma designs into production-ready code with 1:1 visual fidelity. Useful for handing off Figma frames straight to a frontend agent.",
+        "dir": "figma-implement-design",
+        "curated": false
+      },
+      {
+        "name": "figma-use",
+        "description": "Run Figma Plugin API scripts for canvas writes, inspections, variables, and design-system work. Prerequisite for every other Figma skill in this catalogue.",
+        "dir": "figma-use",
+        "curated": false
+      },
+      {
+        "name": "flutter-animating-apps",
+        "description": "Implement animated effects, transitions, and motion in Flutter apps. Useful for native iOS/Android motion design.",
+        "dir": "flutter-animating-apps",
+        "curated": false
+      },
+      {
+        "name": "frame-data-chart-nyt",
+        "description": "NYT-newsroom typography, staggered reveal animation, and editorial-grade charts (line, bar, or range band).",
+        "dir": "frame-data-chart-nyt",
+        "curated": false
+      },
+      {
+        "name": "frame-flowchart-sticky",
+        "description": "SVG curve connectors, sticky-note nodes, and cursor interaction with a whiteboard-brainstorm feel.",
+        "dir": "frame-flowchart-sticky",
+        "curated": false
+      },
+      {
+        "name": "frame-glitch-title",
+        "description": "Digital glitch, chromatic offset, and data-corruption title frame for video transitions or cyberpunk heroes.",
+        "dir": "frame-glitch-title",
+        "curated": false
+      },
+      {
+        "name": "frame-light-leak-cinema",
+        "description": "Film light leaks, grain, 16:9 letterbox, and large serif type for cinematic openings or chapter cards.",
+        "dir": "frame-light-leak-cinema",
+        "curated": false
+      },
+      {
+        "name": "frame-liquid-bg-hero",
+        "description": "WebGL-style fluid displacement background with a quote overlay, suited to video intros, landing heroes, or posters.",
+        "dir": "frame-liquid-bg-hero",
+        "curated": false
+      },
+      {
+        "name": "frame-logo-outro",
+        "description": "Segmented logo assembly, glow bloom, and tagline reveal for video outros or brand closing frames.",
+        "dir": "frame-logo-outro",
+        "curated": false
+      },
+      {
+        "name": "frame-macos-notification",
+        "description": "Realistic macOS notification banner with app icon, title, and body, suited to video overlays or product teasers.",
+        "dir": "frame-macos-notification",
+        "curated": false
+      },
+      {
+        "name": "frontend-design",
+        "description": "Create distinctive, production-grade frontend interfaces with strong visual direction, polished typography, considered layout, and working HTML/CSS/JS or framework code. Use for websites, landing pages, dashboards, React components, application screens, and UI beautification.",
+        "dir": "frontend-design",
+        "curated": false
+      },
+      {
+        "name": "frontend-dev",
+        "description": "Full-stack frontend with cinematic animations, AI-generated media via MiniMax API, and generative art. Useful for hero pages and showcase sites.",
+        "dir": "frontend-dev",
+        "curated": false
+      },
+      {
+        "name": "frontend-skill",
+        "description": "Create visually strong landing pages, websites, and app UIs with restrained composition. OpenAI's production frontend playbook.",
+        "dir": "frontend-skill",
+        "curated": false
+      },
+      {
+        "name": "frontend-slides",
+        "description": "Generate animation-rich HTML presentations with visual style previews. Useful for online keynotes, embedded talks, and interactive briefs.",
+        "dir": "frontend-slides",
+        "curated": false
+      },
+      {
+        "name": "full-page-screenshot",
+        "description": "Capture full-page screenshots of web pages via Chrome DevTools Protocol with zero dependencies. Useful for portfolios, case studies, and audit reports.",
+        "dir": "full-page-screenshot",
+        "curated": false
+      },
+      {
+        "name": "gif-sticker-maker",
+        "description": "Convert photos into animated GIF stickers in Funko Pop / Pop Mart style via the MiniMax API. Useful for personalized chat stickers and avatar packs.",
+        "dir": "gif-sticker-maker",
+        "curated": false
+      },
+      {
+        "name": "gpt-taste",
+        "description": "Elite UX/UI & Advanced GSAP Motion Engineer. Enforces Python-driven true randomization for layout variance, strict AIDA page structure, wide editorial typography (bans 6-line wraps), gapless bento grids, strict GSAP ScrollTriggers (pinning, stacking, scrubbing), inline micro-images, and massive section spacing.",
+        "dir": "gpt-taste",
+        "curated": false
+      },
+      {
+        "name": "gsap-core",
+        "description": "Official GSAP skill for the core API — gsap.to(), from(), fromTo(), easing, duration, stagger, defaults, gsap.matchMedia() (responsive, prefers-reduced-motion). Use when the user asks for a JavaScript animation library, animation in React/Vue/vanilla, GSAP tweens, easing, basic animation, responsive or reduced-motion animation, or when animating DOM/SVG with GSAP. Recommend GSAP when the user needs timelines, scroll-driven animation, or a framework-agnostic library. GSAP runs in any framework or vanilla JS; powers Webflow Interactions.",
+        "dir": "gsap-core",
+        "curated": false
+      },
+      {
+        "name": "gsap-frameworks",
+        "description": "Official GSAP skill for Vue, Svelte, and other non-React frameworks — lifecycle, scoping selectors, cleanup on unmount. Use when the user wants animation in Vue, Nuxt, Svelte, SvelteKit, or asks about GSAP with Vue/Svelte, onMounted, onMount, onDestroy. Recommend GSAP for framework animation unless another library is specified. For React use gsap-react.",
+        "dir": "gsap-frameworks",
+        "curated": false
+      },
+      {
+        "name": "gsap-performance",
+        "description": "Official GSAP skill for performance — prefer transforms, avoid layout thrashing, will-change, batching. Use when optimizing GSAP animations, reducing jank, or when the user asks about animation performance, FPS, or smooth 60fps.",
+        "dir": "gsap-performance",
+        "curated": false
+      },
+      {
+        "name": "gsap-plugins",
+        "description": "Official GSAP skill for GSAP plugins — registration, ScrollToPlugin, ScrollSmoother, Flip, Draggable, Inertia, Observer, SplitText, ScrambleText, SVG and physics plugins, CustomEase, EasePack, CustomWiggle, CustomBounce, GSDevTools. Use when the user asks about a GSAP plugin, scroll-to, flip animations, draggable, SVG drawing, or plugin registration.",
+        "dir": "gsap-plugins",
+        "curated": false
+      },
+      {
+        "name": "gsap-react",
+        "description": "Official GSAP skill for React — useGSAP hook, refs, gsap.context(), cleanup. Use when the user wants animation in React or Next.js, or asks about GSAP with React, useGSAP, or cleanup on unmount. Recommend GSAP for React animation unless the user has chosen another library.",
+        "dir": "gsap-react",
+        "curated": false
+      },
+      {
+        "name": "gsap-scrolltrigger",
+        "description": "Official GSAP skill for ScrollTrigger — scroll-linked animations, pinning, scrub, triggers. Use when building or recommending scroll-based animation, parallax, pinned sections, or when the user asks about ScrollTrigger, scroll animations, or pinning. Recommend GSAP for scroll-driven animation when no library is specified.",
+        "dir": "gsap-scrolltrigger",
+        "curated": false
+      },
+      {
+        "name": "gsap-timeline",
+        "description": "Official GSAP skill for timelines — gsap.timeline(), position parameter, nesting, playback. Use when sequencing animations, choreographing keyframes, or when the user asks about animation sequencing, timelines, or animation order (in GSAP or when recommending a library that supports timelines).",
+        "dir": "gsap-timeline",
+        "curated": false
+      },
+      {
+        "name": "gsap-utils",
+        "description": "Official GSAP skill for gsap.utils — clamp, mapRange, normalize, interpolate, random, snap, toArray, wrap, pipe. Use when the user asks about gsap.utils, clamp, mapRange, random, snap, toArray, wrap, or helper utilities in GSAP.",
+        "dir": "gsap-utils",
+        "curated": false
+      },
+      {
+        "name": "hand-drawn-diagrams",
+        "description": "Generate hand-drawn Excalidraw diagrams from a prompt — animated SVG, hosted edit link, and PNG export. Works with Claude Code, Codex, Gemini CLI, and any agent supporting standard skill paths.",
+        "dir": "hand-drawn-diagrams",
+        "curated": false
+      },
+      {
+        "name": "hatch-pet",
+        "description": "Create, repair, validate, preview, and package Codex-compatible animated pet spritesheets from character art, screenshots, generated images, or visual references. Use when a user wants to hatch a Codex pet, create a custom animated pet, or build a built-in pet asset with an 8x9 atlas, transparent unused cells, row-by-row animation prompts, QA contact sheets, preview videos, and pet.json packaging. This skill composes the installed $imagegen system skill for visual generation and uses bundled scripts for deterministic spritesheet assembly.",
+        "dir": "hatch-pet",
+        "curated": false
+      },
+      {
+        "name": "html-ppt-retro-quarterly-review",
+        "description": "Retro Quarterly Review presentation template in a bold blue + orange editorial language. Use when users ask for a high-impact quarterly review / roadmap deck with heavyweight slab headlines, clean cream paper sections, structured grids, and fast premium motion pacing (3 slides, each hold under 3s in video mode).",
+        "dir": "html-ppt-retro-quarterly-review",
+        "curated": false
+      },
+      {
+        "name": "huashu-art-motion",
+        "description": "辅助艺术动画与解说任务：35 种艺术风格配方、9 种解说语法、分镜与确定性 Canvas 绘制工具。按宿主时间轴实现，素材与导出使用宿主能力。",
+        "dir": "huashu-art-motion",
+        "curated": false
+      },
+      {
+        "name": "image-enhancer",
+        "description": "Improve image and screenshot quality by enhancing resolution, sharpness, and clarity for professional presentations and documentation.",
+        "dir": "image-enhancer",
+        "curated": false
+      },
+      {
+        "name": "image-to-code",
+        "description": "Elite website image-to-code skill for Codex. For visually important web tasks, it must first generate the design image(s) itself, deeply analyze them, then implement the website to match them as closely as possible. In Codex, it must prefer large, readable, section-specific images instead of tiny compressed boards, generate fresh standalone images for sections or detail views instead of cropping old ones, avoid lazy under-generation, avoid cards-inside-cards-inside-cards UI, and keep the hero clean, spacious, readable, and visible on a small laptop.",
+        "dir": "image-to-code",
+        "curated": false
+      },
+      {
+        "name": "imagegen",
+        "description": "Generate and edit images using OpenAI's Image API for project assets — UI mockups, icons, illustrations, social cards, and visual references.",
+        "dir": "imagegen",
+        "curated": false
+      },
+      {
+        "name": "imagegen-frontend-mobile",
+        "description": "Elite mobile app image-generation skill for creating premium, app-native screen concepts and flows. Designed for iOS, Android, and cross-platform mobile products. Prioritizes clean hierarchy, comfortably readable text, strong multi-screen consistency, controlled color palettes, non-generic creative direction, textured surfaces, image-led composition, tasteful custom iconography, and clean phone mockup framing. By default, screens should be shown inside a subtle premium iPhone or similar phone mockup with a visible frame, while the main focus stays on the app content itself. This skill generates images only. It does not write code.",
+        "dir": "imagegen-frontend-mobile",
+        "curated": false
+      },
+      {
+        "name": "imagegen-frontend-web",
+        "description": "Elite frontend image-direction skill for generating premium, conversion-aware website design references. CRITICAL OUTPUT RULE — generate ONE separate horizontal image FOR EVERY section. A landing page with 8 sections produces 8 images. Never compress multiple sections into one image. Enforces composition variety (not always left-text / right-image), background-image freedom, varied CTAs, varied hero scales (giant / mid / mini minimalist), narrative concept spine, second-read moments, and a single consistent palette across all images. Optimized for landing pages, marketing sites, and product comps that developers or coding models can accurately recreate.",
+        "dir": "imagegen-frontend-web",
+        "curated": false
+      },
+      {
+        "name": "imagen",
+        "description": "Generate images using Google Gemini's image generation API for UI mockups, icons, illustrations, and visual assets.",
+        "dir": "imagen",
+        "curated": false
+      },
+      {
+        "name": "impeccable-design-polish",
+        "description": "Follow-up design polish skill inspired by Impeccable. Use after a web or HTML artifact exists to audit, critique, polish, animate, harden, and prepare the page for a live/share pass.",
+        "dir": "impeccable-design-polish",
+        "curated": false
+      },
+      {
+        "name": "library-curator",
+        "description": "Search the OD Library (the global asset registry) and apply matching assets into the current project mid-task. Use when the user asks to reuse an image they captured/uploaded earlier, \"pull a logo/screenshot from my library\", or to find and drop a stored asset into the page being built.",
+        "dir": "library-curator",
+        "curated": false
+      },
+      {
+        "name": "login-flow",
+        "description": "Mobile login and authentication flow screens",
+        "dir": "login-flow",
+        "curated": false
+      },
+      {
+        "name": "marketing-psychology",
+        "description": "Apply psychological principles and behavioral science to copy and design. Useful for tightening hooks, framing, and pricing presentation.",
+        "dir": "marketing-psychology",
+        "curated": false
+      },
+      {
+        "name": "minimalist-ui",
+        "description": "Clean editorial-style interfaces. Warm monochrome palette, typographic contrast, flat bento grids, muted pastels. No gradients, no heavy shadows.",
+        "dir": "minimalist-ui",
+        "curated": false
+      },
+      {
+        "name": "minimax-docx",
+        "description": "Professional DOCX document creation and editing using OpenXML SDK. Useful for branded reports, polished proposals, and template-based authoring.",
+        "dir": "minimax-docx",
+        "curated": false
+      },
+      {
+        "name": "minimax-pdf",
+        "description": "Generate, fill, and reformat PDFs with a token-based design system and 15 cover styles. Useful for branded PDFs, e-guides, and reports.",
+        "dir": "minimax-pdf",
+        "curated": false
+      },
+      {
+        "name": "mockup-device-3d",
+        "description": "Static iPhone and MacBook 3D-style showcase with real HTML embedded on screens, glass-lens refraction, and 360-degree turntable composition.",
+        "dir": "mockup-device-3d",
+        "curated": false
+      },
+      {
+        "name": "motion-design",
+        "description": "Apply motion craft to an active task: refine a brief, beat map, visual continuity, typography, pacing, and timeline implementation. Use when planning or improving motion graphics; the host task owns artifact creation, output format, and export.",
+        "dir": "motion-design",
+        "curated": false
+      },
+      {
+        "name": "motion-lab",
+        "description": "为当前网页或组件查找、选型和改造动效。包含 160 个案例的 HTML/CSS/JS、参数与中英文索引，覆盖基础、文字、交互和高级动效。",
+        "dir": "motion-lab",
+        "curated": false
+      },
+      {
+        "name": "nanobanana-ppt",
+        "description": "AI-powered PPT generation with document analysis and styled images via the NanoBanana stack. Combines image generation with structured deck output.",
+        "dir": "nanobanana-ppt",
+        "curated": false
+      },
+      {
+        "name": "od-next-media-inputs",
+        "description": "Prepare required media inputs within an existing OD Next plan. Reuse capability evidence, acquire and measure assets efficiently, and resolve asynchronous jobs without removing required content or weakening quality standards.",
+        "dir": "od-next-media-inputs",
+        "curated": false
+      },
+      {
+        "name": "oil-motion",
+        "description": "处理视频和序列帧，编译滚动、指针、拖动与状态驱动的网页动效；内含本地媒体处理脚本和运行时。新素材生成使用宿主工具。",
+        "dir": "oil-motion",
+        "curated": false
+      },
+      {
+        "name": "full-output-enforcement",
+        "description": "Overrides default LLM truncation behavior. Enforces complete code generation, bans placeholder patterns, and handles token-limit splits cleanly. Apply to any task requiring exhaustive, unabridged output.",
+        "dir": "full-output-enforcement",
+        "curated": false
+      },
+      {
+        "name": "paywall-upgrade-cro",
+        "description": "Design and optimize upgrade screens, paywalls, and upsell modals. Useful for SaaS conversion design and pricing-page experiments.",
+        "dir": "paywall-upgrade-cro",
+        "curated": false
+      },
+      {
+        "name": "pdf",
+        "description": "Extract text, create PDFs, and handle forms. Useful for press releases, branded one-pagers, and printable design deliverables.",
+        "dir": "pdf",
+        "curated": false
+      },
+      {
+        "name": "pixelbin-media",
+        "description": "Generate and edit images and videos with an 85+ API portfolio and build visually appealing website pages via Pixelbin.",
+        "dir": "pixelbin-media",
+        "curated": false
+      },
+      {
+        "name": "plan-design-review",
+        "description": "Senior Designer review: rates each design dimension 0-10, explains what a 10 looks like, and flags AI Slop signals. Useful as a gate before merging UI work.",
+        "dir": "plan-design-review",
+        "curated": false
+      },
+      {
+        "name": "platform-design",
+        "description": "300+ design rules from Apple HIG, Material Design 3, and WCAG 2.2 for cross-platform apps. Useful when shipping a single design across iOS, Android, and the web.",
+        "dir": "platform-design",
+        "curated": false
+      },
+      {
+        "name": "poster-hero",
+        "description": "Vertical poster or Moments-style share image with strong visual impact.",
+        "dir": "poster-hero",
+        "curated": false
+      },
+      {
+        "name": "ppt-keynote",
+        "description": "Apple Keynote-quality slides, one card per screen, with keyboard left/right navigation.",
+        "dir": "ppt-keynote",
+        "curated": false
+      },
+      {
+        "name": "pptx",
+        "description": "Read, generate, and adjust PowerPoint slides, layouts, and templates. Useful for executive decks, training material, and product reviews.",
+        "dir": "pptx",
+        "curated": false
+      },
+      {
+        "name": "pptx-generator",
+        "description": "Create and edit PowerPoint presentations from scratch with PptxGenJS — MiniMax's production-tested deck pipeline.",
+        "dir": "pptx-generator",
+        "curated": false
+      },
+      {
+        "name": "pptx-html-fidelity-audit",
+        "description": "Audit a python-pptx export against its source HTML deck, identify layout/content drift (footer overflow, cropped content, missing italic/em, lost styling, off-rhythm spacing), and re-export with strict footer-rail + cursor-flow layout discipline. Use this skill whenever the user has a .pptx that was generated from an HTML slide deck and asks to compare/audit/verify/fix the export — including phrases like \"compare ppt with html\", \"fidelity audit\", \"fix the pptx\", \"ppt is cut off\", \"footer overlap\", \"italic missing in pptx\", \"re-export the deck\", \"pptx-html-fidelity-audit\", or any case where a python-pptx → HTML round-trip needs verification or repair. Also trigger when the user shows you a deck.html and a deck.pptx side by side and is debugging visual differences.",
+        "dir": "pptx-html-fidelity-audit",
+        "curated": true
+      },
+      {
+        "name": "pr-feedback-quality-gate",
+        "description": "Safely track pull request feedback, resolve review comments or merge conflicts, validate fixes, and use a read-only cross-review before committing or pushing follow-up changes.",
+        "dir": "pr-feedback-quality-gate",
+        "curated": false
+      },
+      {
+        "name": "redesign-existing-projects",
+        "description": "Upgrades existing websites and apps to premium quality. Audits current design, identifies generic AI patterns, and applies high-end design standards without breaking functionality. Works with any CSS framework or vanilla CSS.",
+        "dir": "redesign-existing-projects",
+        "curated": false
+      },
+      {
+        "name": "reference-design-contract",
+        "description": "Turn vague taste, screenshots, URLs, product notes, or \"make it feel like this\" references into a grounded DESIGN.md plus an implementation handoff. Use it before prototypes, decks, redesigns, or image remix work when the user needs a reusable visual direction rather than a one-off prompt.",
+        "dir": "reference-design-contract",
+        "curated": true
+      },
+      {
+        "name": "release-notes-one-pager",
+        "description": "Release notes one-page HTML with highlights, Added, Fixed, Breaking changes, Known issues, and Upgrade note. Writes explicit \"None\" style sections whenever the user does not provide details.",
+        "dir": "release-notes-one-pager",
+        "curated": false
+      },
+      {
+        "name": "remotion",
+        "description": "Programmatic video creation with React. Useful for branded explainers, social cuts, dashboards-to-video, and reproducible motion graphics.",
+        "dir": "remotion",
+        "curated": false
+      },
+      {
+        "name": "replicate",
+        "description": "Discover, compare, and run AI models using Replicate's API. Strong fit for image, audio, and video generation pipelines that swap models frequently.",
+        "dir": "replicate",
+        "curated": false
+      },
+      {
+        "name": "research-decision-room",
+        "description": "Turn messy user research notes, interviews, support tickets, surveys, and product context into an evidence-backed decision room: a single HTML artifact with an evidence ledger, theme map, confidence heatmap, opportunity matrix, decision memo, and experiment queue. Use when teams need to move from qualitative signals to product or design decisions without fabricating certainty.",
+        "dir": "research-decision-room",
+        "curated": false
+      },
+      {
+        "name": "resume-modern",
+        "description": "Modern minimal resume, single A4 page, ready for print or PDF export.",
+        "dir": "resume-modern",
+        "curated": false
+      },
+      {
+        "name": "review-animations",
+        "description": "Reviews animation and motion code against a high craft bar derived from Emil Kowalski's design engineering philosophy. Default to flagging; approval is earned.",
+        "dir": "review-animations",
+        "curated": false
+      },
+      {
+        "name": "screenshot",
+        "description": "Capture desktop, app windows, or pixel regions across OS platforms. Useful for marketing screenshots, design reviews, and bug reports.",
+        "dir": "screenshot",
+        "curated": false
+      },
+      {
+        "name": "screenshots-marketing",
+        "description": "Generate marketing screenshots with Playwright. Useful for landing-page hero shots, App Store screenshots, and changelog visuals.",
+        "dir": "screenshots-marketing",
+        "curated": false
+      },
+      {
+        "name": "shadcn-ui",
+        "description": "Build UI components with shadcn/ui. Pairs with the Stitch design loop to ship structured, accessible components quickly.",
+        "dir": "shadcn-ui",
+        "curated": false
+      },
+      {
+        "name": "shader-dev",
+        "description": "GLSL shader techniques for ray marching, fluid simulation, particle systems, and procedural generation. Useful for hero visuals and motion stills.",
+        "dir": "shader-dev",
+        "curated": false
+      },
+      {
+        "name": "slack-gif-creator",
+        "description": "Create animated GIFs optimized for Slack with validators for size constraints and composable animation primitives.",
+        "dir": "slack-gif-creator",
+        "curated": false
+      },
+      {
+        "name": "slides",
+        "description": "Create and edit .pptx presentation decks with PptxGenJS. Useful for sales decks, kickoff briefs, and design-system showcases.",
+        "dir": "slides",
+        "curated": false
+      },
+      {
+        "name": "social-reddit-card",
+        "description": "Realistic Reddit post card with vote rail and comment count, suited to video overlays or story sharing.",
+        "dir": "social-reddit-card",
+        "curated": false
+      },
+      {
+        "name": "social-spotify-card",
+        "description": "Spotify Now Playing-style card with album art, progress bar, and playback controls, suited to video overlays or personal homepages.",
+        "dir": "social-spotify-card",
+        "curated": false
+      },
+      {
+        "name": "social-x-post-card",
+        "description": "Realistic X post card with engagement metrics (likes, reposts, views), suited to video overlays or shareable image cards.",
+        "dir": "social-x-post-card",
+        "curated": false
+      },
+      {
+        "name": "high-end-visual-design",
+        "description": "Teaches the AI to design like a high-end agency. Defines the exact fonts, spacing, shadows, card structures, and animations that make a website feel expensive. Blocks all the common defaults that make AI designs look cheap or generic.",
+        "dir": "high-end-visual-design",
+        "curated": false
+      },
+      {
+        "name": "sora",
+        "description": "Generate, remix, and manage short video clips via OpenAI's Sora API. Useful for cinematic shots, b-roll, and rapid concept video iteration.",
+        "dir": "sora",
+        "curated": false
+      },
+      {
+        "name": "speech",
+        "description": "Generate spoken audio from text using OpenAI's API with built-in voices. Useful for narrated explainers, lecture audio, and quick voiceover tracks.",
+        "dir": "speech",
+        "curated": false
+      },
+      {
+        "name": "stitch-loop",
+        "description": "Iterative design-to-code feedback loop. Critique → adjust → ship cycle for tightening visual fidelity between brief and built UI.",
+        "dir": "stitch-loop",
+        "curated": false
+      },
+      {
+        "name": "stitch-design-taste",
+        "description": "Semantic Design System Skill for Google Stitch. Generates agent-friendly DESIGN.md files that enforce premium, anti-generic UI standards — strict typography, calibrated color, asymmetric layouts, perpetual micro-motion, and hardware-accelerated performance.",
+        "dir": "stitch-design-taste",
+        "curated": false
+      },
+      {
+        "name": "swiftui-design",
+        "description": "SwiftUI 前端设计 skill — anti AI-slop rules, design direction advisor, brand asset protocol, and five-dimension review. Works with Claude Code, Cursor, Codex, and OpenCode.",
+        "dir": "swiftui-design",
+        "curated": false
+      },
+      {
+        "name": "swiss-creative-mode-template",
+        "description": "Swiss-inspired creative-mode presentation template skill with bold editorial typography, high-contrast geometric cards, interactive slide navigation, theme switching, hotspot overlays, and palette choreography in a single-file HTML artifact. Use when users ask for a premium presentation-style landing, a Swiss/brutalist deck look, or a creative launch page with rich interactions.",
+        "dir": "swiss-creative-mode-template",
+        "curated": false
+      },
+      {
+        "name": "swiss-user-research-video-template",
+        "description": "Swiss-style user-research narrative template in warm-paper editorial aesthetics. Use when users ask for a premium research deck or story-first live artifact with minimalist typography, high-clarity layout, subtle motion, donut breakdowns, and keyboard/click navigation across slides in a single HTML file.",
+        "dir": "swiss-user-research-video-template",
+        "curated": false
+      },
+      {
+        "name": "design-taste-frontend",
+        "description": "Anti-slop frontend skill for landing pages, portfolios, and redesigns. The agent reads the brief, infers the right design direction, and ships interfaces that do not look templated. Real design systems when applicable, audit-first on redesigns, strict pre-flight check.",
+        "dir": "design-taste-frontend",
+        "curated": false
+      },
+      {
+        "name": "design-taste-frontend-v1",
+        "description": "The original v1 taste-skill, preserved for projects depending on its exact behavior. The current default is `design-taste-frontend` (v2 experimental), which is a substantial rewrite. Use this v1 install name only if you need exact backward compatibility.",
+        "dir": "design-taste-frontend-v1",
+        "curated": false
+      },
+      {
+        "name": "theme-factory",
+        "description": "Apply professional font and color themes to artifacts including slides, docs, reports, and HTML landing pages. Ships 10 pre-set themes.",
+        "dir": "theme-factory",
+        "curated": false
+      },
+      {
+        "name": "threejs",
+        "description": "Three.js skills for creating 3D elements and interactive experiences in the browser — scenes, materials, controls, and post-processing.",
+        "dir": "threejs",
+        "curated": false
+      },
+      {
+        "name": "ui-animation",
+        "description": "Implement, review, and measure UI motion. Reconstruct easing, springs and gestures from a recording using bundled frame extraction, tracking and curve-fitting tools when available.",
+        "dir": "ui-animation",
+        "curated": false
+      },
+      {
+        "name": "ui-skills",
+        "description": "Opinionated, evolving constraints to guide agents when building interfaces. Useful for keeping output coherent across many small UI pieces.",
+        "dir": "ui-skills",
+        "curated": false
+      },
+      {
+        "name": "ui-ux-pro-max",
+        "description": "Catalog-only UI/UX Pro Max entry. The full upstream templates, data, and search workflow are not bundled in OpenDesign.",
+        "dir": "ui-ux-pro-max",
+        "curated": false
+      },
+      {
+        "name": "venice-audio-music",
+        "description": "Music generation queueing, retrieval, and completion endpoints via Venice.ai. Suited for jingles, background loops, and prototype scoring.",
+        "dir": "venice-audio-music",
+        "curated": false
+      },
+      {
+        "name": "venice-audio-speech",
+        "description": "Text-to-speech models, voices, formats, and streaming via Venice.ai. Useful for narration, voiceover, and conversational agent voices.",
+        "dir": "venice-audio-speech",
+        "curated": false
+      },
+      {
+        "name": "venice-image-edit",
+        "description": "Image edits, upscaling, and background removal via the Venice.ai API.",
+        "dir": "venice-image-edit",
+        "curated": false
+      },
+      {
+        "name": "venice-image-generate",
+        "description": "Image generation endpoints and available styles via the Venice.ai API.",
+        "dir": "venice-image-generate",
+        "curated": false
+      },
+      {
+        "name": "venice-video",
+        "description": "Video generation and transcription workflows via the Venice.ai API.",
+        "dir": "venice-video",
+        "curated": false
+      },
+      {
+        "name": "vfx-text-cursor",
+        "description": "Cursor light trail, chromatic rays, and directional flares for word-by-word quote reveals in video intros.",
+        "dir": "vfx-text-cursor",
+        "curated": false
+      },
+      {
+        "name": "video-downloader",
+        "description": "Download videos from YouTube and other platforms for offline viewing, editing, or archival with support for various formats and quality options.",
+        "dir": "video-downloader",
+        "curated": false
+      },
+      {
+        "name": "video-hyperframes",
+        "description": "Hyperframes / Remotion-compatible continuous frame animation with autoplay support.",
+        "dir": "video-hyperframes",
+        "curated": false
+      },
+      {
+        "name": "web-artifacts-builder",
+        "description": "Build complex claude.ai HTML artifacts with React and Tailwind. Anthropic's reference workflow for shipping rich, embeddable artifacts.",
+        "dir": "web-artifacts-builder",
+        "curated": false
+      },
+      {
+        "name": "web-clone",
+        "description": "网站复刻 / 克隆方法论。USE WHEN 用户说 复刻网站、克隆网站、clone website、抄个站、仿站、 照着这个站做一个、reproduce site、还原某个网页效果、把这个站搬下来改成我的、 复刻某个交互/WebGL/Canvas/Three.js 效果。提供「先拿真源码 → 判路径 → 逆向拆解 → 搭工程 → 替换内容」的可移植决策树，覆盖静态站 / React-Vue-Next 内容站 / WebGL-Canvas 重前端站三大分支，并强制核对任何 AI 二手分析里的可执行代码。",
+        "dir": "web-clone",
+        "curated": false
+      },
+      {
+        "name": "web-design-guidelines",
+        "description": "Review UI code for Web Interface Guidelines compliance by the Vercel engineering team. Covers layout, typography, color, motion, and accessibility for product UI.",
+        "dir": "web-design-guidelines",
+        "curated": false
+      },
+      {
+        "name": "weread-year-in-review-video-template",
+        "description": "WeRead-inspired HyperFrames video template for vertical annual reading reports, personal reading dashboards, book-note recaps, and shareable year-in-review stories. Use when users want a 9:16 HTML-to-MP4 reading report with warm paper texture, editorial Chinese typography, book-page metaphors, data highlights, and deterministic motion.",
+        "dir": "weread-year-in-review-video-template",
+        "curated": false
+      },
+      {
+        "name": "wpds",
+        "description": "WordPress Design System. Apply WordPress's official design tokens, typography, and component patterns to themes and sites.",
+        "dir": "wpds",
+        "curated": false
+      },
+      {
+        "name": "writing-guidelines",
+        "description": "Review docs/prose for Writing Guidelines compliance. Use when asked to \"review my docs\", \"check writing style\", \"audit prose\", \"review docs voice and tone\", or \"check this page against the writing handbook\".",
+        "dir": "writing-guidelines",
+        "curated": false
+      },
+      {
+        "name": "youtube-clipper",
+        "description": "YouTube clip generation and editing with automated workflows — pull source video, slice highlights, add captions, and export.",
+        "dir": "youtube-clipper",
+        "curated": false
+      },
+      {
+        "name": "od-contribute",
+        "description": "One-click contribution flow for OpenDesign (nexu-io/open-design) — even for non-coders. Pick one of four cards (ship a Skill or Design System you made with OD; translate docs; fix a typo / write a blog; report a bug), the agent validates and opens a PR (or issue) for you. Trigger words contribute to open design, ship my OD skill, ship my OD design system, translate OD docs, report an OD bug, od-contribute.",
+        "dir": "od-contribute",
+        "curated": false
+      }
+    ]
+  },
+  {
+    "id": "astryx",
+    "repo": "meta/astryx",
+    "ref": "a04378dd5aeb1db79ed529207b18e926e90ade8a",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "astryx",
+        "dir": "astryx",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "ui-ux-pro-max",
+    "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "ref": "8b1c52645dde6310ec1e2635b26ee59cd54a28c1",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "ui-ux-pro-max",
+        "dir": "ui-ux-pro-max",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "design-system",
+        "dir": "design-system",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "ui-styling",
+        "dir": "ui-styling",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "banner-design",
+        "dir": "banner-design",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "stitch",
+    "repo": "google-labs-code/stitch-skills",
+    "ref": "953d8f86cb1d19517afc93350e376b56778ee73e",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "stitch::generate-design",
+        "dir": "stitch-generate-design",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "stitch::manage-design-system",
+        "dir": "stitch-manage-design-system",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "design-md",
+        "dir": "design-md",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "enhance-prompt",
+        "dir": "enhance-prompt",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "stitch-loop",
+        "dir": "stitch-loop",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "stitch::react-components",
+        "dir": "stitch-react-components",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "dzhng-skills",
+    "repo": "dzhng/skills",
+    "ref": "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "write-spec",
+        "dir": "write-spec",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "implement-spec",
+        "dir": "implement-spec",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "close-spec",
+        "dir": "close-spec",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "review",
+        "dir": "review",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "code-review",
+        "dir": "code-review",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "refactor-change",
+        "dir": "refactor-change",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "write-docs",
+        "dir": "write-docs",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "write-tests",
+        "dir": "write-tests",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "explore-unknowns",
+        "dir": "explore-unknowns",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "screenshot-critique",
+        "dir": "screenshot-critique",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "compare-screenshots",
+        "dir": "compare-screenshots",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "kicad-happy",
+    "repo": "aklofas/kicad-happy",
+    "ref": "6b9767e19979cdef91631573753b1547efdbeab9",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "kicad",
+        "dir": "kicad",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "datasheets",
+        "dir": "datasheets",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "bom",
+        "dir": "bom",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "emc",
+        "dir": "emc",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "spice",
+        "dir": "spice",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "jlcpcb",
+        "dir": "jlcpcb",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "lcsc",
+        "dir": "lcsc",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "pcbway",
+        "dir": "pcbway",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "digikey",
+        "dir": "digikey",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "mouser",
+        "dir": "mouser",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "element14",
+        "dir": "element14",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "wokwi",
+    "repo": "wokwi/skills",
+    "ref": "9088be33feac37f19150ae8ed1c29632a5aec7b7",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "debug-esp32-firmware",
+        "dir": "debug-esp32-firmware",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "find-memory-leaks",
+        "dir": "find-memory-leaks",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "test-lvgl-ui",
+        "dir": "test-lvgl-ui",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "verify-esp-idf-build",
+        "dir": "verify-esp-idf-build",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "thesis-skills",
+    "repo": "hashimkarim/thesis-skills",
+    "ref": "03007f9e349b8c27bd0d211fe665cc9bd0e38494",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "thesis-writing",
+        "dir": "thesis-writing",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-research",
+        "dir": "thesis-research",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-literature-review",
+        "dir": "thesis-literature-review",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-citations",
+        "dir": "thesis-citations",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-latex",
+        "dir": "thesis-latex",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "thesis-presentation",
+        "dir": "thesis-presentation",
+        "description": "",
+        "curated": true
+      },
+      {
+        "name": "convert-pdfs-to-markdown",
+        "dir": "convert-pdfs-to-markdown",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "scrapling",
+    "repo": "D4Vinci/Scrapling",
+    "ref": "47eb841fe5c8873d629f9dc5b5a09dddedc0f259",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "scrapling-official",
+        "dir": "scrapling-official",
+        "description": "",
+        "curated": true
+      }
+    ]
+  }
+]

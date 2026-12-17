@@ -1,0 +1,27 @@
+{
+  "id": "open-design",
+  "repo": "nexu-io/open-design",
+  "ref": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b",
+  "state": "failed",
+  "error": "skills add -l exited 1: fake npx: can't reach github.com for nexu-io/open-design (offline as asked)",
+  "skills": [
+    {
+      "name": "design-brief",
+      "dir": "design-brief",
+      "description": "",
+      "curated": true
+    },
+    {
+      "name": "reference-design-contract",
+      "dir": "reference-design-contract",
+      "description": "",
+      "curated": true
+    },
+    {
+      "name": "pptx-html-fidelity-audit",
+      "dir": "pptx-html-fidelity-audit",
+      "description": "",
+      "curated": true
+    }
+  ]
+}

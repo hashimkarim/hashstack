@@ -1,0 +1,150 @@
+[
+  {
+    "id": "69f98f967ec2",
+    "name": "frontend-design",
+    "dir": "frontend-design",
+    "description": "Synthetic stand-in for a design-judgment skill, for tests.",
+    "bytes": 93,
+    "tokens": 23,
+    "where": {
+      "scope": "global",
+      "root": "agents",
+      "path": "~/.agents/skills/frontend-design",
+      "pathDisplay": "~/.agents/skills/frontend-design"
+    },
+    "owner": {
+      "kind": "category",
+      "category": "design",
+      "ref": "anthropic-skills:frontend-design"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      },
+      {
+        "agent": "codex",
+        "confidence": "documented"
+      },
+      {
+        "agent": "gemini",
+        "confidence": "probed"
+      },
+      {
+        "agent": "antigravity",
+        "confidence": "unconfirmed"
+      },
+      {
+        "agent": "cursor",
+        "confidence": "unconfirmed"
+      }
+    ],
+    "state": "active",
+    "duplicates": [],
+    "near": [],
+    "deleteRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "update": null
+  },
+  {
+    "id": "eb84c511a842",
+    "name": "sql-review",
+    "dir": "sql-review",
+    "description": "Review SQL migrations for locking.",
+    "bytes": 64,
+    "tokens": 16,
+    "where": {
+      "scope": "global",
+      "root": "claude",
+      "path": "~/.claude/skills/sql-review",
+      "pathDisplay": "~/.claude/skills/sql-review"
+    },
+    "owner": {
+      "kind": "yours"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      }
+    ],
+    "state": "active",
+    "duplicates": [],
+    "near": [],
+    "update": null
+  },
+  {
+    "id": "3cf0b42efa51",
+    "name": "unslop",
+    "dir": "unslop",
+    "description": "Synthetic stand-in for a screen clean-up skill, for tests.",
+    "bytes": 84,
+    "tokens": 21,
+    "where": {
+      "scope": "global",
+      "root": "agents",
+      "path": "~/.agents/skills/unslop",
+      "pathDisplay": "~/.agents/skills/unslop"
+    },
+    "owner": {
+      "kind": "category",
+      "category": "design",
+      "ref": "unslop:unslop"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      },
+      {
+        "agent": "codex",
+        "confidence": "documented"
+      },
+      {
+        "agent": "gemini",
+        "confidence": "probed"
+      },
+      {
+        "agent": "antigravity",
+        "confidence": "unconfirmed"
+      },
+      {
+        "agent": "cursor",
+        "confidence": "unconfirmed"
+      }
+    ],
+    "state": "active",
+    "duplicates": [],
+    "near": [],
+    "deleteRefused": "unslop:unslop is picked in design, so apply would install it again; park it first (that unticks it), then delete it",
+    "update": null
+  },
+  {
+    "id": "bb2c6d32eda5",
+    "name": "alpha",
+    "dir": "alpha",
+    "description": "Plugin skill alpha.",
+    "bytes": 44,
+    "tokens": 11,
+    "where": {
+      "scope": "global",
+      "root": "plugin",
+      "path": "~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha",
+      "pathDisplay": "~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha"
+    },
+    "owner": {
+      "kind": "plugin",
+      "plugin": "fixture-plugin@fixture-mkt"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented"
+      }
+    ],
+    "state": "active",
+    "duplicates": [],
+    "near": [],
+    "parkRefused": "`claude plugin list` didn't answer, so hashstack can't tell where Claude reads fixture-plugin@fixture-mkt from; parking a plugin skill needs `claude` on your PATH",
+    "update": null
+  }
+]
