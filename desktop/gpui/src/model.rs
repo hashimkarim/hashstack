@@ -25,6 +25,7 @@ pub struct Status {
     pub agents: Vec<StatusAgent>,
     pub rules: Rules,
     pub core: Core,
+    pub personal_rules: PersonalRules,
     pub skills: Vec<SkillBytes>,
     pub layers: Vec<Layer>,
     pub stack: StackView,
@@ -95,6 +96,14 @@ pub struct Core {
     pub bytes: u64,
     pub overlay_bytes: u64,
     pub overlay: String,
+}
+
+/// Your personal rules (the overlay), view-only.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PersonalRules {
+    pub path: String,
+    pub exists: bool,
+    pub bytes: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

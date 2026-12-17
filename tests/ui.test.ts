@@ -341,3 +341,37 @@ test("a preview for another body doesn't unlock an action", async () => {
   // The same body with its keys in another order is the same body.
   assert.equal((await call("/api/action", { method: "POST", body: { preset: "off", category: "academic", action: "stack-set" } })).status, 200);
 });
+
+// ---------------------------------------------------------------- /api/skills (slice 08, D37)
+const cliJson = (...args: string[]) =>
+  new Promise<unknown>((resolve, reject) => execFile(process.execPath, [CLI, ...args], (err, out, errOut) => (err ? reject(new Error(errOut || err.message)) : resolve(JSON.parse(out)))));
+function apiSkill(name: string, description: string) {
+  mkdirSync(join(HOME, ".claude", "skills", name), { recursive: true });
+  writeFileSync(join(HOME, ".claude", "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n`);
+}
+
+test("/api/skills passes only search, sort, state and scope to skills --json", async () => {
+  apiSkill("api-alpha", "Searchable alpha. ".repeat(10));
+  apiSkill("api-beta", "Searchable beta.");
+  const skills = async (query: string) => {
+    const r = await call(`/api/skills?${query}`);
+    assert.equal(r.status, 200, `${query}: ${r.body}`);
+    return JSON.parse(r.body).skills;
+  };
+  assert.deepEqual(await skills("search=searchable&sort=name&state=enabled&scope=global"), await cliJson("skills", "--json", "--search", "searchable", "--sort", "name", "--state", "enabled", "--scope", "global"));
+  // Anything else is never a flag: owner and agent are dropped, and a value that looks like a flag is a value.
+  assert.deepEqual(await skills("search=searchable&owner=plugin&agent=codex&updates=1"), await cliJson("skills", "--json", "--search", "searchable"));
+  assert.deepEqual(await skills("search=--updates"), [], "a search for the text --updates");
+  for (const bad of ["sort=size", "state=nope", "scope=/nowhere"]) assert.equal((await call(`/api/skills?${bad}`)).status, 400, bad);
+  const all = JSON.parse((await call("/api/skills")).body);
+  assert.ok(Array.isArray(all.plugins), "the old explorer still reads plugins here until W1a");
+});
+
+test("/api/skills?search= returns what skills --search returns", async () => {
+  apiSkill("api-gamma", "A description with Gamma-Ray in it.");
+  for (const text of ["gamma-ray", "API-", "nothing matches this"]) {
+    const r = await call(`/api/skills?search=${encodeURIComponent(text)}`);
+    assert.equal(r.status, 200, r.body);
+    assert.deepEqual(JSON.parse(r.body).skills, await cliJson("skills", "--json", "--search", text), text);
+  }
+});

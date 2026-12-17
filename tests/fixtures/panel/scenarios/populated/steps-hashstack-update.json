@@ -1,0 +1,18 @@
+{
+  "action": "hashstack-update",
+  "title": "Update hashstack?",
+  "steps": [
+    {
+      "kind": "run",
+      "text": "Pull the newest hashstack into its checkout (git pull --ff-only)",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [
+    "the steps after the pull are planned by the hashstack you have now; a newer one may plan more"
+  ],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

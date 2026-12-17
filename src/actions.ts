@@ -93,6 +93,7 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
   "skill-remove": command(id(["remove"]), { destructive: true }),
   "skill-restore": command((b) => (named(b.backup, SKILL_BACKUP_ID) ? ["restore", b.backup] : { error: "unknown backup" }), { destructive: true }),
   "skill-update": command(id(["skill", "update"])),
+  "skill-update-all": command(() => ["skill", "update", "--all"]),
   "stack-manage": command(id(["stack", "manage"])),
   "plugin-update": command((b) => (named(b.id, PLUGIN) ? ["plugin", "update", b.id] : { error: "unknown plugin" })),
   "rules-refresh": command(() => ["rules", "refresh"]),
@@ -104,8 +105,10 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
   "profile-save": command(profile("save"), { yes: false }),
   "profile-new": command((b) => { const t = profile("new")(b); return Array.isArray(t) && b.empty === true ? [...t, "--empty"] : t; }, { yes: false }),
   "profile-remove": command(profile("remove"), { yes: false, destructive: true }),
-  // The one action that takes a path: its shape here, the rest by checkProjectDir in the CLI.
+  // A project folder: its shape here, the rest by checkProjectDir in the CLI.
   "projects-add": command((b) => (folder(b.dir) ? ["projects", "add", b.dir] : { error: "a project folder is an absolute path" })),
+  // Matched against the listed folders by the CLI, which refuses one that isn't listed.
+  "projects-remove": command((b) => (folder(b.dir) ? ["projects", "remove", b.dir] : { error: "a project folder is an absolute path" })),
   // The project path reaches the skills CLI only as its working directory.
   try: command((b) => {
     if (!category(b)) return { error: "unknown category" };
@@ -122,6 +125,7 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
     return typeof b.name === "string" && installable.includes(b.name) ? ["agents", "install", b.name] : { error: "unknown agent" };
   }),
   "setup-done": command(() => ["init", "--done"], { yes: false }),
+  "hashstack-update": command(() => ["update"]),
   // A batch of intents on stdin: its shape here (changesOf), what each means by the CLI's `intend`, whose refusal is the preview's answer.
   "changes-apply": command((b) => {
     const { error } = batchOf(b);

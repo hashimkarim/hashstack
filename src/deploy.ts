@@ -6,6 +6,7 @@
  * read the targets on demand instead of paying for them in every session.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import type { DeployShown } from "./contract.ts";
 import { parseJson } from "./store.ts";
 
 export type Profile = {
@@ -116,7 +117,7 @@ export function parse(args: string[]): Parsed {
 
 const USAGE = `usage:
   hashstack deploy list
-  hashstack deploy show <name>
+  hashstack deploy show <name> [--json]
   hashstack deploy add <name> [--kind K] [--host H] [--user U] [--port N]
                               [--url URL] [--notes TEXT] [--secret NAME=REF]...
                               [--replace]   (replace the profile instead of merging)
@@ -126,8 +127,8 @@ Profiles live in ~/.config/hashstack/deploy/ (mode 600). Secrets are stored
 only as references (env:, gh:, keychain:, file:), never as values.`;
 
 /** Returns an exit code. `dir`, `path`, `doc` are injected so tests can use a temp HOME. */
-/** `dryRun`: check add and remove as they would run, and write nothing. */
-export function cmdDeploy(args: string[], dir: string, path: string, doc: string, opts: { dryRun?: boolean } = {}): number {
+/** `dryRun`: check add and remove as they would run, and write nothing. `json`: show prints one DeployShown. */
+export function cmdDeploy(args: string[], dir: string, path: string, doc: string, opts: { dryRun?: boolean; json?: boolean } = {}): number {
   let parsed: Parsed;
   try {
     parsed = parse(args);
@@ -152,7 +153,8 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
       console.error(name ? `no profile: ${name}` : USAGE);
       return 1;
     }
-    console.log(render({ [name]: profiles[name] }).split("\n").slice(6).join("\n").trimEnd());
+    const text = render({ [name]: profiles[name] }).split("\n").slice(6).join("\n").trimEnd();
+    console.log(opts.json ? JSON.stringify({ name, text } satisfies DeployShown, null, 2) : text);
     return 0;
   }
   if (sub === "remove") {

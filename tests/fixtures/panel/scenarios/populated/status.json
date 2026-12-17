@@ -89,6 +89,11 @@
     "overlayBytes": 128,
     "overlay": "~/.config/hashstack/overlay/AGENTS.md"
   },
+  "personalRules": {
+    "path": "~/.config/hashstack/overlay/AGENTS.md",
+    "exists": true,
+    "bytes": 128
+  },
   "skills": [
     {
       "name": "android-agent-lab-projects",

@@ -1,12 +1,12 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join, dirname } from "node:path";
 import { test } from "node:test";
 import { parseConnectors } from "../src/manifest.ts";
 import { loadConnectors, loadManifest } from "../src/stack-files.ts";
-import { CLI, ROOT, isolatedEnv, tempHome } from "./helpers.ts";
+import { CLI, ROOT, isolatedEnv, snapshot, tempHome } from "./helpers.ts";
 
 // Every child runs under a temp HOME with the XDG and agent-home variables
 // cleared, so no test can read or write the real profile.
@@ -525,4 +525,158 @@ test("skills --state reenabled filters", () => {
   writeFileSync(join(folder, "SKILL.md"), text);
   assert.deepEqual(byState(home, "reenabled"), ["agents:reenabled"]);
   assert.deepEqual(byState(home, "disabled"), []);
+});
+
+// ---------------------------------------------------------------- slice 08: the CLI gap commands
+const skillAt = (dir: string, name: string, description: string, body = "") => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n${body}`);
+};
+const jsonOf = (r: ReturnType<typeof bareRun>) => {
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  return JSON.parse(r.stdout);
+};
+/** A HOME with Claude's skills folder and a listed project folder holding one skill of its own. */
+function withProject() {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "hs-")));
+  skillAt(join(home, ".claude", "skills", "release-notes"), "release-notes", "Draft notes from merged pull requests.");
+  skillAt(join(home, ".claude", "skills", "sql-review"), "sql-review", "Review SQL migrations for locking. ".repeat(20));
+  const project = join(home, "work", "demo");
+  skillAt(join(project, ".claude", "skills", "demo-notes"), "demo-notes", "Notes for the demo project only.");
+  assert.equal(bareRun(home, ["projects", "add", project, "--yes"]).status, 0);
+  return { home, project };
+}
+const names = (rows: { name: string }[]) => rows.map((r) => r.name);
+
+test("projects remove forgets the folder and its preview changes nothing", () => {
+  const { home, project } = withProject();
+  assert.deepEqual(jsonOf(bareRun(home, ["projects", "--json"])), [{ path: project, pathDisplay: "~/work/demo" }]);
+  const before = snapshot(home);
+  const preview = jsonOf(bareRun(home, ["projects", "remove", project, "--dry-run", "--json"]));
+  assert.equal(snapshot(home), before);
+  assert.equal(preview.action, "projects-remove");
+  assert.deepEqual(preview.steps, [{ kind: "write", text: "Stop listing the skills in ~/work/demo; the folder and its skills stay as they are", destructive: false }]);
+  assert.equal(bareRun(home, ["projects", "remove", project, "--yes"]).status, 0);
+  assert.deepEqual(jsonOf(bareRun(home, ["projects", "--json"])), []);
+  assert.ok(existsSync(join(project, ".claude", "skills", "demo-notes", "SKILL.md")), "the folder and its skills stay");
+  assert.ok(!names(jsonOf(bareRun(home, ["skills", "--json"]))).includes("demo-notes"), "no longer listed");
+  const again = bareRun(home, ["projects", "remove", project, "--yes"]);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /isn't a listed project folder/);
+});
+
+test("projects remove refuses a folder a disabled key names", () => {
+  const { home, project } = withProject();
+  const row = (jsonOf(bareRun(home, ["skills", "--json"])) as { id: string; name: string }[]).find((r) => r.name === "demo-notes")!;
+  assert.equal(bareRun(home, ["disable", row.id, "--yes"]).status, 0);
+  const before = snapshot(home);
+  for (const args of [["--dry-run", "--json"], ["--yes"]]) {
+    const r = bareRun(home, ["projects", "remove", project, ...args]);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, new RegExp(`still has skills disabled by hand: ${project.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} claude:demo-notes`));
+  }
+  assert.equal(snapshot(home), before, "nothing written");
+});
+
+test("profile show prints what a profile holds", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(home, ".claude"));
+  writeFileSync(join(home, ".claude", "CLAUDE.md"), "mine\n");
+  mkdirSync(join(home, ".config", "hashstack"), { recursive: true });
+  writeFileSync(join(home, ".config", "hashstack", "config.json"), JSON.stringify({ version: 3, categories: { coding: { ownMix: ["dzhng-skills:review"] }, design: "off" }, connected: ["themespace"], disabled: [{ root: "claude", name: "old-notes" }], plugins: {}, projects: [] }));
+  assert.equal(bareRun(home, ["profile", "save", "work"]).status, 0);
+  const before = snapshot(home);
+  const shown = jsonOf(bareRun(home, ["profile", "show", "work", "--json"]));
+  assert.deepEqual(shown, {
+    name: "work", active: true, example: false,
+    ruleFiles: [{ agent: "claude", path: "~/.claude/CLAUDE.md" }],
+    stack: { connected: ["themespace"], categories: { coding: { ownMix: ["dzhng-skills:review"] }, design: "off" }, disabled: [{ key: { root: "claude", name: "old-notes" }, label: "claude:old-notes" }], plugins: {} },
+  });
+  const text = bareRun(home, ["profile", "show", "work"]).stdout;
+  assert.match(text, /^work \(active\)\n {2}rule files {2}~\/\.claude\/CLAUDE\.md\n/);
+  assert.match(text, /coding {5}your own mix: dzhng-skills:review/);
+  assert.match(text, /connected {3}themespace\n {2}disabled {4}claude:old-notes/);
+  const example = jsonOf(bareRun(home, ["profile", "show", "minimal", "--json"]));
+  assert.equal(example.example, true, "a shipped example not created yet");
+  assert.equal(snapshot(home), before, "showing creates nothing");
+  assert.equal(bareRun(home, ["profile", "show", "nope"]).status, 1);
+});
+
+test("backup list --json lists every backup", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  mkdirSync(join(home, ".claude"));
+  writeFileSync(join(home, ".claude", "CLAUDE.md"), "mine\n");
+  assert.deepEqual(jsonOf(bareRun(home, ["backup", "list", "--json"])), []);
+  assert.equal(bareRun(home, ["backup"]).status, 0);
+  mkdirSync(join(home, ".codex"));
+  writeFileSync(join(home, ".codex", "AGENTS.md"), "codex\n");
+  assert.equal(bareRun(home, ["backup"]).status, 0);
+  const list = jsonOf(bareRun(home, ["backup", "list", "--json"])) as { id: string; created: string; files: string[] }[];
+  assert.deepEqual(list.map((b) => b.files), [[".claude/CLAUDE.md"], [".claude/CLAUDE.md", ".codex/AGENTS.md"]], "oldest first");
+  assert.deepEqual(list.map((b) => b.id), bareRun(home, ["backup", "list"]).stdout.trim().split("\n").map((l) => l.trim().split(/\s+/)[0]));
+  for (const b of list) assert.ok(!Number.isNaN(Date.parse(b.created)), b.created);
+});
+
+test("skills --search matches names and descriptions", () => {
+  const { home } = withProject();
+  const search = (text: string) => names(jsonOf(bareRun(home, ["skills", "--json", "--search", text]))).sort();
+  assert.deepEqual(search("RELEASE"), ["release-notes"], "a name, any case");
+  assert.deepEqual(search("migrations for"), ["sql-review"], "a description");
+  assert.deepEqual(search("notes"), ["demo-notes", "release-notes"]);
+  assert.deepEqual(search("--updates"), [], "a value is never read as a flag");
+});
+
+test("skills --sort tokens orders by tokens", () => {
+  const { home } = withProject();
+  const rows = jsonOf(bareRun(home, ["skills", "--json", "--sort", "tokens"])) as { name: string; tokens: number }[];
+  assert.equal(rows[0].name, "sql-review");
+  assert.deepEqual(rows.map((r) => r.tokens), [...rows.map((r) => r.tokens)].sort((a, b) => b - a), "largest first");
+  assert.deepEqual(names(jsonOf(bareRun(home, ["skills", "--json", "--sort", "name"]))), ["demo-notes", "release-notes", "sql-review"]);
+  assert.equal(bareRun(home, ["skills", "--sort", "size"]).status, 1);
+});
+
+test("skills --scope filters by folder", () => {
+  const { home, project } = withProject();
+  assert.deepEqual(names(jsonOf(bareRun(home, ["skills", "--json", "--scope", project]))), ["demo-notes"]);
+  assert.deepEqual(names(jsonOf(bareRun(home, ["skills", "--json", "--scope", "global", "--sort", "name"]))), ["release-notes", "sql-review"]);
+  const other = bareRun(home, ["skills", "--json", "--scope", join(home, "work")]);
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /isn't a listed project folder/);
+});
+
+test("deploy show --json returns the rendered target", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  assert.equal(bareRun(home, ["deploy", "add", "web", "--kind", "vps", "--host", "example.com", "--user", "deploy", "--secret", "SSH_KEY=file:~/.ssh/id_ed25519"]).status, 0);
+  const shown = jsonOf(bareRun(home, ["deploy", "show", "web", "--json"]));
+  assert.deepEqual(shown, { name: "web", text: "## web\n\n- kind: vps\n- ssh: deploy@example.com\n- secret SSH_KEY: file:~/.ssh/id_ed25519" });
+  assert.equal(shown.text, bareRun(home, ["deploy", "show", "web"]).stdout.trimEnd(), "the same text as deploy show prints");
+  assert.ok(readFileSync(join(home, ".config", "hashstack", "deploy", "DEPLOY.md"), "utf8").includes(shown.text), "as agents read it");
+  assert.equal(bareRun(home, ["deploy", "show", "nope", "--json"]).status, 1);
+});
+
+test("rules show personal prints the file as text", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  const missing = jsonOf(bareRun(home, ["rules", "show", "personal", "--json"]));
+  assert.deepEqual(missing, { which: "personal", path: join(home, ".config", "hashstack", "overlay", "AGENTS.md"), exists: false, text: "", bytes: 0 });
+  const text = "- Use <b>tabs</b>. Café.\n";
+  mkdirSync(join(home, ".config", "hashstack", "overlay"), { recursive: true });
+  writeFileSync(missing.path, text);
+  const before = snapshot(home);
+  assert.deepEqual(jsonOf(bareRun(home, ["rules", "show", "personal", "--json"])), { ...missing, exists: true, text, bytes: Buffer.byteLength(text) });
+  assert.equal(bareRun(home, ["rules", "show", "personal"]).stdout, text, "as it is, never rendered");
+  const core = jsonOf(bareRun(home, ["rules", "show", "core", "--json"]));
+  assert.equal(core.text, readFileSync(join(ROOT, "core", "AGENTS.md"), "utf8"), "a clone's agents import its core in place");
+  assert.equal(snapshot(home), before, "read-only");
+  const status = jsonOf(bareRun(home, ["status", "--json"]));
+  assert.deepEqual(status.personalRules, { path: missing.path, exists: true, bytes: Buffer.byteLength(text) });
+});
+
+test("rules show refuses any other name", () => {
+  const home = mkdtempSync(join(tmpdir(), "hs-"));
+  for (const which of [[], ["other"], ["../../etc/passwd"], ["--json"]]) {
+    const r = bareRun(home, ["rules", "show", ...which]);
+    assert.equal(r.status, 1, which.join(" "));
+    assert.match(r.stderr, /usage: hashstack rules show core\|personal/);
+    assert.equal(r.stdout, "");
+  }
 });

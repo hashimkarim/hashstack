@@ -6,7 +6,7 @@
  * page shows its output. An action runs only after its dry run (POST
  * /api/preview) succeeded for the same body in this session, so every write
  * shows its steps first (src/actions.ts lists the actions). State comes only from `hashstack status --json`,
- * `agents --json`, `skills --json`, `plugin list --json` and
+ * `agents --json`, `skills --json` (with its search, sort, state and scope flags), `plugin list --json` and
  * `skills show <id> --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
@@ -92,6 +92,9 @@ const canonical = (v: unknown): string =>
 /** What a preview record holds: a hash of the whole body (the action is in it), never the body itself, which may hold a pasted value. */
 const bodyHash = (body: Record<string, unknown>) => createHash("sha256").update(canonical(body)).digest("hex");
 
+/** The `skills --json` flags `/api/skills` passes through (D37). */
+const SKILL_FILTERS = ["search", "sort", "state", "scope"] as const;
+
 export type UiOptions = { port?: number; open?: boolean; quiet?: boolean };
 
 export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; url: string; token: string; port: number }> {
@@ -146,7 +149,11 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, path === "/api/upstream" ? "couldn't list that source\n" : "couldn't compare those presets\n");
       }
       if (req.method === "GET" && path === "/api/skills") {
-        const [skills, plugins] = await Promise.all([runCli(["skills", "--json"]), runCli(["plugin", "list", "--json"])]);
+        // Only these four reach the CLI, as its own flags (it reads each value as a value, never as a flag); the CLI does every match and sort.
+        const q = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
+        const filters = SKILL_FILTERS.flatMap((f) => (q.get(f) ? [`--${f}`, q.get(f)!] : []));
+        const [skills, plugins] = await Promise.all([runCli(["skills", "--json", ...filters]), runCli(["plugin", "list", "--json"])]);
+        if (skills.code !== 0 && filters.length) return send(res, 400, "unknown filter value\n");
         if (skills.code !== 0 || plugins.code !== 0) return send(res, 500, "couldn't list skills\n");
         return send(res, 200, JSON.stringify({ skills: JSON.parse(skills.stdout), plugins: JSON.parse(plugins.stdout) }), "application/json");
       }

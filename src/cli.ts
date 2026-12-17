@@ -5,11 +5,12 @@
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
  * Commands: init, status, skills, skill update, stack, sources, compare, try,
  * connector, deploy, health, update, rules, secrets, disable, enable, remove,
- * restore, plugin, projects. Words: specs/panel/words.md.
- * Nothing is changed without confirmation; status, skills, compare and health are read-only.
+ * restore, plugin, projects, profile, backup. Words: specs/panel/words.md.
+ * Nothing is changed without confirmation; status, skills, compare, health,
+ * profile show, rules show and update --check are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -18,19 +19,20 @@ import { catalog, type AgentSpec } from "./agents.ts";
 import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
-import type { ActionId, AgentName, DisableKey, Intent, PluginListed, RulesState, SkillRow, SkillText, State, Step, Steps } from "./contract.ts";
+import type { ActionId, AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesState, RulesText, SkillRow, SkillText, State, Step, Steps, UpdateCheck } from "./contract.ts";
 import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
 import { COMMIT, offerOf, refOf, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
 import { configDir } from "./store.ts";
 import { checkProjectDir, load as loadStack, save as saveStack, type StackConfig } from "./stack-config.ts";
-import { planInto, recordKey } from "./plan.ts";
+import { keyLabel, planInto, recordKey } from "./plan.ts";
 import { say, step, stepsOf, stepText, toSteps } from "./steps.ts";
 import { adapters, apply } from "./apply.ts";
-import { managed, managedIn, record } from "./install-record.ts";
+import { managed, managedIn, record, type InstalledSkill } from "./install-record.ts";
 import { checkPick, compareState, removeRefusal, listedRow, manualChanges, ownersRecord, disableRefusal, pinsOf, planOf, readState, sourceListings, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
 import { spawnRunner } from "./run.ts";
+import { checkForUpdate } from "./update-check.ts";
 import { installed as installedPlugins, update as updatePlugin } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
 import { disable, DISABLED_ID, disabledStore, enable, listSkillBackups, NOT_DISABLABLE, parseAddress, pluginDisableRefusal, readDisabledStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups } from "./disable.ts";
@@ -259,6 +261,21 @@ async function setUpRules(assumeYes: boolean, all = false, freshBackup = false) 
   if (plan.cursor) console.log(`note    ${CURSOR_NOTE}`);
 }
 
+/** `rules show core|personal`: hashstack's rules as agents import them, or Your personal rules, as plain text (read-only). */
+function cmdRulesShow(which: string | undefined, json: boolean) {
+  if (which !== "core" && which !== "personal") {
+    console.error("usage: hashstack rules show core|personal [--json]");
+    process.exitCode = 1;
+    return;
+  }
+  const path = which === "core" ? CORE : OVERLAY_RULES;
+  const text = existsSync(path) ? read(path) : "";
+  const shown: RulesText = { which, path, exists: existsSync(path), text, bytes: Buffer.byteLength(text) };
+  if (json) return console.log(JSON.stringify(shown, null, 2));
+  if (!shown.exists) return console.log(`${path} doesn't exist yet${which === "personal" ? "; write your own rules there and run hashstack rules refresh" : "; hashstack rules refresh copies it there"}`);
+  process.stdout.write(text);
+}
+
 /** `rules refresh` (`all` false) and `rules setup [--backup]`. */
 async function cmdRules(action: "rules-refresh" | "rules-setup", all: boolean, freshBackup: boolean, mode: Mode) {
   const plan = rulePlan(all);
@@ -330,6 +347,7 @@ function state(): State {
       backups: backups(BACKUP_DIR).map((b) => ({ id: b.id, files: b.present.length })),
     },
     core: { ...core, overlay: OVERLAY_RULES },
+    personalRules: { path: OVERLAY_RULES, exists: existsSync(OVERLAY_RULES), bytes: Buffer.byteLength(overlayNow() ?? "") },
     skills: bill.map(({ name, bytes }) => ({ name, bytes })),
     layers: layers(p, bill, core),
     stack: stackState(p),
@@ -383,28 +401,47 @@ function cmdStatus() {
 const OWNERS: SkillRow["owner"]["kind"][] = ["category", "connector", "plugin", "notChosen", "yours"];
 const STATES = Object.keys(WORDS.state) as SkillRow["state"][];
 
+const SORTS = ["tokens", "name"] as const;
+const SKILLS_USAGE = `usage: hashstack skills [--json] [--search <text>] [--sort ${SORTS.join("|")}] [--scope global|<project folder>] [--agent ${Object.keys(READERS).join("|")}] [--owner ${OWNERS.join("|")}] [--state ${STATES.join("|")}] [--duplicates] [--updates]`;
+
 /** Every skill any agent can see, in HOME and the configured project folders (read-only). */
 function cmdSkills(rest: string[]) {
   if (rest[0] === "show") return cmdSkillShow(rest[1], rest.includes("--json"));
-  const flag = (f: string) => { const i = rest.indexOf(f); return i < 0 ? undefined : rest[i + 1] ?? ""; };
-  const agent = flag("--agent");
-  const owner = flag("--owner");
-  const state = flag("--state");
-  const valued = new Set(["--agent", "--owner", "--state"].flatMap((f) => (rest.includes(f) ? [rest.indexOf(f) + 1] : [])));
-  const unknown = rest.some((a, i) => a.startsWith("-") && !valued.has(i) && !["--json", "--duplicates", "--updates", "--agent", "--owner", "--state"].includes(a));
-  if (unknown || (agent !== undefined && !(agent in READERS)) || (owner !== undefined && !OWNERS.includes(owner as SkillRow["owner"]["kind"])) || (state !== undefined && !STATES.includes(state as SkillRow["state"]))) {
-    console.error(`usage: hashstack skills [--json] [--agent ${Object.keys(READERS).join("|")}] [--owner ${OWNERS.join("|")}] [--state ${STATES.join("|")}] [--duplicates] [--updates]`);
+  // Each valued flag takes the next argument as its value, never as a flag of its own.
+  const values: Record<string, string> = {};
+  const switches = new Set<string>();
+  let bad = false;
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (["--search", "--sort", "--scope", "--agent", "--owner", "--state"].includes(a) && i + 1 < rest.length) values[a] = rest[++i];
+    else if (["--json", "--duplicates", "--updates"].includes(a)) switches.add(a);
+    else if (a.startsWith("-")) bad = true;
+  }
+  const { "--agent": agent, "--owner": owner, "--state": state, "--search": search, "--sort": sort, "--scope": scopeArg } = values;
+  let scope: string | undefined;
+  if (scopeArg !== undefined && scopeArg !== "global") {
+    const real = existsSync(scopeArg) ? realpathSync(scopeArg) : scopeArg;
+    scope = stackRead().projects.dirs.find((d) => d === real);
+    if (!scope) bad = true;
+  } else scope = scopeArg;
+  if (bad || (agent !== undefined && !(agent in READERS)) || (owner !== undefined && !OWNERS.includes(owner as SkillRow["owner"]["kind"])) || (state !== undefined && !STATES.includes(state as SkillRow["state"])) || (sort !== undefined && !SORTS.includes(sort as (typeof SORTS)[number]))) {
+    console.error(scope === undefined && scopeArg !== undefined ? `${scopeArg} isn't a listed project folder (hashstack projects lists them)\n${SKILLS_USAGE}` : SKILLS_USAGE);
     process.exitCode = 1;
     return;
   }
+  const needle = search?.toLowerCase();
   const records = claudePlugins.installed();
   const rows = skillRows(claudePlugins).filter((r) =>
     (agent === undefined || r.readers.some((x) => x.agent === (agent as AgentName))) &&
     (owner === undefined || r.owner.kind === owner) &&
     (state === undefined || r.state === state) &&
-    (!rest.includes("--duplicates") || r.installedTwice.length > 0 || r.similar.length > 0) &&
-    (!rest.includes("--updates") || r.updateAvailable !== undefined));
-  if (rest.includes("--json")) return console.log(JSON.stringify(rows.map((r) => listedRow(HOME, r, records)), null, 2));
+    (scope === undefined || (scope === "global" ? r.where.scope === "global" : r.where.scope !== "global" && r.where.scope.project === scope)) &&
+    (needle === undefined || r.name.toLowerCase().includes(needle) || r.description.toLowerCase().includes(needle)) &&
+    (!switches.has("--duplicates") || r.installedTwice.length > 0 || r.similar.length > 0) &&
+    (!switches.has("--updates") || r.updateAvailable !== undefined));
+  if (sort === "tokens") rows.sort((a, b) => b.tokens - a.tokens);
+  else if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name));
+  if (switches.has("--json")) return console.log(JSON.stringify(rows.map((r) => listedRow(HOME, r, records)), null, 2));
   if (!rows.length) return console.log("no skills found");
   for (const r of rows) {
     const version = r.owner.kind === "plugin" ? records.find((p) => p.id === (r.owner as { plugin: string }).plugin)?.version : undefined;
@@ -526,19 +563,51 @@ function cmdHealth() {
   for (const r of tokenBill(skillRows())) console.log(`  ${String(r.bytes).padStart(6)}  ${r.name}`);
 }
 
-async function cmdUpdate(assumeYes: boolean) {
+/**
+ * `update`: pull hashstack (a clone), refresh the rules, make the disk match
+ * your choices, then count skill updates. `--check` only asks whether a newer
+ * hashstack exists; `--dry-run` previews the steps.
+ */
+async function cmdUpdate(rest: string[], mode: Mode) {
+  if (rest.includes("--check")) return updateCheck(rest.includes("--json"));
+  if (dryRun(updateSteps(), mode)) return;
+  const assumeYes = mode.assumeYes;
   if (existsSync(join(ROOT, ".git")) && (await confirm(`git pull hashstack at ${ROOT}?`, assumeYes))) {
     spawnSync("git", ["-C", ROOT, "pull", "--ff-only"], { stdio: "inherit" });
   }
   await setUpRules(assumeYes); // refresh embedded core and personal-rules blocks
   // Installs stay at the manifest's pinned refs: versions move only when the
   // curated manifest moves, never by an unpinned `skills update`.
-  const cfg = loadStack(HOME);
-  if (Object.values(cfg.categories).some((c) => c !== "off") || cfg.connected.length) await cmdStack(["apply"], assumeYes);
+  if (choosesAnything(loadStack(HOME))) await cmdStack(["apply"], assumeYes);
   // A count only: a skill moves to a new pin when you ask (hashstack skill update <id>).
   const updates = skillRows().filter((r) => r.updateAvailable).length;
-  if (updates) console.log(`${updates} skill${updates === 1 ? " has an update" : "s have updates"} available: hashstack skills --updates lists them, hashstack skill update <id> updates one`);
+  if (updates) console.log(`${updates} skill${updates === 1 ? " has an update" : "s have updates"} available: hashstack skills --updates lists them, hashstack skill update <id> updates one, hashstack skill update --all updates every one`);
   console.log("personal rules untouched:", OVERLAY);
+}
+
+const choosesAnything = (cfg: StackConfig) => Object.values(cfg.categories).some((c) => c !== "off") || cfg.connected.length > 0;
+
+/** `update`'s steps as this hashstack plans them: the pull (a clone only), the rule files, then the stack plan. */
+function updateSteps(): Steps {
+  const pull = existsSync(join(ROOT, ".git")) ? [say.hashstackPull()] : [];
+  const rules = rulePlan(false);
+  const cfg = loadStack(HOME);
+  const p = choosesAnything(cfg) ? stackPlan(cfg, { plugins: claudePlugins }) : { ops: [], warnings: [], notices: [] };
+  const s = toSteps("hashstack-update", p, [...pull, ...ruleSteps(rules, false)]);
+  const later = pull.length ? ["the steps after the pull are planned by the hashstack you have now; a newer one may plan more"] : [];
+  return { ...s, notices: [...ruleNotices(rules), ...later, ...s.notices] };
+}
+
+/** `update --check`: whether a newer hashstack exists, through git or npm; nothing is written. */
+function updateCheck(json: boolean) {
+  const c: UpdateCheck = checkForUpdate(ROOT, spawnRunner);
+  if (json) return console.log(JSON.stringify(c, null, 2));
+  const short = (v: string) => (c.install === "clone" ? v.slice(0, 12) : v);
+  if (c.latest === null) {
+    console.error(`couldn't check for a newer hashstack: ${c.why}`);
+    process.exitCode = 1;
+  } else if (c.newer) console.log(`a newer hashstack is available: ${short(c.latest)} (you have ${short(c.have)}); hashstack update installs it`);
+  else console.log(`hashstack is up to date (${short(c.have)})`);
 }
 
 function cmdSecrets() {
@@ -686,18 +755,13 @@ async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: st
  */
 async function cmdSkillUpdate(id: string | undefined, mode: Mode) {
   try {
-    if (!id) throw new Error("usage: hashstack skill update <id>   (an id from hashstack skills)");
+    if (!id) throw new Error("usage: hashstack skill update <id> | --all   (an id from hashstack skills)");
     const row = rowOf(id);
     if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
     if (row.owner.kind === "plugin") return await updatePluginOf(row.owner.plugin, mode, "skill-update");
     if (row.where.scope !== "global") throw new Error(`${row.name} is in a project folder; hashstack updates only global skills, and a project install (Try) stays at the commit it was tried at`);
-    // A disabled folder's own record names its skill; two picks that share the folder are both recorded.
-    // Only a global one: the install record's managed set is global, and a project's disabled entry names a project record.
-    const slot = row.state === "disabled" ? readDisabledStore(HOME).disabled.find((m) => m.disabledId === row.id) : undefined;
-    const disabledRef = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
-    if (disabledRef && managed(HOME)[disabledRef]?.scope === "global") return await updateManaged(row, disabledRef, mode);
-    const hit = row.where.root === CLI_ROOT && !row.where.link ? Object.entries(ownersRecord(PLACE)).find(([, s]) => s.dir === row.dir && sameScope(s.scope, row.where.scope)) : undefined;
-    if (hit) return await updateManaged(row, hit[0], mode);
+    const ref = managedRefOf(row);
+    if (ref) return await updateManaged(pinUpdate(row, ref), mode);
     if (row.state === "disabled") throw new Error(`${row.name} is disabled; enable it to update it`);
     if (!row.tracked) throw new Error(`${row.name}: upstream unknown. No skills lockfile entry names where it came from, so there's nothing to update it from`);
     const name = findLockEntry(lockOf(HOME, "global", process.env), row.dir)?.name;
@@ -717,44 +781,123 @@ async function cmdSkillUpdate(id: string | undefined, mode: Mode) {
   }
 }
 
-/** A skill hashstack installed, to its source's pin now. A failed install leaves the record at the old commit, so it still shows an update available. */
-async function updateManaged(row: SkillRow, ref: SkillRef, mode: Mode) {
+/**
+ * The install record's name for a global skill hashstack installed, or
+ * undefined. A disabled folder's own record names its skill; two picks that
+ * share the folder are both recorded. Only a global one: the install
+ * record's managed set is global, and a project's disabled entry names a
+ * project record.
+ */
+function managedRefOf(row: SkillRow): SkillRef | undefined {
+  const slot = row.state === "disabled" ? readDisabledStore(HOME).disabled.find((m) => m.disabledId === row.id) : undefined;
+  const disabledRef = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
+  if (disabledRef && managed(HOME)[disabledRef]?.scope === "global") return disabledRef;
+  const hit = row.where.root === CLI_ROOT && !row.where.link ? Object.entries(ownersRecord(PLACE)).find(([, s]) => s.dir === row.dir && sameScope(s.scope, row.where.scope)) : undefined;
+  return hit?.[0];
+}
+
+/** A skill hashstack installed and its source's pin now. */
+type PinUpdate = { row: SkillRow; ref: SkillRef; was: InstalledSkill; offer: { repo: string; pin: string; name: string }; atPin: boolean };
+function pinUpdate(row: SkillRow, ref: SkillRef): PinUpdate {
   const offer = pinsOf(stackRead(), [ref])[ref];
   if (!offer) throw new Error(`${ref}'s source isn't in the manifest any more, so there's no pin to update it to`);
   const was = managed(HOME)[ref];
-  const atPin = was.ref === offer.pin && was.repo === offer.repo;
-  const disabled = row.state === "disabled";
-  const preview = atPin
-    ? stepsOf("skill-update", [], { notices: [`${ref} is at its tested version (${offer.pin.slice(0, 12)})`] })
-    : stepsOf("skill-update", [say.skillUpdate(ref, was.ref, offer.pin, disabled)]);
-  if (dryRun(preview, mode)) return;
-  if (atPin) return console.log(`ok      ${ref} is at its pin (${offer.pin.slice(0, 12)})`);
-  const prompt = `Update ${ref} from ${was.ref.slice(0, 12)} to the manifest's pin ${offer.pin.slice(0, 12)}? Its folder is replaced, so edits you made to it are lost.${disabled ? " It's disabled: the disabled copy is updated and stays disabled." : ""}`;
-  if (!(await confirm(prompt, mode.assumeYes))) return;
-  const release = acquireLock(HOME, `skill update ${row.id}`);
+  return { row, ref, was, offer, atPin: was.ref === offer.pin && was.repo === offer.repo };
+}
+const pinStep = (u: PinUpdate) => say.skillUpdate(u.ref, u.was.ref, u.offer.pin, u.row.state === "disabled");
+
+/**
+ * Under the writer lock: a skill to its source's pin. A disabled one is
+ * enabled, installed and disabled again. A failed install leaves the record
+ * at the old commit, so it still shows an update available.
+ */
+function installAtPin(u: PinUpdate) {
+  const disabled = u.row.state === "disabled";
+  if (disabled) enable(HOME, u.row.id, process.env, { plugins: claudePlugins });
+  let failed: unknown;
   try {
-    if (disabled) enable(HOME, row.id, process.env, { plugins: claudePlugins });
-    let failed: unknown;
+    const [landed] = install(HOME, { repo: u.offer.repo, ref: u.offer.pin, names: [u.offer.name], scope: u.was.scope }, spawnRunner, process.env, { stream: true });
+    record(HOME, u.ref, { ...u.was, repo: u.offer.repo, ref: u.offer.pin, dir: landed.dir, installedAt: new Date().toISOString() });
+  } catch (e) {
+    failed = e;
+  }
+  // Updated or not, a disabled skill stays disabled. A failed install's error is the one reported.
+  if (disabled) {
     try {
-      const [landed] = install(HOME, { repo: offer.repo, ref: offer.pin, names: [offer.name], scope: was.scope }, spawnRunner, process.env, { stream: true });
-      record(HOME, ref, { ...was, repo: offer.repo, ref: offer.pin, dir: landed.dir, installedAt: new Date().toISOString() });
+      disable(HOME, recordKey(managed(HOME)[u.ref]), process.env, { plugins: claudePlugins });
     } catch (e) {
-      failed = e;
+      if (!failed) throw e;
+      console.error(`and disabling it again failed: ${(e as Error).message}`);
     }
-    // Updated or not, a disabled skill stays disabled. A failed install's error is the one reported.
-    if (disabled) {
-      try {
-        disable(HOME, recordKey(managed(HOME)[ref]), process.env, { plugins: claudePlugins });
-      } catch (e) {
-        if (!failed) throw e;
-        console.error(`and disabling it again failed: ${(e as Error).message}`);
-      }
-    }
-    if (failed) throw failed;
+  }
+  if (failed) throw failed;
+  console.log(`updated ${u.ref} to ${u.offer.pin.slice(0, 12)}${disabled ? "; it stays disabled" : ""}`);
+}
+
+/** A skill hashstack installed, to its source's pin now. */
+async function updateManaged(u: PinUpdate, mode: Mode) {
+  const preview = u.atPin
+    ? stepsOf("skill-update", [], { notices: [`${u.ref} is at its tested version (${u.offer.pin.slice(0, 12)})`] })
+    : stepsOf("skill-update", [pinStep(u)]);
+  if (dryRun(preview, mode)) return;
+  if (u.atPin) return console.log(`ok      ${u.ref} is at its pin (${u.offer.pin.slice(0, 12)})`);
+  const prompt = `Update ${u.ref} from ${u.was.ref.slice(0, 12)} to the manifest's pin ${u.offer.pin.slice(0, 12)}? Its folder is replaced, so edits you made to it are lost.${u.row.state === "disabled" ? " It's disabled: the disabled copy is updated and stays disabled." : ""}`;
+  if (!(await confirm(prompt, mode.assumeYes))) return;
+  const release = acquireLock(HOME, `skill update ${u.row.id}`);
+  try {
+    installAtPin(u);
   } finally {
     release();
   }
-  console.log(`updated ${ref} to ${offer.pin.slice(0, 12)}${disabled ? "; it stays disabled" : ""}`);
+}
+
+/**
+ * `skill update --all`: every global skill hashstack installed whose tested
+ * version moved goes to its pin, with one preview, one question and one
+ * writer lock. A failure is reported and the rest still update. Your own
+ * and plugin skills are never in it: they have no tested version.
+ */
+async function cmdSkillUpdateAll(mode: Mode) {
+  const updates: PinUpdate[] = [];
+  const notices: string[] = [];
+  for (const row of skillRows().filter((r) => r.updateAvailable)) {
+    if (row.where.scope !== "global") {
+      notices.push(`${row.name} in ${tilde(HOME, row.where.scope.project)} stays at the commit it was tried at; hashstack updates only global skills`);
+      continue;
+    }
+    const ref = managedRefOf(row);
+    if (!ref || updates.some((u) => u.ref === ref)) continue;
+    try {
+      const u = pinUpdate(row, ref);
+      if (!u.atPin) updates.push(u);
+    } catch (e) {
+      notices.push((e as Error).message); // its source left the manifest
+    }
+  }
+  const steps = stepsOf("skill-update-all", updates.map(pinStep), { notices });
+  const atPins = "every skill hashstack installed is at its tested version";
+  if (dryRun(steps, mode, atPins)) return;
+  printSteps(steps, atPins);
+  if (!updates.length) return;
+  if (!(await confirm(`Update ${plural(updates.length, "skill")} to ${updates.length === 1 ? "its" : "their"} tested version? Each folder is replaced, so edits you made to it are lost; a disabled one stays disabled.`, mode.assumeYes))) return;
+  const release = acquireLock(HOME, "skill update --all");
+  let failed = 0;
+  try {
+    for (const u of updates) {
+      try {
+        installAtPin(u);
+      } catch (e) {
+        failed++;
+        console.error(`failed  ${u.ref}: ${(e as Error).message}`);
+      }
+    }
+  } finally {
+    release();
+  }
+  if (failed) {
+    console.error(`${plural(failed, "skill")} not updated; hashstack skill update --all tries again`);
+    process.exitCode = 1;
+  }
 }
 
 /** `claude plugin update`, then the check for skills it re-enabled: skills of it that were disabled and came back are disabled again. */
@@ -807,17 +950,24 @@ async function cmdPlugin(rest: string[], mode: Mode) {
   await changeStack("plugin-set", `plugin ${verb} ${id}`, [{ kind: "plugin", id, on: verb === "enable" }], mode);
 }
 
-/** `projects`: the project folders whose skills are listed too; `projects add <folder>` adds one, checked by checkProjectDir. */
+/**
+ * `projects`: the project folders whose skills are listed too; `projects add
+ * <folder>` adds one, checked by checkProjectDir; `projects remove <folder>`
+ * stops listing one, matched as config holds it (a folder that is gone can be
+ * removed), unless a skill disabled by hand in it still needs it.
+ */
 async function cmdProjects(rest: string[], mode: Mode) {
   const [sub, dir] = rest.filter((a) => !a.startsWith("-"));
   try {
     if (!sub) {
       const cfg = loadStack(HOME);
+      if (rest.includes("--json")) return console.log(JSON.stringify(cfg.projects.map((p): ProjectListed => ({ path: p, pathDisplay: tilde(HOME, p) })), null, 2));
       if (!cfg.projects.length) return console.log("no project folders (hashstack projects add <folder>)");
       for (const p of cfg.projects) console.log(`  ${p}`);
       return;
     }
-    if (sub !== "add" || !dir) throw new Error("usage: hashstack projects [add <folder>]");
+    if (sub === "remove" && dir) return await removeProject(dir, mode);
+    if (sub !== "add" || !dir) throw new Error("usage: hashstack projects [--json] | add <folder> | remove <folder>");
     const real = checkProjectDir(HOME, dir);
     const listed = loadStack(HOME).projects.includes(real);
     if (dryRun(listed ? stepsOf("projects-add", [], { notices: [`${tilde(HOME, real)} is already listed`] }) : stepsOf("projects-add", [say.projectAdd(tilde(HOME, real))]), mode)) return;
@@ -835,6 +985,31 @@ async function cmdProjects(rest: string[], mode: Mode) {
     console.error((err as Error).message);
     process.exitCode = 1;
   }
+}
+
+/** The listed folder `dir` names, as config holds it, or why it can't be removed: not listed, or a key disabled by hand still names it. */
+function projectToRemove(cfg: StackConfig, dir: string): string {
+  const listed = cfg.projects.find((p) => p === dir || (existsSync(dir) && existsSync(p) && realpathSync(p) === realpathSync(dir)));
+  if (!listed) throw new Error(`${dir} isn't a listed project folder (hashstack projects lists them)`);
+  const holding = [...cfg.disabled, ...cfg.releasing].filter((k) => "project" in k && k.project === listed);
+  if (holding.length) throw new Error(`${listed} still has skills disabled by hand: ${holding.map(keyLabel).join(", ")}. Enable them first (hashstack enable <id>), or they could never be enabled again`);
+  return listed;
+}
+
+async function removeProject(dir: string, mode: Mode) {
+  const listed = projectToRemove(loadStack(HOME), dir);
+  if (dryRun(stepsOf("projects-remove", [say.projectRemove(tilde(HOME, listed))]), mode)) return;
+  if (!(await confirm(`Stop listing the skills in ${listed}? The folder and its skills stay as they are.`, mode.assumeYes))) return;
+  const release = acquireLock(HOME, `projects remove ${listed}`);
+  try {
+    // Checked again under the lock, on config as it is now.
+    const cfg = loadStack(HOME);
+    const now = projectToRemove(cfg, dir);
+    saveStack(HOME, { ...cfg, projects: cfg.projects.filter((p) => p !== now) });
+  } finally {
+    release();
+  }
+  console.log(`removed ${listed} from the list`);
 }
 
 // ---------------------------------------------------------------- stack: categories, presets, apply
@@ -1203,6 +1378,32 @@ async function cmdProfileUse(name: string, mode: Mode) {
   }
 }
 
+/** `profile show <name>`: what a saved profile, or a shipped example not created yet, holds (read-only). */
+function profileShow(name: string, json: boolean) {
+  const saved = existsSync(join(PROFILES_DIR, name));
+  const stack = saved ? readStack(PROFILES_DIR, name) : example(ROOT, name);
+  if (!saved && !stack) throw new Error(`no profile ${name}`);
+  const held = saved ? profiles(PROFILES_DIR).list.find((p) => p.name === name)!.agents : [];
+  const shown: ProfileShown = {
+    name,
+    active: profiles(PROFILES_DIR).active === name,
+    example: !saved,
+    ruleFiles: held.map((agent) => ({ agent, path: `~/${RULE_FILES[agent]}` })),
+    stack: stack && { ...stack, disabled: stack.disabled.map((key) => ({ key, label: keyLabel(key) })) },
+  };
+  if (json) return console.log(JSON.stringify(shown, null, 2));
+  console.log(`${name}${shown.active ? " (active)" : ""}${shown.example ? " (example: hashstack profile use " + name + " creates it)" : ""}`);
+  console.log(`  rule files  ${shown.ruleFiles.map((f) => f.path).join(", ") || "none"}`);
+  if (!shown.stack) return console.log("  stack       not saved: switching to it leaves your skills as they are");
+  const categories = Object.entries(shown.stack.categories);
+  console.log(categories.length ? "  categories" : "  categories  none");
+  for (const [id, c] of categories) console.log(`    ${id.padEnd(10)} ${c === "off" ? "off" : "preset" in c ? `preset ${c.preset}` : `your own mix: ${c.ownMix.join(", ") || "nothing"}`}`);
+  console.log(`  connected   ${shown.stack.connected.join(", ") || "none"}`);
+  console.log(`  disabled    ${shown.stack.disabled.map((d) => d.label).join(", ") || "none"}`);
+  const plugins = Object.entries(shown.stack.plugins);
+  console.log(`  plugins     ${plugins.map(([id, on]) => `${id} ${on ? "enabled" : "disabled"}`).join(", ") || "none"}`);
+}
+
 async function cmdProfile(rest: string[], mode: Mode) {
   const [sub, name] = [rest[0], rest.slice(1).find((a) => !a.startsWith("-"))];
   const fail = (msg: string) => {
@@ -1220,7 +1421,8 @@ async function cmdProfile(rest: string[], mode: Mode) {
     if (!name) return fail(`usage: hashstack profile ${sub} <name>`);
     if (!PROFILE_NAME.test(name)) return fail(`profile names are lowercase letters, digits and dashes, like work or my-setup`);
     if (sub === "use") return await cmdProfileUse(name, mode);
-    if (sub !== "save" && sub !== "new" && sub !== "remove") return fail("usage: hashstack profile list|use|save|new|remove <name>");
+    if (sub === "show") return profileShow(name, rest.includes("--json"));
+    if (sub !== "save" && sub !== "new" && sub !== "remove") return fail("usage: hashstack profile list|show|use|save|new|remove <name>");
     const empty = rest.includes("--empty");
     if (sub === "new") checkNew(PROFILES_DIR, name);
     if (sub === "remove") checkRemove(PROFILES_DIR, name);
@@ -1347,7 +1549,7 @@ function deploySteps(args: string[]): Steps {
 
 async function deploy(args: string[], assumeYes: boolean) {
   const mode = modeOf(args, assumeYes);
-  process.exitCode = cmdDeploy(args, DEPLOY_DIR, DEPLOY_PROFILES, DEPLOY_DOC, { dryRun: mode.dryRun });
+  process.exitCode = cmdDeploy(args, DEPLOY_DIR, DEPLOY_PROFILES, DEPLOY_DOC, { dryRun: mode.dryRun, json: args.includes("--json") });
   if (process.exitCode !== 0) return;
   if (mode.dryRun) {
     if (args[0] === "add" || args[0] === "remove") dryRun(deploySteps(args), mode);
@@ -1365,8 +1567,8 @@ async function deploy(args: string[], assumeYes: boolean) {
 
 const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
 
-  A command that writes (all but init and update) takes --dry-run: it shows
-  the numbered steps and changes nothing; with --json, as one JSON object.
+  A command that writes (all but init) takes --dry-run: it shows the
+  numbered steps and changes nothing; with --json, as one JSON object.
 
   init                     detect agents, set up hashstack's rules, choose categories
   init --done              mark first-run setup finished (the control panel's setup runs this)
@@ -1374,13 +1576,17 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   agents install <a>       install claude, codex or agy with its official installer
   status [--json]          categories and what loads into every session (read-only)
   health                   health check: agents, rules, skills lockfile (read-only)
-  skills [--json] [--agent a] [--owner o] [--state s] [--duplicates] [--updates]
-                           every skill any agent can see (read-only); --state disabled
-                           lists disabled skills
+  skills [--json] [--search text] [--sort tokens|name] [--scope global|<folder>]
+         [--agent a] [--owner o] [--state s] [--duplicates] [--updates]
+                           every skill any agent can see (read-only): --search matches
+                           names and descriptions, --state disabled lists disabled skills
   skills show <id> [--json]  print one skill's SKILL.md (read-only)
   skill update <id>        update one skill: hashstack's to its tested version (--updates lists them),
                            yours through skills update, a plugin's through claude plugin update
-  projects [add <folder>]  project folders whose skills are listed too
+  skill update --all       update every skill hashstack installed to its tested version
+  projects [--json]        project folders whose skills are listed too
+  projects add|remove <folder>
+                           list a project folder's skills too, or stop listing them
   stack [--json]           categories: each one's preset, your own mix or off
   stack set <c> <preset|off>
   stack enable|disable <c> <skill>…
@@ -1395,12 +1601,15 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
                            try in one project only; the global setup is untouched
   connector                connected apps: optional apps that plug into your agents
   connector on|off <c>     install a connected app's skills, or disable them
-  deploy <list|show|add|remove>   deploy targets + secret references
+  deploy <list|show|add|remove>   deploy targets + secret references (show --json)
   update                   pull hashstack, refresh rules, apply your categories, count skill updates
+  update --check [--json]  is a newer hashstack out? asks git or npm; changes nothing
+  rules show core|personal [--json]
+                           hashstack's rules, or your personal rules, as plain text (read-only)
   rules refresh            refresh rule files after editing your personal rules
   rules setup [--backup]   write rule files for every agent, installed or not;
                            --backup backs up first
-  backup [list]            back up agents' rule and settings files, or list backups
+  backup [list [--json]]   back up agents' rule and settings files, or list backups
   restore <id>             put back a removed skill (a skill backup id) or
                            a rule-file backup (an id from backup list)
   disable | enable <id>    disable a skill without removing it, or enable it again
@@ -1409,6 +1618,8 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
                            Claude plugins, through claude plugin
   profile list|use|save|new|remove <name>   save and switch whole setups: rule files,
                            categories, disabled skills, plugins (new --empty: start blank)
+  profile show <name> [--json]
+                           what a profile holds, before you switch to it (read-only)
   profile split            your rule files become one profile, hashstack's rules another
   ui [--port N] [--no-open] local control panel in your browser
     [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
@@ -1442,18 +1653,24 @@ async function main() {
     case "health": cmdHealth(); break;
     case "skills": cmdSkills(rest); break;
     case "skill":
-      if (rest[0] === "update") await cmdSkillUpdate(rest.slice(1).find((a) => !a.startsWith("-")), mode);
+      if (rest[0] === "update" && rest.includes("--all")) await cmdSkillUpdateAll(mode);
+      else if (rest[0] === "update") await cmdSkillUpdate(rest.slice(1).find((a) => !a.startsWith("-")), mode);
       else need("update <id>");
       break;
-    case "update": await cmdUpdate(yes); break;
+    case "update": await cmdUpdate(rest, mode); break;
     case "rules":
       if (rest[0] === "refresh") await cmdRules("rules-refresh", false, false, mode);
       else if (rest[0] === "setup") await cmdRules("rules-setup", true, rest.includes("--backup"), mode);
-      else need("refresh|setup");
+      else if (rest[0] === "show") cmdRulesShow(rest.slice(1).find((a) => !a.startsWith("-")), rest.includes("--json"));
+      else need("refresh|setup|show");
       break;
     case "backup":
       if (rest[0] === "list") {
         const all = backups(BACKUP_DIR);
+        if (rest.includes("--json")) {
+          console.log(JSON.stringify(all.map((b): BackupListed => ({ id: b.id, created: b.created, files: b.present })), null, 2));
+          break;
+        }
         if (!all.length) console.log("no backups yet");
         for (const b of all) console.log(`  ${b.id}  ${b.present.length} file${b.present.length === 1 ? "" : "s"}`);
       } else if (!dryRun(stepsOf("backup", backupStep(true)), mode)) ensureBackup(true);

@@ -71,6 +71,11 @@
     "overlayBytes": 0,
     "overlay": "~/.config/hashstack/overlay/AGENTS.md"
   },
+  "personalRules": {
+    "path": "~/.config/hashstack/overlay/AGENTS.md",
+    "exists": false,
+    "bytes": 0
+  },
   "skills": [
     {
       "name": "frontend-design",
