@@ -7,27 +7,45 @@ and step.
 
 ## Next Agent Prompt
 
-**Status (2026-12-17):** slices 00, 01 and 02 are done. 02 renamed
-everything to the words in [words.md](words.md) in one cutover: CLI
-commands and flags, JSON values and keys, the disabled store
-(`~/.config/hashstack/disabled/`), config version 3, stack profile
-version 2, code names, the web panel, gpui and README. `src/words.ts` owns
-every label; `node scripts/words.ts` renders `desktop/gpui/src/words.rs`
-(CI checks it is fresh); `tests/words.test.ts` fails on an old word. The
-Tauri e2e was updated but not run locally (no Xvfb on this machine).
+**Status (2026-12-17):** done: 00, 01, 02, 04, 05a1, 05a2, 05a3, G0.
+In flight on worktrees: 03a (previews; merging 04 into it), 05b1
+(manifest fields). Merged-slice notes:
 
-**Your next pickup is any of 03a, 04, 05a1, 05a2, 05a3 or G0**, in
-parallel. Demo HOME for any slice: `node tests/panel-fixture.ts <scenario> --serve`.
+- **04:** `src/changes.ts` owns intents; every config command goes
+  through `intend` and `stack apply --changes <file|->`. The B02a
+  opposite-list flags are gone. Config commands print numbered change
+  labels, then the plan, and run the whole plan (B04d); `enable <id>` of
+  a managed skill no category chooses is refused (B04b).
+- **05a1 (R7):** raw fetch at the pin is solid. The curated `path` comes
+  from a `skills add -p` lockfile's `skillPath` at curate time, not name
+  matching (B05a1-1); 06 decides what a non-curated name with differing
+  duplicate copies shows.
+- **05a2 (R8):** shadcn Dialog, Sheet, RadioGroup, Switch and Command
+  (cmdk) pass under `style-src 'self'` in Chromium and WebKitGTK, only
+  because of the `react-remove-scroll` alias: W1a must keep it. W5 adds
+  the palette with `npx shadcn add command` and answers "no" to
+  overwriting `dialog.tsx`, `button.tsx`, `input.tsx`; wrap
+  `CommandDialog` children in `<Command>`.
+- **05a3 (R9):** on Linux/GNOME a menu-launched app sees the login
+  shell's PATH; 07b keeps `notFound`, with `cantCheck` only when no PATH
+  entry is inside home (B05a3-2). `desktop/common/node.rs` already does a
+  login-shell PATH lookup for Node (B05a3-1; 5 s limit vs a 35 s cold
+  shell).
+- **G0 (R10):** gpui reads every golden through typed structs in
+  `desktop/gpui/src/model.rs`; `parses_every_golden` fails on a golden
+  with no type, so a slice that adds goldens updates `model.rs` in the
+  same change. The Design page (`desktop/gpui/src/category.rs`) sends one
+  batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
+
+**Your next pickup:** merge 03a and 05b1 when they finish, then 03b and
+08 (after 03a), 05b2 (after 05b1). Demo HOME for any slice:
+`node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
 
 - **Use the new words only.** `tests/words.test.ts` scans source, tests,
   README and goldens for the old ones; a new label goes in `src/words.ts`
   first, then `node scripts/words.ts`.
-- **`stack enable` / `stack disable` take the opposite list**
-  (`--disable` / `--enable`, B02a) so the panel's own-mix edit stays one
-  command. 04's `stack apply --changes` replaces that call; drop the flags
-  there if nothing else uses them.
 - **Skill backups made before 02 can't be restored by hashstack** (B02c):
   their `meta.json` has the old keys.
 - **The web lane (W1a to W6e) lands together** (D30). W1a deletes the old
@@ -62,10 +80,10 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [02](slices/02-rename-cutover.md) hard rename cutover
 - [ ] [03a](slices/03a-every-write-previews.md) every write previews; server enforces
 - [ ] [03b](slices/03b-restore-skips-claude-settings.md) restore never writes `~/.claude/settings.json`
-- [ ] [04](slices/04-batch-changes.md) batch changes (`stack apply --changes`)
-- [ ] [05a1](slices/05a1-spike-skill-md-route.md) spike: SKILL.md route (H2)
-- [ ] [05a2](slices/05a2-spike-dialogs-under-csp.md) spike: dialogs and palette under the CSP
-- [ ] [05a3](slices/05a3-spike-desktop-path.md) spike: desktop-launch PATH
+- [x] [04](slices/04-batch-changes.md) batch changes (`stack apply --changes`)
+- [x] [05a1](slices/05a1-spike-skill-md-route.md) spike: SKILL.md route (H2)
+- [x] [05a2](slices/05a2-spike-dialogs-under-csp.md) spike: dialogs and palette under the CSP
+- [x] [05a3](slices/05a3-spike-desktop-path.md) spike: desktop-launch PATH
 - [ ] [05b1](slices/05b1-manifest-path-about-check.md) manifest: offer path, preset about, requires.check
 - [ ] [05b2](slices/05b2-curated-summaries.md) curated summaries (H3)
 - [ ] [06](slices/06-describe-and-reader.md) describe and read any skill
@@ -74,7 +92,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [ ] [07c](slices/07c-plugin-facts.md) Claude plugin facts
 - [ ] [08](slices/08-cli-gap-commands.md) CLI gap commands
 - [ ] [09](slices/09-conflicts-on-cards.md) conflict indicators with fixes
-- [ ] [G0](slices/G0-gpui-foundation.md) gpui foundation and budget spike (H2)
+- [x] [G0](slices/G0-gpui-foundation.md) gpui foundation and budget spike (H2)
 - [ ] [W1a](slices/W1a-shell.md) new shell and e2e rewrite
 - [ ] [W1b](slices/W1b-home.md) Home (H4)
 - [ ] [W2](slices/W2-category-page.md) category page (H4)
