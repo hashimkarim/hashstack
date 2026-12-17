@@ -1186,3 +1186,16 @@ generated fixtures.
   line); one step for the whole restore (hides which rule files it
   deletes).
 - **Slice:** 03b. **Verdict:** taken.
+
+### B03b2. gpui reads `Steps`, the shape 03a gave every dry run
+- **Decision:** `desktop/gpui/src/model.rs` `Preview` (ops, lines,
+  order, op-keyed steps) becomes `Steps` as data.md "Steps" has it; the
+  Design page's bar prints each step's whole line and lists `excluded`
+  with warnings and notices. `Op`, `DisableKey`, `Scope` and
+  `PreviewStep`, read only by the old `Preview`, are gone.
+- **Why:** since 03a, `status --json`'s `plan` and every `steps-*` golden
+  are `Steps`, so `parses_every_golden`, the `cli` and `ui` tests were red
+  on main; 03b's new golden could not be checked until gpui read the shape.
+- **Alternative:** leave gpui red for a later slice (G1), and add 03b's
+  golden unchecked.
+- **Slice:** 03b. **Verdict:** taken.

@@ -31,7 +31,7 @@ mod shots {
     const DESIGN_OFF: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/steps-set-design-off.json");
 
     /// The Design page (the G0 spike), with a draft and its steps when given.
-    type Page = Option<(Draft, Option<model::Preview>)>;
+    type Page = Option<(Draft, Option<model::Steps>)>;
 
     pub fn run() {
         let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "screenshots".into()));
@@ -48,7 +48,7 @@ mod shots {
         let coding = state.categories.iter().find(|b| b.name == "coding").unwrap().clone();
         let verb = model::verb(&coding).unwrap();
         let status: model::Status = serde_json::from_str(FIXTURE).unwrap();
-        let design_off: model::Preview = serde_json::from_str(DESIGN_OFF).unwrap();
+        let design_off: model::Steps = serde_json::from_str(DESIGN_OFF).unwrap();
         let shots: Vec<(&str, ThemeMode, Option<Pending>, Option<Output>, Page)> = vec![
             ("gpui-light", ThemeMode::Light, None, None, None),
             ("gpui-dark", ThemeMode::Dark, None, None, None),

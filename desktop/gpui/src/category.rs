@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 use crate::cli::{Cli, CliError, Ran};
-use crate::model::{CardSource, Category, Changes, Intent, Mode, Preview, Status};
+use crate::model::{CardSource, Category, Changes, Intent, Mode, Status, Steps};
 use crate::ui::{code_block, strip_ansi};
 use crate::words;
 
@@ -56,7 +56,7 @@ pub struct CategoryPage {
     id: String,
     status: Option<Result<Status, CliError>>,
     draft: Draft,
-    preview: Option<Result<Preview, CliError>>,
+    preview: Option<Result<Steps, CliError>>,
     output: Option<Ran>,
     busy: bool,
 }
@@ -81,7 +81,7 @@ impl CategoryPage {
         &self.draft
     }
 
-    pub fn preview(&self) -> Option<&Result<Preview, CliError>> {
+    pub fn preview(&self) -> Option<&Result<Steps, CliError>> {
         self.preview.as_ref()
     }
 
@@ -97,7 +97,7 @@ impl CategoryPage {
         self.draft = draft;
     }
 
-    pub fn set_preview(&mut self, preview: Option<Result<Preview, CliError>>) {
+    pub fn set_preview(&mut self, preview: Option<Result<Steps, CliError>>) {
         self.preview = preview;
     }
 
@@ -302,14 +302,13 @@ impl CategoryPage {
                 for i in preview.intents.iter().flatten() {
                     steps = steps.child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(i.label.clone()));
                 }
-                for k in preview.kept.iter().flatten() {
+                for k in &preview.kept {
                     steps = steps.child(div().text_sm().text_color(theme.muted_foreground).child(k.why.clone()));
                 }
                 for (i, s) in preview.steps.iter().enumerate() {
-                    let verb = words::step(&s.op).unwrap_or(&s.op);
-                    steps = steps.child(div().text_sm().child(format!("{}. {verb} {}", i + 1, s.text)));
+                    steps = steps.child(div().text_sm().child(format!("{}. {}", i + 1, s.text)));
                 }
-                for w in preview.warnings.iter().chain(&preview.notices) {
+                for w in preview.warnings.iter().chain(&preview.notices).chain(&preview.excluded) {
                     steps = steps.child(div().text_sm().text_color(theme.muted_foreground).child(w.clone()));
                 }
                 bar.child(steps).child(
