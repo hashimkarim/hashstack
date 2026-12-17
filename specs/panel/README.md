@@ -91,7 +91,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [01](slices/01-contract-and-goldens.md) contract types and generated goldens
 - [x] [02](slices/02-rename-cutover.md) hard rename cutover
 - [x] [03a](slices/03a-every-write-previews.md) every write previews; server enforces
-- [ ] [03b](slices/03b-restore-skips-claude-settings.md) restore never writes `~/.claude/settings.json`
+- [x] [03b](slices/03b-restore-skips-claude-settings.md) restore never writes `~/.claude/settings.json`
 - [x] [04](slices/04-batch-changes.md) batch changes (`stack apply --changes`)
 - [x] [05a1](slices/05a1-spike-skill-md-route.md) spike: SKILL.md route (H2)
 - [x] [05a2](slices/05a2-spike-dialogs-under-csp.md) spike: dialogs and palette under the CSP
