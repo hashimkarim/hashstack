@@ -704,7 +704,7 @@ generated fixtures.
   install; whether that is acceptable is a product call for 06, not this
   spike.
 - **Why:** research R7. Raw fetch by path passed everywhere: 716 GETs all
-  200, and every body matches its tree blob sha. Name matching found the
+  200, and every fetched offer body matches its tree blob sha. Name matching found the
   install's folder for 47 of 52 offers. The other 5 are ambiguous, never
   wrong, and their SKILL.md copies are identical. In open-design, 7 listed
   names have differing copies. The CLI is the one owner of which copy
@@ -717,14 +717,15 @@ generated fixtures.
   (path discovery), and it runs the skills CLI and writes a project on
   every preview. This departs from the slice's wording, so the user may
   overrule it.
-- **Slice:** 05a1. **Verdict:** taken. H2 (SKILL.md part) is non-blocking:
-  no answer came, and this entry is the evidence's call. 05b1 (`--paths`
+- **Slice:** 05a1. **Verdict:** taken. H2 (SKILL.md part) was not shown to
+  the user; under the coordinator's non-blocking override it was decided
+  on the evidence, and this entry is that decision. 05b1 (`--paths`
   source) and 06 (duplicate-name rule) need reslicing before they start.
 
 ### B05a1-2. No real `skills add` over the network in the spike
 - **Decision:** the lockfile side of R7 comes from real-install lockfiles
   where one exists (11 rows from the maintainer's global lock, read only;
-  1 recorded probe) and otherwise from the pinned CLI 1.11.0's own
+  1 recorded probe at the same pin) and otherwise from the pinned CLI 1.11.0's own
   discovery code, run offline over a checkout rebuilt from the tree
   (`unshare -rn`, scratch HOME). It is calibrated against those 12 rows and
   the recorded `add -l` counts.
