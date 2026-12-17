@@ -1219,3 +1219,157 @@ generated fixtures.
   the pin, wait for the user's review at H3. If the user stays silent,
   the file stays empty.
 - **Slice:** 05b2. **Verdict:** pending H3.
+
+### B06-1. A non-curated skill's SKILL.md: folder name, then frontmatter
+- **Decision:** for a skill in a source's listing but not in its offers,
+  `src/describe.ts` reads the GitHub tree at the pin once (cached as
+  SKILL.md path → blob sha), takes the SKILL.md files in a folder named
+  like the skill (`folderOf(name)`, or of the part after `::`), fetches
+  one file per distinct blob, and keeps those whose frontmatter `name` is
+  the skill's. A truncated tree reads `unavailable`. data.md's tree cache
+  row changed from "name → path" to "path → blob sha".
+- **Why:** the tree has paths and blob shas, not names. Fetching every
+  SKILL.md to learn its name costs 562 requests in open-design (R7).
+  Narrowing by folder costs one or two. The blob sha tells identical
+  copies apart without a second fetch.
+- **Alternative:** a name → path map built by fetching every SKILL.md
+  in the tree once. Rejected: hundreds of requests for one read. A skill
+  whose folder isn't named like it is missed and reads `unavailable`,
+  with its description and estimate still from the listing.
+- **Slice:** 06. **Verdict:** taken.
+
+### B06-2. Differing copies of one name read `unavailable`
+- **Decision:** the B05a1-1 proposal. A non-curated name with one
+  candidate, or several candidates with the same blob sha, is served.
+  Copies that differ return `{ unavailable }` with a fixed sentence that
+  says which copy installs is the skills CLI's call, so the text can be
+  read once it is installed. The description and the "about" token
+  figure still come from the cached listing. Today this leaves the 7
+  open-design names R7 lists without text before install.
+- **Why:** B05a1-1 makes the skills CLI the one owner of which copy wins.
+  Copying its container priority into hashstack would be a second owner
+  that drifts with CLI versions. Showing a copy that may not be the one
+  installed would be a wrong answer presented as a right one.
+- **Alternative:** show the first copy, or the copy under `skills/`.
+  Rejected for the reasons above.
+- **Slice:** 06. **Verdict:** taken.
+
+### B06-3. Cache naming, and a cut text is never cached
+- **Decision:** cached SKILL.md text lives at
+  `skill-md/<owner>__<repo>@<sha>/<encodeURIComponent(name)>.md`. Names
+  are checked against `SKILL_NAME` first, and `::` can't be in a Windows
+  file name. A text over the 256 KB cap is served cut (`truncated`, with
+  `bytes` the whole size) and is not cached, so a cached file is always
+  whole and its frontmatter exact.
+- **Why:** a cut file in the cache would lose `bytes` and `truncated` on
+  the next read, or need a sidecar file. The biggest curated SKILL.md is
+  81 KB (R7), so a refetch past the cap is rare.
+- **Alternative:** a JSON cache entry holding `text`, `bytes` and
+  `truncated`. That is more shape than a case no curated skill hits.
+- **Slice:** 06. **Verdict:** taken.
+
+### B06-4. The one token rule, and what a sum is
+- **Decision:** `tokensFor` returns, in order:
+  - exact, from the row on disk;
+  - exact, from the disabled copy's frontmatter;
+  - exact, from the cached SKILL.md;
+  - an estimate from the cached listing, `tokensOf` of the bytes of
+    `name: <name>\ndescription: <description>` (the frontmatter lines
+    that load);
+  - otherwise `null`.
+
+  A preset's sum (status and compare) is `null` when any pick is `null`,
+  and exact only when every pick is exact. Compare's `skills[].tokens`
+  became `Tokens` too, so a card, its preset and compare give the same
+  figure (`tests/stack-cli.test.ts`). A disabled pick now has its own
+  exact cost from its stored copy. Compare used to give a disabled
+  same-folder partner no cost; it now gives that partner its own cost,
+  never the live partner's (`tests/stack-upstream.test.ts`).
+- **Why:** D4. One rule for every view. A sum that skips an unknown pick
+  would understate the cost under an "about".
+- **Alternative:** a sum over the known picks, marked not exact. Rejected
+  because it understates.
+- **Slice:** 06. **Verdict:** taken.
+
+### B06-5. Card state comes from describe
+- **Decision:** `findRef` and `cardState` in `src/describe.ts` replace
+  `skillState` in `planOf`. Of two picks that share a folder, the
+  disabled entry still says which one is disabled. A recorded pick
+  counts as on disk only when the row's owner is that pick, or is
+  unknown (compare's old rule). An unrecorded pick counts only when your
+  own skill sits in its folder (`outsideHashstack`). `StackPlan` now
+  carries its `read`, and `StackRead` carries `summaries`.
+- **Why:** the details view, the card and the token figure must agree on
+  which row is a ref's. Before this, `skillState` and compare's
+  `tokensOfPick` were two copies of that rule.
+- **Alternative:** keep `skillState` beside `findRef`. Rejected as two
+  owners.
+- **Slice:** 06. **Verdict:** taken.
+
+### B06-6. `SkillDescription` fields the spec left open
+- **Decision:**
+  - `own` is the frontmatter on disk, then the disabled copy's, then the
+    cached SKILL.md's at the pin (`ownFrom: "cache"`, added to data.md),
+    then the cached listing. `skills show` reads the text before the
+    description, so a skill fetched for the first time is described
+    from what was just fetched. Without the cache step, a skill whose
+    source listing was never fetched would print its SKILL.md but no
+    description.
+  - `readers` come from the inventory row, and are `[]` when the skill
+    isn't on disk.
+  - `similar` is `[]` until slice 09.
+  - `testedVersion.checked` is the newest preset `check.date` whose
+    commits hold the source at its pin now; otherwise it is `null`.
+  - `actions`:
+    - on disk: `changes-apply` and `skill-remove` (`skill-remove` is
+      left out for a plugin's skill), plus `skill-update` when an update
+      or a lockfile source exists, or for a plugin's skill;
+    - disabled: `changes-apply` and `skill-remove`;
+    - a broken link: `skill-remove`;
+    - not installed: `changes-apply`.
+    Each action's dry run still refuses what doesn't apply (B03a2). The
+    old per-switch ids are never offered.
+- **Why:** the smallest values that are true now and that W4a can render.
+- **Alternative:** compute every refusal here, which would duplicate the
+  dry runs.
+- **Slice:** 06. **Verdict:** taken.
+
+### B06-7. `/api/skill` serves the CLI's JSON; a disabled skill reads
+- **Decision:** `/api/skill?id=<id>` or `?ref=<ref>` (exactly one) runs
+  `skills show … --json` and returns its output as `application/json`.
+  The fixed errors are `400 unknown skill` for a malformed query and
+  `404 no such skill` when the CLI refuses. The old explorer's reader
+  parses it and reads disabled skills too. Its unused `live()` helper
+  went with that change. The `x-hashstack-truncated` header is gone,
+  because `truncated` and `bytes` are in the JSON. `tests/explorer.test.ts`
+  asserts the new contract.
+- **Why:** the slice's API seam, and the closed-spec invariant: SKILL.md
+  travels as a JSON string and is never served as HTML.
+- **Slice:** 06. **Verdict:** taken.
+
+### B06-8. The suite's network guard lives in `isolatedEnv`
+- **Decision:** `isolatedEnv()` sets `HASHSTACK_FETCH_BASE` to
+  `http://127.0.0.1:9`, a port `fetch` refuses to open, so an uncached
+  read is always `unavailable`. It also adds
+  `--import=tests/fixtures/net-guard.mjs` to `NODE_OPTIONS`, so every
+  Node process a test starts throws on a socket to anything but
+  loopback. `tests/fetch.test.ts` loads the guard in its own process, and
+  proves that it bites there and in a child, for plain and TLS fetches,
+  while loopback still works.
+- **Why:** `node --test` runs each file in its own process, and the CLI
+  runs as a child, so a patch inside one test file would guard nothing
+  else. `isolatedEnv` is already the one isolation owner.
+- **Alternative:** a guard only in `fetch.test.ts`. That proves nothing
+  about the suite.
+- **Slice:** 06. **Verdict:** taken.
+
+### B06-9. `unavailable` wording, and the offline golden's cache
+- **Decision:** each cause has one fixed sentence (`say` in
+  `src/describe.ts`), naming only the repo from the manifest and an HTTP
+  status: no connection, a non-200 answer, not found, a cut tree,
+  differing copies, a broken link, a missing disabled copy. An error's
+  own text never appears, so goldens are the same on every machine and
+  nothing from disk leaks. The `offline` scenario seeds one cached
+  SKILL.md, as an earlier read would have left it, so `show-cached`
+  shows a cached text and `show-uncached` shows `unavailable`.
+- **Slice:** 06. **Verdict:** taken.

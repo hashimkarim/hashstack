@@ -19,12 +19,15 @@ export function parseJson(text: string, where: string): any {
   }
 }
 
-/** Writes `value` as indented JSON with a final newline, through a `.part` file and a rename, so a crash never leaves half a file. */
-export function writeJson(path: string, value: unknown): void {
+/** Writes `text` through a `.part` file and a rename, so a crash never leaves half a file. */
+export function writeText(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.part`, JSON.stringify(value, null, 2) + "\n");
+  writeFileSync(`${path}.part`, text);
   renameSync(`${path}.part`, path);
 }
+
+/** Writes `value` as indented JSON with a final newline, atomically (writeText). */
+export const writeJson = (path: string, value: unknown): void => writeText(path, JSON.stringify(value, null, 2) + "\n");
 
 /** A timestamp id (`2026-12-15T10-00-00-000Z`, plus `suffix`) that no entry in `dir` has yet. */
 export function stampId(dir: string, suffix = ""): string {

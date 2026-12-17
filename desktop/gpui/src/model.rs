@@ -183,6 +183,15 @@ pub struct Preset {
     pub manual: Vec<String>,
     pub check: Option<Check>,
     pub requires: Vec<Requirement>,
+    /// The sum of its picks' tokens; null when any pick has no figure.
+    pub tokens: Option<Tokens>,
+}
+
+/// A token figure: exact from SKILL.md frontmatter, else an estimate ("about") from the listing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tokens {
+    pub value: u64,
+    pub exact: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -253,9 +262,11 @@ pub enum CardSource {
         credit: String,
         requires: Vec<Requirement>,
         skills: Vec<CardSkill>,
+        /// "cached" or "notCached": whether its listing at the pin is cached.
+        listing: String,
     },
     #[serde(rename = "manual")]
-    Manual { id: String, url: String, note: String, credit: String, licence: Option<String>, requires: Vec<Requirement> },
+    Manual { id: String, url: String, note: String, credit: String, licence: Option<String>, requires: Vec<Requirement>, listing: Option<String> },
 }
 
 /// `state` is a `words::card` key.
@@ -269,6 +280,13 @@ pub struct CardSkill {
     pub credit: String,
     pub state: String,
     pub curated: bool,
+    /// The inventory row id when on disk or disabled.
+    pub id: Option<String>,
+    pub description: Option<String>,
+    pub summary: Option<String>,
+    pub tokens: Option<Tokens>,
+    #[serde(rename = "updateAvailable")]
+    pub update_available: Option<UpdateAvailable>,
 }
 
 /// `kind` is a `words::conflict` key; `label` its words.
@@ -614,7 +632,7 @@ pub struct ComparedPreset {
     pub recommended: bool,
     pub skills: Vec<ComparedSkill>,
     pub count: u64,
-    pub tokens: KnownTokens,
+    pub tokens: Option<Tokens>,
     pub requires: Vec<Requirement>,
     pub manual: Vec<String>,
     pub check: Option<Check>,
@@ -628,13 +646,78 @@ pub struct ComparedSkill {
     pub name: String,
     pub licence: String,
     pub credit: String,
-    pub tokens: Option<u64>,
+    pub tokens: Option<Tokens>,
+}
+
+// ---------------------------------------------------------------- skills show --json
+
+/// `skills show <id|ref> --json`: a skill's description and its SKILL.md text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SkillShown {
+    pub description: SkillDescription,
+    pub text: ShownText,
+}
+
+/// What the details view shows about any skill. `state` is a `words::state` or `words::card` key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillDescription {
+    pub name: String,
+    #[serde(rename = "ref")]
+    pub skill: Option<SkillRef>,
+    pub id: Option<String>,
+    pub state: String,
+    pub own: Option<String>,
+    /// "disk", "disabled", "cache" or "listing".
+    pub own_from: Option<String>,
+    pub summary: Option<String>,
+    pub tokens: Option<Tokens>,
+    pub licence: Option<String>,
+    pub credit: Option<String>,
+    pub tested_version: Option<TestedVersion>,
+    pub readers: Vec<ShownReader>,
+    pub similar: Vec<Similar>,
+    pub actions: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct KnownTokens {
-    pub known: u64,
-    pub unknown: u64,
+pub struct TestedVersion {
+    pub repo: String,
+    pub commit: String,
+    pub checked: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShownReader {
+    pub agent: String,
+    pub label: String,
+    pub confidence: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Similar {
+    #[serde(rename = "ref")]
+    pub skill: Option<SkillRef>,
+    pub id: Option<String>,
+    pub name: String,
+}
+
+/// The SKILL.md as plain text, or why there is none.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ShownText {
+    Text(SkillText),
+    Unavailable { unavailable: String },
+}
+
+/// `from` is "disk", "disabled", "cache" or "fetched"; past 256 KB `text` is cut and `truncated` set.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SkillText {
+    pub name: String,
+    pub text: String,
+    pub from: String,
+    pub bytes: u64,
+    pub truncated: bool,
 }
 
 // ---------------------------------------------------------------- the home screen's view

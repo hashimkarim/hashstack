@@ -1,0 +1,27 @@
+{
+  "description": {
+    "name": "unslop",
+    "ref": "unslop:unslop",
+    "id": null,
+    "state": "notInstalled",
+    "own": null,
+    "ownFrom": null,
+    "summary": null,
+    "tokens": null,
+    "licence": "CC-BY-4.0",
+    "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop",
+    "testedVersion": {
+      "repo": "heydamir/unslop",
+      "commit": "896748a3220f50b16070b065941d9abba9e9b4f3",
+      "checked": "2026-12-15"
+    },
+    "readers": [],
+    "similar": [],
+    "actions": [
+      "changes-apply"
+    ]
+  },
+  "text": {
+    "unavailable": "Couldn't reach GitHub to read its SKILL.md from heydamir/unslop at the tested version."
+  }
+}

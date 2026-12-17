@@ -1,0 +1,61 @@
+{
+  "description": {
+    "name": "write-spec",
+    "ref": "dzhng-skills:write-spec",
+    "id": "b430a2e6beb6",
+    "state": "enabled",
+    "own": "Synthetic stand-in for write-spec from dzhng/skills.",
+    "ownFrom": "disk",
+    "summary": null,
+    "tokens": {
+      "value": 21,
+      "exact": true
+    },
+    "licence": "MIT",
+    "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
+    "testedVersion": {
+      "repo": "dzhng/skills",
+      "commit": "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a",
+      "checked": "2026-12-15"
+    },
+    "readers": [
+      {
+        "agent": "claude",
+        "confidence": "documented",
+        "label": "Claude Code"
+      },
+      {
+        "agent": "codex",
+        "confidence": "documented",
+        "label": "Codex"
+      },
+      {
+        "agent": "gemini",
+        "confidence": "probed",
+        "label": "Gemini"
+      },
+      {
+        "agent": "agy",
+        "confidence": "unconfirmed",
+        "label": "Antigravity"
+      },
+      {
+        "agent": "cursor",
+        "confidence": "unconfirmed",
+        "label": "Cursor"
+      }
+    ],
+    "similar": [],
+    "actions": [
+      "changes-apply",
+      "skill-remove"
+    ]
+  },
+  "text": {
+    "name": "write-spec",
+    "text": "---\nname: write-spec\ndescription: Synthetic stand-in for write-spec from dzhng/skills.\n---\n\n# write-spec\n",
+    "from": "disk",
+    "bytes": 105,
+    "truncated": false
+  }
+}

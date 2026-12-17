@@ -73,6 +73,21 @@ test("the page loads nothing from the network but logo images", async () => {
   assert.doesNotMatch(r.body, /(src|href)=["']?(https?:)?\/\//);
 });
 
+test("a SKILL.md with HTML is served as JSON text, never as HTML", async () => {
+  const html = "---\nname: html-skill\ndescription: Has markup.\n---\n\n<b>bold</b><script>alert(1)</script><img src=x onerror=alert(2)>\n";
+  mkdirSync(join(HOME, ".claude", "skills", "html-skill"), { recursive: true });
+  writeFileSync(join(HOME, ".claude", "skills", "html-skill", "SKILL.md"), html);
+  const rows = JSON.parse((await call("/api/skills")).body).skills as { id: string; name: string }[];
+  const r = await call(`/api/skill?id=${rows.find((x) => x.name === "html-skill")!.id}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["content-type"], "application/json");
+  assert.equal(r.headers["x-content-type-options"], "nosniff");
+  assert.match(String(r.headers["content-security-policy"]), /default-src 'none'; script-src 'self'; style-src 'self';/);
+  const shown = JSON.parse(r.body);
+  assert.equal(shown.text.text, html, "the markup is a JSON string, byte for byte");
+  assert.equal(shown.text.from, "disk");
+});
+
 test("a request with another Host is refused (DNS rebinding)", async () => {
   assert.equal((await call("/api/state", { host: `evil.example:${ui.port}` })).status, 421);
   assert.equal((await call("/", { host: `localhost:${ui.port}` })).status, 421);

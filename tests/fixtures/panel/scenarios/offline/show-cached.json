@@ -1,0 +1,34 @@
+{
+  "description": {
+    "name": "frontend-design",
+    "ref": "anthropic-skills:frontend-design",
+    "id": null,
+    "state": "notInstalled",
+    "own": "Distinctive, production-grade frontend interfaces.",
+    "ownFrom": "cache",
+    "summary": null,
+    "tokens": {
+      "value": 21,
+      "exact": true
+    },
+    "licence": "Apache-2.0 (per skill)",
+    "credit": "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills",
+    "testedVersion": {
+      "repo": "anthropics/skills",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "checked": "2026-12-15"
+    },
+    "readers": [],
+    "similar": [],
+    "actions": [
+      "changes-apply"
+    ]
+  },
+  "text": {
+    "name": "frontend-design",
+    "text": "---\nname: frontend-design\ndescription: Distinctive, production-grade frontend interfaces.\n---\n\n# Frontend design\n",
+    "from": "cache",
+    "bytes": 113,
+    "truncated": false
+  }
+}

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnRunner, type Runner } from "../src/run.ts";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -20,14 +20,26 @@ const ESCAPES = ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DAT
 
 const pathKey = (env: NodeJS.ProcessEnv) => Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
 
+/** The suite's network guard (tests/fixtures/net-guard.mjs): a non-loopback socket throws. */
+export const NET_GUARD = pathToFileURL(join(FIXTURES, "net-guard.mjs")).href;
+/** Where src/fetch.ts goes under test: loopback port 9, which fetch refuses to open, so an uncached read is always unavailable. */
+export const NO_FETCH = "http://127.0.0.1:9";
+
 /**
  * A complete environment for a child process whose home is `home`.
  * Node's homedir() reads HOME on Unix but USERPROFILE on Windows: both are set.
+ * Every Node process under it loads the network guard, and src/fetch.ts
+ * fetches from a dead loopback port (a test that serves SKILL.md sets its
+ * own HASHSTACK_FETCH_BASE).
  * `path.only` replaces PATH (a bare PATH keeps real agents out of sight);
  * `path.prepend` puts folders in front of it.
  */
 export function isolatedEnv(home: string, path: { only?: string; prepend?: string } = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
+  const env: NodeJS.ProcessEnv = {
+    ...process.env, HOME: home, USERPROFILE: home,
+    HASHSTACK_FETCH_BASE: NO_FETCH,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${NET_GUARD}`.trim(),
+  };
   for (const k of ESCAPES) delete env[k];
   const key = pathKey(env);
   if (path.only !== undefined) env[key] = path.only;

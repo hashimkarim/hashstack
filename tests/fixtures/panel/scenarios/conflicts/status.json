@@ -148,7 +148,11 @@
               },
               "note": "Design judgment for new UI, plus a remediation pass that makes existing screens look less generic. unslop's optional story videos need Playwright and ffmpeg."
             },
-            "requires": []
+            "requires": [],
+            "tokens": {
+              "value": 44,
+              "exact": true
+            }
           },
           {
             "id": "open-design",
@@ -167,7 +171,11 @@
               },
               "note": "Writes a DESIGN.md and design contract from a brief or references. Only the skills that work without the Open Design app are offered; the PPTX audit needs python-pptx."
             },
-            "requires": []
+            "requires": [],
+            "tokens": {
+              "value": 180,
+              "exact": false
+            }
           },
           {
             "id": "astryx",
@@ -195,7 +203,8 @@
                   ]
                 }
               }
-            ]
+            ],
+            "tokens": null
           },
           {
             "id": "ui-ux-pro-max",
@@ -223,7 +232,8 @@
                   ]
                 }
               }
-            ]
+            ],
+            "tokens": null
           },
           {
             "id": "stitch",
@@ -252,7 +262,8 @@
                 "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
                 "check": "by-hand"
               }
-            ]
+            ],
+            "tokens": null
           }
         ],
         "sources": [
@@ -272,9 +283,18 @@
                 "licence": "Apache-2.0 (per skill)",
                 "credit": "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills",
                 "state": "enabled",
-                "curated": true
+                "curated": true,
+                "id": "69f98f967ec2",
+                "description": "Synthetic stand-in for a design-judgment skill, for tests.",
+                "summary": null,
+                "tokens": {
+                  "value": 23,
+                  "exact": true
+                },
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           },
           {
             "id": "unslop",
@@ -292,9 +312,18 @@
                 "licence": "CC-BY-4.0",
                 "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop",
                 "state": "enabled",
-                "curated": true
+                "curated": true,
+                "id": "3cf0b42efa51",
+                "description": "Synthetic stand-in for a screen clean-up skill, for tests.",
+                "summary": null,
+                "tokens": {
+                  "value": 21,
+                  "exact": true
+                },
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           },
           {
             "id": "open-design",
@@ -312,7 +341,15 @@
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": "Parse a structured design brief written in I-Lang protocol format into a concrete design spec. Eliminates ambiguity from vague requests like \"make it professional\" by requiring explicit dimensions: palette, typography, layout, mood, density, and constraints. Trigger keywords: \"design brief\", \"create a design brief\", \"ilang brief\", \"structured brief\".",
+                "summary": null,
+                "tokens": {
+                  "value": 96,
+                  "exact": false
+                },
+                "updateAvailable": null
               },
               {
                 "ref": "open-design:reference-design-contract",
@@ -321,7 +358,15 @@
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": "Turn vague taste, screenshots, URLs, product notes, or \"make it feel like this\" references into a grounded DESIGN.md plus an implementation handoff. Use it before prototypes, decks, redesigns, or image remix work when the user needs a reusable visual direction rather than a one-off prompt.",
+                "summary": null,
+                "tokens": {
+                  "value": 84,
+                  "exact": false
+                },
+                "updateAvailable": null
               },
               {
                 "ref": "open-design:pptx-html-fidelity-audit",
@@ -330,9 +375,18 @@
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": "Audit a python-pptx export against its source HTML deck, identify layout/content drift (footer overflow, cropped content, missing italic/em, lost styling, off-rhythm spacing), and re-export with strict footer-rail + cursor-flow layout discipline. Use this skill whenever the user has a .pptx that was generated from an HTML slide deck and asks to compare/audit/verify/fix the export — including phrases like \"compare ppt with html\", \"fidelity audit\", \"fix the pptx\", \"ppt is cut off\", \"footer overlap\", \"italic missing in pptx\", \"re-export the deck\", \"pptx-html-fidelity-audit\", or any case where a python-pptx → HTML round-trip needs verification or repair. Also trigger when the user shows you a deck.html and a deck.pptx side by side and is debugging visual differences.",
+                "summary": null,
+                "tokens": {
+                  "value": 205,
+                  "exact": false
+                },
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "cached"
           },
           {
             "id": "astryx",
@@ -360,9 +414,15 @@
                 "licence": "MIT",
                 "credit": "Astryx (MIT) — https://github.com/meta/astryx",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           },
           {
             "id": "ui-ux-pro-max",
@@ -390,7 +450,12 @@
                 "licence": "MIT",
                 "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "ui-ux-pro-max:design-system",
@@ -399,7 +464,12 @@
                 "licence": "MIT",
                 "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "ui-ux-pro-max:ui-styling",
@@ -408,7 +478,12 @@
                 "licence": "MIT",
                 "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "ui-ux-pro-max:banner-design",
@@ -417,9 +492,15 @@
                 "licence": "MIT",
                 "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           },
           {
             "id": "stitch",
@@ -443,7 +524,12 @@
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "stitch:stitch::manage-design-system",
@@ -452,7 +538,12 @@
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "stitch:design-md",
@@ -461,7 +552,12 @@
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "stitch:enhance-prompt",
@@ -470,7 +566,12 @@
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "stitch:stitch-loop",
@@ -479,7 +580,12 @@
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "stitch:stitch::react-components",
@@ -488,9 +594,15 @@
                 "licence": "Apache-2.0",
                 "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           }
         ],
         "listed": [
@@ -546,7 +658,8 @@
               },
               "note": "Spec, implement, review, refactor, docs and tests as one workflow, plus screenshot checks for UI work."
             },
-            "requires": []
+            "requires": [],
+            "tokens": null
           }
         ],
         "sources": [
@@ -566,7 +679,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:implement-spec",
@@ -575,7 +693,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:close-spec",
@@ -584,7 +707,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:review",
@@ -593,7 +721,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:code-review",
@@ -602,7 +735,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:refactor-change",
@@ -611,7 +749,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:write-docs",
@@ -620,7 +763,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:write-tests",
@@ -629,7 +777,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:explore-unknowns",
@@ -638,7 +791,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:screenshot-critique",
@@ -647,7 +805,12 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "dzhng-skills:compare-screenshots",
@@ -656,9 +819,15 @@
                 "licence": "MIT",
                 "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           },
           {
             "id": "open-design",
@@ -676,7 +845,15 @@
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": "Parse a structured design brief written in I-Lang protocol format into a concrete design spec. Eliminates ambiguity from vague requests like \"make it professional\" by requiring explicit dimensions: palette, typography, layout, mood, density, and constraints. Trigger keywords: \"design brief\", \"create a design brief\", \"ilang brief\", \"structured brief\".",
+                "summary": null,
+                "tokens": {
+                  "value": 96,
+                  "exact": false
+                },
+                "updateAvailable": null
               },
               {
                 "ref": "open-design:reference-design-contract",
@@ -685,7 +862,15 @@
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": "Turn vague taste, screenshots, URLs, product notes, or \"make it feel like this\" references into a grounded DESIGN.md plus an implementation handoff. Use it before prototypes, decks, redesigns, or image remix work when the user needs a reusable visual direction rather than a one-off prompt.",
+                "summary": null,
+                "tokens": {
+                  "value": 84,
+                  "exact": false
+                },
+                "updateAvailable": null
               },
               {
                 "ref": "open-design:pptx-html-fidelity-audit",
@@ -694,7 +879,15 @@
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": "Audit a python-pptx export against its source HTML deck, identify layout/content drift (footer overflow, cropped content, missing italic/em, lost styling, off-rhythm spacing), and re-export with strict footer-rail + cursor-flow layout discipline. Use this skill whenever the user has a .pptx that was generated from an HTML slide deck and asks to compare/audit/verify/fix the export — including phrases like \"compare ppt with html\", \"fidelity audit\", \"fix the pptx\", \"ppt is cut off\", \"footer overlap\", \"italic missing in pptx\", \"re-export the deck\", \"pptx-html-fidelity-audit\", or any case where a python-pptx → HTML round-trip needs verification or repair. Also trigger when the user shows you a deck.html and a deck.pptx side by side and is debugging visual differences.",
+                "summary": null,
+                "tokens": {
+                  "value": 205,
+                  "exact": false
+                },
+                "updateAvailable": null
               },
               {
                 "ref": "open-design:frontend-design",
@@ -703,9 +896,18 @@
                 "licence": "Apache-2.0",
                 "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
                 "state": "notInstalled",
-                "curated": false
+                "curated": false,
+                "id": null,
+                "description": "Create distinctive, production-grade frontend interfaces with strong visual direction, polished typography, considered layout, and working HTML/CSS/JS or framework code. Use for websites, landing pages, dashboards, React components, application screens, and UI beautification.",
+                "summary": null,
+                "tokens": {
+                  "value": 78,
+                  "exact": false
+                },
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "cached"
           }
         ],
         "listed": [],
@@ -744,7 +946,8 @@
               },
               "note": "KiCad analysis built around the kicad and datasheets skills, which every other kicad-happy skill needs beside it. Distributor skills other than LCSC need the distributor's API key."
             },
-            "requires": []
+            "requires": [],
+            "tokens": null
           },
           {
             "id": "wokwi",
@@ -781,7 +984,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "tokens": null
           },
           {
             "id": "boards",
@@ -827,7 +1031,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "tokens": null
           }
         ],
         "sources": [
@@ -847,7 +1052,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:datasheets",
@@ -856,7 +1066,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:bom",
@@ -865,7 +1080,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:emc",
@@ -874,7 +1094,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:spice",
@@ -883,7 +1108,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:jlcpcb",
@@ -892,7 +1122,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:lcsc",
@@ -901,7 +1136,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:pcbway",
@@ -910,7 +1150,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:digikey",
@@ -919,7 +1164,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:mouser",
@@ -928,7 +1178,12 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "kicad-happy:element14",
@@ -937,9 +1192,15 @@
                 "licence": "MIT",
                 "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           },
           {
             "id": "wokwi",
@@ -973,7 +1234,12 @@
                 "licence": "MIT",
                 "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "wokwi:find-memory-leaks",
@@ -982,7 +1248,12 @@
                 "licence": "MIT",
                 "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "wokwi:test-lvgl-ui",
@@ -991,7 +1262,12 @@
                 "licence": "MIT",
                 "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "wokwi:verify-esp-idf-build",
@@ -1000,9 +1276,15 @@
                 "licence": "MIT",
                 "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           },
           {
             "id": "embedded-debugger-mcp",
@@ -1011,7 +1293,8 @@
             "note": "Flash and debug real boards over probe-rs: follow the README to add the MCP server to your agent.",
             "credit": "embedded-debugger-mcp (MIT) — https://github.com/Adancurusul/embedded-debugger-mcp",
             "licence": "MIT",
-            "requires": []
+            "requires": [],
+            "listing": null
           }
         ],
         "listed": [],
@@ -1051,7 +1334,8 @@
               },
               "note": "Thesis writing from research design to presentation. PDF conversion needs Python 3.10+ and uvx."
             },
-            "requires": []
+            "requires": [],
+            "tokens": null
           }
         ],
         "sources": [
@@ -1071,7 +1355,12 @@
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "thesis-skills:thesis-research",
@@ -1080,7 +1369,12 @@
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "thesis-skills:thesis-literature-review",
@@ -1089,7 +1383,12 @@
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "thesis-skills:thesis-citations",
@@ -1098,7 +1397,12 @@
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "thesis-skills:thesis-latex",
@@ -1107,7 +1411,12 @@
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "thesis-skills:thesis-presentation",
@@ -1116,7 +1425,12 @@
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               },
               {
                 "ref": "thesis-skills:convert-pdfs-to-markdown",
@@ -1125,9 +1439,15 @@
                 "licence": "MIT",
                 "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           }
         ],
         "listed": [],
@@ -1178,7 +1498,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "tokens": null
           }
         ],
         "sources": [
@@ -1215,9 +1536,15 @@
                 "licence": "BSD-3-Clause",
                 "credit": "D4Vinci/Scrapling (BSD-3-Clause) — https://github.com/D4Vinci/Scrapling",
                 "state": "notInstalled",
-                "curated": true
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null
               }
-            ]
+            ],
+            "listing": "notCached"
           }
         ],
         "listed": [],
@@ -1293,7 +1620,12 @@
             "licence": "MIT",
             "credit": "Android Agent Lab (MIT) — https://github.com/hashimkarim/android-agent-lab",
             "state": "notInstalled",
-            "curated": true
+            "curated": true,
+            "id": null,
+            "description": null,
+            "summary": null,
+            "tokens": null,
+            "updateAvailable": null
           },
           {
             "ref": "android-agent-lab:android-agent-lab-projects",
@@ -1302,9 +1634,15 @@
             "licence": "MIT",
             "credit": "Android Agent Lab (MIT) — https://github.com/hashimkarim/android-agent-lab",
             "state": "notInstalled",
-            "curated": true
+            "curated": true,
+            "id": null,
+            "description": null,
+            "summary": null,
+            "tokens": null,
+            "updateAvailable": null
           }
-        ]
+        ],
+        "listing": "notCached"
       }
     },
     {
@@ -1320,7 +1658,8 @@
         "note": "Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file.",
         "credit": "themespace — https://github.com/hashimkarim/themespace",
         "licence": null,
-        "requires": []
+        "requires": [],
+        "listing": null
       }
     },
     {
@@ -1336,7 +1675,8 @@
         "note": "For app builders: npm install @agenticdriver/sdk — docs at https://github.com/agenticdriver/agenticdriver.",
         "credit": "AgenticDriver — https://github.com/agenticdriver/agenticdriver",
         "licence": null,
-        "requires": []
+        "requires": [],
+        "listing": null
       }
     }
   ],

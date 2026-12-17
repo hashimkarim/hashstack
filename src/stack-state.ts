@@ -7,17 +7,18 @@
  * a command that writes reads again afterwards. Shapes: specs/done/stack/data.md.
  */
 import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
-import { loadConnectors, loadManifest } from "./stack-files.ts";
+import { loadConnectors, loadManifest, loadSummaries } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
-import { idOf, NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
-import type { CardSource, Compared, Layer, ListedRow, SkillRow, SkillState, SourceListing, StackView } from "./contract.ts";
+import { NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
+import type { CardSkill, CardSource, Compared, Layer, ListedRow, SkillRow, SourceListing, StackView } from "./contract.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
 import { inPlace, disabledStatus, pluginDisableRefusal, readDisabledStore } from "./disable.ts";
-import { live, plan, slotKey, type Want } from "./plan.ts";
+import { plan, type Want } from "./plan.ts";
 import { toSteps } from "./steps.ts";
 import { lockOf, lockSources } from "./skills-cli.ts";
 import { cached, cachedAvailable, inListing, isPickable } from "./upstream.ts";
+import { cardState, findRef, listingOf, own, sumTokens, summaryOf, tokensFor } from "./describe.ts";
 import type { Runner } from "./run.ts";
 import { WORDS } from "./words.ts";
 
@@ -36,6 +37,7 @@ export function readState(place: Place, cfg: StackConfig = loadConfig(place.home
   const { home, root, env } = place;
   const manifest = loadManifest(root);
   const connectors = loadConnectors(root, manifest);
+  const summaries = loadSummaries(root);
   const installRecord = managed(home);
   const records = plugins?.installed();
   const pluginsOn = records && Object.fromEntries(records.flatMap((r) => (typeof r.enabled === "boolean" ? [[r.id, r.enabled]] : [])));
@@ -44,7 +46,7 @@ export function readState(place: Place, cfg: StackConfig = loadConfig(place.home
   const projects = projectDirs(home, cfg);
   let rows: SkillRow[] | undefined;
   const read = {
-    place, cfg, manifest, connectors, installRecord, records, pluginsOn, resolved, store, projects,
+    place, cfg, manifest, connectors, summaries, installRecord, records, pluginsOn, resolved, store, projects,
     /** Every skill any agent can see, in HOME and the configured project folders. */
     rows: (): SkillRow[] => (rows ??= scan(home, {
       projects: projects.dirs,
@@ -158,23 +160,9 @@ export function planOf(read: StackRead, manual: Want["manual"] = []) {
   const entries = store.disabled.map((m) => ({ disabledId: m.disabledId, key: m.key, managed: m.managed, status: disabledStatus(place.home, m, place.env) }));
   const { ops, warnings } = plan({ skills: resolved.desired, disabled: cfg.disabled, released: cfg.releasing, plugins: cfg.plugins, manual }, rows, entries, installRecord, records);
   const origins = new Map(store.disabled.map((m) => [m.disabledId, m.origin]));
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const disabledBy = new Map(store.disabled.map((m) => [m.disabledId, m.managed]));
-  /** Where one card skill stands on disk, for the panel's checklist. Of two picks that share a folder, the disabled entry says which one is disabled. */
-  const skillState = (ref: SkillRef, name: string): SkillState => {
-    const rec = installRecord[ref];
-    const id = idOf(slotKey(rec, name));
-    const row = byId.get(id);
-    if (rec) {
-      const by = disabledBy.get(id);
-      if (disabledBy.has(id) && (by === ref || (by === undefined && !live(row)))) return "disabled";
-      return live(row) ? "enabled" : "notInstalled";
-    }
-    return live(row) && row.owner.kind === "yours" ? "outsideHashstack" : "notInstalled";
-  };
   const old = configNotice(place.home);
   const notices = [...(old ? [old] : []), ...store.broken, ...projects.notices, ...resolved.ignored];
-  return { manifest, connectors, cfg, resolved, ops, warnings, notices, origin: (id: string) => origins.get(id), skillState };
+  return { read, manifest, connectors, cfg, resolved, ops, warnings, notices, origin: (id: string) => origins.get(id) };
 }
 
 /** What to print for manual sources whose selection changed: never run, only shown. */
@@ -196,17 +184,26 @@ export function manualChanges(read: Pick<StackRead, "manifest" | "connectors">, 
 
 /**
  * A source as the panel shows it: credit, licence and needs, and each offered
- * skill with where it stands. Current picks from it that aren't offered (show
- * all) follow, `curated: false`, so they can always be unticked.
+ * skill with where it stands, its own description, summary and tokens
+ * (src/describe.ts, from disk and the cached listing only). Current picks
+ * from it that aren't offered (show all) follow, `curated: false`, so they
+ * can always be unticked.
  */
 export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[] = []): CardSource {
-  if (s.kind === "manual") return { id, kind: s.kind, url: s.url, note: s.note, credit: s.credit, licence: s.licence ?? null, requires: s.requires ?? [] };
+  if (s.kind === "manual") return { id, kind: s.kind, url: s.url, note: s.note, credit: s.credit, licence: s.licence ?? null, requires: s.requires ?? [], listing: null };
   const extra = picks.map(splitRef).filter((r) => r.source === id && !s.offer.some((o) => o.name === r.name)).map((r) => ({ name: r.name }));
-  const skill = (o: { name: string; licence?: string; credit?: string }, curated: boolean) =>
-    ({ ref: refOf(id, o.name), name: o.name, dir: folderOf(o.name), licence: o.licence ?? s.licence, credit: o.credit ?? s.credit, state: p.skillState(refOf(id, o.name), o.name), curated });
+  const skill = (o: { name: string; licence?: string; credit?: string }, curated: boolean): CardSkill => {
+    const f = findRef(p.read, refOf(id, o.name));
+    return {
+      ref: refOf(id, o.name), name: o.name, dir: folderOf(o.name), licence: o.licence ?? s.licence, credit: o.credit ?? s.credit, state: cardState(p.read, f), curated,
+      id: f.row?.id ?? f.stored?.disabledId ?? null, description: own(p.read, f).own, summary: summaryOf(p.read, f), tokens: tokensFor(p.read, f),
+      updateAvailable: f.row?.updateAvailable ?? null,
+    };
+  };
   return {
     id, kind: s.kind, repo: s.repo, ref: s.ref, licence: s.licence, credit: s.credit, requires: s.requires ?? [],
     skills: [...s.offer.map((o) => skill(o, true)), ...extra.map((o) => skill(o, false))],
+    listing: listingOf(p.read, s) ? "cached" : "notCached",
   };
 }
 
@@ -268,7 +265,10 @@ export function stackState(p: StackPlan): StackView {
         modeTitle: modeTitle(c, p.resolved.modes[id]),
         picks,
         manual: p.resolved.manual.filter((m) => m.category === id).map((m) => m.source),
-        presets: Object.entries(c.presets).map(([preset, x]) => ({ id: preset, title: x.title, about: x.about, recommended: Boolean(x.recommended), picks: x.picks, manual: x.manual ?? [], check: x.check ?? null, requires: requiresOf(p.manifest, x) })),
+        presets: Object.entries(c.presets).map(([preset, x]) => ({
+          id: preset, title: x.title, about: x.about, recommended: Boolean(x.recommended), picks: x.picks, manual: x.manual ?? [], check: x.check ?? null, requires: requiresOf(p.manifest, x),
+          tokens: sumTokens(x.picks.map((ref) => tokensFor(p.read, findRef(p.read, ref)))),
+        })),
         sources,
         listed: c.listed ?? [],
         pairs: sameName(offered).map(({ refs, why }) => ({ refs, why })),
@@ -283,32 +283,25 @@ export function stackState(p: StackPlan): StackView {
 // ---------------------------------------------------------------- compare and sources
 
 /**
- * A category's presets side by side. A skill's cost is known only when it is
- * on disk (an inventory row); conflicts are what the selection resolver
- * would warn about with that preset next to your other categories' picks.
+ * A category's presets side by side. Each skill's tokens, and each preset's
+ * sum, follow the one token rule (`tokensFor`); conflicts are what the
+ * selection resolver would warn about with that preset next to your other
+ * categories' picks.
  */
 export function compareState(read: StackRead, cat: string, wanted: string[]): Compared {
   const { manifest, cfg, installRecord, pluginsOn, place } = read;
   const c = Object.hasOwn(manifest.categories, cat) ? manifest.categories[cat] : undefined;
   if (!c || c.comingSoon) throw new Error(`unknown category: ${cat}. Categories: ${Object.keys(manifest.categories).filter((k) => !manifest.categories[k].comingSoon).join(", ")}`);
   for (const id of wanted) if (!Object.hasOwn(c.presets, id)) throw new Error(`no preset ${id} in ${cat}: ${Object.keys(c.presets).join(", ")}`);
-  const byId = new Map(read.rows().map((r) => [r.id, r]));
-  const tokensOfPick = (ref: SkillRef, name: string): number | null => {
-    const rec = installRecord[ref];
-    const row = byId.get(idOf(slotKey(rec, name)));
-    // The folder's live copy may be a same-folder partner's, with this pick disabled; an unrecorded one counts only under the pick's own name.
-    const owner = row && "ref" in row.owner ? row.owner.ref : undefined;
-    return live(row) && (rec || row.name === name) && (owner === undefined || owner === ref) ? row.tokens : null;
-  };
   const presets = Object.entries(c.presets).filter(([id]) => !wanted.length || wanted.includes(id)).map(([id, p]) => {
     const skills = p.picks.map((ref) => {
       const { source, name, offer } = offerOf(manifest.sources, ref)!; // a preset picks offers only
-      return { ref, name, licence: offer?.licence ?? source.licence, credit: offer?.credit ?? source.credit, tokens: tokensOfPick(ref, name) };
+      return { ref, name, licence: offer?.licence ?? source.licence, credit: offer?.credit ?? source.credit, tokens: tokensFor(read, findRef(read, ref)) };
     });
     const hypothetical = resolve(manifest, { ...cfg.categories, [cat]: { preset: id } }, { plugins: pluginsOn, listed: listedIn(place.home, manifest, installRecord) });
     return {
       id, title: p.title, recommended: Boolean(p.recommended), skills, count: skills.length,
-      tokens: { known: skills.reduce((n, x) => n + (x.tokens ?? 0), 0), unknown: skills.filter((x) => x.tokens === null).length },
+      tokens: sumTokens(skills.map((x) => x.tokens)),
       requires: requiresOf(manifest, p), manual: p.manual ?? [], check: p.check ?? null,
       conflicts: hypothetical.warnings.filter((w) => w.refs.some((r) => p.picks.includes(r))),
     };

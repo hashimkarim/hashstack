@@ -14,20 +14,26 @@
           "name": "frontend-design",
           "licence": "Apache-2.0 (per skill)",
           "credit": "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills",
-          "tokens": 23
+          "tokens": {
+            "value": 23,
+            "exact": true
+          }
         },
         {
           "ref": "unslop:unslop",
           "name": "unslop",
           "licence": "CC-BY-4.0",
           "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop",
-          "tokens": 21
+          "tokens": {
+            "value": 21,
+            "exact": true
+          }
         }
       ],
       "count": 2,
       "tokens": {
-        "known": 44,
-        "unknown": 0
+        "value": 44,
+        "exact": true
       },
       "requires": [],
       "manual": [],
@@ -70,20 +76,26 @@
           "name": "design-brief",
           "licence": "Apache-2.0",
           "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
-          "tokens": null
+          "tokens": {
+            "value": 96,
+            "exact": false
+          }
         },
         {
           "ref": "open-design:reference-design-contract",
           "name": "reference-design-contract",
           "licence": "Apache-2.0",
           "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
-          "tokens": null
+          "tokens": {
+            "value": 84,
+            "exact": false
+          }
         }
       ],
       "count": 2,
       "tokens": {
-        "known": 0,
-        "unknown": 2
+        "value": 180,
+        "exact": false
       },
       "requires": [],
       "manual": [],
@@ -110,10 +122,7 @@
         }
       ],
       "count": 1,
-      "tokens": {
-        "known": 0,
-        "unknown": 1
-      },
+      "tokens": null,
       "requires": [
         {
           "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
@@ -149,10 +158,7 @@
         }
       ],
       "count": 1,
-      "tokens": {
-        "known": 0,
-        "unknown": 1
-      },
+      "tokens": null,
       "requires": [
         {
           "label": "Python 3 on PATH",
@@ -223,10 +229,7 @@
         }
       ],
       "count": 6,
-      "tokens": {
-        "known": 0,
-        "unknown": 6
-      },
+      "tokens": null,
       "requires": [
         {
           "label": "The Stitch MCP server and a Stitch API key, set up in your agent",

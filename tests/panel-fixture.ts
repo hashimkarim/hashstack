@@ -138,11 +138,18 @@ const BUILD: Record<Scenario, () => Built> = {
     return b;
   },
 
-  /** No network, for this HOME's every command: Design was chosen, but nothing could be installed or listed. */
+  /**
+   * No network, for this HOME's every command: Design was chosen, but nothing
+   * could be installed or listed. One SKILL.md was read before, so it is in
+   * the cache.
+   */
   offline: () => {
     const b = fresh();
     b.env.HASHSTACK_FAKE_OFFLINE = "1";
     run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"], { ok: false });
+    const cached = join(b.home, ".cache", "hashstack", "skill-md", "anthropics__skills@c82f95bc9d46711013adb11f692bcd915f559ce0");
+    mkdirSync(cached, { recursive: true });
+    writeFileSync(join(cached, "frontend-design.md"), "---\nname: frontend-design\ndescription: Distinctive, production-grade frontend interfaces.\n---\n\n# Frontend design\n");
     return b;
   },
 
@@ -228,7 +235,13 @@ function commands(scenario: Scenario, b: Built): Record<string, string[] | { arg
     "compare-design": ["compare", "design", "--json"],
     "steps-apply": ["stack", "apply", "--dry-run", "--json"],
   };
-  if (scenario === "offline") all["sources-open-design-all"] = ["sources", "open-design", "--all", "--json"];
+  if (scenario === "offline") {
+    Object.assign(all, {
+      "sources-open-design-all": ["sources", "open-design", "--all", "--json"],
+      "show-cached": ["skills", "show", "anthropic-skills:frontend-design", "--json"],
+      "show-uncached": ["skills", "show", "unslop:unslop", "--json"],
+    });
+  }
   if (scenario === "populated") {
     Object.assign(all, {
       "steps-set-design-off": ["stack", "set", "design", "off", "--dry-run", "--json"],
@@ -236,6 +249,10 @@ function commands(scenario: Scenario, b: Built): Record<string, string[] | { arg
       "steps-disconnect": ["connector", "off", "android-agent-lab", "--dry-run", "--json"],
       "steps-profile-use": ["profile", "use", "minimal", "--dry-run", "--json"],
       "steps-try": ["try", "scraping", "scrapling", "--project", "~/work/demo", "--dry-run", "--json"],
+      "show-own": ["skills", "show", idOf({ root: "claude", name: "release-notes" }), "--json"],
+      "show-disabled": ["skills", "show", idOf({ root: "agents", name: "release-notes" }), "--json"],
+      "show-installed": ["skills", "show", "dzhng-skills:write-spec", "--json"],
+      "show-offered": ["skills", "show", "open-design:design-brief", "--json"],
       "steps-changes-mixed": changes([
         { kind: "choose", category: "design", to: "ownMix" },
         { kind: "skill", category: "design", ref: "unslop:unslop", on: false },

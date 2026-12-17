@@ -18,8 +18,7 @@ type Column = Compared["presets"][number]
 /** How many recent project folders the Try dialog offers. */
 const RECENT = 5
 
-const cost = (p: Column) =>
-  p.tokens.unknown === p.count ? "Unknown until installed" : `~${p.tokens.known} tokens${p.tokens.unknown ? `, plus ${p.tokens.unknown} not on disk` : ""}`
+const cost = (p: Column) => (p.tokens ? `${p.tokens.exact ? "" : "about "}${p.tokens.value} tokens` : "Unknown until installed")
 
 /** The rows, in reading order: what you get, what it costs, what it needs, who made it, how it was checked, what it clashes with. */
 const ROWS: [string, (p: Column) => ReactNode][] = [
@@ -46,7 +45,7 @@ const ROWS: [string, (p: Column) => ReactNode][] = [
       </ul>
     ),
   ],
-  ["Always-on cost", (p) => <span className={cn(p.tokens.unknown === p.count && "text-muted-foreground")}>{cost(p)}</span>],
+  ["Always-on cost", (p) => <span className={cn(!p.tokens && "text-muted-foreground")}>{cost(p)}</span>],
   ["Needs", (p) => (p.requires.length ? <ul className="flex flex-col gap-0.5">{p.requires.map((r) => <li key={r.label}>{r.label}</li>)}</ul> : <span className="text-muted-foreground">Nothing else</span>)],
   [
     "Licence and credit",

@@ -1,0 +1,27 @@
+{
+  "description": {
+    "name": "design-brief",
+    "ref": "open-design:design-brief",
+    "id": null,
+    "state": "notInstalled",
+    "own": null,
+    "ownFrom": null,
+    "summary": null,
+    "tokens": null,
+    "licence": "Apache-2.0",
+    "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
+    "testedVersion": {
+      "repo": "nexu-io/open-design",
+      "commit": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b",
+      "checked": "2026-12-15"
+    },
+    "readers": [],
+    "similar": [],
+    "actions": [
+      "changes-apply"
+    ]
+  },
+  "text": {
+    "unavailable": "Couldn't reach GitHub to read its SKILL.md from nexu-io/open-design at the tested version."
+  }
+}
