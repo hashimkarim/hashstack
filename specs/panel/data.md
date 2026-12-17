@@ -371,12 +371,17 @@ type Requirement = { label: string; docs?: string; check?: { bin: string[]; vers
 ```
 
 - Keyed by repo and commit, so moving a pin hides stale summaries.
+- A summary is one plain sentence of at most 140 characters (it ends in
+  `.`, `!` or `?`, and holds no other sentence end). `parseSummaries`
+  checks the shape only; a key for an old commit still loads and is
+  simply never matched.
 - `scripts/check-pins.ts` fails on a key that is not a current pin, or a
   name the listing at that pin lacks.
 - Written by `scripts/curate.ts --summaries` (candidates for skills whose
   own line is missing or unclear), filled by an agent at curate time,
   reviewed by a human before commit (H3). Never generated on a user's
-  machine.
+  machine. The script prints candidates with empty strings; the file
+  holds approved text only.
 - Display: the own description is the text; the summary, when present, is
   the short line on rows. The details view shows both, labelled.
 

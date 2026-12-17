@@ -6,7 +6,9 @@
  * bundle can share it: nothing else validates either file, and
  * stack-files.ts reads them. Shapes and rules: specs/done/stack/data.md,
  * plus the panel's additions (offer path, preset about, requirement
- * checks): specs/panel/data.md "Manifest additions".
+ * checks): specs/panel/data.md "Manifest additions". The curated summaries
+ * (`stack/summaries.json`) are parsed here too: specs/panel/data.md
+ * "Curated summaries".
  */
 
 /** `"<sourceId>:<name>"`; the name is the skill's frontmatter name and may contain `::`. */
@@ -38,6 +40,8 @@ export type Conflict = { refs: SkillRef[]; plugin?: string; why: string };
 export type Manifest = { sources: Record<string, Source>; categories: Record<string, Category>; conflicts: Conflict[] };
 /** An app of the author's that plugs into agents: one source, outside every category. Its skills are refs `<connectorId>:<name>`. */
 export type Connector = { title: string; description: string; question: string; source: Source };
+/** Curated one-sentence summaries: `summaryKey(repo, ref)` → skill name → summary. */
+export type Summaries = Record<string, Record<string, string>>;
 
 /** A name the skills CLI accepts for `-s`. Every name that reaches the CLI passes this. */
 export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
@@ -52,7 +56,11 @@ export const SKILL_PATH = /^(?!.*(^|\/)\.{1,2}(\/|$))([\w.@-]+\/)*skill\.md$/i;
 /** A program name `which` looks up: no path separators. */
 const BIN = /^[A-Za-z0-9][\w.+-]{0,63}$/;
 const VERSION = /^\d+(\.\d+){0,2}$/;
-const ABOUT_MAX = 140;
+/** The longest a preset's `about` or a curated summary may be. */
+const SENTENCE_MAX = 140;
+const SUMMARY_KEY = /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/;
+const SENTENCE_END = /[.!?]["')\]]*$/;
+const SENTENCE_BREAK = /[.!?]["')\]]*\s/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const URL_RE = /^https:\/\/\S+$/;
 
@@ -75,6 +83,12 @@ export function offerOf(sources: Record<string, Source>, ref: SkillRef): { sourc
   const s = Object.hasOwn(sources, source) ? sources[source] : undefined;
   return s?.kind === "skills-cli" ? { source: s, name, offer: s.offer.find((o) => o.name === name) } : undefined;
 }
+
+/** The key a source's summaries sit under in `stack/summaries.json`. */
+export const summaryKey = (repo: string, ref: string) => `${repo}@${ref}`;
+
+/** Reads as an English sentence: starts with a capital letter or a digit and ends in `.`, `!` or `?`. */
+export const isSentence = (text: string) => /^[A-Z0-9]/.test(text) && SENTENCE_END.test(text);
 
 /** Every source by id: the manifest's and each connector's. Connector ids never reuse a source id. */
 export const allSources = (manifest: Manifest, connectors: Record<string, Connector>): Record<string, Source> =>
@@ -194,7 +208,7 @@ export function parseManifest(json: unknown): Manifest | string[] {
       only(p, pp, ["title", "about", "recommended", "picks", "manual", "check"]);
       str(p.title, `${pp}.title`);
       str(p.about, `${pp}.about`);
-      if (typeof p.about === "string" && p.about.length > ABOUT_MAX) err(`${pp}.about`, `is ${p.about.length} characters; at most ${ABOUT_MAX}`);
+      if (typeof p.about === "string" && p.about.length > SENTENCE_MAX) err(`${pp}.about`, `is ${p.about.length} characters; at most ${SENTENCE_MAX}`);
       if (p.recommended === true) recommended++;
       if (!Array.isArray(p.picks)) err(`${pp}.picks`, "must be a list");
       else for (const r of p.picks) {
@@ -270,4 +284,30 @@ export function parseConnectors(json: unknown, manifest: Manifest): Record<strin
     if (parsed) out[id] = { ...(c as Connector), source: parsed };
   }
   return errors.length ? errors : out;
+}
+
+/**
+ * The validated summaries, or every problem found. Shape only: a key for a
+ * commit that is no longer pinned still parses (it is simply never
+ * matched); scripts/check-pins.ts is what fails on it.
+ */
+export function parseSummaries(json: unknown): Summaries | string[] {
+  const { errors, err, only } = checker();
+  if (!isObj(json)) return ["summaries file: must be an object"];
+  only(json, "summaries file", ["version", "summaries"]);
+  if (json.version !== 1) err("version", "must be 1");
+  if (!isObj(json.summaries)) return [...errors, "summaries: must be an object"];
+  for (const [key, names] of Object.entries(json.summaries)) {
+    const path = `summaries.${key}`;
+    if (!SUMMARY_KEY.test(key)) err(path, "key must be <owner/repo>@<40-hex sha>");
+    if (!isObj(names)) { err(path, "must be an object"); continue; }
+    for (const [name, text] of Object.entries(names)) {
+      const p = `${path}.${name}`;
+      if (!SKILL_NAME.test(name)) err(p, "is not a skill name");
+      if (typeof text !== "string" || !text.trim()) err(p, "must be a non-empty string");
+      else if (text.length > SENTENCE_MAX) err(p, `is ${text.length} characters; at most ${SENTENCE_MAX}`);
+      else if (!isSentence(text) || SENTENCE_BREAK.test(text)) err(p, "must be one sentence");
+    }
+  }
+  return errors.length ? errors : (json.summaries as Summaries);
 }

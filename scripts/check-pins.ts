@@ -5,20 +5,26 @@
  * that each source ships a licence, and report drift: how far each pin is
  * behind the default branch. The skills CLI silently skips unknown -s names,
  * so this check is the only thing standing between a rename and a quietly
- * smaller install. Fails only on broken pins; drift is informational.
+ * smaller install. It also checks stack/summaries.json: every key is a
+ * current pin and every name is in the listing at that pin. Fails only on
+ * broken pins and stale summaries; drift is informational.
  *
  *   node scripts/check-pins.ts                    network; run in CI (uses GITHUB_TOKEN when set)
- *   node scripts/check-pins.ts --recorded <dir>   offer names only, against recorded listings
+ *   node scripts/check-pins.ts --recorded <dir>   names only, against recorded listings
+ *   --summaries <file>                            check this summaries file instead of stack/summaries.json
  */
-import { dirname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { allSources } from "../src/manifest.ts";
+import { allSources, parseSummaries, summaryKey } from "../src/manifest.ts";
 import { loadConnectors, loadManifest } from "../src/stack-files.ts";
 import { listing } from "./listing.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const at = process.argv.indexOf("--recorded");
 const recorded = at > 0 ? resolve(process.argv[at + 1]) : undefined;
+const sat = process.argv.indexOf("--summaries");
+const summariesFile = sat > 0 ? resolve(process.argv[sat + 1]) : join(ROOT, "stack", "summaries.json");
 const headers: Record<string, string> = { "User-Agent": "hashstack-check-pins", Accept: "application/vnd.github+json" };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
@@ -30,6 +36,8 @@ const pinned: Pinned[] = sources.flatMap(([id, s]) => (s.kind === "skills-cli" ?
 
 const LICENCE = /(^|\/)(LICEN[CS]E|COPYING)(\.[\w]+)?$/i;
 let failed = 0;
+// The listing names at each current pin, null where the listing failed (already a FAIL).
+const listed = new Map<string, Set<string> | null>();
 for (const p of pinned) {
   const label = `${p.id}: ${p.repo}@${p.ref.slice(0, 12)}`;
   let available: Set<string>;
@@ -37,9 +45,11 @@ for (const p of pinned) {
     available = new Set(listing(p.repo, p.ref, recorded).map((s) => s.name));
   } catch (err) {
     console.log(`FAIL ${label}: ${(err as Error).message}`);
+    listed.set(summaryKey(p.repo, p.ref), null);
     failed++;
     continue;
   }
+  listed.set(summaryKey(p.repo, p.ref), available);
   const missing = p.names.filter((n) => !available.has(n));
   if (missing.length) {
     console.log(`FAIL ${label}: not installable at the pin: ${missing.join(", ")}`);
@@ -78,5 +88,18 @@ for (const p of pinned) {
   } catch (err) {
     console.log(`     drift: could not compare (${(err as Error).message})`);
   }
+}
+
+const summaries = parseSummaries(JSON.parse(readFileSync(summariesFile, "utf8")));
+if (Array.isArray(summaries)) {
+  console.log(`FAIL summaries: ${summariesFile} is invalid:\n  ${summaries.join("\n  ")}`);
+  failed++;
+} else for (const [key, names] of Object.entries(summaries)) {
+  const available = listed.get(key);
+  const missing = available ? Object.keys(names).filter((n) => !available.has(n)) : [];
+  if (available === undefined) console.log(`FAIL summaries ${key}: not a current pin`);
+  else if (missing.length) console.log(`FAIL summaries ${key}: not in the listing at the pin: ${missing.join(", ")}`);
+  else continue;
+  failed++;
 }
 process.exitCode = failed ? 1 : 0;
