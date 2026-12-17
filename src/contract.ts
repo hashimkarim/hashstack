@@ -119,7 +119,8 @@ export type CardSkill = { ref: SkillRef; name: string; dir: string; licence: str
 export type CardSource =
   | { id: string; kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; requires: Requirement[]; skills: CardSkill[] }
   | { id: string; kind: "manual"; url: string; note: string; credit: string; licence: string | null; requires: Requirement[] };
-export type Preset = { id: string; title: string; recommended: boolean; picks: SkillRef[]; manual: string[]; check: Check | null };
+/** `requires`: the union over the preset's sources, by label. */
+export type Preset = { id: string; title: string; about: string; recommended: boolean; picks: SkillRef[]; manual: string[]; check: Check | null; requires: Requirement[] };
 export type Category = {
   id: string;
   title: string;

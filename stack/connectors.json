@@ -11,8 +11,8 @@
         "licence": "MIT",
         "credit": "Android Agent Lab (MIT) — https://github.com/hashimkarim/android-agent-lab",
         "offer": [
-          { "name": "adb-coordination" },
-          { "name": "android-agent-lab-projects" }
+          { "name": "adb-coordination", "path": "skills/adb-coordination/SKILL.md" },
+          { "name": "android-agent-lab-projects", "path": "skills/android-agent-lab-projects/SKILL.md" }
         ]
       }
     },

@@ -5,23 +5,23 @@ import type { Choice } from "../src/contract.ts";
 import { displayMode, resolve, toggle } from "../src/selection.ts";
 
 const SHA = "1".repeat(40);
-const many = Array.from({ length: 65 }, (_, i) => ({ name: `big-${i + 1}` }));
+const many = Array.from({ length: 65 }, (_, i) => ({ name: `big-${i + 1}`, path: `big-${i + 1}/SKILL.md` }));
 const m = parseManifest({
   sources: {
-    big: { repo: "fixture-org/big", ref: SHA, licence: "MIT", credit: "Big", offer: [...many, { name: "alpha-one" }] },
-    alpha: { repo: "fixture-org/alpha-skills", ref: "2".repeat(40), licence: "MIT", credit: "Alpha", offer: [{ name: "alpha-one" }, { name: "alpha-two" }, { name: "fx::colon-skill" }] },
+    big: { repo: "fixture-org/big", ref: SHA, licence: "MIT", credit: "Big", offer: [...many, { name: "alpha-one", path: "alpha-one/SKILL.md" }] },
+    alpha: { repo: "fixture-org/alpha-skills", ref: "2".repeat(40), licence: "MIT", credit: "Alpha", offer: [{ name: "alpha-one", path: "alpha-one/SKILL.md" }, { name: "alpha-two", path: "alpha-two/SKILL.md" }, { name: "fx::colon-skill", path: "colon-skill/SKILL.md" }] },
     tool: { kind: "manual", url: "https://example.com/tool", note: "By hand.", credit: "Tool" },
   },
   categories: {
     design: {
       title: "Design", description: "d", question: "q?",
       presets: {
-        alpha: { title: "Alpha", recommended: true, picks: ["alpha:alpha-one", "alpha:alpha-two"] },
-        big: { title: "Big", picks: ["big:big-1", "big:big-2"], check: { date: "2026-12-15", commits: { big: SHA }, note: "n" } },
-        tooled: { title: "Tooled", picks: ["alpha:alpha-two"], manual: ["tool"], check: { date: "2026-12-15", commits: {}, note: "n" } },
+        alpha: { title: "Alpha", about: "a", recommended: true, picks: ["alpha:alpha-one", "alpha:alpha-two"] },
+        big: { title: "Big", about: "a", picks: ["big:big-1", "big:big-2"], check: { date: "2026-12-15", commits: { big: SHA }, note: "n" } },
+        tooled: { title: "Tooled", about: "a", picks: ["alpha:alpha-two"], manual: ["tool"], check: { date: "2026-12-15", commits: {}, note: "n" } },
       },
     },
-    coding: { title: "Coding", description: "d", question: "q?", presets: { colon: { title: "Colon", recommended: true, picks: ["alpha:fx::colon-skill"] } } },
+    coding: { title: "Coding", description: "d", question: "q?", presets: { colon: { title: "Colon", about: "a", recommended: true, picks: ["alpha:fx::colon-skill"] } } },
   },
   conflicts: [
     { refs: ["alpha:alpha-two", "big:big-2"], why: "They give opposite advice." },

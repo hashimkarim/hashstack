@@ -2,8 +2,8 @@ import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parseManifest, refOf, splitRef, type Manifest } from "../src/manifest.ts";
-import { loadManifest } from "../src/stack-files.ts";
+import { allSources, parseManifest, refOf, SKILL_PATH, splitRef, type Manifest } from "../src/manifest.ts";
+import { loadConnectors, loadManifest } from "../src/stack-files.ts";
 import { FIXTURES, ROOT } from "./helpers.ts";
 
 const SHA = "1".repeat(40);
@@ -11,17 +11,20 @@ const SHA = "1".repeat(40);
 const base = () => ({
   _comment: "fixture",
   sources: {
-    alpha: { repo: "fixture-org/alpha-skills", ref: SHA, licence: "MIT", credit: "Alpha", offer: [{ name: "alpha-one" }, { name: "fx::colon-skill" }] },
-    beta: { kind: "skills-cli", repo: "fixture-org/beta-skills", ref: SHA, licence: "MIT", credit: "Beta", offer: [{ name: "alpha-one" }, { name: "beta-one" }],
-            requires: [{ label: "A fixture tool on PATH", docs: "https://example.com/tool" }] },
+    alpha: { repo: "fixture-org/alpha-skills", ref: SHA, licence: "MIT", credit: "Alpha",
+             offer: [{ name: "alpha-one", path: "skills/alpha-one/SKILL.md" }, { name: "fx::colon-skill", path: ".claude/skills/colon-skill/SKILL.md" }] },
+    beta: { kind: "skills-cli", repo: "fixture-org/beta-skills", ref: SHA, licence: "MIT", credit: "Beta",
+            offer: [{ name: "alpha-one", path: "alpha-one/SKILL.md" }, { name: "beta-one", path: "beta-one/SKILL.md" }],
+            requires: [{ label: "A fixture tool on PATH", docs: "https://example.com/tool", check: { bin: ["fixture-tool"], version: { args: ["--version"], min: "1.2" } } },
+                       { label: "An account with the fixture service", check: "by-hand" }] },
     tool: { kind: "manual", url: "https://example.com/tool", note: "Install the tool by hand.", credit: "Tool" },
   },
   categories: {
     design: {
       title: "Design", description: "d", question: "q?",
       presets: {
-        recommended: { title: "Alpha", recommended: true, picks: ["alpha:alpha-one"] },
-        other: { title: "Beta", picks: ["beta:beta-one"], manual: ["tool"], check: { date: "2026-12-15", commits: { beta: SHA }, note: "A neutral note." } },
+        recommended: { title: "Alpha", about: "One plain sentence.", recommended: true, picks: ["alpha:alpha-one"] },
+        other: { title: "Beta", about: "Another plain sentence.", picks: ["beta:beta-one"], manual: ["tool"], check: { date: "2026-12-15", commits: { beta: SHA }, note: "A neutral note." } },
       },
       listed: [{ title: "An app", note: "Not a skill set.", url: "https://example.com/app" }],
     },
@@ -74,12 +77,55 @@ test("every preset pick resolves to an offer", () => {
 });
 
 test("every source is used by some category", () => {
-  rejects((m) => (m.sources.orphan = { repo: "a/b", ref: SHA, licence: "MIT", credit: "c", offer: [{ name: "x" }] }), /sources\.orphan: no category uses it/);
+  rejects((m) => (m.sources.orphan = { repo: "a/b", ref: SHA, licence: "MIT", credit: "c", offer: [{ name: "x", path: "x/SKILL.md" }] }), /sources\.orphan: no category uses it/);
   // Listed in category.sources is enough: show-all-only sources.
   assert.deepEqual(errorsOf((m) => {
-    m.sources.orphan = { repo: "a/b", ref: SHA, licence: "MIT", credit: "c", offer: [{ name: "x" }] };
+    m.sources.orphan = { repo: "a/b", ref: SHA, licence: "MIT", credit: "c", offer: [{ name: "x", path: "x/SKILL.md" }] };
     m.categories.design.sources = ["orphan"];
   }), []);
+});
+
+test("every skills-cli offer has a safe path", () => {
+  const manifest = loadManifest(ROOT);
+  const offers = Object.values(allSources(manifest, loadConnectors(ROOT, manifest))).flatMap((s) => (s.kind === "skills-cli" ? s.offer : []));
+  assert.ok(offers.length >= 50);
+  for (const o of offers) assert.match(o.path, SKILL_PATH, o.name);
+  rejects((m) => delete m.sources.alpha.offer[0].path, /offer\[0\]\.path: must be a non-empty string/);
+  rejects((m) => (m.sources.alpha.offer[0].path = "/skills/alpha-one/SKILL.md"), /offer\[0\]\.path: doesn't match/);
+  rejects((m) => (m.sources.alpha.offer[0].path = "skills/alpha-one"), /offer\[0\]\.path: doesn't match/);
+});
+
+test("a path with .. is refused", () => {
+  for (const path of ["../alpha-one/SKILL.md", "skills/../SKILL.md", "skills/./alpha-one/SKILL.md"]) {
+    rejects((m) => (m.sources.alpha.offer[0].path = path), /offer\[0\]\.path: doesn't match/);
+  }
+});
+
+test("every preset has an about sentence of at most 140 characters", () => {
+  for (const c of Object.values(loadManifest(ROOT).categories)) for (const p of Object.values(c.presets)) assert.ok(p.about.length <= 140, p.title);
+  rejects((m) => delete m.categories.design.presets.other.about, /presets\.other\.about: must be a non-empty string/);
+  rejects((m) => (m.categories.design.presets.other.about = "x".repeat(141)), /presets\.other\.about: is 141 characters; at most 140/);
+  assert.deepEqual(errorsOf((m) => (m.categories.design.presets.other.about = "x".repeat(140))), []);
+});
+
+test("a check names at least one program or is by-hand", () => {
+  const req = (m: any) => m.sources.beta.requires[0];
+  rejects((m) => (req(m).check = { bin: [] }), /requires\[0\]\.check\.bin: must name at least one program/);
+  rejects((m) => (req(m).check = "maybe"), /requires\[0\]\.check: must be "by-hand" or an object/);
+  rejects((m) => (req(m).check = { bin: ["/usr/bin/tool"] }), /requires\[0\]\.check\.bin\[0\]: doesn't match/);
+  rejects((m) => (req(m).check.version.min = "newest"), /requires\[0\]\.check\.version\.min: doesn't match/);
+  rejects((m) => (req(m).check.version.args = []), /requires\[0\]\.check\.version\.args: must list/);
+  rejects((m) => (req(m).check.env = "TOKEN"), /requires\[0\]\.check\.env: unknown key/);
+});
+
+test("a preset's check.commits equals its sources' refs", () => {
+  // D23: a moved pin still loads (Home shows it as info) but fails here, in CI.
+  const m = loadManifest(ROOT);
+  for (const [cid, c] of Object.entries(m.categories)) for (const [pid, p] of Object.entries(c.presets)) {
+    if (!p.check) continue;
+    const want = Object.fromEntries([...new Set(p.picks.map((r) => splitRef(r).source))].map((sid) => [sid, (m.sources[sid] as { ref: string }).ref]));
+    assert.deepEqual(p.check.commits, want, `${cid}/${pid}`);
+  }
 });
 
 test("every non-recommended preset has a dated check, and one preset at most is recommended", () => {
@@ -98,7 +144,7 @@ test("requires holds labels and docs links only, never a value", () => {
 test("licence and credit are required per source and may be overridden per offer", () => {
   rejects((m) => delete m.sources.alpha.licence, /sources\.alpha\.licence/);
   rejects((m) => delete m.sources.tool.credit, /sources\.tool\.credit/);
-  assert.deepEqual(errorsOf((m) => (m.sources.alpha.offer[0] = { name: "alpha-one", licence: "Apache-2.0", credit: "Someone" })), []);
+  assert.deepEqual(errorsOf((m) => (m.sources.alpha.offer[0] = { name: "alpha-one", path: "skills/alpha-one/SKILL.md", licence: "Apache-2.0", credit: "Someone" })), []);
 });
 
 test("names that the skills CLI wouldn't accept are refused", () => {

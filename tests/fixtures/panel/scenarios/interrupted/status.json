@@ -118,6 +118,7 @@
           {
             "id": "frontend-design-unslop",
             "title": "frontend-design + unslop",
+            "about": "Good design judgment for new screens, plus a pass that makes existing ones look less generic.",
             "recommended": true,
             "picks": [
               "anthropic-skills:frontend-design",
@@ -131,11 +132,13 @@
                 "unslop": "896748a3220f50b16070b065941d9abba9e9b4f3"
               },
               "note": "Design judgment for new UI, plus a remediation pass that makes existing screens look less generic. unslop's optional story videos need Playwright and ffmpeg."
-            }
+            },
+            "requires": []
           },
           {
             "id": "open-design",
             "title": "Open Design (standalone subset)",
+            "about": "Writes a design brief and a design contract that your agents then follow.",
             "recommended": false,
             "picks": [
               "open-design:design-brief",
@@ -148,11 +151,13 @@
                 "open-design": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b"
               },
               "note": "Writes a DESIGN.md and design contract from a brief or references. Only the skills that work without the Open Design app are offered; the PPTX audit needs python-pptx."
-            }
+            },
+            "requires": []
           },
           {
             "id": "astryx",
             "title": "Astryx",
+            "about": "Connects your agents to the Astryx design system tool.",
             "recommended": false,
             "picks": [
               "astryx:astryx"
@@ -164,11 +169,23 @@
                 "astryx": "a04378dd5aeb1db79ed529207b18e926e90ade8a"
               },
               "note": "Points the agent at the Astryx design system CLI, which must be installed separately. Astryx may rewrite its own installed skill; updating it reinstalls the tested version."
-            }
+            },
+            "requires": [
+              {
+                "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+                "docs": "https://github.com/meta/astryx",
+                "check": {
+                  "bin": [
+                    "astryx"
+                  ]
+                }
+              }
+            ]
           },
           {
             "id": "ui-ux-pro-max",
             "title": "UI UX Pro Max",
+            "about": "A searchable catalogue of styles, colour palettes and font pairings.",
             "recommended": false,
             "picks": [
               "ui-ux-pro-max:ui-ux-pro-max"
@@ -180,11 +197,23 @@
                 "ui-ux-pro-max": "8b1c52645dde6310ec1e2635b26ee59cd54a28c1"
               },
               "note": "Searches a bundled catalogue of styles, palettes and font pairings with a Python script. Needs Python 3; design-system and ui-styling add Node and shadcn tooling."
-            }
+            },
+            "requires": [
+              {
+                "label": "Python 3 on PATH",
+                "docs": "https://www.python.org/downloads/",
+                "check": {
+                  "bin": [
+                    "python3"
+                  ]
+                }
+              }
+            ]
           },
           {
             "id": "stitch",
             "title": "Stitch",
+            "about": "Designs screens in Google Stitch and turns them into code.",
             "recommended": false,
             "picks": [
               "stitch:stitch::generate-design",
@@ -201,7 +230,14 @@
                 "stitch": "953d8f86cb1d19517afc93350e376b56778ee73e"
               },
               "note": "Generates and iterates on screens through Google Stitch, then turns them into code. Needs the Stitch MCP server and an API key, set up in your agent."
-            }
+            },
+            "requires": [
+              {
+                "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
+                "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
+                "check": "by-hand"
+              }
+            ]
           }
         ],
         "sources": [
@@ -293,7 +329,12 @@
             "requires": [
               {
                 "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
-                "docs": "https://github.com/meta/astryx"
+                "docs": "https://github.com/meta/astryx",
+                "check": {
+                  "bin": [
+                    "astryx"
+                  ]
+                }
               }
             ],
             "skills": [
@@ -318,7 +359,12 @@
             "requires": [
               {
                 "label": "Python 3 on PATH",
-                "docs": "https://www.python.org/downloads/"
+                "docs": "https://www.python.org/downloads/",
+                "check": {
+                  "bin": [
+                    "python3"
+                  ]
+                }
               }
             ],
             "skills": [
@@ -370,7 +416,8 @@
             "requires": [
               {
                 "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
-                "docs": "https://stitch.withgoogle.com/docs/mcp/setup/"
+                "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
+                "check": "by-hand"
               }
             ],
             "skills": [
@@ -455,6 +502,7 @@
           {
             "id": "dzhng-skills",
             "title": "dzhng/skills workflow",
+            "about": "Plan features as specs, build them in steps, then review, tidy up, document and test.",
             "recommended": true,
             "picks": [
               "dzhng-skills:write-spec",
@@ -476,7 +524,8 @@
                 "dzhng-skills": "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a"
               },
               "note": "Spec, implement, review, refactor, docs and tests as one workflow, plus screenshot checks for UI work."
-            }
+            },
+            "requires": []
           }
         ],
         "sources": [
@@ -609,6 +658,7 @@
           {
             "id": "kicad-happy",
             "title": "kicad-happy",
+            "about": "Reviews KiCad schematics and boards, checks parts and prepares orders.",
             "recommended": true,
             "picks": [
               "kicad-happy:kicad",
@@ -625,11 +675,13 @@
                 "kicad-happy": "6b9767e19979cdef91631573753b1547efdbeab9"
               },
               "note": "KiCad analysis built around the kicad and datasheets skills, which every other kicad-happy skill needs beside it. Distributor skills other than LCSC need the distributor's API key."
-            }
+            },
+            "requires": []
           },
           {
             "id": "wokwi",
             "title": "Wokwi simulation",
+            "about": "Runs and debugs ESP32 firmware in a simulator.",
             "recommended": false,
             "picks": [
               "wokwi:debug-esp32-firmware",
@@ -644,11 +696,29 @@
                 "wokwi": "9088be33feac37f19150ae8ed1c29632a5aec7b7"
               },
               "note": "Simulates and debugs ESP32 firmware in Wokwi. Needs wokwi-cli and the ESP-IDF toolchain; build checks need a WOKWI_CLI_TOKEN."
-            }
+            },
+            "requires": [
+              {
+                "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": {
+                  "bin": [
+                    "wokwi-cli"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "0.29"
+                  }
+                }
+              }
+            ]
           },
           {
             "id": "boards",
             "title": "kicad-happy + Wokwi + board debugger",
+            "about": "kicad-happy and Wokwi together, plus steps to flash and debug real boards.",
             "recommended": false,
             "picks": [
               "kicad-happy:kicad",
@@ -672,7 +742,24 @@
                 "wokwi": "9088be33feac37f19150ae8ed1c29632a5aec7b7"
               },
               "note": "Both skill sets, plus steps for an MCP server that flashes and debugs real boards over probe-rs."
-            }
+            },
+            "requires": [
+              {
+                "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": {
+                  "bin": [
+                    "wokwi-cli"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "0.29"
+                  }
+                }
+              }
+            ]
           }
         ],
         "sources": [
@@ -796,7 +883,18 @@
             "requires": [
               {
                 "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
-                "docs": "https://wokwi.com/dashboard/ci"
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": {
+                  "bin": [
+                    "wokwi-cli"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "0.29"
+                  }
+                }
               }
             ],
             "skills": [
@@ -866,6 +964,7 @@
           {
             "id": "thesis-skills",
             "title": "thesis-skills",
+            "about": "Help with a thesis, from research design to the final presentation.",
             "recommended": true,
             "picks": [
               "thesis-skills:thesis-writing",
@@ -883,7 +982,8 @@
                 "thesis-skills": "03007f9e349b8c27bd0d211fe665cc9bd0e38494"
               },
               "note": "Thesis writing from research design to presentation. PDF conversion needs Python 3.10+ and uvx."
-            }
+            },
+            "requires": []
           }
         ],
         "sources": [
@@ -980,6 +1080,7 @@
           {
             "id": "scrapling",
             "title": "Scrapling",
+            "about": "Fetches web pages, from simple requests up to full stealth browsers.",
             "recommended": true,
             "picks": [
               "scrapling:scrapling-official"
@@ -991,7 +1092,25 @@
                 "scrapling": "47eb841fe5c8873d629f9dc5b5a09dddedc0f259"
               },
               "note": "Scrapling's official agent skill. Needs Python 3.10+ and the scrapling package; browser fetching also needs scrapling install."
-            }
+            },
+            "requires": [
+              {
+                "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
+                "docs": "https://github.com/D4Vinci/Scrapling",
+                "check": {
+                  "bin": [
+                    "python3",
+                    "scrapling"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "3.10"
+                  }
+                }
+              }
+            ]
           }
         ],
         "sources": [
@@ -1005,7 +1124,19 @@
             "requires": [
               {
                 "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
-                "docs": "https://github.com/D4Vinci/Scrapling"
+                "docs": "https://github.com/D4Vinci/Scrapling",
+                "check": {
+                  "bin": [
+                    "python3",
+                    "scrapling"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "3.10"
+                  }
+                }
               }
             ],
             "skills": [

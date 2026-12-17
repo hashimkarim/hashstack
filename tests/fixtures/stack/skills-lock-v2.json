@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "skills": {
+    "alpha-one": {
+      "source": "fixture-org/alpha-skills",
+      "sourceType": "github",
+      "ref": "1111111111111111111111111111111111111111",
+      "commit": "1111111111111111111111111111111111111111",
+      "skillPath": "skills/alpha-one/SKILL.md",
+      "computedHash": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "fx::colon-skill": {
+      "source": "fixture-org/alpha-skills",
+      "sourceType": "github",
+      "ref": "1111111111111111111111111111111111111111",
+      "commit": "1111111111111111111111111111111111111111",
+      "skillPath": ".claude/skills/colon-skill/SKILL.md",
+      "computedHash": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  }
+}
