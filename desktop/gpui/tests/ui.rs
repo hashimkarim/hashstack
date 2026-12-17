@@ -121,7 +121,9 @@ fn the_design_page_previews_before_it_applies(cx: &mut TestAppContext) {
     assert_eq!(page.read_with(cx, |p, _| p.draft().clone()), Draft::Choose("frontend-design-unslop".into()));
     click(cx, "apply-changes");
     wait(cx, &|cx| page.read_with(cx, |p, _| p.preview().is_some() && !p.busy()));
-    let steps = page.read_with(cx, |p, _| p.preview().unwrap().clone()).expect("the steps").steps;
+    let preview = page.read_with(cx, |p, _| p.preview().unwrap().clone()).expect("the steps");
+    assert_eq!(preview.intents.unwrap()[0].label, "Design: frontend-design + unslop", "one choose intent, in the CLI's words");
+    let steps = preview.steps;
     assert!(!steps.is_empty() && steps.iter().all(|s| s.op == "install"), "{steps:?}");
     assert_eq!(common::npx_calls(&iso.log), 0, "the preview installs nothing");
     assert_eq!(design_mode(&cli), Mode::Off, "the preview saves nothing");

@@ -22,6 +22,23 @@ export type Mode = "off" | "ownMix" | { preset: string };
 /** `label` is the kind's, from src/words.ts. */
 export type Warning = { kind: "conflict" | "plugin" | "samePlace"; label: string; refs: SkillRef[]; why: string; plugin?: string };
 
+// ---------------------------------------------------------------- changes (stack apply --changes)
+
+/** One unsaved change the panel or gpui sends; src/changes.ts `intend` gives it meaning. */
+export type Intent =
+  | { kind: "choose"; category: string; to: "off" | "ownMix" | { preset: string } }
+  | { kind: "skill"; category: string; ref: SkillRef; on: boolean }
+  /** Enable all / Disable all: the CLI expands the source, so no ref list crosses the server. */
+  | { kind: "source"; category: string; source: string; on: boolean }
+  | { kind: "connector"; id: string; on: boolean }
+  | { kind: "plugin"; id: string; on: boolean }
+  /** A hand disable by row id; `on: true` releases it. */
+  | { kind: "disk"; id: string; on: boolean };
+/** What `stack apply --changes <file|->` reads: at most 500 intents. */
+export type Changes = { version: 1; intents: Intent[] };
+/** A same-folder pair an Enable resolved: `kept` is on, `dropped` was switched off. */
+export type Kept = { kept: SkillRef; dropped: SkillRef; why: string };
+
 // ---------------------------------------------------------------- skills on disk
 
 /** A skills folder an agent reads (src/readers.ts `ROOTS` maps each to its path). */
@@ -107,6 +124,10 @@ export type Preview = {
   order: Op["op"][];
   warnings: string[];
   notices: string[];
+  /** On a preview made from intents: same-folder pairs the batch resolved. */
+  kept?: Kept[];
+  /** On a preview made from intents: one plain label per intent, in the order sent. */
+  intents?: { label: string }[];
 };
 
 // ---------------------------------------------------------------- status --json

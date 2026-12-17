@@ -1,0 +1,80 @@
+{
+  "ops": [
+    {
+      "op": "disable",
+      "key": {
+        "root": "agents",
+        "name": "unslop"
+      }
+    },
+    {
+      "op": "disable",
+      "key": {
+        "root": "claude",
+        "name": "sql-review"
+      }
+    },
+    {
+      "op": "plugin",
+      "id": "fixture-plugin@fixture-mkt",
+      "enabled": false
+    },
+    {
+      "op": "manual",
+      "source": "themespace",
+      "note": "Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)"
+    }
+  ],
+  "lines": [
+    "disable  agents:unslop",
+    "disable  claude:sql-review",
+    "plugin   disable fixture-plugin@fixture-mkt",
+    "by hand  themespace: Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)"
+  ],
+  "steps": [
+    {
+      "op": "disable",
+      "text": "agents:unslop"
+    },
+    {
+      "op": "disable",
+      "text": "claude:sql-review"
+    },
+    {
+      "op": "plugin",
+      "text": "disable fixture-plugin@fixture-mkt"
+    },
+    {
+      "op": "manual",
+      "text": "themespace: Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)"
+    }
+  ],
+  "order": [
+    "enable",
+    "disable",
+    "swap",
+    "install",
+    "plugin",
+    "manual"
+  ],
+  "warnings": [],
+  "notices": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Design: Your own mix"
+    },
+    {
+      "label": "Disable unslop:unslop in Design"
+    },
+    {
+      "label": "Turn on themespace"
+    },
+    {
+      "label": "Disable the Claude plugin fixture-plugin@fixture-mkt"
+    },
+    {
+      "label": "Disable ~/.claude/skills/sql-review"
+    }
+  ]
+}

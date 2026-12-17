@@ -89,6 +89,18 @@ pub fn step(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn verb(key: &str) -> Option<&'static str> {
+    match key {
+        "enable" => Some("Enable"),
+        "disable" => Some("Disable"),
+        "enableAll" => Some("Enable all"),
+        "disableAll" => Some("Disable all"),
+        "turnOn" => Some("Turn on"),
+        "turnOff" => Some("Turn off"),
+        _ => None,
+    }
+}
+
 pub fn layer(key: &str) -> Option<&'static str> {
     match key {
         "core" => Some("hashstack's rules"),

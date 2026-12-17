@@ -323,6 +323,60 @@ pub struct Preview {
     pub order: Vec<String>,
     pub warnings: Vec<String>,
     pub notices: Vec<String>,
+    /// On a preview made from intents: same-folder pairs the batch resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<Vec<Kept>>,
+    /// On a preview made from intents: one plain label per intent, in the order sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intents: Option<Vec<IntentLabel>>,
+}
+
+/// A same-folder pair an Enable resolved: `kept` is on, `dropped` was switched off.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Kept {
+    pub kept: SkillRef,
+    pub dropped: SkillRef,
+    pub why: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IntentLabel {
+    pub label: String,
+}
+
+// ---------------------------------------------------------------- changes (stack apply --changes)
+
+/// What `stack apply --changes -` reads on stdin: at most 500 intents.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Changes {
+    pub version: u32,
+    pub intents: Vec<Intent>,
+}
+
+impl Changes {
+    pub fn new(intents: Vec<Intent>) -> Self {
+        Self { version: 1, intents }
+    }
+}
+
+/// One unsaved change; the CLI's `src/changes.ts` gives it meaning.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Intent {
+    /// `to` is "off", "ownMix" (starting from the current picks) or a preset.
+    Choose { category: String, to: Mode },
+    Skill {
+        category: String,
+        #[serde(rename = "ref")]
+        skill: SkillRef,
+        on: bool,
+    },
+    /// Enable all / Disable all: the CLI expands the source.
+    Source { category: String, source: String, on: bool },
+    Connector { id: String, on: bool },
+    Plugin { id: String, on: bool },
+    /// A hand disable by row id; `on: true` releases it.
+    Disk { id: String, on: bool },
 }
 
 /// One step: `op` is a `words::step` key, `text` the step without its verb.

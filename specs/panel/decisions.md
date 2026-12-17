@@ -691,6 +691,241 @@ generated fixtures.
   vocabulary).
 - **Slice:** 02. **Verdict:** taken.
 
+### B05a3-1. The desktop apps already do a login-shell lookup, for Node
+- **Decision:** record, not change: `desktop/common/node.rs` asks
+  `$SHELL -ilc` for its PATH when the app's own PATH has no Node 22.20+,
+  and hands that PATH to the CLI. data.md's "there is no login-shell
+  lookup" holds for `needs.ts` (the CLI adds none of its own), not for
+  the desktop apps. 07b words needs for the PATH the CLI is given and
+  doesn't add a second lookup.
+- **Why:** R9 measured both branches: with a new-enough Node on the bare
+  PATH the CLI got the bare PATH and missed every home-folder tool; without
+  one it got the login shell's PATH and found them.
+- **Alternative:** drop the lookup in `node.rs` to match the data.md
+  sentence (breaks nvm-only machines launched from a menu), or run it for
+  every launch (a 4 to 35 s login shell on every start, measured).
+- **Slice:** 05a3. **Verdict:** taken; the data.md sentence is for the
+  owner of 07b to reword when it moves `locate()`.
+
+### B05a3-2. `notFound` stays; a desktop-default PATH turns it into `cantCheck`
+- **Decision:** a need whose `bin` isn't found reads `notFound`, unless
+  PATH looks like a desktop default, in which case it reads `cantCheck`
+  with the words.md reason "This app may not see your terminal's PATH;
+  check this in a terminal". "Looks like a desktop default" is one check:
+  no PATH entry is inside the home folder (`os.homedir()`, after
+  resolving). A found `bin` reads `met` whatever the PATH.
+- **Why:** the slice's trigger for making every desktop need `cantCheck`
+  ("misses common tools on every OS") isn't met: the one OS measured
+  (Linux, GNOME) gives a menu app the login shell's PATH and missed
+  nothing. The bare PATH that does miss tools (R9's systemd-default run)
+  has no home entry, and every tool it missed lived under home or
+  Homebrew. The reason doesn't say the tool is absent.
+- **Alternative:** `cantCheck` for every miss when launched from the
+  desktop (needs a "launched from the desktop" signal the CLI doesn't
+  have, and hides real misses on the machine measured); or detect known
+  default PATH strings per OS (brittle, and macOS and Windows are
+  unmeasured).
+- **Slice:** 05a3. **Verdict:** taken; revisit when macOS or Windows is
+  measured (a Homebrew-only Mac launched by launchd fits the check).
+
+### B05a3-3. R9 summarises PATHs instead of quoting them
+- **Decision:** R9 names PATH entries by kind with `~` and leaves out the
+  maintainer's full PATH.
+- **Why:** the repo is public and the raw PATH lists every tool and
+  folder on the maintainer's machine; the finding only needs which kinds
+  of entry were there and which tools were found.
+- **Alternative:** quote the PATHs verbatim.
+- **Slice:** 05a3. **Verdict:** taken.
+
+### B05a1-1. D2 kept for the fetch; the curated path comes from the CLI, not from a name match
+- **Decision:** keep D2's runtime route (raw fetch from a recorded `path`
+  at the pin). Change where 05b1's curated `path` comes from:
+  `scripts/curate.ts --paths` reads each offer's `skillPath` from a
+  throwaway `skills add -p` lockfile at curate time, the same source the
+  weekly `stack-network.e2e.ts` checks against. It does not derive the
+  path from tree plus frontmatter name. For slice 06's non-curated entries,
+  the duplicate-name case is open. The proposal for the 06 reslice: serve
+  text only when a name has one candidate, or when every candidate has the
+  same blob sha. That would leave 7 open-design skills with no text before
+  install; whether that is acceptable is a product call for 06, not this
+  spike.
+- **Why:** research R7. Raw fetch by path passed everywhere: 716 GETs all
+  200, and every fetched offer body matches its tree blob sha. Name matching found the
+  install's folder for 47 of 52 offers. The other 5 are ambiguous, never
+  wrong, and their SKILL.md copies are identical. In open-design, 7 listed
+  names have differing copies. The CLI is the one owner of which copy
+  wins. Reimplementing its container priority (`findSkillMdPaths`, which
+  covered 50/50) in hashstack would be a second owner that drifts with
+  CLI versions.
+- **Alternative:** the slice's literal rule ("any mismatch: switch D2 to
+  the `skills add -p` fallback"), applied at runtime. Rejected because it
+  replaces the half that passed (the fetch) to fix the half that failed
+  (path discovery), and it runs the skills CLI and writes a project on
+  every preview. This departs from the slice's wording, so the user may
+  overrule it.
+- **Slice:** 05a1. **Verdict:** taken. H2 (SKILL.md part) was not shown to
+  the user; under the coordinator's non-blocking override it was decided
+  on the evidence, and this entry is that decision. 05b1 (`--paths`
+  source) and 06 (duplicate-name rule) need reslicing before they start.
+
+### B05a1-2. No real `skills add` over the network in the spike
+- **Decision:** the lockfile side of R7 comes from real-install lockfiles
+  where one exists (11 rows from the maintainer's global lock, read only;
+  1 recorded probe at the same pin) and otherwise from the pinned CLI 1.11.0's own
+  discovery code, run offline over a checkout rebuilt from the tree
+  (`unshare -rn`, scratch HOME). It is calibrated against those 12 rows and
+  the recorded `add -l` counts.
+- **Why:** a pinned `skills add` always clones from github.com, and its
+  telemetry, audit and `gh` fallbacks reach other hosts. The spike was
+  allowed only raw.githubusercontent.com and api.github.com.
+- **Alternative:** a real `-p` install per source over the network. It is
+  still worth running once to confirm the 5 tie-breaks; 05b1's weekly
+  `stack-network.e2e.ts` does exactly that.
+- **Slice:** 05a1. **Verdict:** taken.
+
+### B04a. Intent types live in the contract; `changes.ts` owns everything they mean
+- **Decision:** `Intent`, `Changes` and `Kept` are in `src/contract.ts`.
+  `src/changes.ts` owns the shape check `changesOf` (the CLI and the
+  server both call it, and nothing else checks shape), `intend`,
+  `intentsFor` (what `disable|enable <id>` send), `labelsOf`
+  (`Steps.intents`) and `commit` (the locked part of a batch: one read,
+  at most one config write, one plan, run). `intend` returns a new config.
+- **Why:** B01b: the contract owns every type that crosses the boundary;
+  the panel and gpui send intents. `commit` takes its io as an argument so
+  "one write, one plan" is tested by counting, not by reading code.
+- **Alternative:** types in `changes.ts` (the panel would import a module
+  with Node-side imports, if type-only).
+- **Slice:** 04. **Verdict:** taken.
+
+### B04b. A disk intent releases through `releasing`; some enables are refused now
+- **Decision:** `disk` `on: false` records the key in config `disabled`
+  and the plan disables it; it is refused only for a plugin skill that
+  can't be disabled and for a category's pick that a connected app also
+  brings (as before). `on: true` drops the key from `disabled` and lists
+  the store entry in `releasing`, so the plan enables it and
+  `settleReleasing` forgets it once it is back. A skill hashstack
+  installed that nothing chooses is refused ("enable it in a category
+  instead") unless exactly one category offers it, in which case
+  `enable <id>` sends a `skill` intent there (plus the disk release if it
+  was disabled by hand), as `pickOne` did.
+- **Why:** the plan never enables a store entry that config doesn't
+  release, and `releasing` is the persisted release the profile switch
+  already uses, so an interrupted enable is finished by `stack apply`.
+  The old direct `enable` of an unchosen managed skill left a state the
+  next apply undid (it printed a note saying so).
+- **Alternative:** keep `disable|enable <id>` moving folders directly
+  (a second path beside the batch, which D42 rules out).
+- **Slice:** 04. **Verdict:** taken. A behaviour change worth the user's
+  eye: `enable <id>` of a managed skill no category chooses now refuses.
+
+### B04c. B02a's opposite-list flags are dropped; the old panel sends `changes-apply`
+- **Decision:** `stack enable|disable <c> <refs…>` take one list. The old
+  panel's own-mix edit sends `changes-apply` with skill intents (disables
+  first), replacing the `stack-pick` action. `changes-apply` lives in
+  today's `planAction` in `src/ui.ts` (03a moves it into `ACTIONS`); the
+  server passes the batch on the CLI's stdin and reads bodies up to
+  128 KiB (500 intents).
+- **Why:** the README's warning: drop the flags once nothing uses them;
+  the batch is the one way to send a mixed edit.
+- **Alternative:** keep `stack-pick` and the flags until W1a deletes the
+  old panel (two mixed-edit paths until then).
+- **Slice:** 04. **Verdict:** taken.
+
+### B04d. Every config command runs the whole plan and prints the batch
+- **Decision:** `disable|enable <id>`, `connector on|off`,
+  `plugin enable|disable`, `stack set|enable|disable` and `init` print
+  "N changes:" with the numbered intent labels, then the plan, and after
+  confirming run the whole plan (any pending step too, as `stack set`
+  already did). Their own messages ("disabled X as <id>", "already
+  disabled", "plugin X is disabled", "takes it out there, so … becomes
+  your own mix") are gone; the plan stream says what ran. `disable|enable
+  <id>` and `plugin enable|disable` gained `--dry-run [--json]`. A refused
+  batch prints one reason per line on stderr and exits 1, under
+  `--dry-run --json` too.
+- **Why:** one resolver and one plan means one way to report; the
+  identical-Steps test needs every single command to preview.
+- **Alternative:** keep per-command messages beside the plan output.
+- **Slice:** 04. **Verdict:** taken. Tests that matched the old messages
+  now match the plan stream; what each pins is unchanged, except
+  `plugins.test.ts`, which now also asserts that a later config change
+  switches a plugin turned on outside hashstack back off.
+
+### B04e. Same-folder pairs: the last switched on is kept, and every Enable reports it
+- **Decision:** a `source` intent toggles the source's offers, then the
+  other names in its cached listing (never fetched), through
+  `selection.toggle` in that order, so the last one on wins, as single
+  switches do. `kept` names every pick an Enable (skill or source)
+  switched off for a same-folder partner, with the `sameName` reason. A
+  manual source is refused.
+- **Why:** "resolve exactly as single toggles do" (data.md).
+- **Alternative:** prefer the pick already chosen (differs from a single
+  switch).
+- **Slice:** 04. **Verdict:** taken.
+
+### B04f. Intent labels and the interim preview fields
+- **Decision:** labels read "Design: Off", "Design: Your own mix",
+  "Design: <preset title>", "Enable <ref> in <category>", "Enable all
+  from <source> in <category>", "Turn on <connector>", "Disable the
+  Claude plugin <id>", "Disable <path>"; verbs come from a new `verb`
+  group in `src/words.ts`. Until 03a's `Steps`, today's `Preview` carries
+  optional `kept` and `intents`, present on every preview made from
+  intents and absent from `stack apply`'s.
+- **Why:** the CLI owns the prose (D40); optional fields keep every other
+  golden unchanged until 03a reshapes the preview.
+- **Slice:** 04. **Verdict:** taken; when 03a lands, `toSteps` should
+  emit `kept: []` and the changes path its labels.
+
+### B04g. One config write per batch; settling a release is bookkeeping
+- **Decision:** `commit` writes config at most once, before the plan
+  runs. After the run, `settleReleasing` (unchanged) may write again to
+  forget a released skill that is back.
+- **Why:** the release has to stay recorded until the enable has really
+  happened, or an interrupted batch couldn't be finished.
+- **Alternative:** release without persisting (an interrupted enable
+  would then be lost).
+- **Slice:** 04. **Verdict:** taken.
+
+### B05a2-a. The palette tried first is shadcn Command (cmdk); no fallback run
+- **Decision:** the spike tried shadcn's Command (cmdk 1.1.1) inside its
+  `CommandDialog`. It passed in both engines (R8), so the fallback
+  (shadcn Dialog plus a plain listbox) was not built.
+- **Why:** it is the spec's named first choice, it reuses our `dialog.tsx`
+  (so the same `react-remove-scroll` alias covers it), and it brings
+  filtering and arrow-key selection for free.
+- **Alternative:** the fallback listbox, which W5 would have to give
+  filtering and keyboard selection by hand.
+- **Slice:** 05a2. **Verdict:** taken.
+
+### B05a2-b. WebKitGTK measured through MiniBrowser under broadway; the Tauri shell not
+- **Decision:** the WebKitGTK half of the check ran in
+  `webkit2gtk-4.1` 2.54.3 MiniBrowser, driven by `WebKitWebDriver` under
+  GTK's headless broadway backend, with clicks by `el.click()` and
+  violations read from a `securitypolicyviolation` listener. Shots come
+  from Chromium only. The Tauri window itself stays unmeasured.
+- **Why:** no Xvfb here, and a window on the live desktop session would
+  interrupt the user. Broadway runs the same engine Tauri links on Linux,
+  but reports `devicePixelRatio` -1/96, so its layout and screenshots
+  can't be trusted. CSP enforcement and keyboard focus don't depend on
+  layout, and an injected `<style>` showed the listener hears violations
+  there.
+- **Alternative:** declare WebKitGTK wholly unmeasured; or run the Tauri
+  e2e under Xvfb in CI (still worth doing when W1a rewrites it).
+- **Slice:** 05a2. **Verdict:** taken.
+
+### B05a2-c. The fixture stays off the branch; the checks carry two positive controls
+- **Decision:** the fixture page, the cmdk dependency and the shadcn
+  `command.tsx` / `input-group.tsx` / `textarea.tsx` were not committed;
+  only research.md (R8), this entry and the shots land. Each run also
+  injected a `<style>` element and, separately, built without the
+  `react-remove-scroll` alias, and both had to report violations.
+- **Why:** the slice says nothing merges but the findings and shots; W5
+  adds the palette with `npx shadcn add command` when it builds the real
+  thing. A "no violation" result only counts if the same harness reports
+  one when it should.
+- **Alternative:** keep the fixture as a dev page in `web/` (a second
+  entry the server would have to serve or ignore).
+- **Slice:** 05a2. **Verdict:** taken.
+
 ### BG0a. gpui models every golden today, and only goldens
 - **Decision:** `model.rs` types every output that has a golden (`Status`,
   `ListedRow`, `PluginListed`, `SourceListing`, `Compared`, and today's
@@ -726,10 +961,11 @@ generated fixtures.
 - **Slice:** G0. **Verdict:** taken.
 
 ### BG0d. `Cli::preview` and `Cli::run` take the same arguments
-- **Decision:** `preview(args)` runs `args --dry-run --json` and parses
-  stdout; the caller runs `args --yes` with `run`, which still joins
-  stdout and stderr for the output panel. `json` parses stdout only; a
-  non-zero exit's error is stderr.
+- **Decision:** `preview(args, input)` runs `args --dry-run --json` and
+  parses stdout; the caller runs `args --yes` with the same input through
+  `run`, which still joins stdout and stderr for the output panel. `input`
+  goes to the CLI's stdin (a `--changes -` batch). `json` parses stdout
+  only; a non-zero exit's error is stderr.
 - **Why:** one argument list per action, as `ACTIONS` will have; the
   existing home switches keep their `--yes` arguments untouched until G1.
 - **Alternative:** `run` appends `--yes` itself (changes every caller now).
@@ -745,15 +981,18 @@ generated fixtures.
 - **Slice:** G0. **Verdict:** taken; merging another slice that edits
   `src/words.ts` means re-running `node scripts/words.ts` and the panel build.
 
-### BG0f. The spike's stand-in and how the page is reached
-- **Decision:** `category::draft_args` is the one place a draft becomes
-  CLI arguments: a choice is `stack set <c> <preset|off>`, switches are
-  `stack enable <c> <on…> --disable <off…>`; 04's `stack apply --changes -`
-  replaces that function's body. Home's category titles open the page;
-  a Home button in the header goes back. The page is generic over the
-  category id.
-- **Why:** the slice's stand-in, kept to one function so it is thrown
-  away in one place.
+### BG0f. The page sends one batch; how the page is reached
+- **Decision:** `category::draft_changes` is the one place a draft
+  becomes a `Changes` batch: a choice is one `choose` intent, switches are
+  one `skill` intent each, disables first (as the old panel's own-mix
+  edit, B04c). The batch goes to `stack apply --changes -` on stdin,
+  previewed with `--dry-run --json`, whose `intents` labels and `kept`
+  reasons the page shows above the numbered steps. 04 landed before G0
+  merged, so the slice's `stack set` stand-in was replaced, not kept.
+  Home's category titles open the page; a Home button in the header goes
+  back. The page is generic over the category id.
+- **Why:** D42: every config change goes through `intend`; the batch is
+  what G2a/G2b's drawer sends.
 - **Alternative:** a separate window or an env var to open Design.
 - **Slice:** G0. **Verdict:** taken.
 

@@ -169,7 +169,7 @@ impl Panel {
         cx.spawn(async move |this, cx| {
             let (ran, state) = cx
                 .background_spawn(async move {
-                    let ran = cli.run(&p.args);
+                    let ran = cli.run(&p.args, None);
                     (ran, cli.state())
                 })
                 .await;

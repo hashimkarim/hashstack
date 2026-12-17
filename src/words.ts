@@ -36,6 +36,8 @@ export const WORDS = {
   conflict: { conflict: "These two conflict", plugin: "Conflicts with a Claude plugin", samePlace: "These two can't both be on" },
   /** A plan step's kind. */
   step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand" },
+  /** A switch, as an unsaved change's label says it (words.md "States"). */
+  verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */
   layer: { core: "hashstack's rules", overlay: "Your personal rules", own: "Your own skills" },
   /** Controls the panel and the gpui app share: the page links, the category page's own-mix choice, the Apply button. */

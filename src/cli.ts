@@ -18,8 +18,8 @@ import { catalog, type AgentSpec } from "./agents.ts";
 import { backup, backups, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
-import { picksOf, toggle } from "./selection.ts";
-import type { AgentName, Choice, DisableKey, PluginListed, RulesState, SkillRow, SkillText, State } from "./contract.ts";
+import type { AgentName, DisableKey, Intent, PluginListed, RulesState, SkillRow, SkillText, State } from "./contract.ts";
+import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
 import { COMMIT, offerOf, refOf, splitRef, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
@@ -28,9 +28,9 @@ import { checkProjectDir, load as loadStack, save as saveStack, type StackConfig
 import { describe, planInto, recordKey } from "./plan.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, managedIn, record } from "./install-record.ts";
-import { checkPick, compareState, removeRefusal, listedRow, manualChanges, ownersRecord, disableRefusal, pinsOf, planOf, preview, readState, sourceListings, sourcesOf, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
+import { checkPick, compareState, removeRefusal, listedRow, manualChanges, ownersRecord, disableRefusal, pinsOf, planOf, preview, readState, sourceListings, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
 import { spawnRunner } from "./run.ts";
-import { installed as installedPlugins, setEnabled, switchVerb, update as updatePlugin } from "./plugins.ts";
+import { installed as installedPlugins, update as updatePlugin } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
 import { disable, DISABLED_ID, disabledStore, enable, listSkillBackups, NOT_DISABLABLE, parseAddress, pluginDisableRefusal, readDisabledStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups } from "./disable.ts";
 import { WORDS } from "./words.ts";
@@ -411,16 +411,8 @@ async function cmdConnector(rest: string[], assumeYes: boolean) {
     process.exitCode = 1;
     return;
   }
-  const all = connectors();
-  if (!Object.hasOwn(all, name)) {
-    console.error(`unknown connector: ${name}. Available: ${Object.keys(all).join(", ")}`);
-    process.exitCode = 1;
-    return;
-  }
-  const on = sub === "on";
-  const connected = (cfg: StackConfig) => (on ? [...new Set([...cfg.connected, name])] : cfg.connected.filter((n) => n !== name));
   const dryRun = rest.includes("--dry-run");
-  await changeStack(`connector ${sub} ${name}`, (cfg) => ({ ...cfg, connected: connected(cfg) }), { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
+  await changeStack(`connector ${sub} ${name}`, [{ kind: "connector", id: name, on: sub === "on" }], { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
 }
 
 async function cmdInit(assumeYes: boolean) {
@@ -439,13 +431,13 @@ async function cmdInit(assumeYes: boolean) {
   await setUpRules(assumeYes);
 
   // Each yes sets that category to its recommended preset; one preview and apply covers them all.
-  const categories: Record<string, Choice> = {};
+  const choices: Intent[] = [];
   for (const [id, c] of Object.entries(loadManifest(ROOT).categories)) {
     const [preset, p] = Object.entries(c.presets).find(([, x]) => x.recommended) ?? Object.entries(c.presets)[0] ?? [];
     if (c.comingSoon || !preset || !p) continue;
-    if (await confirm(`\n${c.question}\n  -> set ${c.title} to "${p.title}"?`, assumeYes)) categories[id] = { preset };
+    if (await confirm(`\n${c.question}\n  -> set ${c.title} to "${p.title}"?`, assumeYes)) choices.push({ kind: "choose", category: id, to: { preset } });
   }
-  await changeStack("init", (now) => ({ ...now, categories: { ...now.categories, ...categories } }), { assumeYes, dryRun: false, json: false });
+  await changeStack("init", choices, { assumeYes, dryRun: false, json: false });
 
   const names = Object.keys(connectors());
   if (names.length) console.log(`\nOptional connected apps (off): ${names.join(", ")} — see \`hashstack connector\`.`);
@@ -559,28 +551,10 @@ function keyFor(id: string): DisableKey {
   return keyOf(row);
 }
 
-/**
- * Enables one skill in a category, or disables it in every category that
- * chooses it, through the same preview, confirm and apply as `stack enable`
- * and `stack disable`. Enabling also forgets disabling it by hand
- * (`disabledId`), which would otherwise win over the choice.
- */
-async function pickOne(category: string, ref: SkillRef, on: boolean, command: string, assumeYes: boolean, disabledId?: string) {
-  const manifest = loadManifest(ROOT);
-  const picking = (cfg: StackConfig) => Object.keys(manifest.categories).filter((id) => picksOf(cfg.categories[id], manifest.categories[id]).includes(ref));
-  const title = (id: string) => manifest.categories[id].title;
-  if (on) console.log(`note     enabling ${ref} adds it to ${title(category)} again`);
-  else for (const id of picking(loadStack(HOME))) console.log(`note     ${ref} is chosen in ${title(id)}: disabling it takes it out there, so ${title(id)} becomes your own mix`);
-  await changeStack(command, (cfg) => {
-    const categories = { ...cfg.categories };
-    for (const id of on ? [category] : picking(cfg)) categories[id] = toggle(cfg.categories[id] ?? "off", manifest.categories[id], ref, on);
-    return { ...cfg, disabled: cfg.disabled.filter((k) => idOf(k) !== disabledId), categories };
-  }, { assumeYes, dryRun: false, json: false });
-}
 const disabledIdOf = (id: string) => (DISABLED_ID.test(id) ? id : idOf(parseAddress(id)));
 
-/** disable takes a `hashstack skills` id or `<root>:<folder>` (e.g. agents:write-docs); enable and remove also take a disabled id, restore a skill backup id. */
-async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: string | undefined, assumeYes: boolean) {
+/** disable takes a `hashstack skills` id or `<root>:<folder>` (e.g. agents:write-docs); enable and remove also take a disabled id, restore a skill backup id. disable and enable preview with `--dry-run [--json]`. */
+async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: string | undefined, assumeYes: boolean, rest: string[] = []) {
   if (!id) {
     console.log(`usage: hashstack ${cmd} <id>   (an id from hashstack skills, or <root>:<folder> such as agents:write-docs${cmd === "disable" ? "" : ", or an id listed below"})\n`);
     listSkillStore();
@@ -589,55 +563,24 @@ async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: st
   }
   try {
     // Explorer actions agree with apply: a category's choice changes rather than the skill being disabled behind its back.
-    // Choices and connectors are global; a project row is only ever disabled or removed itself.
-    if (cmd === "disable" || cmd === "remove") {
+    if (cmd === "disable" || cmd === "enable") {
+      const dryRun = rest.includes("--dry-run");
+      return await changeStack(`${cmd} ${id}`, intentsFor(stackRead(loadStack(HOME), claudePlugins), disabledIdOf(id), cmd === "enable"), { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
+    }
+    if (cmd === "remove") {
       const row = rowOf(id);
-      const owner = row?.where.scope === "global" ? row.owner : undefined;
-      const refused = cmd === "remove" && row ? removeRefusal(row) : null;
+      const refused = row ? removeRefusal(row) : null;
       if (refused) throw new Error(refused);
-      if (cmd === "disable" && owner?.kind === "category") {
-        const [connector] = (stackRead().resolved.by[owner.ref] ?? []).flatMap((w) => ("connector" in w ? [w.connector] : []));
-        if (connector) throw new Error(`this skill comes with the connector ${connector} too, so taking it out of the category wouldn't disable it; turn off ${connector} first`);
-        return await pickOne(owner.category, owner.ref, false, `disable ${id}`, assumeYes);
-      }
     }
-    // Choices are global: only a global folder can be chosen again. A project's or a plugin's disabled skill just comes back.
-    const slot = cmd === "enable" ? readDisabledStore(HOME).disabled.find((m) => m.disabledId === disabledIdOf(id)) : undefined;
-    const ref = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
-    let unchosen = false;
-    if (ref) {
-      const { resolved, manifest } = stackRead();
-      unchosen = !resolved.by[ref];
-      const offering = Object.entries(manifest.categories).filter(([, c]) => !c.comingSoon && sourcesOf(c).has(splitRef(ref).source));
-      if (unchosen && offering.length === 1) return await pickOne(offering[0][0], ref, true, `enable ${id}`, assumeYes, disabledIdOf(id));
-    }
-    const prompt = {
-      disable: () => (keyFor(id), `Disable ${id}? Its folder moves to ${disabledStore(HOME)}; agents stop loading it from their next session.`),
-      enable: () => `Put disabled skill ${disabledIdOf(id)} back where it was?`,
-      remove: () => `Remove ${id}? It is kept as a backup in ${skillBackups(HOME)} first.`,
-      restore: () => `Put removed skill ${id} back where it was?`,
-    }[cmd]();
+    const prompt = cmd === "remove" ? `Remove ${id}? It is kept as a backup in ${skillBackups(HOME)} first.` : `Put removed skill ${id} back where it was?`;
     if (!(await confirm(prompt, assumeYes))) return;
     const release = acquireLock(HOME, `${cmd} ${id}`);
     try {
-      // Disabling by hand is kept in config, so the next `stack apply` doesn't undo it.
-      const remember = (disabledId: string, key?: DisableKey) => {
-        const cfg = loadStack(HOME);
-        cfg.disabled = [...cfg.disabled.filter((k) => idOf(k) !== disabledId), ...(key ? [key] : [])];
-        saveStack(HOME, cfg);
-      };
-      if (cmd === "disable") {
-        const { meta, changed } = disable(HOME, keyFor(id), process.env, { plugins: claudePlugins });
-        remember(meta.disabledId, meta.key);
-        console.log(changed ? `disabled ${meta.origin} as ${meta.disabledId}${meta.links.length ? `, with ${meta.links.length} link${meta.links.length === 1 ? "" : "s"}` : ""}${meta.lockEntry ? "; its skills lockfile entry is kept with it" : ""}` : `ok      ${meta.origin} is already disabled (${meta.disabledId})`);
-      } else if (cmd === "enable") {
-        const meta = enable(HOME, disabledIdOf(id), process.env, { plugins: claudePlugins });
-        remember(meta.disabledId);
-        console.log(meta.dropped ? `ok      ${meta.origin} is back in ${meta.plugin?.id}'s current version; dropped the disabled copy` : `enabled ${meta.origin}`);
-        if (unchosen) console.log(`note     no category chooses ${ref}, so the next stack apply disables it again; enable it in a category to keep it`);
-      } else if (cmd === "remove") {
+      if (cmd === "remove") {
         const b = remove(HOME, DISABLED_ID.test(id) && readDisabledStore(HOME).disabled.some((m) => m.disabledId === id) ? id : keyFor(id), process.env, { plugins: claudePlugins });
-        remember(b.disabledId);
+        // A removed skill is no longer disabled by hand.
+        const cfg = loadStack(HOME);
+        saveStack(HOME, { ...cfg, disabled: cfg.disabled.filter((k) => idOf(k) !== b.disabledId) });
         console.log(`removed ${b.origin}; backup ${b.backupId} (hashstack restore ${b.backupId})`);
       } else {
         const b = restoreSkill(HOME, id, process.env, { plugins: claudePlugins });
@@ -757,26 +700,13 @@ async function cmdPlugin(rest: string[], assumeYes: boolean) {
     return;
   }
   if ((verb !== "enable" && verb !== "disable") || !id) {
-    console.error("usage: hashstack plugin list [--json] | enable|disable <plugin>@<marketplace>");
+    console.error("usage: hashstack plugin list [--json] | enable|disable <plugin>@<marketplace> [--dry-run [--json]] [--yes]");
     process.exitCode = 1;
     return;
   }
-  try {
-    const on = verb === "enable";
-    if (!(await confirm(`${on ? "Enable" : "Disable"} the Claude plugin ${id}? hashstack runs \`claude plugin ${switchVerb(on)} ${id}\`.`, assumeYes))) return;
-    const release = acquireLock(HOME, `plugin ${verb} ${id}`);
-    try {
-      const { changed } = setEnabled(id, on, spawnRunner);
-      const cfg = loadStack(HOME);
-      saveStack(HOME, { ...cfg, plugins: { ...cfg.plugins, [id]: on } }); // stack apply keeps it so
-      console.log(changed ? `plugin  ${id} is ${verb}d` : `ok      ${id} is already ${verb}d`);
-    } finally {
-      release();
-    }
-  } catch (err) {
-    console.error((err as Error).message);
-    process.exitCode = 1;
-  }
+  // Kept in config, so stack apply keeps it so; the plan runs `claude plugin enable|disable`.
+  const dryRun = rest.includes("--dry-run");
+  await changeStack(`plugin ${verb} ${id}`, [{ kind: "plugin", id, on: verb === "enable" }], { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
 }
 
 /** `projects`: the project folders whose skills are listed too; `projects add <folder>` adds one, checked by checkProjectDir. */
@@ -865,41 +795,63 @@ function settleReleasing() {
 type Mode = { assumeYes: boolean; dryRun: boolean; json: boolean };
 
 /**
- * set and pick: preview, ask, save the choice, then apply. Declined, or a dry
- * run, and nothing changes. `change` makes the next config from the current
- * one; it runs again under the writer lock, on config as it is then, and the
- * steps are planned again there, so a change saved meanwhile isn't lost.
+ * Every config change: intents → `intend` → preview, ask, save once, then
+ * apply. Declined, refused, or a dry run, and nothing changes. Under the
+ * writer lock the intents are resolved again on config as it is then, and
+ * the steps planned again there, so a change saved meanwhile isn't lost.
  */
-async function changeStack(command: string, change: (cfg: StackConfig) => StackConfig, mode: Mode) {
+async function changeStack(command: string, intents: Intent[], mode: Mode) {
+  const refuse = (refused: { why: string }[]) => {
+    for (const r of refused) console.error(r.why);
+    process.exitCode = 1;
+  };
   const before = loadStack(HOME);
-  const next = change(before);
+  const read = stackRead(before, claudePlugins);
+  const { cfg: next, kept, refused } = intend(before, read, intents);
+  if (refused.length) return refuse(refused);
   const p = stackPlan(next, { plugins: claudePlugins, before });
-  if (mode.json) return console.log(JSON.stringify(preview(p), null, 2));
+  const labels = labelsOf(read, intents);
+  if (mode.json) return console.log(JSON.stringify({ ...preview(p), kept, intents: labels }, null, 2));
+  console.log(`${plural(labels.length, "change")}:`);
+  labels.forEach((l, i) => console.log(`  ${i + 1}. ${l.label}`));
+  for (const k of kept) console.log(`note     kept ${k.kept}, not ${k.dropped}: ${k.why}`);
   printPlan(p);
   if (mode.dryRun) return console.log("dry run: nothing saved or changed");
-  const assumeYes = mode.assumeYes;
   const changed = JSON.stringify(next) !== JSON.stringify(before);
   if (!changed && !p.ops.length) return;
-  if (!(await confirm(changed ? "Save this choice and apply it?" : "Apply?", assumeYes))) return;
+  if (!(await confirm(changed ? "Save this choice and apply it?" : "Apply?", mode.assumeYes))) return;
   const release = acquireLock(HOME, command);
   try {
-    const was = loadStack(HOME);
-    const now = change(was);
-    if (JSON.stringify(now) !== JSON.stringify(was)) saveStack(HOME, now);
-    const q = stackPlan(now, { plugins: claudePlugins, before: was });
-    if (q.ops.length) runSteps(q, { held: true });
+    const done = commit(intents, {
+      load: () => loadStack(HOME),
+      read: (cfg) => stackRead(cfg, claudePlugins),
+      save: (cfg) => saveStack(HOME, cfg),
+      plan: (cfg, was) => stackPlan(cfg, { plugins: claudePlugins, before: was }),
+      run: (q) => { if (q.ops.length) runSteps(q, { held: true }); },
+    });
+    if (done.refused.length) refuse(done.refused);
   } finally {
     release();
   }
 }
 
-async function cmdStackApply(dryRun: boolean, assumeYes: boolean, json: boolean) {
+/** `stack apply`, or with `--changes <file|->` a batch of intents read from a file or stdin. */
+async function cmdStackApply(rest: string[], mode: Mode) {
+  const at = rest.indexOf("--changes");
+  if (at >= 0) {
+    const from = rest[at + 1];
+    if (from === undefined || (from.startsWith("-") && from !== "-")) throw new Error("usage: hashstack stack apply --changes <file|-> [--dry-run [--json]] [--yes]");
+    const text = readFileSync(from === "-" ? 0 : from, "utf8");
+    let json: unknown;
+    try { json = JSON.parse(text); } catch { throw new Error(`${from === "-" ? "stdin" : from}: not JSON`); }
+    return await changeStack("stack apply --changes", changesOf(json), mode);
+  }
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
-  if (json) return console.log(JSON.stringify(preview(p), null, 2));
+  if (mode.json) return console.log(JSON.stringify(preview(p), null, 2));
   printPlan(p);
   if (!p.ops.length) return;
-  if (dryRun) return console.log(`dry run: ${apply(p.ops, stackAdapters(), { dryRun: true }).remaining.length} steps not run`);
-  if (await confirm("Apply?", assumeYes)) runSteps(p);
+  if (mode.dryRun) return console.log(`dry run: ${apply(p.ops, stackAdapters(), { dryRun: true }).remaining.length} steps not run`);
+  if (await confirm("Apply?", mode.assumeYes)) runSteps(p);
 }
 
 /** A skill installed outside hashstack becomes hashstack's to look after: its skills lockfile entry says which offer it is. */
@@ -928,47 +880,27 @@ async function cmdStackManage(id: string | undefined, assumeYes: boolean) {
   console.log(`managed ${tilde(HOME, path)} as ${refs[0]}`);
 }
 
-const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | enable <category> <skill>… [--disable <skill>…] | disable <category> <skill>… [--enable <skill>…] | apply   [--dry-run [--json]] [--yes]\n       hashstack stack manage <id> [--yes]";
+const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | enable <category> <skill>… | disable <category> <skill>… | apply [--changes <file|->]   [--dry-run [--json]] [--yes]\n       hashstack stack manage <id> [--yes]";
 
 async function cmdStack(rest: string[], assumeYes: boolean) {
   const [sub, ...args] = rest.filter((a) => !a.startsWith("-"));
   try {
     if (!sub) return cmdStackShow(rest.includes("--json"));
     const mode: Mode = { assumeYes, dryRun: rest.includes("--dry-run"), json: rest.includes("--dry-run") && rest.includes("--json") };
-    if (sub === "apply") return await cmdStackApply(mode.dryRun, assumeYes, mode.json);
+    if (sub === "apply") return await cmdStackApply(rest, mode);
     if (sub === "manage") return await cmdStackManage(args[0], assumeYes);
     if (sub !== "set" && sub !== "enable" && sub !== "disable") throw new Error(STACK_USAGE);
-    const manifest = loadManifest(ROOT);
-    const [cat, ...values] = args;
-    const category = manifest.categories[cat];
-    if (!category) throw new Error(`unknown category: ${cat ?? ""}. Categories: ${Object.keys(manifest.categories).join(", ")}`);
-    if (category.comingSoon) throw new Error(`${cat} is not released yet: ${category.description}`);
-    const cfg = loadStack(HOME);
-    let choice: (was: Choice) => Choice;
+    const [category, ...values] = args;
+    if (!category) throw new Error(STACK_USAGE);
+    let intents: Intent[];
     if (sub === "set") {
-      const [value] = values;
-      if (values.length !== 1 || (value !== "off" && !Object.hasOwn(category.presets, value))) throw new Error(`usage: hashstack stack set ${cat} <${[...Object.keys(category.presets), "off"].join("|")}>`);
-      choice = () => (value === "off" ? "off" : { preset: value });
+      if (values.length !== 1) throw new Error(`usage: hashstack stack set ${category} <preset|off>`);
+      intents = [{ kind: "choose", category, to: values[0] === "off" ? "off" : { preset: values[0] } }];
     } else {
-      // The skills after the category take the command's verb; the ones after
-      // `--enable` or `--disable`, the other verb, in the same preview (the
-      // panel sends an own-mix edit as one command).
-      const lists = { enable: [] as string[], disable: [] as string[] };
-      let into = lists[sub];
-      for (const a of rest.slice(rest.indexOf(cat) + 1)) {
-        if (a === "--enable" || a === "--disable") into = lists[a.slice(2) as "enable" | "disable"];
-        else if (!a.startsWith("-")) into.push(a);
-      }
-      const { enable: add, disable: drop } = lists;
-      if (!lists[sub].length) throw new Error(`usage: hashstack stack ${sub} ${cat} <source:skill>… [--${sub === "enable" ? "disable" : "enable"} <source:skill>…]`);
-      // An enabled skill must be offered or in the source's cached listing; a disabled one may be anything chosen now.
-      const current = picksOf(cfg.categories[cat], category);
-      for (const ref of add) checkPick(HOME, manifest, ref);
-      for (const ref of drop) if (!current.includes(ref)) checkPick(HOME, manifest, ref);
-      // Disables first, then enables, so an enabled skill's same-folder partner is disabled last.
-      choice = (was) => add.reduce<Choice>((c, ref) => toggle(c, category, ref, true), drop.reduce<Choice>((c, ref) => toggle(c, category, ref, false), was));
+      if (!values.length) throw new Error(`usage: hashstack stack ${sub} ${category} <source:skill>…`);
+      intents = values.map((ref) => ({ kind: "skill", category, ref, on: sub === "enable" }));
     }
-    await changeStack(`stack ${sub} ${cat}`, (now) => ({ ...now, categories: { ...now.categories, [cat]: choice(now.categories[cat] ?? "off") } }), mode);
+    await changeStack(`stack ${sub} ${category}`, intents, mode);
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;
@@ -1425,7 +1357,7 @@ async function main() {
     }
     case "disable":
     case "enable":
-    case "remove": await cmdSkill(cmd, arg, yes); break;
+    case "remove": await cmdSkill(cmd, arg, yes, rest); break;
     case "plugin": await cmdPlugin(rest, yes); break;
     case "projects": await cmdProjects(rest, yes); break;
     case "stack": await cmdStack(rest, yes); break;

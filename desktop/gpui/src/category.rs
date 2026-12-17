@@ -1,7 +1,8 @@
 //! One category page (the G0 budget spike): the question, a vertical list of
 //! choices with "Pick my own" and "Off", the skills grouped by source with one
-//! switch each, and an Apply button that shows the CLI's steps before it runs
-//! them. Every label is from `words` or the CLI's JSON.
+//! switch each, and an Apply button that sends the draft as one batch of
+//! intents (`stack apply --changes -`), shows the CLI's steps for it, and runs
+//! it only after a second yes. Every label is from `words` or the CLI's JSON.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +12,7 @@ use gpui_kit::{
 };
 
 use crate::cli::{Cli, CliError, Ran};
-use crate::model::{CardSource, Category, Mode, Preview, Status};
+use crate::model::{CardSource, Category, Changes, Intent, Mode, Preview, Status};
 use crate::ui::{code_block, strip_ansi};
 use crate::words;
 
@@ -26,36 +27,28 @@ pub enum Draft {
     Skills(BTreeMap<String, bool>),
 }
 
-/// The CLI arguments that make the draft so, without `--dry-run` or `--yes`.
-/// Spike-only stand-in for slice 04's `stack apply --changes -`, thrown away
-/// when that lands: a choice is `stack set`, switches are `stack enable … --disable …`.
-pub fn draft_args(category: &str, draft: &Draft) -> Option<Vec<String>> {
-    let mut args: Vec<String> = vec!["stack".into()];
-    match draft {
+/// The draft as the batch `stack apply --changes -` reads: a choice is one
+/// `choose` intent; switches are one `skill` intent each, disables first.
+pub fn draft_changes(category: &str, draft: &Draft) -> Option<Changes> {
+    let intents = match draft {
         Draft::None => return None,
-        Draft::Choose(to) => args.extend(["set".into(), category.into(), to.clone()]),
-        Draft::Skills(switched) => {
-            let (on, off): (Vec<_>, Vec<_>) = switched.iter().partition(|(_, on)| **on);
-            let refs = |list: Vec<(&String, &bool)>| list.into_iter().map(|(r, _)| r.clone()).collect::<Vec<_>>();
-            let (on, off) = (refs(on), refs(off));
-            match (on.is_empty(), off.is_empty()) {
-                (true, true) => return None,
-                (false, _) => {
-                    args.extend(["enable".into(), category.into()]);
-                    args.extend(on);
-                    if !off.is_empty() {
-                        args.push("--disable".into());
-                        args.extend(off);
-                    }
-                }
-                (true, false) => {
-                    args.extend(["disable".into(), category.into()]);
-                    args.extend(off);
-                }
-            }
+        Draft::Choose(to) => {
+            let to = if to == "off" { Mode::Off } else { Mode::Preset(to.clone()) };
+            vec![Intent::Choose { category: category.into(), to }]
         }
-    }
-    Some(args)
+        Draft::Skills(switched) if switched.is_empty() => return None,
+        Draft::Skills(switched) => {
+            let mut switched: Vec<(&String, &bool)> = switched.iter().collect();
+            switched.sort_by_key(|(_, on)| **on);
+            switched.into_iter().map(|(skill, on)| Intent::Skill { category: category.into(), skill: skill.clone(), on: *on }).collect()
+        }
+    };
+    Some(Changes::new(intents))
+}
+
+/// The one command a draft runs: the batch goes on stdin.
+fn apply_args() -> Vec<String> {
+    ["stack", "apply", "--changes", "-"].map(String::from).to_vec()
 }
 
 pub struct CategoryPage {
@@ -155,12 +148,13 @@ impl CategoryPage {
 
     /// Fetches the steps; nothing is written.
     fn ask(&mut self, cx: &mut Context<Self>) {
-        let Some(args) = draft_args(&self.id, &self.draft) else { return };
+        let Some(changes) = draft_changes(&self.id, &self.draft) else { return };
+        let input = serde_json::to_string(&changes).expect("intents serialize");
         self.busy = true;
         cx.notify();
         let cli = self.cli.clone();
         cx.spawn(async move |this, cx| {
-            let preview = cx.background_spawn(async move { cli.preview(&args) }).await;
+            let preview = cx.background_spawn(async move { cli.preview(&apply_args(), Some(&input)) }).await;
             let _ = this.update(cx, |p, cx| {
                 p.preview = Some(preview);
                 p.busy = false;
@@ -172,7 +166,8 @@ impl CategoryPage {
 
     /// Runs what the steps showed, then reads the new state.
     fn apply(&mut self, cx: &mut Context<Self>) {
-        let Some(args) = draft_args(&self.id, &self.draft) else { return };
+        let Some(changes) = draft_changes(&self.id, &self.draft) else { return };
+        let input = serde_json::to_string(&changes).expect("intents serialize");
         if self.busy || !matches!(self.preview, Some(Ok(_))) {
             return;
         }
@@ -182,7 +177,7 @@ impl CategoryPage {
         cx.spawn(async move |this, cx| {
             let (ran, status) = cx
                 .background_spawn(async move {
-                    let ran = cli.run(&[args, vec!["--yes".into()]].concat());
+                    let ran = cli.run(&[apply_args(), vec!["--yes".into()]].concat(), Some(&input));
                     (ran, cli.status())
                 })
                 .await;
@@ -302,7 +297,14 @@ impl CategoryPage {
         }));
         match &self.preview {
             Some(Ok(preview)) => {
+                // What was asked, in the CLI's words, then the steps that do it.
                 let mut steps = div().flex().flex_col().gap_1();
+                for i in preview.intents.iter().flatten() {
+                    steps = steps.child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(i.label.clone()));
+                }
+                for k in preview.kept.iter().flatten() {
+                    steps = steps.child(div().text_sm().text_color(theme.muted_foreground).child(k.why.clone()));
+                }
                 for (i, s) in preview.steps.iter().enumerate() {
                     let verb = words::step(&s.op).unwrap_or(&s.op);
                     steps = steps.child(div().text_sm().child(format!("{}. {verb} {}", i + 1, s.text)));
@@ -328,7 +330,7 @@ impl CategoryPage {
                         Button::new("apply-changes")
                             .primary()
                             .label(words::ui("applyChanges").unwrap_or_default())
-                            .disabled(self.busy || draft_args(&self.id, &self.draft).is_none())
+                            .disabled(self.busy || draft_changes(&self.id, &self.draft).is_none())
                             .on_click(cx.listener(|page, _, _, cx| page.ask(cx))),
                     ),
                 )
@@ -377,17 +379,20 @@ impl Render for CategoryPage {
 
 #[cfg(test)]
 mod tests {
-    use super::{Draft, draft_args};
+    use super::{Draft, draft_changes};
     use std::collections::BTreeMap;
 
     #[test]
-    fn a_choice_is_stack_set_and_switches_are_one_enable_with_its_disables() {
-        assert_eq!(draft_args("design", &Draft::None), None);
-        assert_eq!(draft_args("design", &Draft::Choose("off".into())).unwrap(), ["stack", "set", "design", "off"]);
+    fn a_choice_is_one_choose_intent_and_switches_send_disables_first() {
+        let json = |d: &Draft| serde_json::to_value(draft_changes("design", d)).unwrap();
+        assert_eq!(draft_changes("design", &Draft::None), None);
+        assert_eq!(json(&Draft::Choose("off".into())), serde_json::json!({ "version": 1, "intents": [{ "kind": "choose", "category": "design", "to": "off" }] }));
+        assert_eq!(json(&Draft::Choose("astryx".into()))["intents"][0]["to"], serde_json::json!({ "preset": "astryx" }));
         let both = Draft::Skills(BTreeMap::from([("a:x".into(), true), ("b:y".into(), false)]));
-        assert_eq!(draft_args("design", &both).unwrap(), ["stack", "enable", "design", "a:x", "--disable", "b:y"]);
-        let off = Draft::Skills(BTreeMap::from([("b:y".into(), false)]));
-        assert_eq!(draft_args("design", &off).unwrap(), ["stack", "disable", "design", "b:y"]);
-        assert_eq!(draft_args("design", &Draft::Skills(BTreeMap::new())), None, "Pick my own with nothing switched has nothing to apply");
+        assert_eq!(
+            json(&both)["intents"],
+            serde_json::json!([{ "kind": "skill", "category": "design", "ref": "b:y", "on": false }, { "kind": "skill", "category": "design", "ref": "a:x", "on": true }])
+        );
+        assert_eq!(draft_changes("design", &Draft::Skills(BTreeMap::new())), None, "Pick my own with nothing switched has nothing to apply");
     }
 }
