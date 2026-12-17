@@ -123,7 +123,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [05b1](slices/05b1-manifest-path-about-check.md) manifest: offer path, preset about, requires.check
 - [x] [05b2](slices/05b2-curated-summaries.md) curated summaries (H3)
 - [x] [06](slices/06-describe-and-reader.md) describe and read any skill
-- [ ] [07a](slices/07a-health-read.md) health read, local attention kinds
+- [x] [07a](slices/07a-health-read.md) health read, local attention kinds
 - [ ] [07b](slices/07b-needs-met.md) needs met
 - [ ] [07c](slices/07c-plugin-facts.md) Claude plugin facts
 - [x] [08](slices/08-cli-gap-commands.md) CLI gap commands
