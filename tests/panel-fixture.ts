@@ -12,7 +12,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Intent } from "../src/contract.ts";
+import { ACTIONS } from "../src/actions.ts";
+import type { ActionId, Intent } from "../src/contract.ts";
 import { idOf } from "../src/inventory.ts";
 import { lockPath } from "../src/lock.ts";
 import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
@@ -82,8 +83,9 @@ const BUILD: Record<Scenario, () => Built> = {
   /**
    * A set-up machine: Design on its recommended preset, Coding on your own mix
    * picks, a connector connected, rules set up, your own skills (one twice,
-   * one deleted), an empty project folder listed, and two Claude plugins,
-   * one read from its marketplace folder.
+   * one deleted, one disabled), an empty project folder listed, two saved
+   * profiles (work active), a deploy target, and two Claude plugins, one read from its
+   * marketplace folder.
    */
   populated: () => {
     const b = fresh();
@@ -101,6 +103,10 @@ const BUILD: Record<Scenario, () => Built> = {
     run(b, ["projects", "add", join(home, "work", "demo"), "--yes"]);
     const rows: { id: string; name: string }[] = JSON.parse(run(b, ["skills", "--json"]).stdout);
     run(b, ["remove", rows.find((r) => r.name === "old-notes")!.id, "--yes"]);
+    run(b, ["disable", "agents:release-notes", "--yes"]);
+    run(b, ["profile", "save", "work"]);
+    run(b, ["profile", "new", "spare"]);
+    run(b, ["deploy", "add", "web", "--kind", "vps", "--host", "example.com", "--yes"]);
     return b;
   },
 
@@ -159,13 +165,62 @@ const BUILD: Record<Scenario, () => Built> = {
 
 export const build = (scenario: Scenario): Built => BUILD[scenario]();
 
+type Body = Record<string, unknown>;
+type Row = { id: string; name: string; state: string; owner: { kind: string } };
+const rowId = (b: Built, name: string, is: (r: Row) => boolean) => (JSON.parse(run(b, ["skills", "--json"]).stdout) as Row[]).find((r) => r.name === name && is(r))!.id;
+const yours = (r: Row) => r.owner.kind === "yours";
+
+/**
+ * One request body per panel action, each one `populated` can preview: the
+ * `steps-<action>` goldens and tests/actions.test.ts send these through
+ * ACTIONS, so a new action without a body here fails both.
+ */
+export const ACTION_BODIES: Record<ActionId, (b: Built) => Body> = {
+  "stack-apply": () => ({}),
+  "skill-remove": (b) => ({ id: rowId(b, "sql-review", yours) }),
+  "skill-restore": (b) => ({ backup: (JSON.parse(run(b, ["status", "--json"]).stdout) as { removed: { id: string }[] }).removed[0].id }),
+  "skill-update": (b) => ({ id: rowId(b, "frontend-design", (r) => r.owner.kind === "category") }),
+  "stack-manage": (b) => ({ id: rowId(b, "frontend-design", (r) => r.owner.kind === "category") }),
+  "plugin-update": () => ({ id: PLUGIN }),
+  "rules-refresh": () => ({}),
+  "rules-setup": () => ({}),
+  "rules-profiles": () => ({}),
+  backup: () => ({}),
+  "profile-use": () => ({ name: "minimal" }),
+  "profile-save": () => ({ name: "work" }),
+  "profile-new": () => ({ name: "extra" }),
+  "profile-remove": () => ({ name: "spare" }),
+  "projects-add": (b) => ({ dir: join(b.home, "work") }),
+  try: (b) => ({ category: "scraping", preset: "scrapling", project: join(b.home, "work", "demo") }),
+  "deploy-save": () => ({ target: { name: "web", kind: "vps", host: "example.com", user: "deploy", port: "22", secrets: [{ key: "SSH_KEY", ref: "file:~/.ssh/id_ed25519" }] } }),
+  "deploy-remove": () => ({ name: "web" }),
+  "agent-install": () => ({ name: "codex" }),
+  "setup-done": () => ({}),
+  "changes-apply": () => ({ intents: [{ kind: "choose", category: "academic", to: "off" }, { kind: "connector", id: "themespace", on: true }] }),
+  "stack-set": () => ({ category: "design", preset: "off" }),
+  "connector-on": () => ({ name: "themespace" }),
+  "connector-off": () => ({ name: "android-agent-lab" }),
+  "skill-disable": (b) => ({ id: rowId(b, "sql-review", yours) }),
+  "skill-enable": (b) => ({ id: rowId(b, "release-notes", (r) => yours(r) && r.state === "disabled") }),
+  "plugin-set": () => ({ id: PLUGIN, enabled: false }),
+};
+
+/** An action's preview for its body in `populated`: the CLI args and stdin ACTIONS gives it. */
+export function actionPreview(action: ActionId, b: Built): { args: string[]; input?: string } {
+  const spec = ACTIONS[action];
+  const body = { action, ...ACTION_BODIES[action](b) };
+  const args = spec.preview(body);
+  if (!Array.isArray(args)) throw new Error(`${action}: ${args.error}`);
+  return { args, input: spec.input?.(body) };
+}
+
 /** A batch of changes, previewed: the command reads them on stdin. */
 const CHANGES = ["stack", "apply", "--changes", "-", "--dry-run", "--json"];
 const changes = (intents: Intent[]) => ({ args: CHANGES, input: JSON.stringify({ version: 1, intents }) });
 
 /** The commands each golden holds, by file name (without .json); a batch also has its stdin. */
-function commands(scenario: Scenario): Record<string, string[] | { args: string[]; input: string }> {
-  const all: Record<string, string[] | { args: string[]; input: string }> = {
+function commands(scenario: Scenario, b: Built): Record<string, string[] | { args: string[]; input?: string }> {
+  const all: Record<string, string[] | { args: string[]; input?: string }> = {
     status: ["status", "--json"],
     skills: ["skills", "--json"],
     plugins: ["plugin", "list", "--json"],
@@ -190,6 +245,7 @@ function commands(scenario: Scenario): Record<string, string[] | { args: string[
       ]),
     });
   }
+  if (scenario === "populated") for (const action of Object.keys(ACTIONS) as ActionId[]) all[`steps-${action}`] = actionPreview(action, b);
   if (scenario === "conflicts") all["steps-changes-enable-all"] = changes([{ kind: "source", category: "design", source: "open-design", on: true }]);
   return all;
 }
@@ -206,7 +262,7 @@ export function normalise(json: string, home: string): string {
 /** Every golden of a scenario: file name → normalised JSON. */
 export function outputs(scenario: Scenario, b: Built = build(scenario)): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [name, command] of Object.entries(commands(scenario))) {
+  for (const [name, command] of Object.entries(commands(scenario, b))) {
     const { args, input } = Array.isArray(command) ? { args: command, input: undefined } : command;
     out[name] = normalise(run(b, args.map((a) => a.replace(/^~(?=\/)/, b.home)), { input }).stdout, b.home);
   }

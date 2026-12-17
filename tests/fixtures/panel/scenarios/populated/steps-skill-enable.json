@@ -1,0 +1,21 @@
+{
+  "action": "skill-enable",
+  "title": "Enable this skill?",
+  "steps": [
+    {
+      "kind": "enable",
+      "text": "Enable ~/.agents/skills/release-notes",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Enable ~/.agents/skills/release-notes"
+    }
+  ],
+  "nothingToDo": false
+}

@@ -66,11 +66,13 @@ test("a show-all ref is accepted when it is in the cached listing; forged and un
   const skill = (ref: string) => ({ action: "changes-apply", intents: [{ kind: "skill", category: "design", ref, on: true }] });
   const ok = await call("/api/preview", skill("open-design:frontend-design"));
   assert.equal(ok.status, 200, ok.body);
-  assert.deepEqual(JSON.parse(ok.body).ops[0].names, ["frontend-design"]);
+  assert.match(JSON.parse(ok.body).steps[0].text, /^Install frontend-design from /);
+  // Well-formed refs the CLI won't pick fail their preview (so the action stays locked); malformed ones fail the shape check.
   for (const ref of ["open-design:not-listed", "open-design:../x", "open-design:frontend-design --yes", "stitch:design-md-x"]) {
     const r = await call("/api/preview", skill(ref));
     assert.equal(r.status, 400, ref);
     assert.match(r.body, /isn't offered/, ref);
+    assert.equal((await call("/api/action", skill(ref))).status, 409, ref);
   }
   assert.equal((await call("/api/preview", { action: "changes-apply", intents: [{ kind: "skill", category: "design", ref: 7, on: true }] })).status, 400, "a ref that isn't a name fails the shape check");
 });
@@ -81,22 +83,26 @@ test("try takes a preset or listed refs and an absolute folder, previews the CLI
   const p = await call("/api/preview", { action: "try", category: "design", preset: "stitch", project });
   assert.equal(p.status, 200, p.body);
   const plan = JSON.parse(p.body);
-  assert.deepEqual(plan.ops[0].scope, { project });
-  assert.match(plan.lines[0], new RegExp(`^install .* into ${project}$`));
+  assert.deepEqual(plan.steps.map((x: { kind: string }) => x.kind), ["install"]);
+  assert.match(plan.steps[0].text, new RegExp(`^Install .* into ${project}$`));
   const mix = await call("/api/preview", { action: "try", category: "design", picks: ["open-design:frontend-design", "unslop:unslop"], project });
   assert.equal(mix.status, 200, mix.body);
   assert.deepEqual(readdirSync(project), []);
   assert.deepEqual(readdirSync(HOME).sort(), before);
+  // Refused by shape (400), or by the CLI's dry run so the action stays locked (409).
   const bad = [
-    { action: "try", category: "design", preset: "stitch", project: "relative" },
-    { action: "try", category: "design", preset: "stitch", project: `/${"a".repeat(1100)}` },
-    { action: "try", category: "design", preset: "stitch" },
-    { action: "try", category: "design", preset: "nope", project },
-    { action: "try", category: "design", picks: ["open-design:not-listed"], project },
-    { action: "try", category: "design", picks: [], project },
-    { action: "try", category: "release", preset: "x", project },
-  ];
-  for (const body of bad) assert.equal((await call("/api/action", body)).status, 400, JSON.stringify(body));
+    [{ action: "try", category: "design", preset: "stitch", project: "relative" }, 400],
+    [{ action: "try", category: "design", preset: "stitch", project: `/${"a".repeat(1100)}` }, 400],
+    [{ action: "try", category: "design", preset: "stitch" }, 400],
+    [{ action: "try", category: "design", preset: "nope", project }, 409],
+    [{ action: "try", category: "design", picks: ["open-design:not-listed"], project }, 409],
+    [{ action: "try", category: "design", picks: [], project }, 400],
+    [{ action: "try", category: "release", preset: "x", project }, 409],
+  ] as const;
+  for (const [body, action] of bad) {
+    assert.equal((await call("/api/preview", body)).status, 400, JSON.stringify(body));
+    assert.equal((await call("/api/action", body)).status, action, JSON.stringify(body));
+  }
   // The CLI's own folder check refuses what only it can judge.
   const home = await call("/api/preview", { action: "try", category: "design", preset: "stitch", project: HOME });
   assert.equal(home.status, 400);

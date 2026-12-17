@@ -1100,3 +1100,68 @@ generated fixtures.
 - **Alternative:** a parse rule for D23; `requires` left to the card's
   sources.
 - **Slice:** 05b1. **Verdict:** taken.
+
+### B03a1. `ops`, `lines` and `order` leave the JSON; `Steps` is the whole preview
+- **Decision:** every `--dry-run --json` prints one `Steps`; the plan's
+  `ops`, the formatted `lines` and the grouping `order` are gone from it,
+  and `StackView.plan` is a `Steps` too. `STEP_ORDER`, `plan.ts`'s
+  `stepText` and `describe` are deleted; `src/steps.ts` owns every step's
+  text, and the dry-run printout and the apply stream print the same
+  `Step.text`. Slice 04's `Preview.kept` and `intents` move onto `Steps`;
+  `kept` is always present (`[]` when nothing was kept), `intents` on every
+  preview made from intents (single-switch commands included).
+- **Why:** one shape for every write (D35); a client that read `ops` would
+  re-derive prose the CLI owns (D40).
+- **Alternative:** keep `ops` beside `steps` for the old panel (two
+  sources of the same truth until W1a).
+- **Slice:** 03a. **Verdict:** taken. The single-switch test in
+  `tests/changes.test.ts` now compares the Steps without `action` and
+  `title`, since each command is its own action.
+
+### B03a2. Actions check shape only; a preview of the same body unlocks one run
+- **Decision:** `ACTIONS` (src/actions.ts) checks a body's shape (names
+  match their patterns, paths are absolute, a batch passes `changesOf`);
+  what a name means is the CLI's dry run to refuse. The server records a
+  SHA-256 of the body's JSON with keys sorted when `/api/preview` exits 0,
+  and `/api/action` runs only a body with a record (409 otherwise), using
+  the record up. `ActionSpec.input` carries `changes-apply`'s stdin to both
+  the preview and the action.
+- **Why:** the server no longer reads `status --json` to check names, so
+  the CLI is the one judge; a hash keeps a pasted value out of memory.
+- **Alternative:** the server keeps its own name checks (a second copy of
+  the CLI's rules).
+- **Slice:** 03a. **Verdict:** taken.
+
+### B03a3. `plugin update <id>` is a command
+- **Decision:** `hashstack plugin update <id>` runs `claude plugin update`
+  (the code `skill update` already used for a plugin's skill), with a
+  dry run; `plugin-update` maps to it.
+- **Why:** the action needs a command with a preview; a plugin id isn't
+  a skill id.
+- **Slice:** 03a. **Verdict:** taken.
+
+### B03a4. The old panel's per-switch ids stay in `ACTIONS` until W1a
+- **Decision:** `stack-set`, `connector-on`, `connector-off`,
+  `skill-disable`, `skill-enable` and `plugin-set` are `ACTIONS` entries
+  with previews, as the old panel still sends them; `stack-pick` is gone
+  (04's `changes-apply` replaced it). `project-add` is renamed
+  `projects-add`, after its command (B02d).
+- **Why:** D28: the old shell keeps working until W1a deletes it.
+- **Slice:** 03a. **Verdict:** taken.
+
+### B03a5. Where a preview needed more than a dry-run flag
+- **Decision:** a step title per action lives in `WORDS.action`; the old
+  panel's confirms list the previews' steps numbered (`#steps`, one `li`
+  per step with `data-kind`), several bodies in one confirm when one
+  button runs several actions (setup's categories, "Disable again"); the
+  profile switch's one-line summary is dropped, the steps say it. `profile
+  use` previews its backup-if-none and rule-file switch before the plan;
+  `try` notes that only the project changes; `agents install` is one `run`
+  step naming the installer; `restore` of a rule-file backup refuses
+  `--dry-run` until 03b. `deploy remove|show` and `stack set` look names
+  up with `Object.hasOwn`, so `constructor` is not a target or category.
+  `populated` gains a disabled skill, two saved profiles and a deploy
+  target, so every action has a body it can preview (`ACTION_BODIES`).
+- **Why:** each is the smallest change that gives that action an honest
+  preview.
+- **Slice:** 03a. **Verdict:** taken.

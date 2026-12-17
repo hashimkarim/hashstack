@@ -12,10 +12,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { PlanBody } from "@/components/stack"
-import { fmt, plural, previewAction } from "@/lib/hashstack"
+import { fmt, plural } from "@/lib/hashstack"
 import { WORDS } from "../../../src/words.ts"
-import type { Layer, Preview, State } from "../../../src/contract.ts"
+import type { Layer, State } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -93,23 +92,8 @@ function Stack({ s, onJump }: { s: State; onJump: (target: string) => void }) {
   )
 }
 
-/** What a switch does besides the rule files, in one line: "enables 2, disables 4, downloads 1, disables 1 plugin", in the order the steps are listed. */
-function switchSummary(p: Preview): string {
-  const { ops } = p
-  const count = (op: string) => ops.filter((o) => o.op === op).length
-  const plugins = (on: boolean) => ops.filter((o) => o.op === "plugin" && o.enabled === on).length
-  const parts = [
-    count("enable") && `enables ${count("enable")}`,
-    count("disable") && `disables ${count("disable")}`,
-    count("install") && `downloads ${ops.reduce((n, o) => n + (o.op === "install" ? (o.names?.length ?? 0) : 0), 0)}`,
-    plugins(true) && `enables ${plural(plugins(true), "plugin")}`,
-    plugins(false) && `disables ${plural(plugins(false), "plugin")}`,
-  ].filter(Boolean)
-  return parts.length ? `Swaps the rule files, then ${parts.join(", ")}.` : "Swaps the rule files; nothing else changes."
-}
-
 function Profiles({ s }: { s: State }) {
-  const { run, confirm, running, fail } = usePanel()
+  const { act, confirm, running, fail } = usePanel()
   const { profiles, backups } = s.rules
   const last = backups.at(-1)
 
@@ -124,36 +108,13 @@ function Profiles({ s }: { s: State }) {
     })
     if (name == null) return
     if (!new RegExp(s.profileRules.name).test(name)) return fail("Profile names are lowercase letters, digits and dashes, like work or my-setup.")
-    run(empty ? "profile-new" : "profile-save", name, empty ? { empty: true } : {})
+    act(empty ? { action: "profile-new", name, empty: true } : { action: "profile-save", name }, { title: empty ? `Create the profile ${name}?` : `Save as ${name}?`, ok: empty ? "Create" : "Save" })
   }
   async function switchTo(name: string) {
-    let plan: Preview
-    try {
-      plan = await previewAction({ action: "profile-use", name })
-    } catch (err) {
-      return fail(`Couldn't preview the switch: ${(err as Error).message}`)
-    }
-    const ok = await confirm({
-      title: `Switch to ${name}?`,
-      body: (
-        // Left-aligned at every width: a list of skill names reads badly centred.
-        <div className="flex flex-col gap-2 text-left">
-          <p id="switch-summary">{switchSummary(plan)}</p>
-          <PlanBody p={plan} empty="" />
-        </div>
-      ),
-      ok: "Switch",
-    })
-    if (ok != null) run("profile-use", name)
+    act({ action: "profile-use", name }, { title: `Switch to ${name}?`, ok: "Switch" })
   }
   async function remove(name: string) {
-    const ok = await confirm({
-      title: `Remove ${name}?`,
-      body: "Deletes this saved profile. Your live files, skills and backups are untouched.",
-      ok: "Remove",
-      destructive: true,
-    })
-    if (ok != null) run("profile-remove", name)
+    act({ action: "profile-remove", name }, { title: `Remove ${name}?`, body: "Your live files, skills and backups are untouched.", ok: "Remove" })
   }
   const others = profiles.list.filter((p) => p.name !== profiles.active)
 
@@ -216,7 +177,7 @@ function Profiles({ s }: { s: State }) {
           <DropdownMenuItem onSelect={() => newProfile(true)}>
             <FilePlus2 /> New empty profile
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => run("backup")}>
+          <DropdownMenuItem onSelect={() => act({ action: "backup" }, { ok: "Back up" })}>
             <Archive /> {last ? `Back up now (last ${plural(last.files, "file")})` : "Back up now"}
           </DropdownMenuItem>
           {others.length > 0 && (

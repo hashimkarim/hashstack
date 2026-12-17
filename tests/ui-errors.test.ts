@@ -43,17 +43,21 @@ function call(path: string, opts: { method?: string; raw?: string } = {}): Promi
     req.end(payload);
   });
 }
+const preview = (body: unknown) => call("/api/preview", { method: "POST", raw: JSON.stringify(body) });
 const action = (body: unknown) => call("/api/action", { method: "POST", raw: JSON.stringify(body) });
 
 test("a request that fails while an action runs doesn't free the one-at-a-time slot; malformed bodies are refused", async () => {
   const hold = join(HOME, ".claude", "fake-hold");
   writeFileSync(hold, "");
+  assert.equal((await preview({ action: "plugin-set", id: PLUGIN, enabled: false })).status, 200);
+  assert.equal((await preview({ action: "plugin-set", id: PLUGIN, enabled: true })).status, 200);
   const running = action({ action: "plugin-set", id: PLUGIN, enabled: false });
   try {
     await new Promise((r) => setTimeout(r, 1500)); // the CLI is now waiting in `claude plugin disable`
     for (const raw of ["null", "[]", '"x"', "7"]) assert.equal((await call("/api/action", { method: "POST", raw })).status, 400, raw);
     const second = await Promise.race([action({ action: "plugin-set", id: PLUGIN, enabled: true }), new Promise<Reply>((r) => setTimeout(() => r({ status: 0, body: "a second action started" }), 3000))]);
     assert.equal(second.status, 409, second.body);
+    assert.equal((await preview({ action: "plugin-set", id: PLUGIN, enabled: true })).status, 409, "no preview while an action writes");
   } finally {
     rmSync(hold, { force: true });
   }

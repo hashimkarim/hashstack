@@ -17,7 +17,7 @@ import { CreditLink, Empty, Group, PanelHead } from "@/components/panels"
 import { api, plural, short } from "@/lib/hashstack"
 import type { AgentName, ListedRow, PluginListed, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
-import { usePanel, type ConfirmRequest } from "@/lib/panel"
+import { usePanel, type Ask } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
 export type Skills = { skills: ListedRow[]; plugins: PluginListed[]; error: string | null }
@@ -146,7 +146,7 @@ function Reader({ r }: { r: ListedRow }) {
 }
 
 function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows: ListedRow[]; onOpen: (id: string) => void; plugins: PluginListed[] }) {
-  const { run, confirm, running } = usePanel()
+  const { act: preview, running } = usePanel()
   const o = r.owner
   const ref = o.kind === "category" || o.kind === "notChosen" ? o.ref : null
   const src = ref ? sourceOf(s, ref) : null
@@ -155,10 +155,9 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows:
   const disabled = r.state === "disabled"
   const update = r.update
 
-  async function act(req: ConfirmRequest, action: string, extra: Record<string, unknown>) {
-    if ((await confirm(req)) == null) return
-    onOpen("") // closed, so the action's output isn't hidden behind the sheet
-    await run(action, null, extra)
+  async function act(req: Ask, action: string, extra: Record<string, unknown>) {
+    // Closed once confirmed, so the action's output isn't hidden behind the sheet.
+    await preview({ action, ...extra }, { ...req, confirmed: () => onOpen("") })
   }
   function disableSkill() {
     const category = o.kind === "category" ? ownerText(s, r) : null
@@ -363,17 +362,18 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows:
 
 /** `onRun`: called once the switch is confirmed, before the command runs (the sheet closes, so its output shows). */
 function PluginRow({ p, onRun }: { p: PluginListed; onRun?: () => void }) {
-  const { run, confirm, running } = usePanel()
+  const { act, running } = usePanel()
   const on = p.enabled === true
   async function toggle() {
-    const ok = await confirm({
-      title: `${on ? "Disable" : "Enable"} the Claude plugin ${p.id.split("@")[0]}?`,
-      body: `hashstack runs claude plugin ${on ? "disable" : "enable"} ${p.id}. Claude Code ${on ? "stops loading" : "loads"} its skills, commands and hooks from its next session.`,
-      ok: on ? "Disable" : "Enable",
-    })
-    if (ok == null) return
-    onRun?.()
-    run("plugin-set", null, { id: p.id, enabled: !on })
+    await act(
+      { action: "plugin-set", id: p.id, enabled: !on },
+      {
+        title: `${on ? "Disable" : "Enable"} the Claude plugin ${p.id.split("@")[0]}?`,
+        body: `hashstack runs claude plugin ${on ? "disable" : "enable"} ${p.id}. Claude Code ${on ? "stops loading" : "loads"} its skills, commands and hooks from its next session.`,
+        ok: on ? "Disable" : "Enable",
+        confirmed: onRun,
+      },
+    )
   }
   return (
     <li className="flex items-center gap-3 px-4 py-2.5 text-sm">
@@ -388,7 +388,7 @@ function PluginRow({ p, onRun }: { p: PluginListed; onRun?: () => void }) {
 
 /** "Claude Code updated x; 1 skill you disabled was re-enabled", per plugin, with Disable again and Keep it. */
 function Reenabled({ rows }: { rows: ListedRow[] }) {
-  const { run, confirm, running } = usePanel()
+  const { act, running } = usePanel()
   const groups = new Map<string, ListedRow[]>()
   for (const r of rows) {
     const key = r.owner.kind === "plugin" ? r.owner.plugin : ""
@@ -396,13 +396,12 @@ function Reenabled({ rows }: { rows: ListedRow[] }) {
   }
   async function each(group: ListedRow[], again: boolean) {
     const names = group.map((r) => r.name).join(", ")
-    const ok = await confirm(
+    await act(
+      group.map((r) => ({ action: again ? "skill-disable" : "skill-enable", id: r.id })),
       again
         ? { title: `Disable ${names} again?`, body: "It moves back to the disabled store, as the newer copy.", ok: "Disable again" }
         : { title: `Keep ${names}?`, body: "hashstack stops disabling it, and the older disabled copy is dropped.", ok: "Keep it" },
     )
-    if (ok == null) return
-    for (const r of group) if ((await run(again ? "skill-disable" : "skill-enable", null, { id: r.id })) !== 0) return
   }
   return (
     <>
@@ -438,7 +437,7 @@ function Filter({ id, label, value, onChange, children }: { id: string; label: s
 }
 
 export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
-  const { run, confirm, running } = usePanel()
+  const { act, running } = usePanel()
   const [q, setQ] = useState("")
   const [agent, setAgent] = useState(ALL)
   const [owner, setOwner] = useState(ALL)
@@ -469,13 +468,10 @@ export function ExplorerPanel({ s, data }: { s: State; data: Skills }) {
     e.preventDefault()
     const path = dir.trim()
     if (!path) return
-    const ok = await confirm({ title: "Add this project folder?", body: `hashstack lists the skills in ${path} too. It checks the folder first.`, ok: "Add folder" })
-    if (ok == null) return
-    if ((await run("project-add", null, { dir: path })) === 0) setDir("")
+    if ((await act({ action: "projects-add", dir: path }, { title: "Add this project folder?", body: `hashstack lists the skills in ${path} too.`, ok: "Add folder" })) === 0) setDir("")
   }
   async function restore(b: State["removed"][number]) {
-    const ok = await confirm({ title: "Restore this skill?", body: `It goes back to ${b.origin}, links and lockfile entry included.`, ok: "Restore" })
-    if (ok != null) run("skill-restore", null, { backup: b.id })
+    await act({ action: "skill-restore", backup: b.id }, { title: "Restore this skill?", body: `It goes back to ${b.origin}, links and lockfile entry included.`, ok: "Restore" })
   }
 
   return (

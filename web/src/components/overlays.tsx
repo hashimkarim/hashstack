@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { CircleCheck, CircleX, LoaderCircle, X } from "lucide-react"
+import { CircleAlert, CircleCheck, CircleX, LoaderCircle, X } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,8 +14,60 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
+import type { Steps } from "../../../src/contract.ts"
 
-/** Every action asks first. Resolves the panel's pending confirm. */
+/** Wraps at spaces only, so a hyphenated skill name never splits; a long path or repo@commit breaks after a slash rather than overflow. */
+function Wrapped({ text }: { text: string }) {
+  return text.split(/(\s+)/).map((w, i) =>
+    !w.trim() ? (
+      w
+    ) : w.length > 40 ? (
+      <span key={i} className="wrap-anywhere">
+        {w.split(/(?<=\/)/).map((part, j) => (
+          <span key={j} className={cn(part.length <= 40 && "whitespace-nowrap")}>
+            {j > 0 && <wbr />}
+            {part}
+          </span>
+        ))}
+      </span>
+    ) : (
+      <span key={i} className="whitespace-nowrap">
+        {w}
+      </span>
+    ),
+  )
+}
+
+/** The previews' steps, numbered in the order they run, then what the CLI warned or noted. */
+function StepList({ previews, empty }: { previews: Steps[]; empty?: string }) {
+  const steps = previews.flatMap((p) => p.steps)
+  const notes = [
+    ...previews.flatMap((p) => [...p.warnings, ...p.notices]),
+    ...previews.flatMap((p) => p.kept.map((k) => `Kept ${k.kept}, not ${k.dropped}: ${k.why}`)),
+  ]
+  return (
+    <>
+      {steps.length === 0 && empty && <p>{empty}</p>}
+      {steps.length > 0 && (
+        <ol id="steps" className="list-decimal pl-5 text-left">
+          {steps.map((x, i) => (
+            <li key={i} data-kind={x.kind} className={cn("break-words", x.destructive && "text-destructive")}>
+              <Wrapped text={x.text} />
+            </li>
+          ))}
+        </ol>
+      )}
+      {[...new Set(notes)].map((w) => (
+        <p key={w} className="flex gap-1.5 text-left text-warn">
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+          {w}
+        </p>
+      ))}
+    </>
+  )
+}
+
+/** Every action asks first, listing its preview's steps. Resolves the panel's pending confirm. */
 export function ConfirmDialog() {
   const { pending, settle } = usePanel()
   const [name, setName] = useState("")
@@ -36,6 +88,7 @@ export function ConfirmDialog() {
             <AlertDialogDescription asChild>
               <div id="confirm-body" className="flex flex-col gap-2 text-sm text-muted-foreground [&_pre]:font-mono [&_code]:font-mono">
                 {typeof pending?.body === "string" ? <p>{pending.body}</p> : pending?.body}
+                {pending?.steps && <StepList previews={pending.steps} empty={pending.empty} />}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>

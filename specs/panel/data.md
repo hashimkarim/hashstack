@@ -42,7 +42,8 @@ export const WORDS = {
   agent: { claude: "Claude Code", codex: "Codex", agy: "Antigravity", gemini: "Gemini", cursor: "Cursor", /* …one label per catalog id in src/agents.ts */ },
   mode: { off: "Off", ownMix: "Your own mix" },
   choice: { ownMix: "Pick my own", ownMixSay: "Enable and disable skills one by one in the list below.", off: "Off", offSay: (category: string) => `Nothing from ${category} is loaded.` },
-  step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand", write: "Write", run: "Run" },
+  step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand", write: "Write", run: "Run", backup: "Back up", restore: "Restore", remove: "Remove" },
+  action: { "stack-apply": "Make the disk match your choices?", backup: "Back up your rule and settings files?", /* …one confirm title per ActionId (Steps.title) */ },
   attention: { /* one title template per AttentionKind, below */ },
   need: { met: "which you have", notFound: "which isn't installed", cantCheck: "check this yourself" },
   secret: { env: { label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" }, gh: { … }, keychain: { … }, file: { … } },   // was web SOURCES/sourceLabel (02)
@@ -170,12 +171,19 @@ type Steps = {
   notices: string[];
   excluded: string[];                    // e.g. "~/.claude/settings.json is never restored" (slice 03b)
   kept: { kept: SkillRef; dropped: SkillRef; why: string }[];   // same-folder pairs resolved by Enable all (slice 04)
-  intents?: { label: string }[];         // changes-apply only: one plain label per intent, in the order sent (slice 04); the drawer renders these
+  intents?: { label: string }[];         // every preview made from intents (changes-apply and the single-switch commands): one plain label per intent, in the order sent (slice 04, B03a1); the drawer renders these
   nothingToDo: boolean;
 };
 type Step = { kind: StepKind; text: string; destructive: boolean };   // text is the whole line, verb included ("Disable frontend-design")
 type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 ```
+
+`ops`, `lines` and `order` leave the JSON: `steps` is the whole preview
+(B03a1). Every writing command prints `Steps` with `--dry-run --json`,
+including `disable|enable <id>`, `plugin enable|disable|update <id>` (`plugin
+update` is new in 03a, B03a3) and the per-switch commands the old panel
+still sends; the human printout of a dry run lists the same `Step.text`,
+numbered. `title` is `WORDS.action[action]`, a fixed string per action.
 
 `plan.ts` keeps `Op`. `steps.ts` owns step text: `stepText(op, origin)`
 (moved from `plan.ts`, merged with `plan.ts`'s verb-adding `describe`, so
@@ -197,12 +205,23 @@ type ActionId =
   | "setup-done" | "hashstack-update";
 
 type ActionSpec = {
-  args(body: Record<string, unknown>): string[] | { error: string };   // the CLI args, validated
-  preview(body: Record<string, unknown>): string[];                   // the same command with --dry-run --json; required
-  destructive: boolean;                                               // Remove, restore, profile remove, deploy remove
+  args(body: Record<string, unknown>): string[] | { error: string };      // the CLI args; the body's shape checked
+  preview(body: Record<string, unknown>): string[] | { error: string };   // the same command with --dry-run --json; required
+  shown?(body: Record<string, unknown>): string;                         // the command line the panel shows, when args hold values not to echo (deploy-save)
+  input?(body: Record<string, unknown>): string;                         // what both read on stdin (changes-apply's batch)
+  destructive: boolean;                                                  // Remove, restore, profile remove, deploy remove
 };
 export const ACTIONS: Record<ActionId, ActionSpec>;
 ```
+
+`args` and `preview` check the body's shape only (names match their
+patterns, no value can read as a flag, paths are absolute). Meaning (is
+this a saved profile, a connector, a category) is the CLI's: its dry run
+refuses it, and an action runs only after its dry run succeeded (B03a2).
+
+Until W1a deletes the old shell, `ACTIONS` also holds the old panel's
+per-switch ids, each with its preview: `stack-set`, `connector-on`, `connector-off`, `skill-disable`, `skill-enable` and
+`plugin-set`. W1a removes them with the pages that send them (D28, B03a4).
 
 `03a` creates `ACTIONS` for the actions that exist then; 03b adds
 `backup-restore`, 04 adds `changes-apply`, and 08 adds `projects-remove`, `skill-update-all` and
@@ -210,8 +229,10 @@ export const ACTIONS: Record<ActionId, ActionSpec>;
 
 Category choices, skill switches, connectors and plugin switches are not
 separate actions: they are intents sent through `changes-apply`. `src/ui.ts` `planAction` is replaced by a lookup in `ACTIONS`. The server
-refuses `/api/action` for an action whose preview was not fetched in the
-same session for the same body (a body hash). `setup-done` writes one flag
+refuses `/api/action` (409) for an action whose preview was not fetched
+in the same session for the same body: a SHA-256 of the body's JSON with
+its keys sorted, recorded when the dry run exits 0 and used up by the
+action it unlocks (B03a2). `setup-done` writes one flag
 and has a one-step preview like the rest. A test enumerates `ACTIONS` and
 proves each preview leaves a hashed temp HOME byte-identical
 (`tests/actions.test.ts`, slice 03a).

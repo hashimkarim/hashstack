@@ -37,6 +37,8 @@ const ok = (r: ReturnType<typeof cli>) => { assert.equal(r.status, 0, r.stdout +
 const npxCalls = (h: string) => (existsSync(join(h, "fake.log")) ? read(join(h, "fake.log")).trim().split("\n").filter((l) => JSON.parse(l).argv[0] !== "claude").length : 0);
 const pluginOn = (h: string, id: string) => JSON.parse(read(join(h, ".claude", "fake-plugin-list.json"))).find((p: { id: string }) => p.id === id).enabled;
 const preview = (h: string, name: string) => JSON.parse(ok(cli(h, ["profile", "use", name, "--dry-run", "--json"])));
+/** A switch's plan steps: what comes after its backup and rule-file steps. */
+const planSteps = (shown: { steps: { kind: string; text: string }[] }) => shown.steps.filter((x) => x.kind !== "backup" && x.kind !== "write");
 
 /** A user's own skill in Claude's folder, which hashstack doesn't manage. */
 function ownSkill(h: string, name: string) {
@@ -65,7 +67,8 @@ test("save work, switch to Minimal (created only then), and switch back offline:
   assert.deepEqual(status.rules.profiles.examples, ["minimal"]);
   const shown = preview(h, "minimal");
   assert.ok(!existsSync(PROFILES(h, "minimal")), "neither status nor a preview creates Minimal");
-  assert.deepEqual(shown.ops.map((o: { op: string }) => o.op), ["enable", "disable", "disable", "disable"]);
+  assert.equal(shown.steps.find((x: { kind: string }) => x.kind === "write").text, "Switch the rule files to the profile minimal");
+  assert.deepEqual(planSteps(shown).map((x) => x.kind), ["enable", "disable", "disable", "disable"]);
   assert.ok(shown.notices.includes(`not in this profile, so left as they are: ${FIXTURE_PLUGIN}, ${INLINE_PLUGIN}`), "Minimal names no plugins");
 
   const npx = npxCalls(h);
@@ -81,7 +84,7 @@ test("save work, switch to Minimal (created only then), and switch back offline:
   assert.equal(npxCalls(h), npx);
 
   const back = ok(cli(h, ["profile", "use", "work"]));
-  assert.match(back, /enable/);
+  assert.match(back, /Enable /);
   assert.equal(npxCalls(h), npx, "switching back runs no skills CLI: disables only");
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop", "write-spec"]);
   assert.ok(!existsSync(join(h, ".claude", "skills", "mine")), "the extra disable is back");
@@ -105,7 +108,7 @@ test("a profile switches only the plugins it names that are still installed; one
   ok(cli(h, ["plugin", "disable", INLINE_PLUGIN, "--yes"]));
 
   const shown = preview(h, "work");
-  assert.deepEqual(shown.ops, [{ op: "plugin", id: FIXTURE_PLUGIN, enabled: false }]);
+  assert.deepEqual(planSteps(shown), [{ kind: "plugin", text: `Disable the Claude plugin ${FIXTURE_PLUGIN}`, destructive: false }]);
   assert.deepEqual(shown.notices, [`not in this profile, so left as they are: ${INLINE_PLUGIN}`]);
   assert.deepEqual(shown.warnings, [], "a plugin no longer installed is skipped quietly");
   ok(cli(h, ["profile", "use", "work"]));
@@ -122,7 +125,8 @@ test("a preset that no longer exists falls back to your own mix with its saved p
   }));
   const shown = preview(h, "old");
   assert.deepEqual(shown.warnings, ["design: the preset retired-preset no longer exists, so its saved skills are kept as your own mix"]);
-  assert.deepEqual(shown.ops.map((o: { op: string; names?: string[] }) => [o.op, o.names]), [["install", ["frontend-design"]]], "the preview shows the download");
+  assert.deepEqual(planSteps(shown).map((x) => x.kind), ["install"], "the preview shows the download");
+  assert.match(planSteps(shown)[0].text, /^Install frontend-design from /);
   const out = ok(cli(h, ["profile", "use", "old"]));
   assert.match(out, /warning {2}design: the preset retired-preset no longer exists/);
   assert.deepEqual(load(h).categories.design, { ownMix: ["anthropic-skills:frontend-design"] });
@@ -141,8 +145,8 @@ test("a failed download leaves config on the target and names what's left; using
 
   const r = cli(h, ["profile", "use", "design"], { HASHSTACK_FAKE_FAIL_REPO: "anthropics/skills" });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /failed {3}install {2}frontend-design from anthropics\/skills@c82f95bc9d46: skills add exited 1/);
-  assert.match(r.stderr, /not done:\n {2}install {2}unslop from heydamir\/unslop/);
+  assert.match(r.stderr, /failed {3}Install frontend-design from anthropics\/skills@c82f95bc9d46: skills add exited 1/);
+  assert.match(r.stderr, /not done:\n {2}Install unslop from heydamir\/unslop/);
   assert.match(r.stderr, /`hashstack profile use design` finishes the job/);
   assert.deepEqual(load(h).categories.design, { preset: "frontend-design-unslop" }, "config points at the target");
   assert.equal(JSON.parse(read(join(PROFILES(h), "profiles.json"))).active, "design");
@@ -184,7 +188,7 @@ test("a switch whose release of a hand disable can't run yet finishes it later: 
     assert.deepEqual(load(h).disabled, []);
     rmSync(join(h, ".claude", "skills", "mine"), { recursive: true });
     const out = ok(cli(h, finish));
-    assert.match(out, /enable/, `${finish.join(" ")}: ${out}`);
+    assert.match(out, /Enable /, `${finish.join(" ")}: ${out}`);
     assert.match(read(join(h, ".claude", "skills", "mine", "SKILL.md")), /my own mine/, finish.join(" "));
     assert.deepEqual(readdirSync(join(h, ".config", "hashstack", "disabled")), [], finish.join(" "));
     assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /nothing to do/, "the release is settled");

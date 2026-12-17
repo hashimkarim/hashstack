@@ -1,0 +1,10 @@
+{
+  "action": "stack-apply",
+  "title": "Make the disk match your choices?",
+  "steps": [],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": true
+}

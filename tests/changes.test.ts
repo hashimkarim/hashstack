@@ -3,8 +3,7 @@
 // only, with the fake skills CLI and the fake `claude`.
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { adapters, apply } from "../src/apply.ts";
@@ -15,7 +14,7 @@ import { parseListing } from "../src/skills-cli.ts";
 import { load, save } from "../src/stack-config.ts";
 import { manualChanges, planOf, readState, type Place } from "../src/stack-state.ts";
 import { build, type Built } from "./panel-fixture.ts";
-import { CLI, FIXTURES, ROOT, fakeBin, fakeRunner, isolatedEnv, tempHome } from "./helpers.ts";
+import { CLI, FIXTURES, ROOT, fakeBin, fakeRunner, isolatedEnv, snapshot, tempHome } from "./helpers.ts";
 
 const OPEN_DESIGN = "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b";
 
@@ -41,19 +40,6 @@ function seedOpenDesign(h: string) {
   const listing = parseListing(readFileSync(join(FIXTURES, "stack", "upstream", `nexu-io_open-design@${OPEN_DESIGN}.list.txt`), "utf8"));
   writeFileSync(join(dir, `nexu-io__open-design@${OPEN_DESIGN}.json`), JSON.stringify(listing));
   return listing;
-}
-
-/** Every path, link target and file under a folder, hashed: "writes nothing" means this stays equal. */
-function snapshot(dir: string): string {
-  const h = createHash("sha256");
-  const walk = (p: string, rel: string) => {
-    const st = lstatSync(p);
-    if (st.isSymbolicLink()) h.update(`L ${rel} ${readlinkSync(p)}\0`);
-    else if (st.isDirectory()) for (const n of readdirSync(p).sort()) walk(join(p, n), `${rel}/${n}`);
-    else h.update(`F ${rel}\0`).update(readFileSync(p));
-  };
-  walk(dir, "");
-  return h.digest("hex");
 }
 
 /** The batch's io over a real HOME, counting config writes and plans; `install` may stand in for the real one. */
@@ -162,8 +148,8 @@ test("Enable all over a source larger than 64 skills works", () => {
   assert.equal(new Set(picks.map((ref) => ref.split(":")[1])).size, listing.length);
   // One intent crosses to the CLI, which plans one install of every skill.
   const p = previewOf(b, intents);
-  assert.equal(p.ops.length, 1);
-  assert.equal(p.ops[0].names.length, listing.length);
+  assert.deepEqual(p.steps.map((x: { kind: string }) => x.kind), ["install"]);
+  assert.equal(p.steps[0].text.replace(/^Install /, "").replace(/ from .*$/, "").split(", ").length, listing.length);
   const off = intend(r.cfg, readState({ home: b.home, root: ROOT, env: b.env }, r.cfg), [{ kind: "source", category: "design", source: "open-design", on: false }]);
   assert.deepEqual(off.cfg.categories.design, { ownMix: [] });
 });
@@ -179,7 +165,8 @@ test("an interrupted batch is finished by stack apply", () => {
   assert.deepEqual(load(b.home).categories.design, { preset: "frontend-design-unslop" }, "the choice was saved before the plan ran");
   assert.deepEqual(readdirSync(join(b.home, ".agents", "skills")), ["frontend-design"]);
   const rest = JSON.parse(ok(cli(b, ["stack", "apply", "--dry-run", "--json"])));
-  assert.deepEqual(rest.ops.map((o: { op: string; names: string[] }) => [o.op, o.names]), [["install", ["unslop"]]]);
+  assert.deepEqual(rest.steps.map((x: { kind: string }) => x.kind), ["install"]);
+  assert.match(rest.steps[0].text, /^Install unslop from /);
   ok(cli(b, ["stack", "apply", "--yes"]));
   assert.deepEqual(readdirSync(join(b.home, ".agents", "skills")).sort(), ["frontend-design", "unslop"]);
 });
@@ -214,10 +201,15 @@ test("each single-switch command previews the same Steps as its intent through -
     [["plugin", "disable", "fixture-plugin@fixture-mkt"], [{ kind: "plugin", id: "fixture-plugin@fixture-mkt", on: false }]],
     [["plugin", "enable", "fixture-plugin@fixture-mkt"], [{ kind: "plugin", id: "fixture-plugin@fixture-mkt", on: true }]],
   ];
+  // The same Steps but for the action and its title: each command is its own action.
+  const steps = (out: string) => {
+    const { action: _a, title: _t, ...rest } = JSON.parse(out);
+    return rest;
+  };
   const same = ([args, intents]: (typeof cases)[number]) => {
     const single = ok(cli(b, [...args, "--dry-run", "--json"]));
     assert.ok(JSON.parse(single).intents.length, args.join(" "));
-    assert.equal(single, ok(batch(b, intents, "--dry-run", "--json")), args.join(" "));
+    assert.deepEqual(steps(single), steps(ok(batch(b, intents, "--dry-run", "--json"))), args.join(" "));
   };
   cases.forEach(same);
   ok(cli(b, ["disable", sql, "--yes"]));

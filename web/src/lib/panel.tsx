@@ -1,8 +1,10 @@
 // Panel-wide state: the last `status --json`, the one action that may run at a
-// time, and a promise-based confirm dialog every action goes through.
+// time, and a promise-based confirm dialog every action goes through. Every
+// action is previewed first (the server refuses one that wasn't), and its
+// confirm lists the preview's steps in run order.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
-import { api, streamAction, stripAnsi, TOKEN } from "@/lib/hashstack"
-import type { State } from "../../../src/contract.ts"
+import { api, previewAction, streamAction, stripAnsi, TOKEN } from "@/lib/hashstack"
+import type { State, Steps } from "../../../src/contract.ts"
 
 export type Activity = { title: string; command: string; log: string; status: "running" | "ok" | "failed" }
 export type ConfirmRequest = {
@@ -12,6 +14,20 @@ export type ConfirmRequest = {
   /** Ask for a name as well; the dialog then resolves to the trimmed text. */
   input?: { label: string; placeholder: string }
   destructive?: boolean
+  /** The previews of what OK runs: their steps are listed in run order. */
+  steps?: Steps[]
+  /** Said when the previews have no step. */
+  empty?: string
+}
+export type Body = { action: string } & Record<string, unknown>
+/** What `act` asks with: the dialog's words. The title defaults to the action's own (WORDS.action). */
+export type Ask = Omit<ConfirmRequest, "title" | "steps" | "input" | "body"> & {
+  title?: string
+  body?: ReactNode
+  /** Where a refused preview's message goes; the panel's error line by default. */
+  failed?: (message: string) => void
+  /** Called once OK is pressed, before anything runs (a sheet closes, so the output shows). */
+  confirmed?: () => void
 }
 type Pending = ConfirmRequest & { resolve: (v: string | null) => void }
 
@@ -22,7 +38,12 @@ type Panel = {
   activity: Activity | null
   closeActivity: () => void
   reload: () => Promise<State | null>
-  run: (action: string, name?: string | null, extra?: Record<string, unknown>) => Promise<number>
+  /**
+   * Previews each body, asks once with every step listed, then runs them in
+   * order, stopping at the first that fails. Resolves to the last exit code,
+   * or null when the preview failed or the person cancelled.
+   */
+  act: (bodies: Body | Body[], ask: Ask) => Promise<number | null>
   /** Resolves to "" (or the typed name) on OK, null on cancel. */
   confirm: (req: ConfirmRequest) => Promise<string | null>
   pending: Pending | null
@@ -57,7 +78,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   }, [reload])
 
   const run = useCallback(
-    async (action: string, name: string | null = null, extra: Record<string, unknown> = {}) => {
+    async (body: Body) => {
       // The server runs one action at a time (the skills lockfile and rule files aren't safe to write concurrently).
       if (busy.current) return 1
       busy.current = true
@@ -65,7 +86,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
       setActivity({ title: "Running", command: "", log: "", status: "running" })
       let exit = 1
       try {
-        exit = await streamAction({ action, name, ...extra }, (e) =>
+        exit = await streamAction(body, (e) =>
           setActivity((a) => a && { ...a, command: e.command ?? a.command, log: a.log + (e.out ? stripAnsi(e.out) : "") }),
         )
       } catch (err) {
@@ -81,6 +102,27 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   )
 
   const confirm = useCallback((req: ConfirmRequest) => new Promise<string | null>((resolve) => setPending({ ...req, resolve })), [])
+  const act = useCallback(
+    async (bodies: Body | Body[], ask: Ask) => {
+      const list = Array.isArray(bodies) ? bodies : [bodies]
+      let steps: Steps[]
+      try {
+        steps = await Promise.all(list.map(previewAction))
+      } catch (err) {
+        if (ask.failed) ask.failed((err as Error).message)
+        else setError(`Couldn't preview this: ${(err as Error).message}`)
+        return null
+      }
+      const destructive = ask.destructive ?? steps.some((p) => p.steps.some((x) => x.destructive))
+      const { failed: _f, confirmed: _c, ...words } = ask
+      if ((await confirm({ ...words, title: ask.title ?? steps[0].title, body: ask.body ?? null, steps, destructive })) == null) return null
+      ask.confirmed?.()
+      let exit = 0
+      for (const body of list) if ((exit = await run(body)) !== 0) break
+      return exit
+    },
+    [confirm, run],
+  )
   const settle = useCallback(
     (v: string | null) => {
       pending?.resolve(v)
@@ -91,7 +133,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ state, error, running, activity, closeActivity: () => setActivity(null), reload, run, confirm, pending, settle, fail: setError }}
+      value={{ state, error, running, activity, closeActivity: () => setActivity(null), reload, act, confirm, pending, settle, fail: setError }}
     >
       {children}
     </Ctx.Provider>

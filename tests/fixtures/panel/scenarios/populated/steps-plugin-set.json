@@ -1,0 +1,21 @@
+{
+  "action": "plugin-set",
+  "title": "Switch this Claude plugin?",
+  "steps": [
+    {
+      "kind": "plugin",
+      "text": "Disable the Claude plugin fixture-plugin@fixture-mkt",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Disable the Claude plugin fixture-plugin@fixture-mkt"
+    }
+  ],
+  "nothingToDo": false
+}

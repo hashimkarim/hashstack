@@ -58,8 +58,21 @@
       }
     ],
     "profiles": {
-      "active": null,
-      "list": [],
+      "active": "work",
+      "list": [
+        {
+          "name": "spare",
+          "agents": [
+            "claude"
+          ]
+        },
+        {
+          "name": "work",
+          "agents": [
+            "claude"
+          ]
+        }
+      ],
       "examples": [
         "minimal"
       ]
@@ -73,7 +86,7 @@
   },
   "core": {
     "bytes": 3133,
-    "overlayBytes": 0,
+    "overlayBytes": 128,
     "overlay": "~/.config/hashstack/overlay/AGENTS.md"
   },
   "skills": [
@@ -116,6 +129,13 @@
       "label": "hashstack's rules",
       "bytes": 3133,
       "tokens": 783,
+      "skills": null
+    },
+    {
+      "kind": "overlay",
+      "label": "Your personal rules",
+      "bytes": 128,
+      "tokens": 32,
       "skills": null
     },
     {
@@ -1238,19 +1258,14 @@
     ],
     "conflicts": [],
     "plan": {
-      "ops": [],
-      "lines": [],
+      "action": "stack-apply",
+      "title": "Make the disk match your choices?",
       "steps": [],
-      "order": [
-        "enable",
-        "disable",
-        "swap",
-        "install",
-        "plugin",
-        "manual"
-      ],
       "warnings": [],
-      "notices": []
+      "notices": [],
+      "excluded": [],
+      "kept": [],
+      "nothingToDo": true
     },
     "notices": []
   },
@@ -1339,7 +1354,18 @@
       }
     }
   ],
-  "deploy": [],
+  "deploy": [
+    {
+      "name": "web",
+      "kind": "vps",
+      "host": "example.com",
+      "user": null,
+      "port": null,
+      "url": null,
+      "notes": null,
+      "secrets": []
+    }
+  ],
   "deployRules": {
     "name": "^[a-z0-9][a-z0-9._-]*$",
     "secretKey": "^[A-Za-z_][A-Za-z0-9_]*$",

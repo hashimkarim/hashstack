@@ -1,48 +1,26 @@
 {
-  "ops": [
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "frontend-design"
-      }
-    },
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "unslop"
-      }
-    }
-  ],
-  "lines": [
-    "disable  agents:frontend-design",
-    "disable  agents:unslop"
-  ],
+  "action": "stack-set",
+  "title": "Apply this choice?",
   "steps": [
     {
-      "op": "disable",
-      "text": "agents:frontend-design"
+      "kind": "disable",
+      "text": "Disable agents:frontend-design",
+      "destructive": false
     },
     {
-      "op": "disable",
-      "text": "agents:unslop"
+      "kind": "disable",
+      "text": "Disable agents:unslop",
+      "destructive": false
     }
-  ],
-  "order": [
-    "enable",
-    "disable",
-    "swap",
-    "install",
-    "plugin",
-    "manual"
   ],
   "warnings": [],
   "notices": [],
+  "excluded": [],
   "kept": [],
   "intents": [
     {
       "label": "Design: Off"
     }
-  ]
+  ],
+  "nothingToDo": false
 }

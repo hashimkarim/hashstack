@@ -31,7 +31,8 @@ export type Want = {
 export type DisabledEntry = { disabledId: string; key: DisableKey; managed?: SkillRef; status: DisabledStatus };
 
 const ORDER: Op["op"][] = ["enable", "disable", "swap", "install", "plugin", "manual"];
-const label = (key: DisableKey) => ("plugin" in key ? `${key.plugin} ${key.skill}` : "project" in key ? `${key.project} ${key.root}:${key.name}` : `${key.root}:${key.name}`);
+/** A disable key as a line shows it: `<root>:<folder>`, with its project or plugin first. */
+export const keyLabel = (key: DisableKey) => ("plugin" in key ? `${key.plugin} ${key.skill}` : "project" in key ? `${key.project} ${key.root}:${key.name}` : `${key.root}:${key.name}`);
 /** A folder in a scope's skills-CLI root, as a disable key. */
 const cliKey = (scope: Scope, name: string): DisableKey => (scope === "global" ? { root: CLI_ROOT, name } : { project: scope.project, root: CLI_ROOT, name });
 /** Where an install-record entry lives on disk, as a disable key. */
@@ -51,7 +52,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
   const byId = new Map(rows.map((r) => [r.id, r]));
   const entries = new Map(disabled.map((p) => [p.disabledId, p]));
   const wanted = new Set<string>();
-  const both = (p: DisabledEntry) => warnings.add(`${label(p.key)} is in place and disabled, and the two copies differ (disabled id ${p.disabledId}). Compare them, remove the one you don't want, then apply again.`);
+  const both = (p: DisabledEntry) => warnings.add(`${keyLabel(p.key)} is in place and disabled, and the two copies differ (disabled id ${p.disabledId}). Compare them, remove the one you don't want, then apply again.`);
   const installs = new Map<string, InstallOp>();
   const claimed = new Set<string>();
   const disabledByHand = new Set(want.disabled.map(idOf));
@@ -71,7 +72,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
     swapping.add(p.disabledId);
     const out = Object.entries(record).find(([ref, rec]) => ref !== p.managed && idOf(recordKey(rec)) === p.disabledId)?.[0] ?? p.managed;
     ops.push({ op: "swap", disabledId: p.disabledId, out });
-    if (!want.skills.some((d) => d.ref === p.managed)) warnings.add(`${label(p.key)}: finishing an interrupted swap that brings back ${p.managed} (disabled id ${p.disabledId}); apply again afterwards to match your choices.`);
+    if (!want.skills.some((d) => d.ref === p.managed)) warnings.add(`${keyLabel(p.key)}: finishing an interrupted swap that brings back ${p.managed} (disabled id ${p.disabledId}); apply again afterwards to match your choices.`);
   }
 
   for (const d of want.skills) {
@@ -94,7 +95,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
     }
     if (rec && live(byId.get(id))) continue;
     // A slot holding another managed pick's disabled copy doesn't block: the folder is free, and that pick can come back by a swap.
-    if (p && !(p.managed && p.managed !== d.ref && leaving.get(id)?.includes(p.managed))) { warnings.add(`${d.ref}: the folder ${dir} belongs to the disabled skill ${label(p.key)} (disabled id ${p.disabledId}); remove or enable that first.`); continue; }
+    if (p && !(p.managed && p.managed !== d.ref && leaving.get(id)?.includes(p.managed))) { warnings.add(`${d.ref}: the folder ${dir} belongs to the disabled skill ${keyLabel(p.key)} (disabled id ${p.disabledId}); remove or enable that first.`); continue; }
     // Nothing is installed over another skill, in any root: the skills CLI writes links into agents' folders too.
     const blocker = rows.find((r) => live(r) && r.where.scope === "global" && r.where.root !== "plugin" && r.dir === dir && !(rec && r.id === id) && !freed(r.id));
     if (blocker) {
@@ -116,7 +117,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
   for (const id of released) {
     const p = entries.get(id)!;
     if (p.status === "both") both(p);
-    else if (p.status === "empty") warnings.add(`${label(p.key)} is disabled as ${p.disabledId}, but the entry has no files.`);
+    else if (p.status === "empty") warnings.add(`${keyLabel(p.key)} is disabled as ${p.disabledId}, but the entry has no files.`);
     else ops.push({ op: "enable", disabledId: id });
   }
   for (const [id, key] of toDisable) {
@@ -181,22 +182,3 @@ export function planInto(project: string, picks: Desired[], record: InstallRecor
   }
   return { ops: [...installs.values(), ...manual.map((m): Op => ({ op: "manual", ...m }))], warnings };
 }
-
-/** The kinds of step in the order a preview groups them. */
-export const STEP_ORDER: Op["op"][] = ["enable", "disable", "swap", "install", "plugin", "manual"];
-
-/** What a step acts on, without its verb: a preview lists these under the step's kind. `origin` names a disabled entry by where it came from. */
-export function stepText(op: Op, origin: (disabledId: string) => string | undefined = () => undefined): string {
-  switch (op.op) {
-    case "enable": return origin(op.disabledId) ?? op.disabledId;
-    case "disable": return label(op.key);
-    case "swap": return `${origin(op.disabledId) ?? op.disabledId}: disable ${op.out}, bring back its disabled partner`;
-    case "install": return `${op.names.join(", ")} from ${op.repo}@${op.ref.slice(0, 12)}${op.scope === "global" ? "" : ` into ${op.scope.project}`}`;
-    case "plugin": return `${op.enabled ? "enable" : "disable"} ${op.id}`;
-    case "manual": return `${op.source}: ${op.note}`;
-  }
-}
-
-/** One line per step, for previews and progress: the verb, then `stepText`. */
-export const describe = (op: Op, origin?: (disabledId: string) => string | undefined): string =>
-  `${(op.op === "manual" ? "by hand" : op.op).padEnd(9)}${stepText(op, origin)}`;

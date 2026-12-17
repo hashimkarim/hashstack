@@ -1,0 +1,12 @@
+{
+  "action": "stack-manage",
+  "title": "Let hashstack look after this skill?",
+  "steps": [],
+  "warnings": [],
+  "notices": [
+    "~/.agents/skills/frontend-design is already managed as anthropic-skills:frontend-design"
+  ],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": true
+}

@@ -1,0 +1,10 @@
+{
+  "action": "rules-refresh",
+  "title": "Refresh your agents' rules?",
+  "steps": [],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": true
+}

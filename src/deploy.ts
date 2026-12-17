@@ -98,11 +98,12 @@ export function checkProfile(name: string, p: Profile): string | null {
 }
 
 type Parsed = { positional: string[]; flags: Record<string, string[]> };
-function parse(args: string[]): Parsed {
+export function parse(args: string[]): Parsed {
   const out: Parsed = { positional: [], flags: {} };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--replace") (out.flags.replace ??= []).push("1");
+    else if (a === "--dry-run" || a === "--json") continue; // cli.ts previews
     else if (a.startsWith("--") && a !== "--yes") {
       const [k, inline] = a.slice(2).split(/=(.*)/s, 2);
       const v = inline ?? args[++i];
@@ -125,7 +126,8 @@ Profiles live in ~/.config/hashstack/deploy/ (mode 600). Secrets are stored
 only as references (env:, gh:, keychain:, file:), never as values.`;
 
 /** Returns an exit code. `dir`, `path`, `doc` are injected so tests can use a temp HOME. */
-export function cmdDeploy(args: string[], dir: string, path: string, doc: string): number {
+/** `dryRun`: check add and remove as they would run, and write nothing. */
+export function cmdDeploy(args: string[], dir: string, path: string, doc: string, opts: { dryRun?: boolean } = {}): number {
   let parsed: Parsed;
   try {
     parsed = parse(args);
@@ -146,7 +148,7 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
     return 0;
   }
   if (sub === "show") {
-    if (!name || !profiles[name]) {
+    if (!name || !Object.hasOwn(profiles, name)) {
       console.error(name ? `no profile: ${name}` : USAGE);
       return 1;
     }
@@ -154,10 +156,11 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
     return 0;
   }
   if (sub === "remove") {
-    if (!name || !profiles[name]) {
+    if (!name || !Object.hasOwn(profiles, name)) {
       console.error(name ? `no profile: ${name}` : USAGE);
       return 1;
     }
+    if (opts.dryRun) return 0;
     delete profiles[name];
     save(dir, path, doc, profiles);
     console.log(`removed ${name}`);
@@ -190,6 +193,7 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
       console.error(err);
       return 1;
     }
+    if (opts.dryRun) return 0;
     profiles[name] = p;
     save(dir, path, doc, profiles);
     console.log(`saved ${name} → ${path}`);

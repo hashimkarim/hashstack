@@ -1,0 +1,16 @@
+{
+  "action": "projects-add",
+  "title": "Add this project folder?",
+  "steps": [
+    {
+      "kind": "write",
+      "text": "List the skills in ~/work too",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

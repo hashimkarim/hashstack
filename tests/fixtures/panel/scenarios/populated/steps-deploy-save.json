@@ -1,0 +1,16 @@
+{
+  "action": "deploy-save",
+  "title": "Save this deploy target?",
+  "steps": [
+    {
+      "kind": "write",
+      "text": "Save the deploy target web, replacing the saved one",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

@@ -82,11 +82,20 @@ const one = async (name: string) => {
   assert.equal(r.length, 1, `${name}: ${r.length} rows`);
   return r[0];
 };
-/** Runs one action and returns its exit code. */
+/** Previews one action, runs it, and returns its exit code. */
 async function act(body: Record<string, unknown>): Promise<number> {
+  const preview = await call("/api/preview", { method: "POST", body });
+  assert.equal(preview.status, 200, preview.body);
   const r = await call("/api/action", { method: "POST", body });
   assert.equal(r.status, 200, r.body);
   return JSON.parse(r.body.trim().split("\n").at(-1)!).exit;
+}
+/** A body the CLI's dry run refuses, with its reason: the action is never unlocked. */
+async function refused(body: Record<string, unknown>, why: RegExp) {
+  const preview = await call("/api/preview", { method: "POST", body });
+  assert.equal(preview.status, 400, preview.body);
+  assert.match(preview.body, why);
+  assert.equal((await call("/api/action", { method: "POST", body })).status, 409);
 }
 const config = () => JSON.parse(read(join(HOME, ".config", "hashstack", "config.json")));
 const state = async () => JSON.parse((await call("/api/state")).body);
@@ -139,13 +148,13 @@ test("explorer actions take ids only, never addresses or paths", async () => {
     { action: "plugin-set", id: "nope", enabled: false },
     { action: "plugin-set", id: PLUGIN, enabled: "no" },
     { action: "plugin-set", id: `${PLUGIN} --yes`, enabled: true },
-    { action: "project-add", dir: "relative/path" },
-    { action: "project-add", dir: "--yes" },
-    { action: "project-add", dir: `/${"a".repeat(1100)}` },
+    { action: "projects-add", dir: "relative/path" },
+    { action: "projects-add", dir: "--yes" },
+    { action: "projects-add", dir: `/${"a".repeat(1100)}` },
   ];
   for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
-  // A well-formed id the CLI doesn't know (stale) runs, and the CLI refuses it.
-  assert.equal(await act({ action: "skill-disable", id: "0123456789ab" }), 1);
+  // A well-formed id the CLI doesn't know (stale): its dry run refuses it, so the action stays locked.
+  await refused({ action: "skill-disable", id: "0123456789ab" }, /no skill with id 0123456789ab/);
 });
 
 test("disable and enable from the panel: the row's state follows, the reader refuses a disabled skill, and apply has nothing to do", async () => {
@@ -155,7 +164,7 @@ test("disable and enable from the panel: the row's state follows, the reader ref
   const r = await call(`/api/skill?id=${id}`);
   assert.deepEqual([r.status, r.body], [404, "no readable SKILL.md for that id\n"], "nothing from disk in the error");
   const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });
-  assert.deepEqual(JSON.parse(plan.body).ops, []);
+  assert.deepEqual(JSON.parse(plan.body).steps, []);
   assert.equal(await act({ action: "skill-enable", id }), 0);
   assert.equal((await one("sql-review")).state, "enabled");
   assert.deepEqual(config().disabled, []);
@@ -187,9 +196,9 @@ test("a plugin switched off still lists, without its skills, and switches on aga
 test("a project folder is added through the CLI's check, and its skills are listed", async () => {
   const project = tempHome();
   skill(join(project, ".agents", "skills", "site-deploy"), "site-deploy", "Deploy this site.");
-  assert.equal(await act({ action: "project-add", dir: join(project, "missing") }), 1, "the CLI refuses a folder that doesn't exist");
-  assert.equal(await act({ action: "project-add", dir: HOME }), 1, "or the home folder");
-  assert.equal(await act({ action: "project-add", dir: project }), 0);
+  await refused({ action: "projects-add", dir: join(project, "missing") }, /./);
+  await refused({ action: "projects-add", dir: HOME }, /home folder/);
+  assert.equal(await act({ action: "projects-add", dir: project }), 0);
   assert.deepEqual((await state()).projects, [project]);
   assert.equal((await one("site-deploy")).state, "enabled");
 });
@@ -217,16 +226,18 @@ test("drift: a plugin update brings a disabled skill back; Disable again disable
   assert.equal((await one("alpha")).state, "enabled");
   assert.deepEqual(config().disabled, []);
   const plan = await call("/api/preview", { method: "POST", body: { action: "stack-apply" } });
-  assert.deepEqual(JSON.parse(plan.body).ops, []);
+  assert.deepEqual(JSON.parse(plan.body).steps, []);
 });
 
 test("skill-update takes an id only and runs skill update; the CLI refuses what it can't update", async () => {
   for (const id of ["claude:sql-review", join(HOME, ".claude", "skills", "sql-review"), "--yes", 7]) {
     assert.equal((await call("/api/action", { method: "POST", body: { action: "skill-update", id } })).status, 400, String(id));
   }
-  assert.equal(await act({ action: "skill-update", id: "0123456789ab" }), 1, "a stale id runs, and the CLI refuses it");
-  assert.equal(await act({ action: "skill-update", id: (await one("sql-review")).id }), 1, "upstream unknown: no lockfile entry names a source");
-  const r = await call("/api/action", { method: "POST", body: { action: "skill-update", id: (await one("alpha")).id } });
+  await refused({ action: "skill-update", id: "0123456789ab" }, /no skill with id/);
+  await refused({ action: "skill-update", id: (await one("sql-review")).id }, /upstream unknown/);
+  const body = { action: "skill-update", id: (await one("alpha")).id };
+  assert.match((await call("/api/preview", { method: "POST", body })).body, /Run claude plugin update/);
+  const r = await call("/api/action", { method: "POST", body });
   assert.match(r.body, /"command":"hashstack skill update [0-9a-f]{12} --yes"/);
   assert.equal(JSON.parse(r.body.trim().split("\n").at(-1)!).exit, 0, r.body);
   assert.equal((await one("alpha")).state, "enabled");
@@ -243,7 +254,7 @@ const ok = (r: ReturnType<typeof cli>) => {
   return r.stdout;
 };
 const cliRow = (h: string, name: string) => (JSON.parse(ok(cli(h, ["skills", "--json"]))) as Row[]).find((r) => r.name === name)!;
-const nothingToDo = (h: string) => assert.deepEqual(JSON.parse(ok(cli(h, ["stack", "apply", "--dry-run", "--json"]))).ops, []);
+const nothingToDo = (h: string) => assert.deepEqual(JSON.parse(ok(cli(h, ["stack", "apply", "--dry-run", "--json"]))).steps, []);
 
 test("disabling a category's pick unticks it there (your own mix); enabling ticks it again; deleting a pick is refused", () => {
   const h = tempHome();

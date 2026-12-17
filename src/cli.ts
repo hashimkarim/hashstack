@@ -15,26 +15,27 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
-import { backup, backups, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
+import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
-import type { AgentName, DisableKey, Intent, PluginListed, RulesState, SkillRow, SkillText, State } from "./contract.ts";
+import type { ActionId, AgentName, DisableKey, Intent, PluginListed, RulesState, SkillRow, SkillText, State, Step, Steps } from "./contract.ts";
 import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
-import { COMMIT, offerOf, refOf, splitRef, type SkillRef } from "./manifest.ts";
+import { COMMIT, offerOf, refOf, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
 import { configDir } from "./store.ts";
 import { checkProjectDir, load as loadStack, save as saveStack, type StackConfig } from "./stack-config.ts";
-import { describe, planInto, recordKey } from "./plan.ts";
+import { planInto, recordKey } from "./plan.ts";
+import { say, step, stepsOf, stepText, toSteps } from "./steps.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, managedIn, record } from "./install-record.ts";
-import { checkPick, compareState, removeRefusal, listedRow, manualChanges, ownersRecord, disableRefusal, pinsOf, planOf, preview, readState, sourceListings, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
+import { checkPick, compareState, removeRefusal, listedRow, manualChanges, ownersRecord, disableRefusal, pinsOf, planOf, readState, sourceListings, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
 import { spawnRunner } from "./run.ts";
 import { installed as installedPlugins, update as updatePlugin } from "./plugins.ts";
 import { acquireLock } from "./lock.ts";
 import { disable, DISABLED_ID, disabledStore, enable, listSkillBackups, NOT_DISABLABLE, parseAddress, pluginDisableRefusal, readDisabledStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups } from "./disable.ts";
 import { WORDS } from "./words.ts";
-import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, REF_KINDS, SECRET_KEY } from "./deploy.ts";
+import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, parse as parseDeploy, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = homedir();
@@ -106,11 +107,41 @@ async function confirm(prompt: string, assumeYes: boolean): Promise<boolean> {
   }
 }
 
+/** `--yes`, and whether this run only previews (`--dry-run`), as JSON (`--dry-run --json`). */
+type Mode = { assumeYes: boolean; dryRun: boolean; json: boolean };
+const modeOf = (rest: string[], assumeYes: boolean): Mode => {
+  const dryRun = rest.includes("--dry-run");
+  return { assumeYes, dryRun, json: dryRun && rest.includes("--json") };
+};
+
+/** Steps as a person reads them: warnings and notes, then each step's line, numbered in run order. */
+function printSteps(s: Steps, empty = "nothing to do") {
+  for (const w of s.warnings) console.log(`warning  ${w}`);
+  for (const n of s.notices) console.log(`note     ${n}`);
+  if (s.nothingToDo) return console.log(empty);
+  console.log(`${s.steps.length} step${s.steps.length === 1 ? "" : "s"}:`);
+  s.steps.forEach((x, i) => console.log(`  ${i + 1}. ${x.text}`));
+}
+
+/** A dry run's whole answer: the Steps as one JSON object, or printed. True when the command stops here, having changed nothing. */
+function dryRun(s: Steps, mode: Mode, empty?: string): boolean {
+  if (!mode.dryRun) return false;
+  if (mode.json) console.log(JSON.stringify(s, null, 2));
+  else {
+    printSteps(s, empty);
+    console.log("dry run: nothing saved or changed");
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------- rule shims
+/** The personal rules' text, or null when there is no file. */
+const overlayNow = () => (existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES) : null);
+
 /** Core text plus the user's overlay rules, embedded for agents without imports. */
-function embeddedBlock(): string {
+function embeddedBlock(overlay: string | null): string {
   let text = read(SHIPPED_CORE);
-  if (existsSync(OVERLAY_RULES)) text += `\n${read(OVERLAY_RULES)}`;
+  if (overlay !== null) text += `\n${overlay}`;
   return `${MARK_BEGIN}\n${text}\n${MARK_END}\n`;
 }
 
@@ -144,24 +175,29 @@ function ensureBackup(force = false) {
   console.log(`backup  ${m.present.length} rule and settings file${m.present.length === 1 ? "" : "s"} to ${join(BACKUP_DIR, m.id)}`);
 }
 
-/** `all`: also write rule files for agents that aren't installed yet, so their rules start set up. */
-async function setUpRules(assumeYes: boolean, all = false, freshBackup = false) {
-  if (freshBackup) ensureBackup(true);
+/** One rule file setting up the rules would write: the whole new text, the question asked first, and the line printed after. */
+type RuleWrite = { file: string; text: string; ask: string; done: string; step: Step };
+/**
+ * What setting up the rules would do, in order, without doing it. `owner`:
+ * another hashstack checkout owns these rule files, so nothing is written.
+ */
+type RulePlan = { owner: string | null; copyCore: boolean; lines: ({ ok: string } | RuleWrite)[]; cursor: boolean };
+
+/**
+ * `all`: also write rule files for agents that aren't installed yet, so their
+ * rules start set up. `overlay`: the personal rules' text as it will be
+ * (deploy add previews the pointer line it adds).
+ */
+function rulePlan(all: boolean, overlay = overlayNow()): RulePlan {
   const detected = { ...detectAgents(), ...(all ? { claude: true, codex: true, gemini: true } : {}) };
   // One owner per set of rule files. An installed copy (npm, the desktop app)
   // defers to a checkout whose rules are already set up, rather than adding its own
   // core beside it or refreshing blocks with an older core.
   const claudeRules = AGENTS.claude.rules!;
   const owner = CORE !== SHIPPED_CORE && existsSync(claudeRules) ? checkoutSetUpIn(read(claudeRules)) : null;
-  if (owner) {
-    console.log(`ok      your rule files are set up from the hashstack checkout at ${owner}; run hashstack rules refresh from there`);
-    return;
-  }
-  if (CORE !== SHIPPED_CORE && (!existsSync(CORE) || read(CORE) !== read(SHIPPED_CORE))) {
-    mkdirSync(dirname(CORE), { recursive: true });
-    writeFileSync(CORE, read(SHIPPED_CORE));
-    console.log(`copied  core to ${CORE}`);
-  }
+  const plan: RulePlan = { owner, copyCore: false, lines: [], cursor: detected.cursor };
+  if (owner) return plan;
+  plan.copyCore = CORE !== SHIPPED_CORE && (!existsSync(CORE) || read(CORE) !== read(SHIPPED_CORE));
 
   if (detected.claude) {
     const f = AGENTS.claude.rules!;
@@ -169,39 +205,65 @@ async function setUpRules(assumeYes: boolean, all = false, freshBackup = false) 
     // A checkout takes over from an installed copy's core instead of importing both.
     const installedCore = importOf(join(CONFIG_DIR, "core", "AGENTS.md"));
     const kept = CORE === SHIPPED_CORE ? existing.split("\n").filter((l) => l !== installedCore).join("\n").replace(/^\n+/, "") : existing;
-    const imports = [importOf(CORE), ...(existsSync(OVERLAY_RULES) ? [importOf(OVERLAY_RULES)] : [])];
+    const imports = [importOf(CORE), ...(overlay !== null ? [importOf(OVERLAY_RULES)] : [])];
     const missing = imports.filter((l) => !kept.includes(l));
-    if (missing.length === 0 && kept === existing) console.log(`ok      ${f} already imports the core`);
-    else if (await confirm(`Point ${f} at the hashstack core?`, assumeYes)) {
-      ensureBackup();
-      mkdirSync(dirname(f), { recursive: true });
-      writeFileSync(f, missing.length ? `${missing.join("\n")}\n\n${kept}` : kept);
-      console.log(`set up  ${f}`);
-    }
+    if (missing.length === 0 && kept === existing) plan.lines.push({ ok: `ok      ${f} already imports the core` });
+    else plan.lines.push({ file: f, text: missing.length ? `${missing.join("\n")}\n\n${kept}` : kept, ask: `Point ${f} at the hashstack core?`, done: `set up  ${f}`, step: say.pointRules(tilde(HOME, f)) });
   }
 
   for (const name of ["codex", "gemini"] as const) {
     if (!detected[name]) continue;
     const f = AGENTS[name].rules!;
     const existing = existsSync(f) ? read(f) : "";
-    const block = embeddedBlock();
+    const block = embeddedBlock(overlay);
     if (existing.includes(MARK_BEGIN)) {
       const updated = replaceBlock(existing, block);
-      if (updated === existing) console.log(`ok      ${f}`);
-      else if (await confirm(`Refresh hashstack block in ${f}?`, assumeYes)) {
-        ensureBackup();
-        writeFileSync(f, updated);
-        console.log(`updated ${f}`);
-      }
-    } else if (await confirm(`Prepend hashstack core block to ${f}?`, assumeYes)) {
+      if (updated === existing) plan.lines.push({ ok: `ok      ${f}` });
+      else plan.lines.push({ file: f, text: updated, ask: `Refresh hashstack block in ${f}?`, done: `updated ${f}`, step: say.refreshRules(tilde(HOME, f)) });
+    } else plan.lines.push({ file: f, text: `${block}\n${existing}`, ask: `Prepend hashstack core block to ${f}?`, done: `set up  ${f}`, step: say.prependRules(tilde(HOME, f)) });
+  }
+  return plan;
+}
+
+const OWNED_ELSEWHERE = (owner: string) => `your rule files are set up from the hashstack checkout at ${owner}; run hashstack rules refresh from there`;
+const CURSOR_NOTE = "Cursor reads project-level rules; add AGENTS.md per project.";
+
+/** A rule plan's steps, with the backup the first write makes (`freshBackup`: one is made first in any case). */
+function ruleSteps(p: RulePlan, freshBackup: boolean): Step[] {
+  const fresh = freshBackup ? [say.backup(backedUpFiles(HOME).length, tilde(HOME, BACKUP_DIR))] : [];
+  if (p.owner) return fresh;
+  const writes = p.lines.flatMap((l) => ("file" in l ? [l.step] : []));
+  const first = !freshBackup && writes.length && !backups(BACKUP_DIR).length ? [say.backup(backedUpFiles(HOME).length, tilde(HOME, BACKUP_DIR))] : [];
+  return [...fresh, ...(p.copyCore ? [say.copyCore(tilde(HOME, CORE))] : []), ...first, ...writes];
+}
+const ruleNotices = (p: RulePlan) => (p.owner ? [OWNED_ELSEWHERE(p.owner)] : p.cursor ? [CURSOR_NOTE] : []);
+
+async function setUpRules(assumeYes: boolean, all = false, freshBackup = false) {
+  if (freshBackup) ensureBackup(true);
+  const plan = rulePlan(all);
+  if (plan.owner) return console.log(`ok      ${OWNED_ELSEWHERE(plan.owner)}`);
+  if (plan.copyCore) {
+    mkdirSync(dirname(CORE), { recursive: true });
+    writeFileSync(CORE, read(SHIPPED_CORE));
+    console.log(`copied  core to ${CORE}`);
+  }
+  for (const l of plan.lines) {
+    if ("ok" in l) console.log(l.ok);
+    else if (await confirm(l.ask, assumeYes)) {
       ensureBackup();
-      mkdirSync(dirname(f), { recursive: true });
-      writeFileSync(f, `${block}\n${existing}`);
-      console.log(`set up  ${f}`);
+      mkdirSync(dirname(l.file), { recursive: true });
+      writeFileSync(l.file, l.text);
+      console.log(l.done);
     }
   }
+  if (plan.cursor) console.log(`note    ${CURSOR_NOTE}`);
+}
 
-  if (detected.cursor) console.log("note    Cursor reads project-level rules; add AGENTS.md per project.");
+/** `rules refresh` (`all` false) and `rules setup [--backup]`. */
+async function cmdRules(action: "rules-refresh" | "rules-setup", all: boolean, freshBackup: boolean, mode: Mode) {
+  const plan = rulePlan(all);
+  if (dryRun(stepsOf(action, ruleSteps(plan, freshBackup), { notices: ruleNotices(plan) }), mode)) return;
+  await setUpRules(mode.assumeYes, all, freshBackup);
 }
 
 // ---------------------------------------------------------------- skills on disk
@@ -411,8 +473,8 @@ async function cmdConnector(rest: string[], assumeYes: boolean) {
     process.exitCode = 1;
     return;
   }
-  const dryRun = rest.includes("--dry-run");
-  await changeStack(`connector ${sub} ${name}`, [{ kind: "connector", id: name, on: sub === "on" }], { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
+  const on = sub === "on";
+  await changeStack(on ? "connector-on" : "connector-off", `connector ${sub} ${name}`, [{ kind: "connector", id: name, on }], modeOf(rest, assumeYes));
 }
 
 async function cmdInit(assumeYes: boolean) {
@@ -437,7 +499,7 @@ async function cmdInit(assumeYes: boolean) {
     if (c.comingSoon || !preset || !p) continue;
     if (await confirm(`\n${c.question}\n  -> set ${c.title} to "${p.title}"?`, assumeYes)) choices.push({ kind: "choose", category: id, to: { preset } });
   }
-  await changeStack("init", choices, { assumeYes, dryRun: false, json: false });
+  await changeStack("stack-set", "init", choices, { assumeYes, dryRun: false, json: false });
 
   const names = Object.keys(connectors());
   if (names.length) console.log(`\nOptional connected apps (off): ${names.join(", ")} — see \`hashstack connector\`.`);
@@ -495,8 +557,9 @@ is planned; it ships only after an independent security review.`);
 }
 
 // ---------------------------------------------------------------- backups and profiles
-async function cmdRestore(id: string | undefined, assumeYes: boolean) {
-  if (id && SKILL_BACKUP_ID.test(id)) return cmdSkill("restore", id, assumeYes);
+async function cmdRestore(id: string | undefined, mode: Mode) {
+  const assumeYes = mode.assumeYes;
+  if (id && SKILL_BACKUP_ID.test(id)) return cmdSkill("restore", id, mode);
   if (!id) {
     console.error("usage: hashstack restore <id>   (a removed skill's backup id, listed below, or a rule-file backup id from hashstack backup list)\n");
     listSkillStore();
@@ -505,6 +568,11 @@ async function cmdRestore(id: string | undefined, assumeYes: boolean) {
   }
   if (!backups(BACKUP_DIR).some((b) => b.id === id)) {
     console.error(`no backup ${id}; hashstack backup list shows them`);
+    process.exitCode = 1;
+    return;
+  }
+  if (mode.dryRun) {
+    console.error("putting back a rule-file backup can't be previewed yet");
     process.exitCode = 1;
     return;
   }
@@ -553,8 +621,23 @@ function keyFor(id: string): DisableKey {
 
 const disabledIdOf = (id: string) => (DISABLED_ID.test(id) ? id : idOf(parseAddress(id)));
 
-/** disable takes a `hashstack skills` id or `<root>:<folder>` (e.g. agents:write-docs); enable and remove also take a disabled id, restore a skill backup id. disable and enable preview with `--dry-run [--json]`. */
-async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: string | undefined, assumeYes: boolean, rest: string[] = []) {
+/** What remove or restore of one skill would do, checked as the command checks it; throws what it would refuse. */
+function skillSteps(cmd: "remove" | "restore", id: string): Steps {
+  const stored = (disabledId: string) => readDisabledStore(HOME).disabled.find((m) => m.disabledId === disabledId);
+  if (cmd === "remove") {
+    const entry = DISABLED_ID.test(id) ? stored(id) : undefined;
+    const origin = entry?.origin ?? rowOf(id)?.where.path;
+    if (!origin) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
+    return stepsOf("skill-remove", [say.skillRemove(tilde(HOME, origin))]);
+  }
+  const b = listSkillBackups(HOME).find((x) => x.backupId === id);
+  if (!b) throw new Error(`no skill backup ${id}`);
+  if (stored(b.disabledId)) throw new Error(`${b.origin} is disabled again (${b.disabledId}); enable or remove that first`);
+  return stepsOf("skill-restore", [say.skillRestore(tilde(HOME, b.origin))]);
+}
+
+/** disable takes a `hashstack skills` id or `<root>:<folder>` (e.g. agents:write-docs); enable and remove also take a disabled id, restore a skill backup id. */
+async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: string | undefined, mode: Mode) {
   if (!id) {
     console.log(`usage: hashstack ${cmd} <id>   (an id from hashstack skills, or <root>:<folder> such as agents:write-docs${cmd === "disable" ? "" : ", or an id listed below"})\n`);
     listSkillStore();
@@ -564,16 +647,16 @@ async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: st
   try {
     // Explorer actions agree with apply: a category's choice changes rather than the skill being disabled behind its back.
     if (cmd === "disable" || cmd === "enable") {
-      const dryRun = rest.includes("--dry-run");
-      return await changeStack(`${cmd} ${id}`, intentsFor(stackRead(loadStack(HOME), claudePlugins), disabledIdOf(id), cmd === "enable"), { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
+      return await changeStack(cmd === "enable" ? "skill-enable" : "skill-disable", `${cmd} ${id}`, intentsFor(stackRead(loadStack(HOME), claudePlugins), disabledIdOf(id), cmd === "enable"), mode);
     }
     if (cmd === "remove") {
       const row = rowOf(id);
       const refused = row ? removeRefusal(row) : null;
       if (refused) throw new Error(refused);
     }
+    if (dryRun(skillSteps(cmd, id), mode)) return;
     const prompt = cmd === "remove" ? `Remove ${id}? It is kept as a backup in ${skillBackups(HOME)} first.` : `Put removed skill ${id} back where it was?`;
-    if (!(await confirm(prompt, assumeYes))) return;
+    if (!(await confirm(prompt, mode.assumeYes))) return;
     const release = acquireLock(HOME, `${cmd} ${id}`);
     try {
       if (cmd === "remove") {
@@ -601,25 +684,26 @@ async function cmdSkill(cmd: "disable" | "enable" | "remove" | "restore", id: st
  * one is enabled, updated and disabled again. Your own lock-tracked skill runs
  * the unpinned `skills update`; a plugin skill runs `claude plugin update`.
  */
-async function cmdSkillUpdate(id: string | undefined, assumeYes: boolean) {
+async function cmdSkillUpdate(id: string | undefined, mode: Mode) {
   try {
     if (!id) throw new Error("usage: hashstack skill update <id>   (an id from hashstack skills)");
     const row = rowOf(id);
     if (!row) throw new Error(`no skill with id ${id} (hashstack skills lists them)`);
-    if (row.owner.kind === "plugin") return await updatePluginOf(row.owner.plugin, assumeYes);
+    if (row.owner.kind === "plugin") return await updatePluginOf(row.owner.plugin, mode, "skill-update");
     if (row.where.scope !== "global") throw new Error(`${row.name} is in a project folder; hashstack updates only global skills, and a project install (Try) stays at the commit it was tried at`);
     // A disabled folder's own record names its skill; two picks that share the folder are both recorded.
     // Only a global one: the install record's managed set is global, and a project's disabled entry names a project record.
     const slot = row.state === "disabled" ? readDisabledStore(HOME).disabled.find((m) => m.disabledId === row.id) : undefined;
     const disabledRef = slot && !("plugin" in slot.key) && !("project" in slot.key) ? slot.managed : undefined;
-    if (disabledRef && managed(HOME)[disabledRef]?.scope === "global") return await updateManaged(row, disabledRef, assumeYes);
+    if (disabledRef && managed(HOME)[disabledRef]?.scope === "global") return await updateManaged(row, disabledRef, mode);
     const hit = row.where.root === CLI_ROOT && !row.where.link ? Object.entries(ownersRecord(PLACE)).find(([, s]) => s.dir === row.dir && sameScope(s.scope, row.where.scope)) : undefined;
-    if (hit) return await updateManaged(row, hit[0], assumeYes);
+    if (hit) return await updateManaged(row, hit[0], mode);
     if (row.state === "disabled") throw new Error(`${row.name} is disabled; enable it to update it`);
     if (!row.tracked) throw new Error(`${row.name}: upstream unknown. No skills lockfile entry names where it came from, so there's nothing to update it from`);
     const name = findLockEntry(lockOf(HOME, "global", process.env), row.dir)?.name;
     if (!name) throw new Error(`${row.name} has no skills lockfile entry any more`);
-    if (!(await confirm(`Update ${name} from ${row.tracked.source} with skills update? It's your own skill, so hashstack doesn't pin it: it moves to whatever its skills lockfile entry names. Edits you made to its folder are lost.`, assumeYes))) return;
+    if (dryRun(stepsOf("skill-update", [say.skillsUpdate(name)]), mode)) return;
+    if (!(await confirm(`Update ${name} from ${row.tracked.source} with skills update? It's your own skill, so hashstack doesn't pin it: it moves to whatever its skills lockfile entry names. Edits you made to its folder are lost.`, mode.assumeYes))) return;
     const release = acquireLock(HOME, `skill update ${id}`);
     try {
       updateTracked(name, spawnRunner, { stream: true });
@@ -634,14 +718,19 @@ async function cmdSkillUpdate(id: string | undefined, assumeYes: boolean) {
 }
 
 /** A skill hashstack installed, to its source's pin now. A failed install leaves the record at the old commit, so it still shows an update available. */
-async function updateManaged(row: SkillRow, ref: SkillRef, assumeYes: boolean) {
+async function updateManaged(row: SkillRow, ref: SkillRef, mode: Mode) {
   const offer = pinsOf(stackRead(), [ref])[ref];
   if (!offer) throw new Error(`${ref}'s source isn't in the manifest any more, so there's no pin to update it to`);
   const was = managed(HOME)[ref];
-  if (was.ref === offer.pin && was.repo === offer.repo) return console.log(`ok      ${ref} is at its pin (${offer.pin.slice(0, 12)})`);
+  const atPin = was.ref === offer.pin && was.repo === offer.repo;
   const disabled = row.state === "disabled";
+  const preview = atPin
+    ? stepsOf("skill-update", [], { notices: [`${ref} is at its tested version (${offer.pin.slice(0, 12)})`] })
+    : stepsOf("skill-update", [say.skillUpdate(ref, was.ref, offer.pin, disabled)]);
+  if (dryRun(preview, mode)) return;
+  if (atPin) return console.log(`ok      ${ref} is at its pin (${offer.pin.slice(0, 12)})`);
   const prompt = `Update ${ref} from ${was.ref.slice(0, 12)} to the manifest's pin ${offer.pin.slice(0, 12)}? Its folder is replaced, so edits you made to it are lost.${disabled ? " It's disabled: the disabled copy is updated and stays disabled." : ""}`;
-  if (!(await confirm(prompt, assumeYes))) return;
+  if (!(await confirm(prompt, mode.assumeYes))) return;
   const release = acquireLock(HOME, `skill update ${row.id}`);
   try {
     if (disabled) enable(HOME, row.id, process.env, { plugins: claudePlugins });
@@ -669,10 +758,11 @@ async function updateManaged(row: SkillRow, ref: SkillRef, assumeYes: boolean) {
 }
 
 /** `claude plugin update`, then the check for skills it re-enabled: skills of it that were disabled and came back are disabled again. */
-async function updatePluginOf(plugin: string, assumeYes: boolean) {
+async function updatePluginOf(plugin: string, mode: Mode, action: "skill-update" | "plugin-update") {
   const before = claudePlugins.installed().find((p) => p.id === plugin);
   if (!before) throw new Error(`${plugin} isn't an installed Claude plugin (claude plugin list)`);
-  if (!(await confirm(`Update the Claude plugin ${plugin} (now ${before.version})? hashstack runs \`claude plugin update ${plugin}\`; skills of it you disabled stay disabled.`, assumeYes))) return;
+  if (dryRun(stepsOf(action, [say.pluginUpdate(plugin)], { notices: [`${plugin} is at ${before.version} now; skills of it you disabled stay disabled`] }), mode)) return;
+  if (!(await confirm(`Update the Claude plugin ${plugin} (now ${before.version})? hashstack runs \`claude plugin update ${plugin}\`; skills of it you disabled stay disabled.`, mode.assumeYes))) return;
   const release = acquireLock(HOME, `skill update ${plugin}`);
   try {
     updatePlugin(plugin, spawnRunner, { stream: true });
@@ -689,7 +779,7 @@ async function updatePluginOf(plugin: string, assumeYes: boolean) {
 }
 
 /** `plugin list`: every installed plugin, enabled or disabled; `plugin enable|disable <id>`: Claude's own switch, `claude plugin enable|disable`, checked before and after. */
-async function cmdPlugin(rest: string[], assumeYes: boolean) {
+async function cmdPlugin(rest: string[], mode: Mode) {
   const [verb, id] = rest.filter((a) => !a.startsWith("-"));
   if (verb === "list") {
     const records = claudePlugins.installed();
@@ -699,18 +789,26 @@ async function cmdPlugin(rest: string[], assumeYes: boolean) {
     for (const p of listed) console.log(`  ${p.id}  ${p.version}  ${p.enabled === true ? "enabled" : p.enabled === false ? "disabled" : "unknown"}`);
     return;
   }
-  if ((verb !== "enable" && verb !== "disable") || !id) {
-    console.error("usage: hashstack plugin list [--json] | enable|disable <plugin>@<marketplace> [--dry-run [--json]] [--yes]");
+  if ((verb !== "enable" && verb !== "disable" && verb !== "update") || !id) {
+    console.error("usage: hashstack plugin list [--json] | enable|disable|update <plugin>@<marketplace> [--dry-run [--json]] [--yes]");
     process.exitCode = 1;
     return;
   }
+  if (verb === "update") {
+    try {
+      return await updatePluginOf(id, mode, "plugin-update");
+    } catch (err) {
+      console.error((err as Error).message);
+      process.exitCode = 1;
+      return;
+    }
+  }
   // Kept in config, so stack apply keeps it so; the plan runs `claude plugin enable|disable`.
-  const dryRun = rest.includes("--dry-run");
-  await changeStack(`plugin ${verb} ${id}`, [{ kind: "plugin", id, on: verb === "enable" }], { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
+  await changeStack("plugin-set", `plugin ${verb} ${id}`, [{ kind: "plugin", id, on: verb === "enable" }], mode);
 }
 
 /** `projects`: the project folders whose skills are listed too; `projects add <folder>` adds one, checked by checkProjectDir. */
-async function cmdProjects(rest: string[], assumeYes: boolean) {
+async function cmdProjects(rest: string[], mode: Mode) {
   const [sub, dir] = rest.filter((a) => !a.startsWith("-"));
   try {
     if (!sub) {
@@ -721,8 +819,10 @@ async function cmdProjects(rest: string[], assumeYes: boolean) {
     }
     if (sub !== "add" || !dir) throw new Error("usage: hashstack projects [add <folder>]");
     const real = checkProjectDir(HOME, dir);
-    if (loadStack(HOME).projects.includes(real)) return console.log(`ok      ${real} is already listed`);
-    if (!(await confirm(`List the skills in ${real} too?`, assumeYes))) return;
+    const listed = loadStack(HOME).projects.includes(real);
+    if (dryRun(listed ? stepsOf("projects-add", [], { notices: [`${tilde(HOME, real)} is already listed`] }) : stepsOf("projects-add", [say.projectAdd(tilde(HOME, real))]), mode)) return;
+    if (listed) return console.log(`ok      ${real} is already listed`);
+    if (!(await confirm(`List the skills in ${real} too?`, mode.assumeYes))) return;
     const release = acquireLock(HOME, `projects add ${real}`);
     try {
       const cfg = loadStack(HOME);
@@ -738,14 +838,7 @@ async function cmdProjects(rest: string[], assumeYes: boolean) {
 }
 
 // ---------------------------------------------------------------- stack: categories, presets, apply
-function printPlan(p: StackPlan) {
-  for (const w of p.resolved.warnings) console.log(`warning  ${w.refs.join(" + ")}: ${w.why}`);
-  for (const w of p.warnings) console.log(`warning  ${w}`);
-  for (const n of p.notices) console.log(`note     ${n}`);
-  if (!p.ops.length) return console.log("the disk matches your choices; nothing to do");
-  console.log(`${p.ops.length} step${p.ops.length === 1 ? "" : "s"}:`);
-  for (const op of p.ops) console.log(`  ${describe(op, p.origin)}`);
-}
+const MATCHES = "the disk matches your choices; nothing to do";
 
 /** The CLI's lower-case "off" and "coming soon", else the category's mode title. */
 const modeLabel = (c: ReturnType<typeof stackState>["categories"][number]) => (c.comingSoon ? "coming soon" : c.mode === "off" ? "off" : c.modeTitle);
@@ -757,7 +850,7 @@ function cmdStackShow(json: boolean) {
     console.log(`  ${c.id.padEnd(10)} ${modeLabel(c)}${c.mode === "ownMix" ? `: ${c.picks.join(", ")}` : ""}${c.manual.length ? `  (+ by hand: ${c.manual.join(", ")})` : ""}`);
   }
   console.log("");
-  printPlan(p);
+  printSteps(toSteps("stack-apply", p), MATCHES);
 }
 
 const stackAdapters = () => adapters(HOME, process.env, spawnRunner, claudePlugins, { stream: true });
@@ -771,14 +864,14 @@ function runSteps(p: Pick<StackPlan, "ops" | "origin">, opts: { held?: boolean; 
   const release = opts.held ? () => {} : acquireLock(HOME, "stack apply");
   let r: ReturnType<typeof apply>;
   try {
-    r = apply(p.ops, { ...stackAdapters(), lock: () => () => {} }, { stream: (op) => console.log(describe(op, p.origin)) });
+    r = apply(p.ops, { ...stackAdapters(), lock: () => () => {} }, { stream: (op) => console.log(stepText(op, p.origin)) });
     settleReleasing();
   } finally {
     release();
   }
   if (!r.failed) return console.log(`applied  ${r.done.length} step${r.done.length === 1 ? "" : "s"}`);
-  console.error(`failed   ${describe(r.failed.op, p.origin)}: ${r.failed.error}`);
-  if (r.remaining.length) console.error(`not done:\n${r.remaining.map((op) => `  ${describe(op, p.origin)}`).join("\n")}`);
+  console.error(`failed   ${stepText(r.failed.op, p.origin)}: ${r.failed.error}`);
+  if (r.remaining.length) console.error(`not done:\n${r.remaining.map((op) => `  ${stepText(op, p.origin)}`).join("\n")}`);
   console.error(`your choices are saved; \`${opts.rerun ?? "hashstack stack apply"}\` finishes the job once the problem is fixed`);
   process.exitCode = 1;
 }
@@ -792,15 +885,13 @@ function settleReleasing() {
   if (releasing.length !== cfg.releasing.length) saveStack(HOME, { ...cfg, releasing });
 }
 
-type Mode = { assumeYes: boolean; dryRun: boolean; json: boolean };
-
 /**
  * Every config change: intents → `intend` → preview, ask, save once, then
  * apply. Declined, refused, or a dry run, and nothing changes. Under the
  * writer lock the intents are resolved again on config as it is then, and
  * the steps planned again there, so a change saved meanwhile isn't lost.
  */
-async function changeStack(command: string, intents: Intent[], mode: Mode) {
+async function changeStack(action: ActionId, command: string, intents: Intent[], mode: Mode) {
   const refuse = (refused: { why: string }[]) => {
     for (const r of refused) console.error(r.why);
     process.exitCode = 1;
@@ -811,12 +902,13 @@ async function changeStack(command: string, intents: Intent[], mode: Mode) {
   if (refused.length) return refuse(refused);
   const p = stackPlan(next, { plugins: claudePlugins, before });
   const labels = labelsOf(read, intents);
-  if (mode.json) return console.log(JSON.stringify({ ...preview(p), kept, intents: labels }, null, 2));
+  const shown = toSteps(action, p, [], { kept, intents: labels });
+  if (mode.json) return console.log(JSON.stringify(shown, null, 2));
   console.log(`${plural(labels.length, "change")}:`);
   labels.forEach((l, i) => console.log(`  ${i + 1}. ${l.label}`));
   for (const k of kept) console.log(`note     kept ${k.kept}, not ${k.dropped}: ${k.why}`);
-  printPlan(p);
-  if (mode.dryRun) return console.log("dry run: nothing saved or changed");
+  if (dryRun(shown, mode, MATCHES)) return;
+  printSteps(shown, MATCHES);
   const changed = JSON.stringify(next) !== JSON.stringify(before);
   if (!changed && !p.ops.length) return;
   if (!(await confirm(changed ? "Save this choice and apply it?" : "Apply?", mode.assumeYes))) return;
@@ -844,25 +936,26 @@ async function cmdStackApply(rest: string[], mode: Mode) {
     const text = readFileSync(from === "-" ? 0 : from, "utf8");
     let json: unknown;
     try { json = JSON.parse(text); } catch { throw new Error(`${from === "-" ? "stdin" : from}: not JSON`); }
-    return await changeStack("stack apply --changes", changesOf(json), mode);
+    return await changeStack("changes-apply", "stack apply --changes", changesOf(json), mode);
   }
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
-  if (mode.json) return console.log(JSON.stringify(preview(p), null, 2));
-  printPlan(p);
-  if (!p.ops.length) return;
-  if (mode.dryRun) return console.log(`dry run: ${apply(p.ops, stackAdapters(), { dryRun: true }).remaining.length} steps not run`);
-  if (await confirm("Apply?", mode.assumeYes)) runSteps(p);
+  if (dryRun(toSteps("stack-apply", p), mode, MATCHES)) return;
+  printSteps(toSteps("stack-apply", p), MATCHES);
+  if (p.ops.length && (await confirm("Apply?", mode.assumeYes))) runSteps(p);
 }
 
 /** A skill installed outside hashstack becomes hashstack's to look after: its skills lockfile entry says which offer it is. */
-async function cmdStackManage(id: string | undefined, assumeYes: boolean) {
+async function cmdStackManage(id: string | undefined, mode: Mode) {
   if (!id) throw new Error("usage: hashstack stack manage <id>   (an id from hashstack skills, or agents:<folder>)");
   const key = keyFor(id);
   if ("plugin" in key || "project" in key || key.root !== CLI_ROOT) throw new Error(`only a skill in ~/${ROOTS[CLI_ROOT]}, where the skills CLI installs, can be managed`);
   const path = join(skillsRoot(HOME, "global"), key.name);
   if (!existsSync(join(path, "SKILL.md"))) throw new Error(`no skill folder at ${tilde(HOME, path)}`);
   const owner = Object.entries(managed(HOME)).find(([, s]) => s.dir === key.name);
-  if (owner) return console.log(`ok      ${tilde(HOME, path)} is already managed as ${owner[0]}`);
+  if (owner) {
+    if (dryRun(stepsOf("stack-manage", [], { notices: [`${tilde(HOME, path)} is already managed as ${owner[0]}`] }), mode)) return;
+    return console.log(`ok      ${tilde(HOME, path)} is already managed as ${owner[0]}`);
+  }
   const hit = findLockEntry(lockOf(HOME, "global", process.env), key.name);
   const entry = hit?.entry as { source?: string; ref?: string; commit?: string } | undefined;
   const commit = [entry?.commit, entry?.ref].find((c) => typeof c === "string" && COMMIT.test(c));
@@ -870,7 +963,8 @@ async function cmdStackManage(id: string | undefined, assumeYes: boolean) {
   const manifest = loadManifest(ROOT);
   const refs = Object.entries(manifest.sources).flatMap(([sid, s]) => (s.kind === "skills-cli" && s.repo === entry?.source && s.offer.some((o) => o.name === hit.name) ? [refOf(sid, hit.name)] : []));
   if (refs.length !== 1) throw new Error(`${hit.name} from ${entry?.source} isn't a skill the manifest offers`);
-  if (!(await confirm(`Let hashstack look after ${tilde(HOME, path)} as ${refs[0]}? When no category chooses it, apply disables it.`, assumeYes))) return;
+  if (dryRun(stepsOf("stack-manage", [say.manage(tilde(HOME, path), refs[0])]), mode)) return;
+  if (!(await confirm(`Let hashstack look after ${tilde(HOME, path)} as ${refs[0]}? When no category chooses it, apply disables it.`, mode.assumeYes))) return;
   const release = acquireLock(HOME, `stack manage ${id}`);
   try {
     record(HOME, refs[0], { repo: entry!.source!, ref: commit, dir: key.name, scope: "global", installedAt: new Date().toISOString() });
@@ -880,15 +974,15 @@ async function cmdStackManage(id: string | undefined, assumeYes: boolean) {
   console.log(`managed ${tilde(HOME, path)} as ${refs[0]}`);
 }
 
-const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | enable <category> <skill>… | disable <category> <skill>… | apply [--changes <file|->]   [--dry-run [--json]] [--yes]\n       hashstack stack manage <id> [--yes]";
+const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | enable <category> <skill>… | disable <category> <skill>… | apply [--changes <file|->] | manage <id>   [--dry-run [--json]] [--yes]";
 
 async function cmdStack(rest: string[], assumeYes: boolean) {
   const [sub, ...args] = rest.filter((a) => !a.startsWith("-"));
   try {
     if (!sub) return cmdStackShow(rest.includes("--json"));
-    const mode: Mode = { assumeYes, dryRun: rest.includes("--dry-run"), json: rest.includes("--dry-run") && rest.includes("--json") };
+    const mode = modeOf(rest, assumeYes);
     if (sub === "apply") return await cmdStackApply(rest, mode);
-    if (sub === "manage") return await cmdStackManage(args[0], assumeYes);
+    if (sub === "manage") return await cmdStackManage(args[0], mode);
     if (sub !== "set" && sub !== "enable" && sub !== "disable") throw new Error(STACK_USAGE);
     const [category, ...values] = args;
     if (!category) throw new Error(STACK_USAGE);
@@ -900,7 +994,7 @@ async function cmdStack(rest: string[], assumeYes: boolean) {
       if (!values.length) throw new Error(`usage: hashstack stack ${sub} ${category} <source:skill>…`);
       intents = values.map((ref) => ({ kind: "skill", category, ref, on: sub === "enable" }));
     }
-    await changeStack(`stack ${sub} ${category}`, intents, mode);
+    await changeStack(sub === "set" ? "stack-set" : "changes-apply", `stack ${sub} ${category}`, intents, mode);
   } catch (err) {
     console.error((err as Error).message);
     process.exitCode = 1;
@@ -991,13 +1085,11 @@ async function cmdTry(rest: string[], mode: Mode) {
     const held = (folder: string) => PROJECT_ROOTS.map((r) => join(project, ROOTS[r], folder)).find((p) => existsSync(p));
     const { ops, warnings } = planInto(project, desired, managedIn(HOME, { project }), new Set(readDisabledStore(HOME).disabled.map((m) => m.disabledId)), held, manual);
     const origin = () => undefined;
-    const shown = preview({ ops, origin, warnings, notices: [] });
-    if (mode.json) return console.log(JSON.stringify(shown, null, 2));
-    for (const w of warnings) console.log(`warning  ${w}`);
-    if (!ops.length) return console.log(`nothing to install into ${project}`);
-    console.log(`${plural(ops.length, "step")}, into ${project} only:`);
-    for (const l of shown.lines) console.log(`  ${l}`);
-    if (mode.dryRun) return console.log("dry run: nothing saved or changed");
+    const shown = toSteps("try", { ops, origin, warnings, notices: [`installs into ${project} only; your global setup is untouched`] });
+    const empty = `nothing to install into ${project}`;
+    if (dryRun(shown, mode, empty)) return;
+    printSteps(shown, empty);
+    if (shown.nothingToDo) return;
     if (!(await confirm(`Install into ${project}? Your global setup is untouched.`, mode.assumeYes))) return;
     const cfg = loadStack(HOME);
     if (!cfg.projects.includes(project)) {
@@ -1012,8 +1104,15 @@ async function cmdTry(rest: string[], mode: Mode) {
 }
 
 /** Your rule files become one profile, hashstack's rules another (the setup's "profiles" choice). */
-async function cmdProfileSplit(assumeYes: boolean) {
-  if (!(await confirm("Save your rule files as a profile and give hashstack's rules a profile of their own?", assumeYes))) return;
+/** The backup a write makes first: always (`fresh`), or only when there is none yet. */
+const backupStep = (fresh: boolean): Step[] => (fresh || !backups(BACKUP_DIR).length ? [say.backup(backedUpFiles(HOME).length, tilde(HOME, BACKUP_DIR))] : []);
+
+async function cmdProfileSplit(mode: Mode) {
+  const mine = profiles(PROFILES_DIR).active ?? freeName(PROFILES_DIR, "my-setup");
+  const ours = freeName(PROFILES_DIR, "hashstack");
+  const rules = say.setUpRules(Object.values(RULE_FILES).map((rel) => `~/${rel}`));
+  if (dryRun(stepsOf("rules-profiles", [...backupStep(true), ...say.profileSplit(mine, ours), rules]), mode)) return;
+  if (!(await confirm("Save your rule files as a profile and give hashstack's rules a profile of their own?", mode.assumeYes))) return;
   let release: () => void;
   try {
     release = acquireLock(HOME, "profile split");
@@ -1077,16 +1176,10 @@ async function cmdProfileUse(name: string, mode: Mode) {
   const target = prof && profileConfig(before, prof, loadManifest(ROOT), claudePlugins.installed());
   const planFor = (was: StackConfig, t: NonNullable<typeof target>) => stackPlan(t.next, { plugins: claudePlugins, before: was });
   const p = target && planFor(before, target);
-  if (mode.json) {
-    const v = preview(p ?? { ops: [], origin: () => undefined, warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] });
-    return console.log(JSON.stringify({ ...v, warnings: [...(target?.warnings ?? []), ...v.warnings], notices: [...(target?.notices ?? []), ...v.notices] }, null, 2));
-  }
-  console.log(`rules    switch the rule files to ${name}`);
-  for (const w of target?.warnings ?? []) console.log(`warning  ${w}`);
-  for (const n of target?.notices ?? []) console.log(`note     ${n}`);
-  if (p) printPlan(p);
-  else console.log("this profile holds rule files only; your skills stay as they are");
-  if (mode.dryRun) return console.log("dry run: nothing saved or changed");
+  const v = toSteps("profile-use", p ?? { ops: [], warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] }, [...backupStep(false), say.profileUse(name)]);
+  const shown = { ...v, warnings: [...(target?.warnings ?? []), ...v.warnings], notices: [...(target?.notices ?? []), ...v.notices] };
+  if (dryRun(shown, mode)) return;
+  printSteps(shown);
   const release = acquireLock(HOME, `profile use ${name}`);
   try {
     ensureBackup();
@@ -1110,7 +1203,7 @@ async function cmdProfileUse(name: string, mode: Mode) {
   }
 }
 
-async function cmdProfile(rest: string[], assumeYes: boolean) {
+async function cmdProfile(rest: string[], mode: Mode) {
   const [sub, name] = [rest[0], rest.slice(1).find((a) => !a.startsWith("-"))];
   const fail = (msg: string) => {
     console.error(msg);
@@ -1126,16 +1219,19 @@ async function cmdProfile(rest: string[], assumeYes: boolean) {
     }
     if (!name) return fail(`usage: hashstack profile ${sub} <name>`);
     if (!PROFILE_NAME.test(name)) return fail(`profile names are lowercase letters, digits and dashes, like work or my-setup`);
-    const dryRun = rest.includes("--dry-run");
-    if (sub === "use") return await cmdProfileUse(name, { assumeYes, dryRun, json: dryRun && rest.includes("--json") });
+    if (sub === "use") return await cmdProfileUse(name, mode);
     if (sub !== "save" && sub !== "new" && sub !== "remove") return fail("usage: hashstack profile list|use|save|new|remove <name>");
+    const empty = rest.includes("--empty");
+    if (sub === "new") checkNew(PROFILES_DIR, name);
+    if (sub === "remove") checkRemove(PROFILES_DIR, name);
+    const preview = sub === "save" ? say.profileSave(name) : sub === "new" ? say.profileNew(name, empty) : say.profileRemove(name);
+    if (dryRun(stepsOf(`profile-${sub}`, [preview]), mode)) return;
     const release = acquireLock(HOME, `profile ${sub} ${name}`);
     try {
       if (sub === "save") {
         saveProfile(HOME, PROFILES_DIR, name, snapshotNow());
         console.log(`saved current rule files and stack as "${name}" (active)`);
       } else if (sub === "new") {
-        const empty = rest.includes("--empty");
         newProfile(HOME, PROFILES_DIR, name, empty ? { rules: false, stack: null } : { rules: true, stack: snapshotNow() });
         console.log(`created ${name}${empty ? " (empty)" : " from your current rule files and stack"}. hashstack profile use ${name} switches to it.`);
       } else {
@@ -1185,7 +1281,7 @@ async function agentsState() {
   );
 }
 
-async function cmdAgentInstall(id: string | undefined, assumeYes: boolean) {
+async function cmdAgentInstall(id: string | undefined, mode: Mode) {
   const spec = id && Object.hasOwn(CATALOG, id) ? CATALOG[id] : undefined;
   if (!spec?.install) {
     const ids = Object.keys(CATALOG).filter((k) => CATALOG[k].install);
@@ -1194,13 +1290,15 @@ async function cmdAgentInstall(id: string | undefined, assumeYes: boolean) {
     return;
   }
   const before = locateAgent(spec);
+  const win = process.platform === "win32";
+  const command = win ? spec.install.windows : spec.install.unix;
+  // What the installer does is the vendor's: the preview says what runs, not what it installs.
+  if (dryRun(before ? stepsOf("agent-install", [], { notices: [`${spec.label} is already installed at ${before}`] }) : stepsOf("agent-install", [say.agentInstall(spec.label, command)]), mode)) return;
   if (before) {
     console.log(`ok      ${spec.label} is already installed at ${before}`);
     return;
   }
-  const win = process.platform === "win32";
-  const command = win ? spec.install.windows : spec.install.unix;
-  if (!(await confirm(`Run the official ${spec.label} installer: \`${command}\`?`, assumeYes))) return;
+  if (!(await confirm(`Run the official ${spec.label} installer: \`${command}\`?`, mode.assumeYes))) return;
   // The vendor's script, unpinned: the one thing hashstack runs from the
   // internet as-is. No stdin, so no installer waits on a prompt nobody sees.
   const env = { ...process.env, CODEX_NON_INTERACTIVE: "1" };
@@ -1218,7 +1316,7 @@ async function cmdAgentInstall(id: string | undefined, assumeYes: boolean) {
 }
 
 async function cmdAgents(rest: string[], assumeYes: boolean) {
-  if (rest[0] === "install") return cmdAgentInstall(rest.find((a, i) => i > 0 && !a.startsWith("-")), assumeYes);
+  if (rest[0] === "install") return cmdAgentInstall(rest.find((a, i) => i > 0 && !a.startsWith("-")), modeOf(rest, assumeYes));
   const list = await agentsState();
   if (rest.includes("--json")) return console.log(JSON.stringify(list, null, 2));
   for (const a of list) {
@@ -1232,19 +1330,43 @@ async function cmdAgents(rest: string[], assumeYes: boolean) {
 const DEPLOY_POINTER =
   "- Deploy targets and secret references: read ~/.config/hashstack/deploy/DEPLOY.md when deploying; it never holds secret values.";
 
+/** The personal rules with the deploy pointer line added. */
+const withPointer = (overlay: string) => `${overlay}${overlay && !overlay.endsWith("\n") ? "\n" : ""}${DEPLOY_POINTER}\n`;
+
+/** `deploy add` and `deploy remove` preview their writes; add's pointer line in the personal rules refreshes the rule files too. */
+function deploySteps(args: string[]): Steps {
+  const [sub, name] = parseDeploy(args).positional;
+  if (sub === "remove") return stepsOf("deploy-remove", [say.deployRemove(name)]);
+  const saved = Object.hasOwn(loadProfiles(DEPLOY_PROFILES), name);
+  const save = say.deploySave(name, saved ? (args.includes("--replace") ? "replace" : "merge") : "new");
+  const overlay = overlayNow() ?? "";
+  if (overlay.includes("deploy/DEPLOY.md")) return stepsOf("deploy-save", [save]);
+  const rules = rulePlan(false, withPointer(overlay));
+  return stepsOf("deploy-save", [save, say.deployPointer(tilde(HOME, OVERLAY_RULES)), ...ruleSteps(rules, false)], { notices: ruleNotices(rules) });
+}
+
 async function deploy(args: string[], assumeYes: boolean) {
-  process.exitCode = cmdDeploy(args, DEPLOY_DIR, DEPLOY_PROFILES, DEPLOY_DOC);
-  if (process.exitCode !== 0 || args[0] !== "add") return;
-  const overlay = existsSync(OVERLAY_RULES) ? read(OVERLAY_RULES) : "";
+  const mode = modeOf(args, assumeYes);
+  process.exitCode = cmdDeploy(args, DEPLOY_DIR, DEPLOY_PROFILES, DEPLOY_DOC, { dryRun: mode.dryRun });
+  if (process.exitCode !== 0) return;
+  if (mode.dryRun) {
+    if (args[0] === "add" || args[0] === "remove") dryRun(deploySteps(args), mode);
+    return;
+  }
+  if (args[0] !== "add") return;
+  const overlay = overlayNow() ?? "";
   if (overlay.includes("deploy/DEPLOY.md")) return;
   if (await confirm(`Add one line to your personal rules so agents know where deploy targets live?`, assumeYes)) {
     mkdirSync(OVERLAY, { recursive: true });
-    writeFileSync(OVERLAY_RULES, `${overlay}${overlay && !overlay.endsWith("\n") ? "\n" : ""}${DEPLOY_POINTER}\n`);
+    writeFileSync(OVERLAY_RULES, withPointer(overlay));
     await setUpRules(assumeYes);
   }
 }
 
-const USAGE = `usage: hashstack <command> [--yes]
+const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
+
+  A command that writes (all but init and update) takes --dry-run: it shows
+  the numbered steps and changes nothing; with --json, as one JSON object.
 
   init                     detect agents, set up hashstack's rules, choose categories
   init --done              mark first-run setup finished (the control panel's setup runs this)
@@ -1265,13 +1387,11 @@ const USAGE = `usage: hashstack <command> [--yes]
                            choose, preview, then make the disk match
   stack apply              make the disk match your choices
   stack manage <id>        let hashstack look after a skill installed outside it
-                           --dry-run [--json] on stack set|enable|disable|apply, try,
-                           connector on|off and profile use: show the steps only
   sources [<id>] [--all] [--json]
                            each source's curated skills; --all: everything this source offers
   compare <c> [presets…] [--json]
                            a category's presets side by side (read-only)
-  try <c> <preset|skill…> --project <dir> [--dry-run [--json]]
+  try <c> <preset|skill…> --project <dir>
                            try in one project only; the global setup is untouched
   connector                connected apps: optional apps that plug into your agents
   connector on|off <c>     install a connected app's skills, or disable them
@@ -1285,7 +1405,8 @@ const USAGE = `usage: hashstack <command> [--yes]
                            a rule-file backup (an id from backup list)
   disable | enable <id>    disable a skill without removing it, or enable it again
   remove <id>              remove a skill, keeping a backup
-  plugin list [--json] | enable|disable <id>  Claude plugins, through claude plugin
+  plugin list [--json] | enable|disable|update <id>
+                           Claude plugins, through claude plugin
   profile list|use|save|new|remove <name>   save and switch whole setups: rule files,
                            categories, disabled skills, plugins (new --empty: start blank)
   profile split            your rule files become one profile, hashstack's rules another
@@ -1296,6 +1417,7 @@ const USAGE = `usage: hashstack <command> [--yes]
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const yes = rest.includes("--yes") || rest.includes("-y");
+  const mode = modeOf(rest, yes);
   const arg = rest.find((a) => !a.startsWith("-"));
   const need = (what: string) => {
     console.error(`usage: hashstack ${cmd} <${what}>`);
@@ -1304,6 +1426,7 @@ async function main() {
   switch (cmd) {
     case "init":
       if (rest.includes("--done")) {
+        if (dryRun(stepsOf("setup-done", [say.setupDone()]), mode)) break;
         try {
           const release = acquireLock(HOME, "init --done");
           try { saveStack(HOME, { ...loadStack(HOME), setupDone: true }); } finally { release(); } // the panel's setup was finished or skipped
@@ -1319,13 +1442,13 @@ async function main() {
     case "health": cmdHealth(); break;
     case "skills": cmdSkills(rest); break;
     case "skill":
-      if (rest[0] === "update") await cmdSkillUpdate(rest.slice(1).find((a) => !a.startsWith("-")), yes);
+      if (rest[0] === "update") await cmdSkillUpdate(rest.slice(1).find((a) => !a.startsWith("-")), mode);
       else need("update <id>");
       break;
     case "update": await cmdUpdate(yes); break;
     case "rules":
-      if (rest[0] === "refresh") await setUpRules(yes);
-      else if (rest[0] === "setup") await setUpRules(yes, true, rest.includes("--backup"));
+      if (rest[0] === "refresh") await cmdRules("rules-refresh", false, false, mode);
+      else if (rest[0] === "setup") await cmdRules("rules-setup", true, rest.includes("--backup"), mode);
       else need("refresh|setup");
       break;
     case "backup":
@@ -1333,12 +1456,12 @@ async function main() {
         const all = backups(BACKUP_DIR);
         if (!all.length) console.log("no backups yet");
         for (const b of all) console.log(`  ${b.id}  ${b.present.length} file${b.present.length === 1 ? "" : "s"}`);
-      } else ensureBackup(true);
+      } else if (!dryRun(stepsOf("backup", backupStep(true)), mode)) ensureBackup(true);
       break;
-    case "restore": await cmdRestore(arg, yes); break;
+    case "restore": await cmdRestore(arg, mode); break;
     case "profile":
-      if (rest[0] === "split") await cmdProfileSplit(yes);
-      else await cmdProfile(rest, yes);
+      if (rest[0] === "split") await cmdProfileSplit(mode);
+      else await cmdProfile(rest, mode);
       break;
     case "secrets": cmdSecrets(); break;
     case "ui": {
@@ -1357,17 +1480,13 @@ async function main() {
     }
     case "disable":
     case "enable":
-    case "remove": await cmdSkill(cmd, arg, yes, rest); break;
-    case "plugin": await cmdPlugin(rest, yes); break;
-    case "projects": await cmdProjects(rest, yes); break;
+    case "remove": await cmdSkill(cmd, arg, mode); break;
+    case "plugin": await cmdPlugin(rest, mode); break;
+    case "projects": await cmdProjects(rest, mode); break;
     case "stack": await cmdStack(rest, yes); break;
     case "sources": cmdSources(rest); break;
     case "compare": cmdCompare(rest); break;
-    case "try": {
-      const dryRun = rest.includes("--dry-run");
-      await cmdTry(rest, { assumeYes: yes, dryRun, json: dryRun && rest.includes("--json") });
-      break;
-    }
+    case "try": await cmdTry(rest, mode); break;
     case "deploy": await deploy(rest, yes); break;
     case "connector": await cmdConnector(rest, yes); break;
     default:

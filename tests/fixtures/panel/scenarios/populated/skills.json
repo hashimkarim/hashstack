@@ -350,47 +350,6 @@
     "update": null
   },
   {
-    "id": "29c104deca02",
-    "name": "release-notes",
-    "dir": "release-notes",
-    "description": "Draft release notes from merged pull requests.",
-    "bytes": 79,
-    "tokens": 20,
-    "where": {
-      "scope": "global",
-      "root": "agents",
-      "path": "~/.agents/skills/release-notes",
-      "pathDisplay": "~/.agents/skills/release-notes"
-    },
-    "owner": {
-      "kind": "yours"
-    },
-    "readers": [
-      {
-        "agent": "codex",
-        "confidence": "documented"
-      },
-      {
-        "agent": "gemini",
-        "confidence": "probed"
-      },
-      {
-        "agent": "agy",
-        "confidence": "unconfirmed"
-      },
-      {
-        "agent": "cursor",
-        "confidence": "unconfirmed"
-      }
-    ],
-    "state": "enabled",
-    "installedTwice": [
-      "47002f201d83"
-    ],
-    "similar": [],
-    "update": null
-  },
-  {
     "id": "bb2c6d32eda5",
     "name": "alpha",
     "dir": "alpha",
@@ -446,5 +405,29 @@
     "similar": [],
     "disableRefused": "disabling is not supported for this plugin; disable the plugin instead",
     "update": "plugin"
+  },
+  {
+    "id": "29c104deca02",
+    "name": "release-notes",
+    "dir": "release-notes",
+    "description": "",
+    "bytes": 0,
+    "tokens": 0,
+    "where": {
+      "scope": "global",
+      "root": "agents",
+      "path": "~/.agents/skills/release-notes",
+      "pathDisplay": "~/.agents/skills/release-notes"
+    },
+    "owner": {
+      "kind": "yours"
+    },
+    "readers": [],
+    "state": "disabled",
+    "installedTwice": [
+      "47002f201d83"
+    ],
+    "similar": [],
+    "update": null
   }
 ]

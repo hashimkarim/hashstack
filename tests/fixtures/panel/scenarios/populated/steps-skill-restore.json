@@ -1,0 +1,16 @@
+{
+  "action": "skill-restore",
+  "title": "Restore this skill?",
+  "steps": [
+    {
+      "kind": "restore",
+      "text": "Restore ~/.claude/skills/old-notes",
+      "destructive": true
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

@@ -11,8 +11,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { CompareDialog } from "@/components/compare"
 import { CopyButton, CreditLink, PanelHead } from "@/components/panels"
 import { UpstreamList, UpstreamProvider, useUpstream } from "@/components/upstream"
-import { plural, previewAction, short } from "@/lib/hashstack"
-import type { CardSkill, CardSource, Category, Choice, Intent, Preview, State } from "../../../src/contract.ts"
+import { plural, short } from "@/lib/hashstack"
+import type { CardSkill, CardSource, Category, Choice, Intent, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 import { displayMode, picksOf, sameSet, toggle, type Presets } from "../../../src/selection.ts"
 import { usePanel } from "@/lib/panel"
@@ -44,41 +44,6 @@ function actionFor(c: Category, d: Choice): { action: string; extra: Record<stri
   const skill = (ref: string, on: boolean): Intent => ({ kind: "skill", category: c.id, ref, on })
   const intents = [...c.picks.filter((r) => !now.includes(r)).map((r) => skill(r, false)), ...now.filter((r) => !c.picks.includes(r)).map((r) => skill(r, true))]
   return { action: "changes-apply", extra: { intents } }
-}
-
-/** The dry run's steps, grouped: what Apply will install, disable and enable. */
-export function PlanBody({ p, empty }: { p: Preview; empty: string }) {
-  return (
-    <>
-      {p.ops.length === 0 && empty && <p>{empty}</p>}
-      {p.order.map((op) => {
-        const lines = p.steps.filter((x) => x.op === op).map((x) => x.text)
-        if (!lines.length) return null
-        return (
-          <div key={op} id={`plan-${op}`} className="text-left">
-            <p className="font-medium text-foreground">{WORDS.step[op]}</p>
-            <ul className="list-disc pl-5">
-              {lines.map((l) => (
-                <li key={l} className="break-words">
-                  {/* Wrap at spaces only, so a hyphenated skill name never splits across lines. */}
-                  {/* A long path or repo@commit breaks after a slash (anywhere, as a last resort) rather than overflow. */}
-                  {l.split(/(\s+)/).map((w, i) =>
-                    !w.trim() ? w : w.length > 40 ? <span key={i} className="wrap-anywhere">{w.split(/(?<=\/)/).map((part, j) => <span key={j} className={cn(part.length <= 40 && "whitespace-nowrap")}>{j > 0 && <wbr />}{part}</span>)}</span> : <span key={i} className="whitespace-nowrap">{w}</span>,
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
-      })}
-      {[...p.warnings, ...p.notices].map((w) => (
-        <p key={w} className="flex gap-1.5 text-left text-warn">
-          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-          {w}
-        </p>
-      ))}
-    </>
-  )
 }
 
 function StateChip({ state }: { state: CardSkill["state"] }) {
@@ -200,7 +165,7 @@ function Callout({ children }: { children: ReactNode }) {
 }
 
 function CategoryCard({ c, s }: { c: Category; s: State }) {
-  const { run, confirm, running, fail } = usePanel()
+  const { act, running } = usePanel()
   const saved = savedDraft(c)
   const [draft, setDraft] = useState<Choice>(saved)
   const [comparing, setComparing] = useState(false)
@@ -228,18 +193,14 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
   async function apply(d: Choice = draft) {
     const { action, extra } = actionFor(c, d)
     const v = shown(c, d)
-    let plan: Preview
-    try {
-      plan = await previewAction({ action, ...extra })
-    } catch (err) {
-      return fail(`Couldn't preview the change: ${(err as Error).message}`)
-    }
-    const ok = await confirm({
-      title: `Apply ${c.title}: ${v === "ownMix" ? WORDS.mode.ownMix : v === "off" ? WORDS.mode.off : c.presets.find((p) => p.id === v)?.title}?`,
-      body: <PlanBody p={plan} empty="Nothing to install or disable; only your choice is saved." />,
-      ok: "Apply",
-    })
-    if (ok != null) await run(action, null, extra)
+    await act(
+      { action, ...extra },
+      {
+        title: `Apply ${c.title}: ${v === "ownMix" ? WORDS.mode.ownMix : v === "off" ? WORDS.mode.off : c.presets.find((p) => p.id === v)?.title}?`,
+        empty: "Nothing to install or disable; only your choice is saved.",
+        ok: "Apply",
+      },
+    )
   }
 
   return (
@@ -344,17 +305,11 @@ function CategoryCard({ c, s }: { c: Category; s: State }) {
 }
 
 export function StackPanel({ s }: { s: State }) {
-  const { run, confirm, running, fail } = usePanel()
+  const { act, running } = usePanel()
   const { plan, notices } = s.stack
 
   async function applyPending() {
-    let p: Preview
-    try {
-      p = await previewAction({ action: "stack-apply" })
-    } catch (err) {
-      return fail(`Couldn't preview the steps: ${(err as Error).message}`)
-    }
-    if ((await confirm({ title: "Make the disk match your choices?", body: <PlanBody p={p} empty="Nothing left to do." />, ok: "Apply" })) != null) await run("stack-apply")
+    await act({ action: "stack-apply" }, { empty: "Nothing left to do.", ok: "Apply" })
   }
 
   return (
@@ -363,12 +318,12 @@ export function StackPanel({ s }: { s: State }) {
         title="Stack"
         hint="Skills by kind of work. Pick one of a category's choices, pick your own skills, or leave it off. A skill you disable is kept where no agent reads it, so enabling it again is instant."
       />
-      {(plan.ops.length > 0 || notices.length > 0) && (
+      {(plan.steps.length > 0 || notices.length > 0) && (
         <div id="stack-pending" className="mb-4">
           <Callout>
-            {plan.ops.length > 0 && (
+            {plan.steps.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="flex-1">{plural(plan.ops.length, "step")} would make the disk match your saved choices.</span>
+                <span className="flex-1">{plural(plan.steps.length, "step")} would make the disk match your saved choices.</span>
                 <Button size="xs" variant="outline" onClick={applyPending} disabled={running}>
                   Apply now
                 </Button>

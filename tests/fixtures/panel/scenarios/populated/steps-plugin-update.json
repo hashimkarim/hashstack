@@ -1,0 +1,18 @@
+{
+  "action": "plugin-update",
+  "title": "Update this Claude plugin?",
+  "steps": [
+    {
+      "kind": "run",
+      "text": "Run claude plugin update fixture-plugin@fixture-mkt",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [
+    "fixture-plugin@fixture-mkt is at 1.0.0 now; skills of it you disabled stay disabled"
+  ],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

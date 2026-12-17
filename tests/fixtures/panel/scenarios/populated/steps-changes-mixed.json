@@ -1,64 +1,31 @@
 {
-  "ops": [
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "unslop"
-      }
-    },
-    {
-      "op": "disable",
-      "key": {
-        "root": "claude",
-        "name": "sql-review"
-      }
-    },
-    {
-      "op": "plugin",
-      "id": "fixture-plugin@fixture-mkt",
-      "enabled": false
-    },
-    {
-      "op": "manual",
-      "source": "themespace",
-      "note": "Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)"
-    }
-  ],
-  "lines": [
-    "disable  agents:unslop",
-    "disable  claude:sql-review",
-    "plugin   disable fixture-plugin@fixture-mkt",
-    "by hand  themespace: Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)"
-  ],
+  "action": "changes-apply",
+  "title": "Apply these changes?",
   "steps": [
     {
-      "op": "disable",
-      "text": "agents:unslop"
+      "kind": "disable",
+      "text": "Disable agents:unslop",
+      "destructive": false
     },
     {
-      "op": "disable",
-      "text": "claude:sql-review"
+      "kind": "disable",
+      "text": "Disable claude:sql-review",
+      "destructive": false
     },
     {
-      "op": "plugin",
-      "text": "disable fixture-plugin@fixture-mkt"
+      "kind": "plugin",
+      "text": "Disable the Claude plugin fixture-plugin@fixture-mkt",
+      "destructive": false
     },
     {
-      "op": "manual",
-      "text": "themespace: Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)"
+      "kind": "manual",
+      "text": "Set up by hand: themespace: Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)",
+      "destructive": false
     }
-  ],
-  "order": [
-    "enable",
-    "disable",
-    "swap",
-    "install",
-    "plugin",
-    "manual"
   ],
   "warnings": [],
   "notices": [],
+  "excluded": [],
   "kept": [],
   "intents": [
     {
@@ -76,5 +43,6 @@
     {
       "label": "Disable ~/.claude/skills/sql-review"
     }
-  ]
+  ],
+  "nothingToDo": false
 }

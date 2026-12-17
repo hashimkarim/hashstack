@@ -1252,22 +1252,17 @@
       }
     ],
     "plan": {
-      "ops": [],
-      "lines": [],
+      "action": "stack-apply",
+      "title": "Make the disk match your choices?",
       "steps": [],
-      "order": [
-        "enable",
-        "disable",
-        "swap",
-        "install",
-        "plugin",
-        "manual"
-      ],
       "warnings": [
         "anthropic-skills:frontend-design + open-design:frontend-design: Both install into the folder frontend-design; only one can be installed.",
         "open-design:frontend-design installs into the folder frontend-design, like another pick; only the first is installed."
       ],
-      "notices": []
+      "notices": [],
+      "excluded": [],
+      "kept": [],
+      "nothingToDo": true
     },
     "notices": []
   },

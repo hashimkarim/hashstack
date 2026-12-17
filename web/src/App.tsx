@@ -12,7 +12,6 @@ import { ExplorerPanel, useSkills, type Skills } from "@/components/explorer"
 import { DeployPanel } from "@/components/deploy"
 import { ActivitySheet, ConfirmDialog } from "@/components/overlays"
 import { Setup } from "@/components/setup"
-import { api } from "@/lib/hashstack"
 import type { State } from "../../src/contract.ts"
 import { PanelProvider, usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
@@ -42,7 +41,7 @@ function counts(s: State, skills: Skills): Record<Tab, string> {
 const LABELS: Record<Tab, string> = { agents: "Agents", stack: "Stack", skills: "All skills", connectors: "Connected apps", deploy: "Deploy targets" }
 
 function Panel() {
-  const { state: s, error, run, confirm, reload, running, activity } = usePanel()
+  const { state: s, error, act, reload, running, activity } = usePanel()
   const skills = useSkills(s)
   const [tab, setTab] = useState<Tab>(savedTab)
   const [setupOpen, setSetupOpen] = useState(false)
@@ -69,17 +68,13 @@ function Panel() {
 
   async function closeSetup() {
     setSetupOpen(false)
-    // Recorded so the setup doesn't open again; Setup in the top bar reopens it.
-    try {
-      await (await api("/api/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "setup-done" }) })).text()
-    } catch {
-      // Not recorded: setup opens again next launch, which is harmless.
-    }
+    // Recorded so the setup doesn't open again; Setup in the top bar reopens it. Cancelled, it opens again next launch.
+    await act({ action: "setup-done" }, { ok: "Finish" })
     reload()
   }
 
   async function refreshRules() {
-    const ok = await confirm({
+    await act({ action: "rules-refresh" }, {
       title: "Refresh agent rules?",
       body: (
         <>
@@ -95,9 +90,9 @@ function Panel() {
           <p>Only the hashstack lines change. A file without them gets them at the top.</p>
         </>
       ),
+      empty: "Every rule file is already up to date.",
       ok: "Refresh",
     })
-    if (ok != null) run("rules-refresh")
   }
 
   const fatal = error && (

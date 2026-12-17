@@ -59,7 +59,7 @@ function checkTarget(r: State["deployRules"], v: Record<Field, string>, rows: Se
 }
 
 function TargetDialog({ s, editing, open, onClose }: { s: State; editing: Target | null; open: boolean; onClose: () => void }) {
-  const { run } = usePanel()
+  const { act } = usePanel()
   const blank = () => Object.fromEntries(FIELDS.map((k) => [k, String(editing?.[k] ?? "")])) as Record<Field, string>
   const [values, setValues] = useState(blank)
   const [rows, setRows] = useState<SecretRow[]>(() => (editing?.secrets ?? []).map((x) => toRow(x.key, x.ref)))
@@ -88,7 +88,7 @@ function TargetDialog({ s, editing, open, onClose }: { s: State; editing: Target
       return
     }
     onClose()
-    run("deploy-save", null, { target: res.target })
+    act({ action: "deploy-save", target: res.target }, { ok: "Save" })
   }
 
   const field = (k: Field, label: string, props: Record<string, unknown> = {}, wide = false) => (
@@ -207,18 +207,16 @@ const where = (d: Target) =>
   [d.host ? `${d.user ? `${d.user}@` : ""}${d.host}${d.port ? `:${d.port}` : ""}` : null, d.url].filter(Boolean).join(", ") || "not set"
 
 export function DeployPanel({ s }: { s: State }) {
-  const { run, confirm, running } = usePanel()
+  const { act, running } = usePanel()
   const [dialog, setDialog] = useState<{ editing: Target | null; key: number } | null>(null)
   const open = (editing: Target | null = null) => setDialog({ editing, key: Date.now() })
 
   async function remove(d: Target) {
-    const ok = await confirm({
+    await act({ action: "deploy-remove", name: d.name }, {
       title: `Remove ${d.name}?`,
-      body: `Removes ${d.name} from your deploy targets. The secrets themselves are untouched; only the references go.`,
+      body: "The secrets themselves are untouched; only the references go.",
       ok: "Remove",
-      destructive: true,
     })
-    if (ok != null) run("deploy-remove", d.name)
   }
 
   return (

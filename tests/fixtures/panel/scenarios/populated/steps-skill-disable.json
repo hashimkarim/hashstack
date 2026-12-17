@@ -1,0 +1,21 @@
+{
+  "action": "skill-disable",
+  "title": "Disable this skill?",
+  "steps": [
+    {
+      "kind": "disable",
+      "text": "Disable claude:sql-review",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Disable ~/.claude/skills/sql-review"
+    }
+  ],
+  "nothingToDo": false
+}

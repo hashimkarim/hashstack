@@ -1,0 +1,16 @@
+{
+  "action": "profile-new",
+  "title": "Create this profile?",
+  "steps": [
+    {
+      "kind": "write",
+      "text": "Create the profile extra from your rule files and stack",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}
