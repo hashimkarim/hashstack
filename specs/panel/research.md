@@ -71,7 +71,8 @@ unauthenticated GETs.
     broadway backend. Broadway reports `devicePixelRatio` -1/96, so layout
     and screenshots there are garbage: clicks went through `el.click()`,
     keys through WebDriver key actions, violations through the same
-    listener. The Tauri shell itself was not run (no Xvfb); it adds no CSP
+    listener. So WebKitGTK gives CSP and keyboard evidence only: no
+    console capture, synthetic clicks, no rendering. The Tauri shell itself was not run (no Xvfb); it adds no CSP
     of its own (none in `tauri.conf.json`) and loads the server's URL, so
     the header under test is the one it gets.
 - **Controls (the check is not deaf):** an injected `<style>` element is
@@ -87,8 +88,10 @@ unauthenticated GETs.
   open, use and close of every component.
   - Dialog and Sheet: open; Tab and Shift+Tab (12 each) stay inside;
     Escape closes; focus returns to the trigger.
-  - RadioGroup and Switch, on the page and inside both overlays: click
-    and arrow keys change state.
+  - RadioGroup and Switch: on the page, clicks change state in both
+    engines; inside both overlays they take focus in the Tab cycle. Arrow
+    keys inside the radio group were not checked (not in the slice's
+    list).
   - Palette: Ctrl K opens it with focus in the input; Down, Down, Up move
     the selection (Home, Writing, Coding); typing filters ("upd" leaves
     Updates); Enter picks it and closes; Tab stays inside; Escape closes.
@@ -98,8 +101,8 @@ unauthenticated GETs.
 - **For W1a and W5:**
   - `npx shadcn add command` adds `cmdk`, `command.tsx`,
     `input-group.tsx` and `textarea.tsx`, and offers to overwrite
-    `dialog.tsx`, `button.tsx` and `input.tsx`: answer no, ours carry no
-    CSP-relevant change but must not churn.
+    `dialog.tsx`, `button.tsx` and `input.tsx`: answer no. `--yes` does
+    not answer that prompt; it waits for input.
   - Today's shadcn `CommandDialog` needs its children wrapped in
     `<Command>`; without it cmdk throws "Cannot read properties of
     undefined (reading 'subscribe')" on open.
@@ -181,6 +184,6 @@ not to the CLI gap slice 08.
 | Spike | Slice | Question | Pass | If it fails |
 |---|---|---|---|---|
 | SKILL.md route | 05a1 | Does tree plus frontmatter-name match find the same folder as a real install's `skillPath`, for every curated offer? | 100% match on the curated sources; a raw fetch of each path returns 200 | use the `skills add -p` fallback (D2), record it, H2 |
-| Dialogs and palette under CSP | 05a2 | Do shadcn Dialog, Sheet and a command palette render and focus-trap with `style-src 'self'` and no inline styles? | no CSP violation in the console; keyboard works (ran 2026-12-17: passed in Chromium and WebKitGTK, R8) | fall back to shadcn Dialog plus a plain listbox |
+| Dialogs and palette under CSP | 05a2 | Do shadcn Dialog, Sheet and a command palette render and focus-trap with `style-src 'self'` and no inline styles? | no CSP violation in the console; keyboard works (ran 2026-12-17: passed in Chromium; CSP and keyboard passed in WebKitGTK, R8) | fall back to shadcn Dialog plus a plain listbox |
 | PATH from a desktop launch | 05a3 | What PATH does the Tauri window's CLI child see when launched from the desktop menu, and can `locate()` find a user-installed tool? | the observed PATH recorded per OS available | word `cantCheck` for a desktop PATH; no login-shell lookup |
 | gpui budget | G0 | What does one category page end to end cost in gpui against W2? | ≤ 2.5× | H2: the human may move gpui to a second wave |
