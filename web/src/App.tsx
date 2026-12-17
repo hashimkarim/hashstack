@@ -64,16 +64,17 @@ function TopBar() {
         <span className="truncate">{WORDS.ui.search}</span>
       </button>
       <div className="ml-auto flex items-center gap-2">
-        {/* Shown once a page holds a change; the Unsaved-changes drawer (W3) opens from here. */}
-        {count > 0 && (
-          <Button id="unsaved" variant="outline" className="h-8 gap-2">
-            <span className="max-[440px]:sr-only">{WORDS.ui.unsavedChanges}</span>
-            <span id="unsaved-count" className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums">
-              {count}
-            </span>
-          </Button>
-        )}
-        <Button id="theme" variant="ghost" size="icon" aria-label={next === "light" ? WORDS.ui.themeLight : WORDS.ui.themeDark} onClick={() => setTheme(next)}>
+        {/* The Unsaved-changes drawer (W3) opens from here; with nothing unsaved it stays quiet. */}
+        <Button id="unsaved" variant="outline" disabled={count === 0} className="h-8 gap-2 disabled:opacity-100 disabled:text-muted-foreground">
+          <span className={count ? "max-[440px]:sr-only" : undefined}>{WORDS.ui.unsavedChanges}</span>
+          <span
+            id="unsaved-count"
+            className={count ? "inline-grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums" : "text-xs tabular-nums"}
+          >
+            {count}
+          </span>
+        </Button>
+        <Button id="theme" variant="ghost" size="icon" className="size-[34px]" aria-label={next === "light" ? WORDS.ui.themeLight : WORDS.ui.themeDark} onClick={() => setTheme(next)}>
           {theme === "dark" ? <Sun /> : <Moon />}
         </Button>
       </div>
@@ -105,9 +106,15 @@ function RailGroup({ label, children }: { label?: string; children: ReactNode })
 }
 
 function Rail({ s, current }: { s: State; current: string }) {
-  // At 400 px the rail is one scrolling row: keep the current page's link in view.
+  // At 400 px the rail is one scrolling row: keep the current page's link in view, also when the window narrows.
   useEffect(() => {
-    document.getElementById(`nav-${current}`)?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    const show = () => {
+      document.getElementById(`nav-${current}`)?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    }
+    show()
+    const narrow = window.matchMedia("(max-width: 760px)")
+    narrow.addEventListener("change", show)
+    return () => narrow.removeEventListener("change", show)
   }, [current])
   return (
     <nav

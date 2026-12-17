@@ -1553,7 +1553,8 @@ generated fixtures.
 ### BW1a-3. At 400 px the rail is C2's one scrolling row, not a menu button
 - **Decision:** below 760 px the rail becomes mockup C2's horizontal row
   (group headings hidden, dividers between groups, the current page
-  underlined and scrolled into view); the slice's "collapses to a menu"
+  underlined and scrolled into view, also when the window narrows past
+  760 px); the slice's "collapses to a menu"
   is read as that.
 - **Why:** the rail is verbatim from C2, and the 400 px target is C2's.
 - **Alternative:** a menu button opening the rail as a sheet.
@@ -1562,14 +1563,16 @@ generated fixtures.
 ### BW1a-4. The top bar: brand, search, Unsaved changes, theme; no profile button
 - **Decision:** the top bar holds the brand (link to Home), the search
   button (disabled until W5 opens the palette from it, so no "Ctrl K"
-  hint yet), "Unsaved changes" with the store's count (shown only once the
-  store holds a change; W3 opens the drawer from it) and a theme button.
-  C2's profile button is left out.
+  hint yet), "Unsaved changes" with the store's count, always shown as
+  in C2 (with nothing unsaved it is disabled and quiet: muted text, a
+  plain 0, the label kept at 400 px; with changes the count is C2's
+  primary badge and the label hides below 440 px; W3 opens the drawer
+  from it), and a 34 px theme button. C2's profile button is left out.
 - **Why:** the slice names search and Unsaved changes; W6b says a profile
-  switch in the top bar would be a W1a change the human asks for. A
-  disabled "0" button read as broken to the unprimed critique.
+  switch in the top bar would be a W1a change the human asks for.
 - **Alternative:** C2's profile button linking to Profiles and backups;
-  the Unsaved-changes button always shown.
+  hiding Unsaved changes at zero (the unprimed critique still reads the
+  quiet 0 as "something pending"; the human may prefer hiding it).
 - **Slice:** W1a. **Verdict:** taken; permitted difference against C2.
 
 ### BW1a-5. Theme: the system's until the theme button picks one
@@ -1601,7 +1604,13 @@ generated fixtures.
   40 px 96 px (24 px 16 px 72 px narrow) and pages at most 980 px wide:
   C2's final overrides, not its base rules. Measured against the C2
   render, the top bar, brand, search box, rail width and every rail
-  link's box match to the pixel at 1400 px.
+  link's box match to the pixel at 1400 px, and at 400 px the top bar
+  (93 px), search box and rail row (every link at y 99, 34 px tall) match
+  too. The unprimed critique's remaining points (the 400 px row cuts its
+  last item without a fade and hides group headings and Off/Later; three
+  left edges at 400 px; the search box starting 4 px left of the rail
+  border; off categories not dimmed; faint group labels) are all C2's
+  own rendering, kept verbatim.
 - **Slice:** W1a. **Verdict:** taken.
 
 ### BW1a-8. Kept for later pages; the e2e's steps that need pages move with them
