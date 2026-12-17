@@ -115,6 +115,7 @@ test("offer paths match a real install's skillPath", { skip }, () => {
   for (const [id, s] of Object.entries(allSources(manifest, loadConnectors(ROOT, manifest)))) {
     if (s.kind !== "skills-cli") continue;
     const home = tempHome();
+    mkdirSync(join(home, ".claude"));
     const project = mkdtempSync(join(tmpdir(), "hs-proj-"));
     install(home, { repo: s.repo, ref: s.ref, names: s.offer.map((o) => o.name), scope: { project } }, real(home), isolatedEnv(home));
     const got = skillPaths(join(project, "skills-lock.json"), s.repo, s.ref);
