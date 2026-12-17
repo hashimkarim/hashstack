@@ -12,8 +12,10 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { disable, remove, restore, treeHash, enable } from "../src/disable.ts";
 import { spawnRunner, type Runner } from "../src/run.ts";
-import { install, SKILLS_CLI } from "../src/skills-cli.ts";
-import { isolatedEnv, tempHome } from "./helpers.ts";
+import { allSources } from "../src/manifest.ts";
+import { install, skillPaths, SKILLS_CLI } from "../src/skills-cli.ts";
+import { loadConnectors, loadManifest } from "../src/stack-files.ts";
+import { isolatedEnv, ROOT, tempHome } from "./helpers.ts";
 
 const skip = process.env.HASHSTACK_E2E_NETWORK !== "1" && "set HASHSTACK_E2E_NETWORK=1 to run";
 const PIN = "c363ed386ec75756d6cbd0a3d0d9e8d4427f3a5a"; // dzhng/skills, the coding preset's pin
@@ -105,4 +107,18 @@ test("add -p writes into the project and leaves HOME and a sibling project as th
   assert.deepEqual(snapshot(sibling), siblingBefore);
   assert.ok(existsSync(join(project, "skills-lock.json")));
   assert.equal(JSON.parse(readFileSync(join(project, "skills-lock.json"), "utf8")).version, 2);
+});
+
+test("offer paths match a real install's skillPath", { skip }, () => {
+  // Each source's offers into a throwaway project, as scripts/curate.ts --paths expects.
+  const manifest = loadManifest(ROOT);
+  for (const [id, s] of Object.entries(allSources(manifest, loadConnectors(ROOT, manifest)))) {
+    if (s.kind !== "skills-cli") continue;
+    const home = tempHome();
+    mkdirSync(join(home, ".claude"));
+    const project = mkdtempSync(join(tmpdir(), "hs-proj-"));
+    install(home, { repo: s.repo, ref: s.ref, names: s.offer.map((o) => o.name), scope: { project } }, real(home), isolatedEnv(home));
+    const got = skillPaths(join(project, "skills-lock.json"), s.repo, s.ref);
+    assert.deepEqual(Object.fromEntries(s.offer.map((o) => [o.name, got[o.name]])), Object.fromEntries(s.offer.map((o) => [o.name, o.path])), id);
+  }
 });

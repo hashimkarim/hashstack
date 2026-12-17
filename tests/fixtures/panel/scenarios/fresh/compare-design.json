@@ -96,7 +96,12 @@
       "requires": [
         {
           "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
-          "docs": "https://github.com/meta/astryx"
+          "docs": "https://github.com/meta/astryx",
+          "check": {
+            "bin": [
+              "astryx"
+            ]
+          }
         }
       ],
       "manual": [],
@@ -130,7 +135,12 @@
       "requires": [
         {
           "label": "Python 3 on PATH",
-          "docs": "https://www.python.org/downloads/"
+          "docs": "https://www.python.org/downloads/",
+          "check": {
+            "bin": [
+              "python3"
+            ]
+          }
         }
       ],
       "manual": [],
@@ -199,7 +209,8 @@
       "requires": [
         {
           "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
-          "docs": "https://stitch.withgoogle.com/docs/mcp/setup/"
+          "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
+          "check": "by-hand"
         }
       ],
       "manual": [],

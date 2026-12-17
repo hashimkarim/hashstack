@@ -1015,3 +1015,88 @@ generated fixtures.
 - **Alternative:** hold G1 to G5 until the ratio exists (they already wait
   for the web lane).
 - **Slice:** G0. **Verdict:** taken; recompute when W2 is done.
+
+### B05b1-1. An offer's `path` is the lockfile `skillPath` verbatim
+- **Decision:** `Offer.path` holds the repo-relative path of the skill's
+  `SKILL.md` exactly as the skills CLI's lockfile records it
+  (`skills/kicad/SKILL.md`), not its folder. The rule is
+  `SKILL_PATH` in `src/manifest.ts`: segments of `[\w.@-]`, no `.` or
+  `..` segment, no leading `/`, ending in `SKILL.md` in any case (a
+  root `SKILL.md` is allowed). data.md changed first.
+- **Why:** D2's fetch URL is `<repo>/<commit>/<path>` and the weekly e2e
+  compares `path` with `skillPath` for equality. Storing the folder would
+  need a filename added back and a guess at its case in both places.
+- **Alternative:** the folder, as data.md first said.
+- **Slice:** 05b1. **Verdict:** taken.
+
+### B05b1-2. The shipped paths come from R7's lockfile column; 5 tie-breaks unconfirmed
+- **Decision:** all 52 offer paths (50 manifest, 2 connector) were
+  copied by script from research R7's lockfile column and checked 52/52.
+  12 rows come from real installs: 11 from the maintainer's global lock
+  (all of `dzhng/skills`) and 1 from the recorded probe
+  (`ui-ux-pro-max`). The other 40 come from the pinned CLI's own
+  discovery run offline (38 C, plus 2 A for `android-agent-lab`). No
+  real install has confirmed 5 of them, where the name has two
+  candidates: open-design `design-brief` and `pptx-html-fidelity-audit`
+  (`skills/` over `plugins/_official/examples/`), and ui-ux-pro-max
+  `design-system`, `ui-styling` and `banner-design` (`.claude/skills/`
+  over `cli/assets/skills/`). Both copies are byte-identical in each
+  case, so the text served is right either way. The weekly
+  `tests/stack-network.e2e.ts` "offer paths match a real install's
+  skillPath" is the first real check of them; it was not run here.
+- **Why:** no networked `skills add` on this machine (B05a1-2).
+- **Alternative:** run `curate.ts --paths` against a real `-p` install
+  per source before landing. That is the curate flow from now on.
+- **Slice:** 05b1. **Verdict:** taken.
+
+### B05b1-3. `curate.ts --paths` reads a lockfile it is given and runs no install
+- **Decision:** `node scripts/curate.ts <repo> <sha> --paths
+  <skills-lock.json>` reads a project lockfile (version 2) through
+  `skillPaths()` in `src/skills-cli.ts`, the one lockfile owner. It
+  prints a pasteable `{ "name", "path" }` line per skill. It fails if
+  any entry is from another repo or commit, if a path breaks
+  `SKILL_PATH`, or if a skill the stack offers from that repo is
+  missing. The usage comment gives the throwaway `skills add -p`
+  command. The e2e uses the same reader.
+- **Why:** B05a1-1 makes the CLI the owner of which copy wins. Running
+  the install inside the script would need network access and a skills
+  CLI in its tests. A lockfile path keeps the script testable with a
+  fixture (`tests/fixtures/stack/skills-lock-v2.json`).
+- **Alternative:** the script runs the throwaway install itself.
+- **Slice:** 05b1. **Verdict:** taken.
+
+### B05b1-4. Requirement checks, and which program the version probe runs
+- **Decision:** `version` probes the first `bin` (data.md). `bin` names
+  match a program-name rule with no path separators. The shipped
+  checks:
+  - Astryx: `{ bin: ["astryx"] }`. The name is taken from the
+    `@astryxdesign/cli` npm metadata, whose `bin` maps `astryx`.
+  - UI UX Pro Max: `{ bin: ["python3"] }`, with no version, since the
+    name already says 3.
+  - Stitch: `"by-hand"`.
+  - Wokwi: `wokwi-cli` with `--version`, min `0.29`.
+  - Scrapling: `["python3", "scrapling"]` with `python3 --version`, min
+    `3.10`.
+- **Caveats:** the probe arguments were not run here (nothing is
+  installed on this machine). On Windows, Python is often `python`, not
+  `python3`; 07b may widen the check.
+- **Why:** 07b needs one meaning for `version` when `bin` lists several
+  programs. Env vars and tokens are never checked (D24).
+- **Alternative:** a version per bin. That is more shape than any
+  shipped requirement needs.
+- **Slice:** 05b1. **Verdict:** taken.
+
+### B05b1-5. Preset `about`, `requires` on the wire, and D23 as a test
+- **Decision:** the 11 `about` sentences are mockup C2's choice lines.
+  For "kicad-happy + Wokwi + board debugger", C2's "Both of the above"
+  became "kicad-happy and Wokwi together", so the sentence stands alone.
+  `status --json` / `stack --json` presets now carry `about` and
+  `requires`, the union over the preset's sources that `compare` already
+  computed; both now call one `requiresOf()` in `src/stack-state.ts`.
+  `compare` does not gain `about`. D23 ("check.commits equals the
+  sources' refs") is a test over the shipped manifest, not a
+  `parseManifest` rule. As a rule, a moved pin would stop the stack
+  loading, and 07a's "tested version moved" info could never show.
+- **Alternative:** a parse rule for D23; `requires` left to the card's
+  sources.
+- **Slice:** 05b1. **Verdict:** taken.

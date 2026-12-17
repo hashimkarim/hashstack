@@ -6,7 +6,7 @@
  * runs a step. A command builds one read (`readState`) and derives from it;
  * a command that writes reads again afterwards. Shapes: specs/done/stack/data.md.
  */
-import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Manifest, type Requirement, type SkillRef, type Source } from "./manifest.ts";
+import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
@@ -240,6 +240,13 @@ export function layers(p: Pick<StackPlan, "manifest" | "connectors">, bill: Retu
   return base.concat([...groups.values()].sort((a, b) => b.bytes - a.bytes));
 }
 
+/** What a preset's sources need, each label once. */
+function requiresOf(manifest: Manifest, p: Preset): Requirement[] {
+  const requires = new Map<string, Requirement>();
+  for (const sid of [...p.picks.map((r) => splitRef(r).source), ...(p.manual ?? [])]) for (const r of manifest.sources[sid]?.requires ?? []) requires.set(r.label, r);
+  return [...requires.values()];
+}
+
 /** `status --json`'s `stack`, and `stack --json`: everything a category card shows. */
 export function stackState(p: StackPlan): StackView {
   return {
@@ -260,7 +267,7 @@ export function stackState(p: StackPlan): StackView {
         modeTitle: modeTitle(c, p.resolved.modes[id]),
         picks,
         manual: p.resolved.manual.filter((m) => m.category === id).map((m) => m.source),
-        presets: Object.entries(c.presets).map(([preset, x]) => ({ id: preset, title: x.title, recommended: Boolean(x.recommended), picks: x.picks, manual: x.manual ?? [], check: x.check ?? null })),
+        presets: Object.entries(c.presets).map(([preset, x]) => ({ id: preset, title: x.title, about: x.about, recommended: Boolean(x.recommended), picks: x.picks, manual: x.manual ?? [], check: x.check ?? null, requires: requiresOf(p.manifest, x) })),
         sources,
         listed: c.listed ?? [],
         pairs: sameName(offered).map(({ refs, why }) => ({ refs, why })),
@@ -307,13 +314,11 @@ export function compareState(read: StackRead, cat: string, wanted: string[]): Co
       const { source, name, offer } = offerOf(manifest.sources, ref)!; // a preset picks offers only
       return { ref, name, licence: offer?.licence ?? source.licence, credit: offer?.credit ?? source.credit, tokens: tokensOfPick(ref, name) };
     });
-    const requires = new Map<string, Requirement>();
-    for (const sid of [...p.picks.map((r) => splitRef(r).source), ...(p.manual ?? [])]) for (const r of manifest.sources[sid]?.requires ?? []) requires.set(r.label, r);
     const hypothetical = resolve(manifest, { ...cfg.categories, [cat]: { preset: id } }, { plugins: pluginsOn, listed: listedIn(place.home, manifest, installRecord) });
     return {
       id, title: p.title, recommended: Boolean(p.recommended), skills, count: skills.length,
       tokens: { known: skills.reduce((n, x) => n + (x.tokens ?? 0), 0), unknown: skills.filter((x) => x.tokens === null).length },
-      requires: [...requires.values()], manual: p.manual ?? [], check: p.check ?? null,
+      requires: requiresOf(manifest, p), manual: p.manual ?? [], check: p.check ?? null,
       conflicts: hypothetical.warnings.filter((w) => w.refs.some((r) => p.picks.includes(r))),
     };
   });

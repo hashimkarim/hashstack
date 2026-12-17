@@ -346,18 +346,23 @@ type NeedResult = {
 `Preset`; `src/contract.ts` re-exports the ones on the wire.
 
 ```ts
-type Offer = { name: string; licence?: string; credit?: string; path: string };   // path: repo-relative folder holding SKILL.md at the pin
+type Offer = { name: string; licence?: string; credit?: string; path: string };   // path: the skill's SKILL.md at the pin, repo-relative: a lockfile skillPath verbatim
 type Preset = { title: string; about: string; recommended?: boolean; picks: SkillRef[]; manual?: string[]; check?: Check };
 type Requirement = { label: string; docs?: string; check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand" };
 ```
 
-- `path` matches `^[\w.@-]+(/[\w.@-]+)*$`, no `..`, and is required for
-  every skills-cli offer. `scripts/curate.ts` fills it from the GitHub
-  tree plus a frontmatter-name match; the weekly
-  `tests/stack-network.e2e.ts` verifies it against a real install's
-  lockfile `skillPath`.
+- `path` matches `^([\w.@-]+/)*SKILL.md$` (any case), has no `.` or
+  `..` segment and no leading `/`, and is required for every skills-cli
+  offer. It is the `skillPath` a pinned `skills add -p` wrote
+  into a throwaway project's `skills-lock.json` at curate time (B05a1-1):
+  `scripts/curate.ts <repo> <sha> --paths <lockfile>` prints it; the
+  weekly `tests/stack-network.e2e.ts` checks it against a real install.
+  The runtime fetch is `raw.githubusercontent.com/<repo>/<commit>/<path>`
+  (D2).
 - `about` is one plain sentence, at most 140 characters, required.
 - `requires[].check` is optional; without it the need reads `cantCheck`.
+  `bin` names programs (no path separators); every one must be on PATH.
+  `version` probes the first `bin` with `args`; `min` is `x[.y[.z]]`.
 
 ## Curated summaries: `stack/summaries.json`
 

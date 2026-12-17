@@ -201,6 +201,26 @@ export function lockSources(lock: Lock): Record<string, string> {
   return out;
 }
 
+/**
+ * Where each skill's SKILL.md sits in its repo (`skillPath`), from the
+ * project lockfile a pinned `skills add -p` wrote: the curated offer
+ * `path`. Every entry must come from `repo` at `ref`, so a lockfile from
+ * another source or commit is refused, never half-read.
+ */
+export function skillPaths(projectLock: string, repo: string, ref: string): Record<string, string> {
+  const lock: Lock = { kind: "project", path: projectLock };
+  const file = readLock(lock);
+  if (!file) throw new Error(`${projectLock}: no such lockfile`);
+  const out: Record<string, string> = {};
+  for (const [name, entry] of Object.entries(file.json.skills)) {
+    checkEntry(lock, name, entry);
+    const e = entry as Record<string, string>;
+    if (e.source !== repo || e.ref !== ref) throw new Error(`${projectLock}: ${name} came from ${e.source}@${e.ref}, not ${repo}@${ref}`);
+    out[name] = e.skillPath;
+  }
+  return out;
+}
+
 /** The entry for `name`, if the lock has one. */
 export function readLockEntry(lock: Lock, name: string): unknown {
   return readLock(lock)?.json.skills[name];

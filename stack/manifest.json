@@ -8,7 +8,8 @@
       "credit": "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills",
       "offer": [
         {
-          "name": "frontend-design"
+          "name": "frontend-design",
+          "path": "skills/frontend-design/SKILL.md"
         }
       ]
     },
@@ -19,7 +20,8 @@
       "credit": "heydamir/unslop (CC BY 4.0) — https://github.com/heydamir/unslop",
       "offer": [
         {
-          "name": "unslop"
+          "name": "unslop",
+          "path": "skills/unslop/SKILL.md"
         }
       ]
     },
@@ -30,13 +32,16 @@
       "credit": "Open Design (Apache-2.0) — https://github.com/nexu-io/open-design",
       "offer": [
         {
-          "name": "design-brief"
+          "name": "design-brief",
+          "path": "skills/design-brief/SKILL.md"
         },
         {
-          "name": "reference-design-contract"
+          "name": "reference-design-contract",
+          "path": "skills/reference-design-contract/SKILL.md"
         },
         {
-          "name": "pptx-html-fidelity-audit"
+          "name": "pptx-html-fidelity-audit",
+          "path": "skills/pptx-html-fidelity-audit/SKILL.md"
         }
       ]
     },
@@ -47,13 +52,19 @@
       "credit": "Astryx (MIT) — https://github.com/meta/astryx",
       "offer": [
         {
-          "name": "astryx"
+          "name": "astryx",
+          "path": "plugins/astryx/skills/astryx/SKILL.md"
         }
       ],
       "requires": [
         {
           "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
-          "docs": "https://github.com/meta/astryx"
+          "docs": "https://github.com/meta/astryx",
+          "check": {
+            "bin": [
+              "astryx"
+            ]
+          }
         }
       ]
     },
@@ -64,22 +75,31 @@
       "credit": "UI UX Pro Max (MIT) — https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
       "offer": [
         {
-          "name": "ui-ux-pro-max"
+          "name": "ui-ux-pro-max",
+          "path": ".claude/skills/ui-ux-pro-max/SKILL.md"
         },
         {
-          "name": "design-system"
+          "name": "design-system",
+          "path": ".claude/skills/design-system/SKILL.md"
         },
         {
-          "name": "ui-styling"
+          "name": "ui-styling",
+          "path": ".claude/skills/ui-styling/SKILL.md"
         },
         {
-          "name": "banner-design"
+          "name": "banner-design",
+          "path": ".claude/skills/banner-design/SKILL.md"
         }
       ],
       "requires": [
         {
           "label": "Python 3 on PATH",
-          "docs": "https://www.python.org/downloads/"
+          "docs": "https://www.python.org/downloads/",
+          "check": {
+            "bin": [
+              "python3"
+            ]
+          }
         }
       ]
     },
@@ -90,28 +110,35 @@
       "credit": "Stitch skills (Apache-2.0) — https://github.com/google-labs-code/stitch-skills",
       "offer": [
         {
-          "name": "stitch::generate-design"
+          "name": "stitch::generate-design",
+          "path": "plugins/stitch-design/skills/generate-design/SKILL.md"
         },
         {
-          "name": "stitch::manage-design-system"
+          "name": "stitch::manage-design-system",
+          "path": "plugins/stitch-design/skills/manage-design-system/SKILL.md"
         },
         {
-          "name": "design-md"
+          "name": "design-md",
+          "path": "plugins/stitch-utilities/skills/design-md/SKILL.md"
         },
         {
-          "name": "enhance-prompt"
+          "name": "enhance-prompt",
+          "path": "plugins/stitch-utilities/skills/enhance-prompt/SKILL.md"
         },
         {
-          "name": "stitch-loop"
+          "name": "stitch-loop",
+          "path": "plugins/stitch-utilities/skills/stitch-loop/SKILL.md"
         },
         {
-          "name": "stitch::react-components"
+          "name": "stitch::react-components",
+          "path": "plugins/stitch-build/skills/react-components/SKILL.md"
         }
       ],
       "requires": [
         {
           "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
-          "docs": "https://stitch.withgoogle.com/docs/mcp/setup/"
+          "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
+          "check": "by-hand"
         }
       ]
     },
@@ -122,37 +149,48 @@
       "credit": "dzhng/skills (MIT) — https://github.com/dzhng/skills",
       "offer": [
         {
-          "name": "write-spec"
+          "name": "write-spec",
+          "path": "skills/plan/write-spec/SKILL.md"
         },
         {
-          "name": "implement-spec"
+          "name": "implement-spec",
+          "path": "skills/implement/implement-spec/SKILL.md"
         },
         {
-          "name": "close-spec"
+          "name": "close-spec",
+          "path": "skills/implement/close-spec/SKILL.md"
         },
         {
-          "name": "review"
+          "name": "review",
+          "path": "skills/review/review/SKILL.md"
         },
         {
-          "name": "code-review"
+          "name": "code-review",
+          "path": "skills/review/code-review/SKILL.md"
         },
         {
-          "name": "refactor-change"
+          "name": "refactor-change",
+          "path": "skills/review/refactor-change/SKILL.md"
         },
         {
-          "name": "write-docs"
+          "name": "write-docs",
+          "path": "skills/implement/write-docs/SKILL.md"
         },
         {
-          "name": "write-tests"
+          "name": "write-tests",
+          "path": "skills/implement/write-tests/SKILL.md"
         },
         {
-          "name": "explore-unknowns"
+          "name": "explore-unknowns",
+          "path": "skills/plan/explore-unknowns/SKILL.md"
         },
         {
-          "name": "screenshot-critique"
+          "name": "screenshot-critique",
+          "path": "skills/visual/screenshot-critique/SKILL.md"
         },
         {
-          "name": "compare-screenshots"
+          "name": "compare-screenshots",
+          "path": "skills/visual/compare-screenshots/SKILL.md"
         }
       ]
     },
@@ -163,37 +201,48 @@
       "credit": "aklofas/kicad-happy (MIT) — https://github.com/aklofas/kicad-happy",
       "offer": [
         {
-          "name": "kicad"
+          "name": "kicad",
+          "path": "skills/kicad/SKILL.md"
         },
         {
-          "name": "datasheets"
+          "name": "datasheets",
+          "path": "skills/datasheets/SKILL.md"
         },
         {
-          "name": "bom"
+          "name": "bom",
+          "path": "skills/bom/SKILL.md"
         },
         {
-          "name": "emc"
+          "name": "emc",
+          "path": "skills/emc/SKILL.md"
         },
         {
-          "name": "spice"
+          "name": "spice",
+          "path": "skills/spice/SKILL.md"
         },
         {
-          "name": "jlcpcb"
+          "name": "jlcpcb",
+          "path": "skills/jlcpcb/SKILL.md"
         },
         {
-          "name": "lcsc"
+          "name": "lcsc",
+          "path": "skills/lcsc/SKILL.md"
         },
         {
-          "name": "pcbway"
+          "name": "pcbway",
+          "path": "skills/pcbway/SKILL.md"
         },
         {
-          "name": "digikey"
+          "name": "digikey",
+          "path": "skills/digikey/SKILL.md"
         },
         {
-          "name": "mouser"
+          "name": "mouser",
+          "path": "skills/mouser/SKILL.md"
         },
         {
-          "name": "element14"
+          "name": "element14",
+          "path": "skills/element14/SKILL.md"
         }
       ]
     },
@@ -204,22 +253,37 @@
       "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
       "offer": [
         {
-          "name": "debug-esp32-firmware"
+          "name": "debug-esp32-firmware",
+          "path": "skills/debug-esp32-firmware/SKILL.md"
         },
         {
-          "name": "find-memory-leaks"
+          "name": "find-memory-leaks",
+          "path": "skills/find-memory-leaks/SKILL.md"
         },
         {
-          "name": "test-lvgl-ui"
+          "name": "test-lvgl-ui",
+          "path": "skills/test-lvgl-ui/SKILL.md"
         },
         {
-          "name": "verify-esp-idf-build"
+          "name": "verify-esp-idf-build",
+          "path": "skills/verify-esp-idf-build/SKILL.md"
         }
       ],
       "requires": [
         {
           "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
-          "docs": "https://wokwi.com/dashboard/ci"
+          "docs": "https://wokwi.com/dashboard/ci",
+          "check": {
+            "bin": [
+              "wokwi-cli"
+            ],
+            "version": {
+              "args": [
+                "--version"
+              ],
+              "min": "0.29"
+            }
+          }
         }
       ]
     },
@@ -237,25 +301,32 @@
       "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
       "offer": [
         {
-          "name": "thesis-writing"
+          "name": "thesis-writing",
+          "path": "skills/thesis-writing/SKILL.md"
         },
         {
-          "name": "thesis-research"
+          "name": "thesis-research",
+          "path": "skills/thesis-research/SKILL.md"
         },
         {
-          "name": "thesis-literature-review"
+          "name": "thesis-literature-review",
+          "path": "skills/thesis-literature-review/SKILL.md"
         },
         {
-          "name": "thesis-citations"
+          "name": "thesis-citations",
+          "path": "skills/thesis-citations/SKILL.md"
         },
         {
-          "name": "thesis-latex"
+          "name": "thesis-latex",
+          "path": "skills/thesis-latex/SKILL.md"
         },
         {
-          "name": "thesis-presentation"
+          "name": "thesis-presentation",
+          "path": "skills/thesis-presentation/SKILL.md"
         },
         {
-          "name": "convert-pdfs-to-markdown"
+          "name": "convert-pdfs-to-markdown",
+          "path": "skills/convert-pdfs-to-markdown/SKILL.md"
         }
       ]
     },
@@ -266,13 +337,26 @@
       "credit": "D4Vinci/Scrapling (BSD-3-Clause) — https://github.com/D4Vinci/Scrapling",
       "offer": [
         {
-          "name": "scrapling-official"
+          "name": "scrapling-official",
+          "path": "agent-skill/Scrapling-Skill/SKILL.md"
         }
       ],
       "requires": [
         {
           "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
-          "docs": "https://github.com/D4Vinci/Scrapling"
+          "docs": "https://github.com/D4Vinci/Scrapling",
+          "check": {
+            "bin": [
+              "python3",
+              "scrapling"
+            ],
+            "version": {
+              "args": [
+                "--version"
+              ],
+              "min": "3.10"
+            }
+          }
         }
       ]
     }
@@ -285,6 +369,7 @@
       "presets": {
         "frontend-design-unslop": {
           "title": "frontend-design + unslop",
+          "about": "Good design judgment for new screens, plus a pass that makes existing ones look less generic.",
           "recommended": true,
           "picks": [
             "anthropic-skills:frontend-design",
@@ -301,6 +386,7 @@
         },
         "open-design": {
           "title": "Open Design (standalone subset)",
+          "about": "Writes a design brief and a design contract that your agents then follow.",
           "picks": [
             "open-design:design-brief",
             "open-design:reference-design-contract"
@@ -315,6 +401,7 @@
         },
         "astryx": {
           "title": "Astryx",
+          "about": "Connects your agents to the Astryx design system tool.",
           "picks": [
             "astryx:astryx"
           ],
@@ -328,6 +415,7 @@
         },
         "ui-ux-pro-max": {
           "title": "UI UX Pro Max",
+          "about": "A searchable catalogue of styles, colour palettes and font pairings.",
           "picks": [
             "ui-ux-pro-max:ui-ux-pro-max"
           ],
@@ -341,6 +429,7 @@
         },
         "stitch": {
           "title": "Stitch",
+          "about": "Designs screens in Google Stitch and turns them into code.",
           "picks": [
             "stitch:stitch::generate-design",
             "stitch:stitch::manage-design-system",
@@ -373,6 +462,7 @@
       "presets": {
         "dzhng-skills": {
           "title": "dzhng/skills workflow",
+          "about": "Plan features as specs, build them in steps, then review, tidy up, document and test.",
           "recommended": true,
           "picks": [
             "dzhng-skills:write-spec",
@@ -404,6 +494,7 @@
       "presets": {
         "kicad-happy": {
           "title": "kicad-happy",
+          "about": "Reviews KiCad schematics and boards, checks parts and prepares orders.",
           "recommended": true,
           "picks": [
             "kicad-happy:kicad",
@@ -423,6 +514,7 @@
         },
         "wokwi": {
           "title": "Wokwi simulation",
+          "about": "Runs and debugs ESP32 firmware in a simulator.",
           "picks": [
             "wokwi:debug-esp32-firmware",
             "wokwi:find-memory-leaks",
@@ -439,6 +531,7 @@
         },
         "boards": {
           "title": "kicad-happy + Wokwi + board debugger",
+          "about": "kicad-happy and Wokwi together, plus steps to flash and debug real boards.",
           "picks": [
             "kicad-happy:kicad",
             "kicad-happy:datasheets",
@@ -472,6 +565,7 @@
       "presets": {
         "thesis-skills": {
           "title": "thesis-skills",
+          "about": "Help with a thesis, from research design to the final presentation.",
           "recommended": true,
           "picks": [
             "thesis-skills:thesis-writing",
@@ -499,6 +593,7 @@
       "presets": {
         "scrapling": {
           "title": "Scrapling",
+          "about": "Fetches web pages, from simple requests up to full stealth browsers.",
           "recommended": true,
           "picks": [
             "scrapling:scrapling-official"

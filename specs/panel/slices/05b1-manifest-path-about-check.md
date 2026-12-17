@@ -18,14 +18,18 @@ additions").
   (optional), validated in `parseManifest` and `parseConnectors`. `path`
   must match the safe-path rule (no `..`, no leading `/`).
 - `stack/manifest.json`, `stack/connectors.json`: every offer gets
-  `path` from 05a1's table; every preset gets `about` (the mockup C2
+  `path` from the lockfile column of research R7 (B05b1-2); every preset gets `about` (the mockup C2
   sentences are the starting copy); requirements get `check` where a
   program can be found (Python 3, wokwi-cli 0.29, the Astryx CLI,
   scrapling) and `"by-hand"` where only a person can tell (a Stitch
   account and MCP server).
-- `scripts/curate.ts <repo> <sha> --paths`: prints each listed skill's
-  folder from the tree plus frontmatter-name match, for the curator to
-  paste.
+- `scripts/curate.ts <repo> <sha> --paths <skills-lock.json>`: prints
+  each skill's `skillPath` from the lockfile a throwaway pinned
+  `skills add -p` wrote, as offer lines for the curator to paste
+  (B05a1-1). It runs no install itself; it fails on a lockfile from
+  another repo or commit, an unsafe path, or an offered skill missing.
+  The lockfile reader is `skillPaths()` in `src/skills-cli.ts`, the
+  lockfile owner.
 - `tests/stack-network.e2e.ts` (weekly): asserts each offer's `path`
   equals the `skillPath` in a real install's lockfile.
 - `status --json` passes `about` and `requires[].check` through in
@@ -33,8 +37,9 @@ additions").
 
 ## What the human can run or see
 
-`node src/cli.ts stack --json` shows `about` per preset; `node
-scripts/curate.ts <repo> <sha> --paths` lists folders.
+`node src/cli.ts stack --json` shows `about` and `requires` per preset;
+`node scripts/curate.ts <repo> <sha> --paths <skills-lock.json>` lists
+paths.
 
 ## Verification
 
@@ -44,6 +49,8 @@ scripts/curate.ts <repo> <sha> --paths` lists folders.
   refused".
 - New: `tests/manifest.test.ts` "a preset's check.commits equals its
   sources' refs" (D23; fails CI on a moved tested version).
+- New: `tests/curate.test.ts`: `--paths` against the fixture lockfile
+  `tests/fixtures/stack/skills-lock-v2.json`.
 - Update: `tests/stack-network.e2e.ts` "offer paths match a real
   install's skillPath".
 - `node scripts/check-pins.ts --recorded tests/fixtures/stack/upstream`
