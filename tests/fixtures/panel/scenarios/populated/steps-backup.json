@@ -1,0 +1,16 @@
+{
+  "action": "backup",
+  "title": "Back up your rule and settings files?",
+  "steps": [
+    {
+      "kind": "backup",
+      "text": "Back up 2 rule and settings files to ~/.config/hashstack/backups",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

@@ -58,14 +58,16 @@ export const WORDS = {
     "deploy-remove": "Remove this deploy target?",
     "agent-install": "Install this agent?",
     "setup-done": "Finish setup?",
+    "changes-apply": "Apply these changes?",
     "stack-set": "Apply this choice?",
-    "stack-pick": "Apply these skills?",
     "connector-on": "Turn on this connected app?",
     "connector-off": "Turn off this connected app?",
     "skill-disable": "Disable this skill?",
     "skill-enable": "Enable this skill?",
     "plugin-set": "Switch this Claude plugin?",
   },
+  /** A switch, as an unsaved change's label says it (words.md "States"). */
+  verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */
   layer: { core: "hashstack's rules", overlay: "Your personal rules", own: "Your own skills" },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */

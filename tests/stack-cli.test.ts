@@ -102,12 +102,14 @@ test("set a preset, pick a skill to make it your own mix, set Off to disable eve
   assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
 });
 
-test("pick takes adds and drops in one call, and --dry-run --json previews a draft without saving or touching anything", () => {
+test("a batch takes enables and disables in one call, and --dry-run --json previews it without saving or touching anything", () => {
   const h = home();
   ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
   const before = snapshot(h);
   const calls = npxCalls(h);
-  const draft = ["stack", "enable", "design", "open-design:design-brief", "--disable", "unslop:unslop"];
+  const file = join(mkdtempSync(join(tmpdir(), "hs-changes-")), "changes.json");
+  writeFileSync(file, JSON.stringify({ version: 1, intents: [{ kind: "skill", category: "design", ref: "unslop:unslop", on: false }, { kind: "skill", category: "design", ref: "open-design:design-brief", on: true }] }));
+  const draft = ["stack", "apply", "--changes", file];
   const preview = JSON.parse(ok(cli(h, [...draft, "--dry-run", "--json"])));
   assert.deepEqual(preview.steps.map((x: { kind: string }) => x.kind), ["disable", "install"]);
   assert.match(preview.steps[0].text, /^Disable agents:unslop$/);
@@ -386,10 +388,10 @@ test("unknown categories, presets and refs are refused before anything is saved"
   const h = home();
   for (const [args, msg] of [
     [["stack", "set", "nope", "x"], /unknown category: nope/],
-    [["stack", "set", "design", "nope"], /usage: hashstack stack set design <frontend-design-unslop\|/],
+    [["stack", "set", "design", "nope"], /design has no preset nope\. Presets: frontend-design-unslop, /],
     [["stack", "set", "release", "off"], /not released yet/],
     [["stack", "enable", "design", "nope:x"], /nope:x isn't offered/],
-    [["stack", "enable", "design"], /usage: hashstack stack enable design <source:skill>… \[--disable <source:skill>…\]/],
+    [["stack", "enable", "design"], /usage: hashstack stack enable design <source:skill>…$/m],
     [["stack", "frobnicate"], /usage: hashstack stack/],
   ] as const) {
     const r = cli(h, [...args, "--yes"]);
@@ -462,8 +464,8 @@ test("disabling a skill picked in two categories unticks it in both, so it is di
   save(h, { ...load(h), categories: { ...load(h).categories, coding: { ownMix: ["anthropic-skills:frontend-design"] } } });
   assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /nothing to do/);
   const out = ok(cli(h, ["disable", "agents:frontend-design", "--yes"]));
-  assert.match(out, /takes it out there, so Design becomes your own mix/);
-  assert.match(out, /takes it out there, so .*Coding.* becomes your own mix/);
+  assert.match(out, /1\. Disable anthropic-skills:frontend-design in Design\n/);
+  assert.match(out, /2\. Disable anthropic-skills:frontend-design in Coding/);
   assert.deepEqual(load(h).categories, { design: { ownMix: [] }, coding: { ownMix: [] } });
   assert.ok(!exists(AGENTS(h, "frontend-design")), "the skill is still in place");
   assert.equal(disables(h).length, 1);
@@ -490,7 +492,7 @@ test("disabling a category pick that a connected connector also selects is refus
   save(h, { ...load(h), categories: { coding: { ownMix: ["android-agent-lab:adb-coordination"] } } }); // written by hand: the pick is ignored, but it still names the skill
   const r = cli(h, ["disable", "agents:adb-coordination", "--yes"]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stderr, /comes with the connector android-agent-lab.*turn off android-agent-lab first/);
+  assert.match(r.stderr, /comes with the connector android-agent-lab too.*turn off android-agent-lab first/);
   assert.ok(exists(join(AGENTS(h, "adb-coordination"), "SKILL.md")));
   assert.deepEqual(load(h).categories, { coding: { ownMix: ["android-agent-lab:adb-coordination"] } }, "config changed");
 });

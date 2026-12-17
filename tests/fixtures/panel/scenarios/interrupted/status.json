@@ -1043,39 +1043,20 @@
     ],
     "conflicts": [],
     "plan": {
-      "ops": [
-        {
-          "op": "install",
-          "repo": "heydamir/unslop",
-          "ref": "896748a3220f50b16070b065941d9abba9e9b4f3",
-          "names": [
-            "unslop"
-          ],
-          "refs": [
-            "unslop:unslop"
-          ],
-          "scope": "global"
-        }
-      ],
-      "lines": [
-        "install  unslop from heydamir/unslop@896748a3220f"
-      ],
+      "action": "stack-apply",
+      "title": "Make the disk match your choices?",
       "steps": [
         {
-          "op": "install",
-          "text": "unslop from heydamir/unslop@896748a3220f"
+          "kind": "install",
+          "text": "Install unslop from heydamir/unslop@896748a3220f",
+          "destructive": false
         }
       ],
-      "order": [
-        "enable",
-        "disable",
-        "swap",
-        "install",
-        "plugin",
-        "manual"
-      ],
       "warnings": [],
-      "notices": []
+      "notices": [],
+      "excluded": [],
+      "kept": [],
+      "nothingToDo": false
     },
     "notices": []
   },

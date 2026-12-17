@@ -62,16 +62,19 @@ test("upstream and compare take ids known to status --json, and return the CLI's
   for (const q of ["category=nope", "category=release", "category=design&presets=nope", "category=design&presets=--json"]) assert.equal((await call(`/api/compare?${q}`)).status, 400, q);
 });
 
-test("a show-all ref is accepted when it is in the cached listing; forged and unlisted refs are refused", async () => {
-  const ok = await call("/api/preview", { action: "stack-pick", category: "design", add: ["open-design:frontend-design"] });
+test("a show-all ref is accepted when it is in the cached listing; forged and unlisted refs are refused by the CLI's preview", async () => {
+  const skill = (ref: string) => ({ action: "changes-apply", intents: [{ kind: "skill", category: "design", ref, on: true }] });
+  const ok = await call("/api/preview", skill("open-design:frontend-design"));
   assert.equal(ok.status, 200, ok.body);
   assert.match(JSON.parse(ok.body).steps[0].text, /^Install frontend-design from /);
-  // Malformed refs are refused by their shape (400); well-formed ones the CLI won't pick fail their preview, so the action stays locked (409).
-  for (const [ref, action] of [["open-design:not-listed", 409], ["open-design:../x", 400], ["open-design:frontend-design --yes", 400], ["stitch:design-md-x", 409]] as const) {
-    const body = { action: "stack-pick", category: "design", add: [ref] };
-    assert.equal((await call("/api/preview", body)).status, 400, ref);
-    assert.equal((await call("/api/action", body)).status, action, ref);
+  // Well-formed refs the CLI won't pick fail their preview (so the action stays locked); malformed ones fail the shape check.
+  for (const ref of ["open-design:not-listed", "open-design:../x", "open-design:frontend-design --yes", "stitch:design-md-x"]) {
+    const r = await call("/api/preview", skill(ref));
+    assert.equal(r.status, 400, ref);
+    assert.match(r.body, /isn't offered/, ref);
+    assert.equal((await call("/api/action", skill(ref))).status, 409, ref);
   }
+  assert.equal((await call("/api/preview", { action: "changes-apply", intents: [{ kind: "skill", category: "design", ref: 7, on: true }] })).status, 400, "a ref that isn't a name fails the shape check");
 });
 
 test("try takes a preset or listed refs and an absolute folder, previews the CLI's dry run, and never writes HOME doing so", async () => {

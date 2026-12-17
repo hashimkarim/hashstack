@@ -1,0 +1,12 @@
+{
+  "action": "skill-update",
+  "title": "Update this skill?",
+  "steps": [],
+  "warnings": [],
+  "notices": [
+    "anthropic-skills:frontend-design is at its tested version (c82f95bc9d46)"
+  ],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": true
+}

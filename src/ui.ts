@@ -44,11 +44,13 @@ const SECURITY_HEADERS = {
 /** `out` is stdout and stderr as they came; `stdout` is stdout alone. */
 type Running = { out: string; stdout: string; code: number };
 
-function runCli(args: string[], onOut?: (chunk: string) => void): Promise<Running> {
+function runCli(args: string[], onOut?: (chunk: string) => void, input?: string): Promise<Running> {
   return new Promise((resolve) => {
     // Argument array, no shell: names are validated against the manifest, but
-    // nothing here is ever interpreted by a shell either way.
-    const child = spawn(process.execPath, ["--no-warnings", CLI, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    // nothing here is ever interpreted by a shell either way. `input` is the
+    // command's stdin (a batch of changes); without it, stdin is empty.
+    const child = spawn(process.execPath, ["--no-warnings", CLI, ...args], { stdio: ["pipe", "pipe", "pipe"] });
+    child.stdin.end(input ?? "");
     let out = "";
     let stdout = "";
     const take = (s: string) => {
@@ -166,7 +168,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         if (!String(req.headers["content-type"]).startsWith("application/json")) return send(res, 415, "expected JSON\n");
         let body: Record<string, unknown>;
         try {
-          body = JSON.parse(await readBody(req));
+          body = JSON.parse(await readBody(req, 131072)); // room for 500 intents
         } catch {
           return send(res, 400, "bad request\n"); // a parse error would quote the body, which may hold a pasted value
         }
@@ -182,7 +184,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         if (path === "/api/preview") {
           // Read-only: the CLI prints the steps and saves nothing. Not while an action writes.
           if (busy) return send(res, 409, "another action is running\n");
-          const { out, stdout, code } = await runCli(preview);
+          const { out, stdout, code } = await runCli(preview, undefined, spec.input?.(body));
           if (code === 0) previewed.add(hash);
           // The CLI's refusal is the answer here (a folder it won't use, say); config and JSON errors name only the path, never the content.
           return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 400, out);
@@ -196,7 +198,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         try {
           res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "application/x-ndjson" });
           res.write(JSON.stringify({ command: `hashstack ${spec.shown?.(body) ?? args.join(" ")}` }) + "\n");
-          const { code } = await runCli(args, (out) => res.write(JSON.stringify({ out }) + "\n"));
+          const { code } = await runCli(args, (out) => res.write(JSON.stringify({ out }) + "\n"), spec.input?.(body));
           return res.end(JSON.stringify({ exit: code }) + "\n");
         } finally {
           busy = false; // only the request that took the slot frees it

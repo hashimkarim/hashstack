@@ -85,6 +85,56 @@ pub fn step(key: &str) -> Option<&'static str> {
         "install" => Some("Install"),
         "plugin" => Some("Claude plugin"),
         "manual" => Some("Set up by hand"),
+        "write" => Some("Write"),
+        "run" => Some("Run"),
+        "backup" => Some("Back up"),
+        "restore" => Some("Restore"),
+        "remove" => Some("Remove"),
+        _ => None,
+    }
+}
+
+pub fn action(key: &str) -> Option<&'static str> {
+    match key {
+        "stack-apply" => Some("Make the disk match your choices?"),
+        "skill-remove" => Some("Remove this skill?"),
+        "skill-restore" => Some("Restore this skill?"),
+        "skill-update" => Some("Update this skill?"),
+        "stack-manage" => Some("Let hashstack look after this skill?"),
+        "plugin-update" => Some("Update this Claude plugin?"),
+        "rules-refresh" => Some("Refresh your agents' rules?"),
+        "rules-setup" => Some("Set up rules for every agent?"),
+        "rules-profiles" => Some("Make profiles from your rules?"),
+        "backup" => Some("Back up your rule and settings files?"),
+        "profile-use" => Some("Switch profiles?"),
+        "profile-save" => Some("Save this profile?"),
+        "profile-new" => Some("Create this profile?"),
+        "profile-remove" => Some("Remove this profile?"),
+        "projects-add" => Some("Add this project folder?"),
+        "try" => Some("Try in one project?"),
+        "deploy-save" => Some("Save this deploy target?"),
+        "deploy-remove" => Some("Remove this deploy target?"),
+        "agent-install" => Some("Install this agent?"),
+        "setup-done" => Some("Finish setup?"),
+        "changes-apply" => Some("Apply these changes?"),
+        "stack-set" => Some("Apply this choice?"),
+        "connector-on" => Some("Turn on this connected app?"),
+        "connector-off" => Some("Turn off this connected app?"),
+        "skill-disable" => Some("Disable this skill?"),
+        "skill-enable" => Some("Enable this skill?"),
+        "plugin-set" => Some("Switch this Claude plugin?"),
+        _ => None,
+    }
+}
+
+pub fn verb(key: &str) -> Option<&'static str> {
+    match key {
+        "enable" => Some("Enable"),
+        "disable" => Some("Disable"),
+        "enableAll" => Some("Enable all"),
+        "disableAll" => Some("Disable all"),
+        "turnOn" => Some("Turn on"),
+        "turnOff" => Some("Turn off"),
         _ => None,
     }
 }

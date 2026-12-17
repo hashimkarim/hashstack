@@ -1,0 +1,16 @@
+{
+  "action": "setup-done",
+  "title": "Finish setup?",
+  "steps": [
+    {
+      "kind": "write",
+      "text": "Mark first-run setup done",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

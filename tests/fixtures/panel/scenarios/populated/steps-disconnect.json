@@ -1,42 +1,26 @@
 {
-  "ops": [
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "adb-coordination"
-      }
-    },
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "android-agent-lab-projects"
-      }
-    }
-  ],
-  "lines": [
-    "disable  agents:adb-coordination",
-    "disable  agents:android-agent-lab-projects"
-  ],
+  "action": "connector-off",
+  "title": "Turn off this connected app?",
   "steps": [
     {
-      "op": "disable",
-      "text": "agents:adb-coordination"
+      "kind": "disable",
+      "text": "Disable agents:adb-coordination",
+      "destructive": false
     },
     {
-      "op": "disable",
-      "text": "agents:android-agent-lab-projects"
+      "kind": "disable",
+      "text": "Disable agents:android-agent-lab-projects",
+      "destructive": false
     }
   ],
-  "order": [
-    "enable",
-    "disable",
-    "swap",
-    "install",
-    "plugin",
-    "manual"
-  ],
   "warnings": [],
-  "notices": []
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Turn off Android Agent Lab"
+    }
+  ],
+  "nothingToDo": false
 }

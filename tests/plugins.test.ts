@@ -355,8 +355,8 @@ test("hashstack plugin enable|disable goes through claude plugin, asks first, an
   assert.equal(installed(home, run).find((p) => p.id === ID)?.enabled, true);
   const off = cli(home, bin, ["plugin", "disable", ID, "--yes"]);
   assert.equal(off.status, 0, off.stderr);
-  assert.match(off.stdout, new RegExp(`plugin  ${ID} is disabled`));
-  assert.match(cli(home, bin, ["plugin", "disable", ID, "--yes"]).stdout, /already disabled/);
+  assert.match(off.stdout, new RegExp(`\\nDisable the Claude plugin ${ID}\\napplied {2}1 step`));
+  assert.match(cli(home, bin, ["plugin", "disable", ID, "--yes"]).stdout, /nothing to do/);
   assert.equal(cli(home, bin, ["plugin", "enable", ID, "--yes"]).status, 0);
   assert.equal(installed(home, run).find((p) => p.id === ID)?.enabled, true);
   const bad = cli(home, bin, ["plugin", "disable", "x;rm", "--yes"]);
@@ -377,7 +377,7 @@ test("skills lists plugin skills, marks the undisablable plugin, and shows drift
   const id = idOf({ plugin: ID, skill: "alpha" });
   const p = cli(home, bin, ["disable", id, "--yes"]);
   assert.equal(p.status, 0, p.stderr);
-  assert.match(p.stdout, new RegExp(`disabled ~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha as ${id}`));
+  assert.match(p.stdout, new RegExp(`1\\. Disable ~/.claude/plugins/cache/fixture-mkt/fixture-plugin/1.0.0/skills/alpha\\n[^]*\\nDisable ${ID} alpha\\napplied`));
   assert.match(cli(home, bin, ["skills", "--state", "disabled"]).stdout, /alpha {2}\[disabled\]/);
   const refused = cli(home, bin, ["disable", idOf({ plugin: INLINE, skill: "gamma" }), "--yes"]);
   assert.equal(refused.status, 1);
@@ -389,7 +389,7 @@ test("skills lists plugin skills, marks the undisablable plugin, and shows drift
   assert.match(cli(home, bin, ["skills"]).stdout, /alpha {2}\[disabled\]/);
   const u = cli(home, bin, ["enable", id, "--yes"]);
   assert.equal(u.status, 0, u.stderr);
-  assert.match(u.stdout, /enabled ~\/.claude\/plugins\/cache\/fixture-mkt\/fixture-plugin\/2.0.0\/skills\/alpha/);
+  assert.match(u.stdout, /\nEnable ~\/.claude\/plugins\/cache\/fixture-mkt\/fixture-plugin\/2.0.0\/skills\/alpha\napplied/);
   untouched();
 });
 
@@ -400,6 +400,8 @@ test("plugin enable|disable is remembered in config, and stack apply switches it
   setEnabled(ID, true, run); // switched back on outside hashstack
   const id = idOf({ plugin: ID, skill: "alpha" });
   assert.equal(cli(home, bin, ["disable", id, "--yes"]).status, 0);
+  assert.equal(installed(home, run).find((p) => p.id === ID)?.enabled, false, "a config change runs the whole plan, so the plugin is switched back off");
+  setEnabled(ID, true, run); // and on again outside hashstack
   update(home, "1.0.0", "2.0.0", ["alpha", "beta"]);
 
   const preview = cli(home, bin, ["stack", "apply", "--dry-run"]);

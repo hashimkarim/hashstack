@@ -9,6 +9,7 @@
  */
 import { isAbsolute } from "node:path";
 import { catalog } from "./agents.ts";
+import { changesOf } from "./changes.ts";
 import type { ActionId } from "./contract.ts";
 import { checkProfile, NAME as DEPLOY_NAME, type Profile } from "./deploy.ts";
 import { DISABLED_ID, SKILL_BACKUP_ID } from "./disable.ts";
@@ -24,6 +25,8 @@ export type ActionSpec = {
   preview(body: Body): string[] | Refused;
   /** The command line the panel shows, when the args hold values not to echo. */
   shown?(body: Body): string;
+  /** What both the command and its dry run read on stdin (a batch of changes); called only once args passed. */
+  input?(body: Body): string;
   destructive: boolean;
 };
 
@@ -31,13 +34,13 @@ export type ActionSpec = {
  * An action from its command: `tail(body)` is the command without `--yes` or
  * `--dry-run`. `yes`: the command asks first, so the action answers yes.
  */
-function command(tail: (b: Body) => string[] | Refused, opts: { yes?: boolean; destructive?: boolean; shown?: (b: Body) => string } = {}): ActionSpec {
+function command(tail: (b: Body) => string[] | Refused, opts: { yes?: boolean; destructive?: boolean; shown?: (b: Body) => string; input?: (b: Body) => string } = {}): ActionSpec {
   const yes = opts.yes ?? true;
   const withTail = (b: Body, more: string[]) => {
     const t = tail(b);
     return Array.isArray(t) ? [...t, ...more] : t;
   };
-  return { args: (b) => withTail(b, yes ? ["--yes"] : []), preview: (b) => withTail(b, ["--dry-run", "--json"]), destructive: opts.destructive ?? false, ...(opts.shown ? { shown: opts.shown } : {}) };
+  return { args: (b) => withTail(b, yes ? ["--yes"] : []), preview: (b) => withTail(b, ["--dry-run", "--json"]), destructive: opts.destructive ?? false, ...(opts.shown ? { shown: opts.shown } : {}), ...(opts.input ? { input: opts.input } : {}) };
 }
 
 const named = (v: unknown, re: RegExp): v is string => typeof v === "string" && re.test(v);
@@ -76,6 +79,13 @@ function deployTail(b: Body): string[] | Refused {
 
 const id = (cmd: string[], what = "unknown skill") => (b: Body) => (named(b.id, DISABLED_ID) ? [...cmd, b.id] : { error: what });
 const profile = (sub: string) => (b: Body) => (named(b.name, PROFILE_NAME) ? ["profile", sub, b.name] : { error: "profile names are lowercase letters, digits and dashes" });
+function batchOf(b: Body): { input?: string; error?: string } {
+  try {
+    return { input: JSON.stringify({ version: 1, intents: changesOf({ version: 1, intents: b.intents }) }) };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
 const category = (b: Body) => named(b.category, MANIFEST_ID);
 
 export const ACTIONS: Record<ActionId, ActionSpec> = {
@@ -112,16 +122,14 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
     return typeof b.name === "string" && installable.includes(b.name) ? ["agents", "install", b.name] : { error: "unknown agent" };
   }),
   "setup-done": command(() => ["init", "--done"], { yes: false }),
+  // A batch of intents on stdin: its shape here (changesOf), what each means by the CLI's `intend`, whose refusal is the preview's answer.
+  "changes-apply": command((b) => {
+    const { error } = batchOf(b);
+    return error ? { error } : ["stack", "apply", "--changes", "-"];
+  }, { input: (b) => batchOf(b).input! }),
 
   // The old panel's per-switch actions, removed with it in W1a (D28).
   "stack-set": command((b) => (category(b) && (b.preset === "off" || named(b.preset, MANIFEST_ID)) ? ["stack", "set", b.category as string, b.preset as string] : { error: "unknown preset" })),
-  "stack-pick": command((b) => {
-    const add = refList(b.add ?? []);
-    const drop = refList(b.drop ?? []);
-    if (!category(b) || !add || !drop || !(add.length + drop.length)) return { error: "unknown skill" };
-    const c = b.category as string;
-    return add.length ? ["stack", "enable", c, ...add, ...(drop.length ? ["--disable", ...drop] : [])] : ["stack", "disable", c, ...drop];
-  }),
   "connector-on": command((b) => (named(b.name, MANIFEST_ID) ? ["connector", "on", b.name] : { error: "unknown connector" })),
   "connector-off": command((b) => (named(b.name, MANIFEST_ID) ? ["connector", "off", b.name] : { error: "unknown connector" })),
   "skill-disable": command(id(["disable"])),

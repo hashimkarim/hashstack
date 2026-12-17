@@ -146,7 +146,7 @@ function SourceDetail({ src }: { src: CardSource }) {
 }
 
 function ConnectorRow({ c }: { c: Connector }) {
-  const { run, confirm, running } = usePanel()
+  const { act, running } = usePanel()
   const auto = c.source.kind === "skills-cli"
   const verb = c.on ? "Turn off" : auto ? "Turn on" : "Mark as connected"
   async function ask() {
@@ -158,7 +158,7 @@ function ConnectorRow({ c }: { c: Connector }) {
       : src.kind === "skills-cli"
         ? `Installs ${plural(src.skills.length, "skill")} from ${src.repo} at ${short(src.ref)} into ~/.agents/skills, for every agent.`
         : `Nothing is installed from here. hashstack records it as connected; follow the steps under "How to install" yourself.`
-    if ((await confirm({ title: `${verb} ${c.title}?`, body, ok: verb })) != null) run(c.on ? "connector-off" : "connector-on", c.name)
+    await act({ action: c.on ? "connector-off" : "connector-on", name: c.name }, { title: `${verb} ${c.title}?`, body, ok: verb })
   }
   return (
     <li id={`connector-${c.name}`} className="scroll-mt-24 px-4 py-3.5">

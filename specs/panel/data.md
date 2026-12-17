@@ -171,7 +171,7 @@ type Steps = {
   notices: string[];
   excluded: string[];                    // e.g. "~/.claude/settings.json is never restored" (slice 03b)
   kept: { kept: SkillRef; dropped: SkillRef; why: string }[];   // same-folder pairs resolved by Enable all (slice 04)
-  intents?: { label: string }[];         // changes-apply only: one plain label per intent, in the order sent (slice 04); the drawer renders these
+  intents?: { label: string }[];         // every preview made from intents (changes-apply and the single-switch commands): one plain label per intent, in the order sent (slice 04, B03a1); the drawer renders these
   nothingToDo: boolean;
 };
 type Step = { kind: StepKind; text: string; destructive: boolean };   // text is the whole line, verb included ("Disable frontend-design")
@@ -208,6 +208,7 @@ type ActionSpec = {
   args(body: Record<string, unknown>): string[] | { error: string };      // the CLI args; the body's shape checked
   preview(body: Record<string, unknown>): string[] | { error: string };   // the same command with --dry-run --json; required
   shown?(body: Record<string, unknown>): string;                         // the command line the panel shows, when args hold values not to echo (deploy-save)
+  input?(body: Record<string, unknown>): string;                         // what both read on stdin (changes-apply's batch)
   destructive: boolean;                                                  // Remove, restore, profile remove, deploy remove
 };
 export const ACTIONS: Record<ActionId, ActionSpec>;
@@ -219,8 +220,7 @@ this a saved profile, a connector, a category) is the CLI's: its dry run
 refuses it, and an action runs only after its dry run succeeded (B03a2).
 
 Until W1a deletes the old shell, `ACTIONS` also holds the old panel's
-per-switch ids, each with its preview: `stack-set`, `stack-pick`,
-`connector-on`, `connector-off`, `skill-disable`, `skill-enable` and
+per-switch ids, each with its preview: `stack-set`, `connector-on`, `connector-off`, `skill-disable`, `skill-enable` and
 `plugin-set`. W1a removes them with the pages that send them (D28, B03a4).
 
 `03a` creates `ACTIONS` for the actions that exist then; 03b adds
@@ -277,6 +277,22 @@ export function intend(cfg: StackConfig, read: StackRead, intents: Intent[]):
 - Remove is not an intent (D6).
 - The desired state is saved before the plan runs, so an interrupted batch
   is finished by `stack apply` (closed-spec invariant).
+- `Intent` and `Changes` are wire types, so they live in `src/contract.ts`
+  (B01b); `src/changes.ts` owns the shape check (`changesOf`, shared by
+  the CLI and the server), `intend`, the intents a single-switch command
+  sends (`intentsFor`) and the labels (`labelsOf`) (B04a).
+- A `disk` intent with `on: false` records the skill in config `disabled`
+  and the plan disables it. With `on: true` it drops the key from
+  `disabled` and, when the skill is in the disabled store, lists it in
+  `releasing`, so the plan enables it and a run cut short is finished by
+  `stack apply`. A skill hashstack installed that no category or connected
+  app chooses is refused: apply would disable it again (B04b).
+- A refused batch exits 1 with one line per reason on stderr, under
+  `--dry-run --json` too; nothing is printed on stdout and nothing is
+  written.
+- Until 03a's `Steps` lands, today's `Preview` carries `kept` and
+  `intents`, both present on every preview made from intents (single
+  switches included) and absent from `stack apply`'s.
 
 ## Health: `src/health.ts`
 

@@ -1,0 +1,24 @@
+{
+  "action": "changes-apply",
+  "title": "Apply these changes?",
+  "steps": [
+    {
+      "kind": "manual",
+      "text": "Set up by hand: themespace: Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Academic / thesis: Off"
+    },
+    {
+      "label": "Turn on themespace"
+    }
+  ],
+  "nothingToDo": false
+}

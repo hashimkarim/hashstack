@@ -1,0 +1,16 @@
+{
+  "action": "deploy-remove",
+  "title": "Remove this deploy target?",
+  "steps": [
+    {
+      "kind": "remove",
+      "text": "Remove the deploy target web",
+      "destructive": true
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

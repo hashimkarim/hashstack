@@ -329,8 +329,9 @@ test("disable, enable, remove and restore from the command line, each asking fir
   const p = cli(home, ["disable", "agents:alpha-one", "--yes"]);
   assert.equal(p.status, 0, p.stderr);
   const id = idOf(key("alpha-one"));
-  assert.match(p.stdout, new RegExp(`disabled ~/.agents/skills/alpha-one as ${id}`));
-  assert.match(cli(home, ["disable", "agents:alpha-one", "--yes"]).stdout, /already disabled/);
+  assert.match(p.stdout, /1\. Disable ~\/.agents\/skills\/alpha-one\n[^]*\nDisable agents:alpha-one\napplied {2}1 step/);
+  assert.deepEqual(readDisabledStore(home).disabled.map((m) => m.disabledId), [id]);
+  assert.match(cli(home, ["disable", "agents:alpha-one", "--yes"]).stdout, /nothing to do/);
   assert.match(cli(home, ["disable"]).stdout, new RegExp(`${id}  ~/.agents/skills/alpha-one`));
 
   assert.equal(cli(home, ["enable", id, "--yes"]).status, 0);
@@ -423,7 +424,7 @@ test("disable and delete take a skill folder only: a folder without SKILL.md, or
   assert.deepEqual(readDisabledStore(home).disabled, []);
   const r = cli(home, ["disable", "claude:synced", "--yes"]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stderr, /isn't a skill folder/);
+  assert.match(r.stderr, /no skill with id/);
   assert.ok(exists(join(home, ".claude", "skills", "synced")));
 });
 

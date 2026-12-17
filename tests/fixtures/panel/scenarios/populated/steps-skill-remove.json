@@ -1,0 +1,16 @@
+{
+  "action": "skill-remove",
+  "title": "Remove this skill?",
+  "steps": [
+    {
+      "kind": "remove",
+      "text": "Remove ~/.claude/skills/sql-review, keeping a backup",
+      "destructive": true
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

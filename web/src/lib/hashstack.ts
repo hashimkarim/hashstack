@@ -2,7 +2,7 @@
 // read it. The shapes it serves are the CLI's own (src/contract.ts).
 // The panel never changes anything by itself; it asks the server to run CLI commands.
 
-import type { Compared, Preview, SourceListing } from "../../../src/contract.ts"
+import type { Compared, SourceListing, Steps } from "../../../src/contract.ts"
 
 /** Gemini's rules are read by Antigravity too; its logo is Antigravity's. */
 export const logoId = (agent: string) => (agent === "gemini" ? "agy" : agent)
@@ -48,10 +48,10 @@ export async function streamAction(body: Record<string, unknown>, on: (e: Stream
   return exit
 }
 
-/** The steps an action would take, from the CLI's own dry run; nothing is saved or changed. */
-export async function previewAction(body: Record<string, unknown>): Promise<Preview> {
+/** The steps an action would take, from the CLI's own dry run; nothing is saved or changed. The server runs an action only after this. */
+export async function previewAction(body: Record<string, unknown>): Promise<Steps> {
   const res = await api("/api/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-  return (await res.json()) as Preview
+  return (await res.json()) as Steps
 }
 
 /** A source's whole listing at its pin (`sources <id> --all --json`). */

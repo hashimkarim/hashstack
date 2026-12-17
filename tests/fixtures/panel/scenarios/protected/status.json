@@ -1058,19 +1058,14 @@
     ],
     "conflicts": [],
     "plan": {
-      "ops": [],
-      "lines": [],
+      "action": "stack-apply",
+      "title": "Make the disk match your choices?",
       "steps": [],
-      "order": [
-        "enable",
-        "disable",
-        "swap",
-        "install",
-        "plugin",
-        "manual"
-      ],
       "warnings": [],
-      "notices": []
+      "notices": [],
+      "excluded": [],
+      "kept": [],
+      "nothingToDo": true
     },
     "notices": []
   },

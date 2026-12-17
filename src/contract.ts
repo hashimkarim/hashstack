@@ -22,6 +22,23 @@ export type Mode = "off" | "ownMix" | { preset: string };
 /** `label` is the kind's, from src/words.ts. */
 export type Warning = { kind: "conflict" | "plugin" | "samePlace"; label: string; refs: SkillRef[]; why: string; plugin?: string };
 
+// ---------------------------------------------------------------- changes (stack apply --changes)
+
+/** One unsaved change the panel or gpui sends; src/changes.ts `intend` gives it meaning. */
+export type Intent =
+  | { kind: "choose"; category: string; to: "off" | "ownMix" | { preset: string } }
+  | { kind: "skill"; category: string; ref: SkillRef; on: boolean }
+  /** Enable all / Disable all: the CLI expands the source, so no ref list crosses the server. */
+  | { kind: "source"; category: string; source: string; on: boolean }
+  | { kind: "connector"; id: string; on: boolean }
+  | { kind: "plugin"; id: string; on: boolean }
+  /** A hand disable by row id; `on: true` releases it. */
+  | { kind: "disk"; id: string; on: boolean };
+/** What `stack apply --changes <file|->` reads: at most 500 intents. */
+export type Changes = { version: 1; intents: Intent[] };
+/** A same-folder pair an Enable resolved: `kept` is on, `dropped` was switched off. */
+export type Kept = { kept: SkillRef; dropped: SkillRef; why: string };
+
 // ---------------------------------------------------------------- skills on disk
 
 /** A skills folder an agent reads (src/readers.ts `ROOTS` maps each to its path). */
@@ -95,12 +112,13 @@ export type Op =
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
   | { op: "plugin"; id: string; enabled: boolean }
   | { op: "manual"; source: string; note: string };
-/** Every action the panel and gpui may ask the server to run (src/actions.ts). The last seven are the old panel's per-switch actions, removed with it in W1a. */
+/** Every action the panel and gpui may ask the server to run (src/actions.ts). The last six are the old panel's per-switch actions, removed with it in W1a. */
 export type ActionId =
   | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "stack-manage" | "plugin-update"
   | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
-  | "stack-set" | "stack-pick" | "connector-on" | "connector-off" | "skill-disable" | "skill-enable" | "plugin-set";
+  | "changes-apply"
+  | "stack-set" | "connector-on" | "connector-off" | "skill-disable" | "skill-enable" | "plugin-set";
 export type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 /** One step, its whole line in `text`, verb included ("Disable agents:frontend-design"). */
 export type Step = { kind: StepKind; text: string; destructive: boolean };
@@ -116,7 +134,9 @@ export type Steps = {
   warnings: string[];
   notices: string[];
   excluded: string[];
-  kept: { kept: SkillRef; dropped: SkillRef; why: string }[];
+  kept: Kept[];
+  /** On a preview made from intents (changes-apply): one plain label per intent, in the order sent. */
+  intents?: { label: string }[];
   nothingToDo: boolean;
 };
 

@@ -1,0 +1,16 @@
+{
+  "action": "profile-save",
+  "title": "Save this profile?",
+  "steps": [
+    {
+      "kind": "write",
+      "text": "Save your rule files and stack as the profile work, and make it active",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

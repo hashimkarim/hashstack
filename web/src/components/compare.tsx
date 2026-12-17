@@ -9,9 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { CreditLink } from "@/components/panels"
-import { PlanBody } from "@/components/stack"
-import { compare, plural, previewAction, short } from "@/lib/hashstack"
-import type { Category, Compared, Preview } from "../../../src/contract.ts"
+import { compare, plural, short } from "@/lib/hashstack"
+import type { Category, Compared } from "../../../src/contract.ts"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -138,7 +137,7 @@ function ListedNote({ l }: { l: Compared["listed"][number] }) {
 }
 
 function TryDialog({ c, p, projects, onClose, onDone }: { c: Category; p: Column; projects: string[]; onClose: () => void; onDone: () => void }) {
-  const { confirm, run, running } = usePanel()
+  const { act, running } = usePanel()
   const [project, setProject] = useState(projects.at(-1) ?? "")
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
@@ -147,28 +146,17 @@ function TryDialog({ c, p, projects, onClose, onDone }: { c: Category; p: Column
   async function preview() {
     setError(null)
     const body = { action: "try", category: c.id, preset: p.id, project: project.trim() }
-    let plan: Preview
-    try {
-      plan = await previewAction(body)
-    } catch (err) {
-      return setError((err as Error).message)
-    }
     const folder = project.trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop()
     setAsking(true) // one dialog at a time: this one steps back while the confirm asks
-    const ok = await confirm({
+    const exit = await act(body, {
       title: `Try ${p.title} in the folder “${folder}”?`,
-      body: (
-        <>
-          <p>Only this folder changes; your global setup is untouched.</p>
-          <PlanBody p={plan} empty="Nothing to install there." />
-        </>
-      ),
+      body: "Only this folder changes; your global setup is untouched.",
+      empty: "Nothing to install there.",
       ok: "Install",
+      failed: setError,
     })
-    setAsking(false)
-    if (ok == null) return
-    onDone()
-    await run("try", null, body)
+    if (exit == null) setAsking(false)
+    else onDone()
   }
 
   return (

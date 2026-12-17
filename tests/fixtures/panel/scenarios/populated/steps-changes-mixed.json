@@ -1,0 +1,48 @@
+{
+  "action": "changes-apply",
+  "title": "Apply these changes?",
+  "steps": [
+    {
+      "kind": "disable",
+      "text": "Disable agents:unslop",
+      "destructive": false
+    },
+    {
+      "kind": "disable",
+      "text": "Disable claude:sql-review",
+      "destructive": false
+    },
+    {
+      "kind": "plugin",
+      "text": "Disable the Claude plugin fixture-plugin@fixture-mkt",
+      "destructive": false
+    },
+    {
+      "kind": "manual",
+      "text": "Set up by hand: themespace: Design or remix a theme at https://themespace.app, export the design-system package, and put its DESIGN.md and tokens in your project; agents read DESIGN.md like any project rule file. (https://themespace.app)",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "intents": [
+    {
+      "label": "Design: Your own mix"
+    },
+    {
+      "label": "Disable unslop:unslop in Design"
+    },
+    {
+      "label": "Turn on themespace"
+    },
+    {
+      "label": "Disable the Claude plugin fixture-plugin@fixture-mkt"
+    },
+    {
+      "label": "Disable ~/.claude/skills/sql-review"
+    }
+  ],
+  "nothingToDo": false
+}

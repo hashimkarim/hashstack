@@ -1,0 +1,31 @@
+{
+  "action": "rules-profiles",
+  "title": "Make profiles from your rules?",
+  "steps": [
+    {
+      "kind": "backup",
+      "text": "Back up 2 rule and settings files to ~/.config/hashstack/backups",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "Save your rule files and stack as the profile work",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "Create the profile hashstack and switch to it",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "Set up hashstack's rules in ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

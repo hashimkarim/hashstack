@@ -1,37 +1,18 @@
 {
-  "ops": [
-    {
-      "op": "install",
-      "repo": "D4Vinci/Scrapling",
-      "ref": "47eb841fe5c8873d629f9dc5b5a09dddedc0f259",
-      "names": [
-        "scrapling-official"
-      ],
-      "refs": [
-        "scrapling:scrapling-official"
-      ],
-      "scope": {
-        "project": "~/work/demo"
-      }
-    }
-  ],
-  "lines": [
-    "install  scrapling-official from D4Vinci/Scrapling@47eb841fe5c8 into ~/work/demo"
-  ],
+  "action": "try",
+  "title": "Try in one project?",
   "steps": [
     {
-      "op": "install",
-      "text": "scrapling-official from D4Vinci/Scrapling@47eb841fe5c8 into ~/work/demo"
+      "kind": "install",
+      "text": "Install scrapling-official from D4Vinci/Scrapling@47eb841fe5c8 into ~/work/demo",
+      "destructive": false
     }
   ],
-  "order": [
-    "enable",
-    "disable",
-    "swap",
-    "install",
-    "plugin",
-    "manual"
-  ],
   "warnings": [],
-  "notices": []
+  "notices": [
+    "installs into ~/work/demo only; your global setup is untouched"
+  ],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
 }

@@ -1,7 +1,8 @@
 // Test isolation. Every test that runs the CLI, the skills CLI or an agent
 // does it under a temp HOME through isolatedEnv(), so nothing can reach the
 // real profile, and through fakeBin() when it needs npx or claude.
-import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,4 +84,17 @@ export function fakeRunner(home: string, log = join(home, "fake.log")): Runner {
   const { dir } = fakeBin(["npx"]);
   const npx = join(dir, process.platform === "win32" ? "npx.cmd" : "npx");
   return (cmd, args, opts = {}) => spawnRunner(cmd === "npx" ? npx : cmd, args, { ...opts, env: { ...isolatedEnv(home), HASHSTACK_FAKE_LOG: log } });
+}
+
+/** Every path, link target and file under a folder, hashed: "writes nothing" means this stays equal. */
+export function snapshot(dir: string): string {
+  const h = createHash("sha256");
+  const walk = (p: string, rel: string) => {
+    const st = lstatSync(p);
+    if (st.isSymbolicLink()) h.update(`L ${rel} ${readlinkSync(p)}\0`);
+    else if (st.isDirectory()) for (const n of readdirSync(p).sort()) walk(join(p, n), `${rel}/${n}`);
+    else h.update(`F ${rel}\0`).update(readFileSync(p));
+  };
+  walk(dir, "");
+  return h.digest("hex");
 }

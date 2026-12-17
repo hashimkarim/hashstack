@@ -137,10 +137,13 @@ test("actions accept only known actions and manifest names", async () => {
     { action: "profile-new", name: "Bad Name" },
     { action: "profile-save", name: "a;rm -rf ~" },
     { action: "stack-set", category: "design", preset: "--yes" },
-    { action: "stack-pick", category: "design", add: ["--dry-run"] },
-    { action: "stack-pick", category: "design", add: "anthropic-skills:frontend-design" },
-    { action: "stack-pick", category: "design", add: [], drop: [] },
-    { action: "stack-pick", category: "design", add: Array(65).fill("anthropic-skills:frontend-design") },
+    { action: "stack-pick", category: "design", add: ["anthropic-skills:frontend-design"] }, // replaced by changes-apply
+    { action: "changes-apply" },
+    { action: "changes-apply", intents: "design" },
+    { action: "changes-apply", intents: [{ kind: "remove", id: "x" }] }, // Remove is not an intent
+    { action: "changes-apply", intents: [{ kind: "skill", category: "design", ref: "anthropic-skills:frontend-design" }] },
+    { action: "changes-apply", intents: [{ kind: "skill", category: "design", ref: "anthropic-skills:frontend-design", on: true, extra: 1 }] },
+    { action: "changes-apply", intents: Array(501).fill({ kind: "connector", id: "themespace", on: true }) },
   ];
   for (const body of malformed) {
     assert.equal((await call("/api/preview", { method: "POST", body })).status, 400, JSON.stringify(body));
@@ -154,7 +157,7 @@ test("actions accept only known actions and manifest names", async () => {
     { action: "stack-set", category: "release", preset: "off" }, // coming soon
     { action: "stack-set", category: "design", preset: "nope" },
     { action: "stack-set", category: "constructor", preset: "off" },
-    { action: "stack-pick", category: "design", add: ["nope:x"] },
+    { action: "changes-apply", intents: [{ kind: "skill", category: "design", ref: "nope:x", on: true }] },
     { action: "deploy-remove", name: "constructor" }, // inherited keys are not targets
     { action: "profile-remove", name: "constructor" },
   ];
@@ -190,16 +193,33 @@ test("turning a connector on and off runs the CLI and streams its result", async
   assert.ok(!config().connected.includes("themespace"));
 });
 
-test("a stack change is previewed by the CLI without saving, then runs as one command", async () => {
-  const preview = await call("/api/preview", { method: "POST", body: { action: "stack-pick", category: "design", add: ["anthropic-skills:frontend-design", "unslop:unslop"], drop: ["open-design:design-brief"] } });
+test("changes-apply previews then runs one command", async () => {
+  const skill = (ref: string, on: boolean) => ({ kind: "skill", category: "design", ref, on });
+  const body = { action: "changes-apply", intents: [skill("open-design:design-brief", false), skill("anthropic-skills:frontend-design", true), skill("unslop:unslop", true)] };
+  const preview = await call("/api/preview", { method: "POST", body });
   assert.equal(preview.status, 200, preview.body);
   const p = JSON.parse(preview.body);
-  assert.equal(p.action, "stack-pick");
+  assert.equal(p.action, "changes-apply");
   assert.deepEqual(p.steps.map((x: { kind: string }) => x.kind), ["install", "install"]);
   assert.match(p.steps[0].text, /^Install frontend-design from anthropics\/skills@/);
   assert.equal(p.lines, undefined);
   assert.equal(p.order, undefined);
+  assert.deepEqual(p.intents.map((i: { label: string }) => i.label), ["Disable open-design:design-brief in Design", "Enable anthropic-skills:frontend-design in Design", "Enable unslop:unslop in Design"]);
   assert.deepEqual(config().categories, {}, "a preview saves nothing");
+  const refused = await call("/api/preview", { method: "POST", body: { action: "changes-apply", intents: [{ kind: "choose", category: "nope", to: "off" }] } });
+  assert.equal(refused.status, 400, "meaning is the CLI's: the shape passed, intend refused");
+  assert.match(refused.body, /unknown category: nope/);
+
+  // Off has nothing to install, so this never reaches npx.
+  const off = await act({ action: "changes-apply", intents: [{ kind: "choose", category: "hardware", to: "off" }, { kind: "connector", id: "themespace", on: true }] });
+  const run = off.body.trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(run[0].command, "hashstack stack apply --changes - --yes");
+  assert.equal(run.at(-1).exit, 0, off.body);
+  assert.equal(config().categories.hardware, "off");
+  assert.ok(config().connected.includes("themespace"));
+});
+
+test("stack set and stack apply run as one command each", async () => {
   assert.equal((await call("/api/preview", { method: "POST", body: { action: "stack-set", category: "nope", preset: "off" } })).status, 400);
 
   // Off has nothing to install, so this never reaches npx.

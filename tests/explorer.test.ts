@@ -269,7 +269,7 @@ test("disabling a category's pick unticks it there (your own mix); enabling tick
   }
 
   const out = ok(cli(h, ["disable", id, "--yes"]));
-  assert.match(out, /disabling it takes it out there, so .* becomes your own mix/);
+  assert.match(out, /1\. Disable anthropic-skills:frontend-design in Design\n/);
   assert.deepEqual(load(h).categories.design, { ownMix: ["unslop:unslop"] });
   assert.deepEqual(load(h).disabled, [], "a pick dropped is disabled by the plan, not listed as an explicit disable");
   assert.equal(cliRow(h, "frontend-design").state, "disabled");

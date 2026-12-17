@@ -99,7 +99,15 @@ try {
   await waitFor(`//div[@id="setup-actions"]//button[.="Finish"]`, "the ready step");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-setup-ready.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
   await click(primary); // Finish
-  await waitFor(`//body[not(.//section[@id="setup"])]`, "the panel after setup");
+  await waitFor(`//ol[@id="steps"]/li[@data-kind="write"]`, "setup done's one step in the confirm dialog");
+  await click(`//button[@id="confirm-ok"]`);
+  await waitFor(`//body[not(.//section[@id="setup"]) and not(.//*[@id="confirm"])]`, "the panel after setup");
+  for (let i = 0; (await text(`//*[@id="activity-title"]`)) !== "Finished"; i++) {
+    if (i > 100) throw new Error(`setup done never finished: ${await text(`//*[@id="activity-title"]`)}`);
+    await sleep(200);
+  }
+  assert.equal(await text(`//*[@id="activity-command"]`), "hashstack init --done");
+  await click(`//button[@id="activity-close"]`);
 
   assert.ok(!existsSync(LOG), "setup without picks ran the skills CLI");
 
@@ -107,7 +115,7 @@ try {
   await click(`//button[@id="tab-stack"]`);
   await click(`//select[@id="preset-academic"]/option[@value="thesis-skills"]`);
   await click(`//button[@id="apply-academic"]`);
-  await waitFor(`//*[@id="plan-install"]`, "the plan in the confirm dialog");
+  await waitFor(`//ol[@id="steps"]/li[@data-kind="install"]`, "the steps in the confirm dialog");
   await click(`//button[@id="confirm-ok"]`);
   // The dialog fades out before it unmounts; a fast action can finish inside that fade.
   await waitFor(`//body[not(.//*[@id="confirm"])]`, "the confirm dialog to close");

@@ -1,92 +1,53 @@
 {
-  "ops": [
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "frontend-design"
-      }
-    },
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "unslop"
-      }
-    },
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "write-spec"
-      }
-    },
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "review"
-      }
-    },
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "adb-coordination"
-      }
-    },
-    {
-      "op": "disable",
-      "key": {
-        "root": "agents",
-        "name": "android-agent-lab-projects"
-      }
-    }
-  ],
-  "lines": [
-    "disable  agents:frontend-design",
-    "disable  agents:unslop",
-    "disable  agents:write-spec",
-    "disable  agents:review",
-    "disable  agents:adb-coordination",
-    "disable  agents:android-agent-lab-projects"
-  ],
+  "action": "profile-use",
+  "title": "Switch profiles?",
   "steps": [
     {
-      "op": "disable",
-      "text": "agents:frontend-design"
+      "kind": "write",
+      "text": "Switch the rule files to the profile minimal",
+      "destructive": false
     },
     {
-      "op": "disable",
-      "text": "agents:unslop"
+      "kind": "enable",
+      "text": "Enable ~/.agents/skills/release-notes",
+      "destructive": false
     },
     {
-      "op": "disable",
-      "text": "agents:write-spec"
+      "kind": "disable",
+      "text": "Disable agents:frontend-design",
+      "destructive": false
     },
     {
-      "op": "disable",
-      "text": "agents:review"
+      "kind": "disable",
+      "text": "Disable agents:unslop",
+      "destructive": false
     },
     {
-      "op": "disable",
-      "text": "agents:adb-coordination"
+      "kind": "disable",
+      "text": "Disable agents:write-spec",
+      "destructive": false
     },
     {
-      "op": "disable",
-      "text": "agents:android-agent-lab-projects"
+      "kind": "disable",
+      "text": "Disable agents:review",
+      "destructive": false
+    },
+    {
+      "kind": "disable",
+      "text": "Disable agents:adb-coordination",
+      "destructive": false
+    },
+    {
+      "kind": "disable",
+      "text": "Disable agents:android-agent-lab-projects",
+      "destructive": false
     }
-  ],
-  "order": [
-    "enable",
-    "disable",
-    "swap",
-    "install",
-    "plugin",
-    "manual"
   ],
   "warnings": [],
   "notices": [
     "not in this profile, so left as they are: fixture-plugin@fixture-mkt, inline-plugin@fixture-mkt"
-  ]
+  ],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
 }

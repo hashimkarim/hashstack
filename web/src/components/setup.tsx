@@ -139,7 +139,7 @@ function CheckLine({ state, children }: { state: boolean | null; children: React
 }
 
 export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
-  const { run, confirm } = usePanel()
+  const { act } = usePanel()
   const [step, setStep] = useState(0)
   const [agents, setAgents] = useState<Agents>(null)
   const [rulesMode, setRulesMode] = useState<"merge" | "profiles">("merge")
@@ -165,7 +165,7 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
 
   async function install(a: CatalogAgent) {
     const host = new URL(a.install!.match(/https:\/\/\S+/)![0]).host
-    const ok = await confirm({
+    const exit = await act({ action: "agent-install", name: a.id }, {
       title: `Install ${a.label}?`,
       body: (
         <>
@@ -179,9 +179,7 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
       ),
       ok: "Install",
     })
-    if (ok == null) return
-    await run("agent-install", a.id)
-    await loadAgents()
+    if (exit != null) await loadAgents()
   }
 
   const ghost = (label: ReactNode, onClick: () => void) => (
@@ -260,8 +258,8 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
     const choose = own.length > 0 && !profiles.active
     const setUp =
       choose && rulesMode === "profiles"
-        ? primary("Back up and make profiles", () => run("rules-profiles"))
-        : primary(choose ? "Back up and merge" : "Back up and set up", () => run("rules-setup"))
+        ? primary("Back up and make profiles", () => act({ action: "rules-profiles" }, { ok: "Make profiles" }))
+        : primary(choose ? "Back up and merge" : "Back up and set up", () => act({ action: "rules-setup" }, { ok: choose ? "Merge" : "Set up" }))
     return {
       title: "Set up hashstack's rules",
       intro: "hashstack's rules load into every session. Agents you haven't installed yet get their file now, so they start with the rules.",
@@ -385,7 +383,9 @@ export function Setup({ s, onClose }: { s: State; onClose: () => void }) {
         <>
           {ghost("Skip", () => go(3))}
           {primary(`Turn on ${todo.length} ${todo.length === 1 ? "category" : "categories"}`, async () => {
-            for (const { c, preset } of todo) if ((await run("stack-set", null, { category: c.id, preset: preset.id })) === 0) toggle(c.id, false)
+            const bodies = todo.map(({ c, preset }) => ({ action: "stack-set", category: c.id, preset: preset.id }))
+            const title = `Turn on ${todo.length === 1 ? todo[0].c.title : `${todo.length} categories`}?`
+            if ((await act(bodies, { title, empty: "Nothing to install or disable; only your choices are saved.", ok: "Turn on" })) === 0) for (const { c } of todo) toggle(c.id, false)
           })}
         </>
       ) : (

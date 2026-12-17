@@ -1,0 +1,32 @@
+{
+  "action": "changes-apply",
+  "title": "Apply these changes?",
+  "steps": [
+    {
+      "kind": "disable",
+      "text": "Disable agents:frontend-design",
+      "destructive": false
+    },
+    {
+      "kind": "install",
+      "text": "Install design-brief, reference-design-contract, pptx-html-fidelity-audit, 8-bit-orbit-video-template, ad-creative, after-hours-editorial-template, agent-browser, ai-music-album, algorithmic-art, animate, apple-hig, article-magazine, artifacts-builder, brainstorming, brand-extract, brand-guidelines, brandkit, industrial-brutalist-ui, canvas-design, card-twitter, card-xiaohongshu, chat-motion-overlay, color-expert, competitive-ads-extractor, copywriting, creative-director, d3-visualization, data-report, deck-guizang-editorial, deck-open-slide-canvas, deck-swiss-international, design-consultation, design-md, design-review, digits-fintech-swiss-template, doc, doc-kami-parchment, docx, domain-name-brainstormer, ecommerce-image-workflow, editorial-burgundy-principles-template, emil-design-eng, emilkowalski-motion, enhance-prompt, export-download-debugging, fal-3d, fal-generate, fal-image-edit, fal-kling-o3, fal-lip-sync, fal-realtime, fal-restore, fal-train, fal-tryon, fal-upscale, fal-video-edit, fal-vision, faq-page, field-notes-editorial-template, figma-code-connect-components, figma-create-design-system-rules, figma-create-new-file, figma-generate-design, figma-generate-library, figma-implement-design, figma-use, flutter-animating-apps, frame-data-chart-nyt, frame-flowchart-sticky, frame-glitch-title, frame-light-leak-cinema, frame-liquid-bg-hero, frame-logo-outro, frame-macos-notification, frontend-design, frontend-dev, frontend-skill, frontend-slides, full-page-screenshot, gif-sticker-maker, gpt-taste, gsap-core, gsap-frameworks, gsap-performance, gsap-plugins, gsap-react, gsap-scrolltrigger, gsap-timeline, gsap-utils, hand-drawn-diagrams, hatch-pet, html-ppt-retro-quarterly-review, huashu-art-motion, image-enhancer, image-to-code, imagegen, imagegen-frontend-mobile, imagegen-frontend-web, imagen, impeccable-design-polish, library-curator, login-flow, marketing-psychology, minimalist-ui, minimax-docx, minimax-pdf, mockup-device-3d, motion-design, motion-lab, nanobanana-ppt, od-next-media-inputs, oil-motion, full-output-enforcement, paywall-upgrade-cro, pdf, pixelbin-media, plan-design-review, platform-design, poster-hero, ppt-keynote, pptx, pptx-generator, pr-feedback-quality-gate, redesign-existing-projects, release-notes-one-pager, remotion, replicate, research-decision-room, resume-modern, review-animations, screenshot, screenshots-marketing, shadcn-ui, shader-dev, slack-gif-creator, slides, social-reddit-card, social-spotify-card, social-x-post-card, high-end-visual-design, sora, speech, stitch-loop, stitch-design-taste, swiftui-design, swiss-creative-mode-template, swiss-user-research-video-template, design-taste-frontend, design-taste-frontend-v1, theme-factory, threejs, ui-animation, ui-skills, ui-ux-pro-max, venice-audio-music, venice-audio-speech, venice-image-edit, venice-image-generate, venice-video, vfx-text-cursor, video-downloader, video-hyperframes, web-artifacts-builder, web-clone, web-design-guidelines, weread-year-in-review-video-template, wpds, writing-guidelines, youtube-clipper, od-contribute from nexu-io/open-design@b7b1fc18b5e1",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [
+    {
+      "kept": "open-design:frontend-design",
+      "dropped": "anthropic-skills:frontend-design",
+      "why": "Both install into the folder frontend-design; only one can be installed."
+    }
+  ],
+  "intents": [
+    {
+      "label": "Enable all from open-design in Design"
+    }
+  ],
+  "nothingToDo": false
+}

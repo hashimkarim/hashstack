@@ -5,7 +5,7 @@
  * files, backups, profiles, deploy targets, config) has its builder here.
  * Shapes: specs/panel/data.md, "Steps".
  */
-import type { ActionId, Op, Step, StepKind, Steps, Warning } from "./contract.ts";
+import type { ActionId, Kept, Op, Step, StepKind, Steps, Warning } from "./contract.ts";
 import { keyLabel } from "./plan.ts";
 import { WORDS } from "./words.ts";
 
@@ -25,9 +25,15 @@ export function stepText(op: Op, origin: (disabledId: string) => string | undefi
   }
 }
 
-/** One `Steps` for an action: its title from words.ts, the steps in run order. */
-export function stepsOf(action: ActionId, list: Step[], more: { warnings?: string[]; notices?: string[] } = {}): Steps {
-  return { action, title: TITLES[action], steps: list, warnings: more.warnings ?? [], notices: more.notices ?? [], excluded: [], kept: [], nothingToDo: list.length === 0 };
+type More = { warnings?: string[]; notices?: string[]; kept?: Kept[]; intents?: { label: string }[] };
+
+/** One `Steps` for an action: its title from words.ts, the steps in run order. `intents` only on a batch of changes. */
+export function stepsOf(action: ActionId, list: Step[], more: More = {}): Steps {
+  return {
+    action, title: TITLES[action], steps: list, warnings: more.warnings ?? [], notices: more.notices ?? [], excluded: [], kept: more.kept ?? [],
+    ...(more.intents ? { intents: more.intents } : {}),
+    nothingToDo: list.length === 0,
+  };
 }
 
 /** A plan as `Steps`: each op's line, the selection's conflicts first among the warnings. `before` are steps that run ahead of the plan (a profile switch's rule files). */
@@ -35,10 +41,12 @@ export function toSteps(
   action: ActionId,
   p: { ops: Op[]; origin?: (disabledId: string) => string | undefined; warnings: string[]; notices: string[]; resolved?: { warnings: Warning[] } },
   before: Step[] = [],
+  more: Pick<More, "kept" | "intents"> = {},
 ): Steps {
   return stepsOf(action, [...before, ...p.ops.map((op) => step(op.op, stepText(op, p.origin)))], {
     warnings: [...(p.resolved?.warnings ?? []).map((w) => `${w.refs.join(" + ")}: ${w.why}`), ...p.warnings],
     notices: p.notices,
+    ...more,
   });
 }
 
