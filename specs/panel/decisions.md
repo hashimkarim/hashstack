@@ -884,3 +884,44 @@ generated fixtures.
 - **Alternative:** release without persisting (an interrupted enable
   would then be lost).
 - **Slice:** 04. **Verdict:** taken.
+
+### B05a2-a. The palette tried first is shadcn Command (cmdk); no fallback run
+- **Decision:** the spike tried shadcn's Command (cmdk 1.1.1) inside its
+  `CommandDialog`. It passed in both engines (R8), so the fallback
+  (shadcn Dialog plus a plain listbox) was not built.
+- **Why:** it is the spec's named first choice, it reuses our `dialog.tsx`
+  (so the same `react-remove-scroll` alias covers it), and it brings
+  filtering and arrow-key selection for free.
+- **Alternative:** the fallback listbox, which W5 would have to give
+  filtering and keyboard selection by hand.
+- **Slice:** 05a2. **Verdict:** taken.
+
+### B05a2-b. WebKitGTK measured through MiniBrowser under broadway; the Tauri shell not
+- **Decision:** the WebKitGTK half of the check ran in
+  `webkit2gtk-4.1` 2.54.3 MiniBrowser, driven by `WebKitWebDriver` under
+  GTK's headless broadway backend, with clicks by `el.click()` and
+  violations read from a `securitypolicyviolation` listener. Shots come
+  from Chromium only. The Tauri window itself stays unmeasured.
+- **Why:** no Xvfb here, and a window on the live desktop session would
+  interrupt the user. Broadway runs the same engine Tauri links on Linux,
+  but reports `devicePixelRatio` -1/96, so its layout and screenshots
+  can't be trusted. CSP enforcement and keyboard focus don't depend on
+  layout, and an injected `<style>` showed the listener hears violations
+  there.
+- **Alternative:** declare WebKitGTK wholly unmeasured; or run the Tauri
+  e2e under Xvfb in CI (still worth doing when W1a rewrites it).
+- **Slice:** 05a2. **Verdict:** taken.
+
+### B05a2-c. The fixture stays off the branch; the checks carry two positive controls
+- **Decision:** the fixture page, the cmdk dependency and the shadcn
+  `command.tsx` / `input-group.tsx` / `textarea.tsx` were not committed;
+  only research.md (R8), this entry and the shots land. Each run also
+  injected a `<style>` element and, separately, built without the
+  `react-remove-scroll` alias, and both had to report violations.
+- **Why:** the slice says nothing merges but the findings and shots; W5
+  adds the palette with `npx shadcn add command` when it builds the real
+  thing. A "no violation" result only counts if the same harness reports
+  one when it should.
+- **Alternative:** keep the fixture as a dev page in `web/` (a second
+  entry the server would have to serve or ignore).
+- **Slice:** 05a2. **Verdict:** taken.
