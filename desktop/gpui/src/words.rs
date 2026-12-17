@@ -106,6 +106,7 @@ pub fn action(key: &str) -> Option<&'static str> {
         "rules-setup" => Some("Set up rules for every agent?"),
         "rules-profiles" => Some("Make profiles from your rules?"),
         "backup" => Some("Back up your rule and settings files?"),
+        "backup-restore" => Some("Put back this backup?"),
         "profile-use" => Some("Switch profiles?"),
         "profile-save" => Some("Save this profile?"),
         "profile-new" => Some("Create this profile?"),

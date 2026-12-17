@@ -25,12 +25,12 @@ export function stepText(op: Op, origin: (disabledId: string) => string | undefi
   }
 }
 
-type More = { warnings?: string[]; notices?: string[]; kept?: Kept[]; intents?: { label: string }[] };
+type More = { warnings?: string[]; notices?: string[]; excluded?: string[]; kept?: Kept[]; intents?: { label: string }[] };
 
 /** One `Steps` for an action: its title from words.ts, the steps in run order. `intents` only on a batch of changes. */
 export function stepsOf(action: ActionId, list: Step[], more: More = {}): Steps {
   return {
-    action, title: TITLES[action], steps: list, warnings: more.warnings ?? [], notices: more.notices ?? [], excluded: [], kept: more.kept ?? [],
+    action, title: TITLES[action], steps: list, warnings: more.warnings ?? [], notices: more.notices ?? [], excluded: more.excluded ?? [], kept: more.kept ?? [],
     ...(more.intents ? { intents: more.intents } : {}),
     nothingToDo: list.length === 0,
   };
@@ -76,6 +76,10 @@ export const say = {
   profileNew: (name: string, empty: boolean) => step("write", `Create the profile ${name}${empty ? ", empty" : " from your rule files and stack"}`),
   profileRemove: (name: string) => step("remove", `Remove the saved profile ${name}`, true),
   profileUse: (name: string) => step("write", `Switch the rule files to the profile ${name}`),
+  backupPut: (path: string) => step("restore", `Put back ${path} from the backup`, true),
+  backupRemove: (path: string) => step("remove", `Remove ${path}: it didn't exist when the backup was made`, true),
+  /** Steps.excluded's line for a path a backup holds but restore leaves alone (profiles.ts NEVER_RESTORED). */
+  neverRestored: (path: string) => `${path} is backed up but never restored: hashstack doesn't write Claude's settings`,
   profileSplit: (mine: string, ours: string) => [
     step("write", `Save your rule files and stack as the profile ${mine}`),
     step("write", `Create the profile ${ours} and switch to it`),

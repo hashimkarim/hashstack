@@ -1165,3 +1165,24 @@ generated fixtures.
 - **Why:** each is the smallest change that gives that action an honest
   preview.
 - **Slice:** 03a. **Verdict:** taken.
+
+### B03b1. The rule-backup restore preview lists the exclusion always, and each path it changes
+- **Decision:** `restore <rule-backup-id> --dry-run --json` prints the
+  fresh backup the restore makes first, one `restore` step per path it
+  puts back ("Put back ~/.claude/CLAUDE.md from the backup") and one
+  `remove` step per rule file it deletes ("Remove … : it didn't exist when
+  the backup was made"), both destructive. `excluded` always holds
+  "~/.claude/settings.json is backed up but never restored: hashstack
+  doesn't write Claude's settings", whether or not this backup has the
+  file. `profiles.ts` `restorePlan` is the one owner of what a restore
+  touches; `restore()` runs it and the preview prints it. The body is
+  `{ backup: <id> }`, as `skill-restore`'s; its title is "Put back this
+  backup?". The human dry run prints `excluded` as `skipped` lines.
+- **Why:** the rule holds for every rule-file backup, so saying it every
+  time is true and tells the person where the file went; one plan for both
+  run and preview keeps them from drifting.
+- **Alternative:** list it only when this backup holds the file, or when
+  the live file exists (one more condition to get wrong, for the same
+  line); one step for the whole restore (hides which rule files it
+  deletes).
+- **Slice:** 03b. **Verdict:** taken.

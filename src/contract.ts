@@ -115,7 +115,7 @@ export type Op =
 /** Every action the panel and gpui may ask the server to run (src/actions.ts). The last six are the old panel's per-switch actions, removed with it in W1a. */
 export type ActionId =
   | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "stack-manage" | "plugin-update"
-  | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
+  | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
   | "changes-apply"
   | "stack-set" | "connector-on" | "connector-off" | "skill-disable" | "skill-enable" | "plugin-set";

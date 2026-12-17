@@ -194,3 +194,50 @@ test("a switch whose release of a hand disable can't run yet finishes it later: 
     assert.match(ok(cli(h, ["stack", "apply", "--yes"])), /nothing to do/, "the release is settled");
   }
 });
+
+// A rule-file backup holds ~/.claude/settings.json, but restore never writes it: hashstack doesn't write Claude's settings (D10).
+const SETTINGS = (h: string) => join(h, ".claude", "settings.json");
+const backupNow = (h: string) => {
+  ok(cli(h, ["backup"]));
+  return ok(cli(h, ["backup", "list"])).trim().split(/\s+/)[0];
+};
+
+test("restore leaves ~/.claude/settings.json byte-identical when the backup has it", () => {
+  const h = home();
+  writeFileSync(SETTINGS(h), '{"then":true}\n');
+  const id = backupNow(h);
+  assert.equal(read(join(h, ".config", "hashstack", "backups", id, "files", ".claude", "settings.json")), '{"then":true}\n', "still backed up");
+  writeFileSync(SETTINGS(h), '{"now":true}\n');
+  writeFileSync(join(h, ".claude", "CLAUDE.md"), "changed\n");
+  ok(cli(h, ["restore", id, "--yes"]));
+  assert.equal(read(join(h, ".claude", "CLAUDE.md")), "work rules\n", "the rule file came back");
+  assert.equal(read(SETTINGS(h)), '{"now":true}\n');
+});
+
+test("restore leaves ~/.claude/settings.json byte-identical when the backup lacks it and the live file exists", () => {
+  const h = home();
+  const id = backupNow(h);
+  mkdirSync(join(h, ".codex"), { recursive: true });
+  writeFileSync(join(h, ".codex", "AGENTS.md"), "new since the backup\n");
+  writeFileSync(SETTINGS(h), '{"now":true}\n');
+  ok(cli(h, ["restore", id, "--yes"]));
+  assert.ok(!existsSync(join(h, ".codex", "AGENTS.md")), "a rule file absent at backup time is removed");
+  assert.equal(read(SETTINGS(h)), '{"now":true}\n');
+});
+
+test("the restore preview lists the exclusion", () => {
+  const h = home();
+  writeFileSync(SETTINGS(h), '{"then":true}\n');
+  const id = backupNow(h);
+  mkdirSync(join(h, ".codex"), { recursive: true });
+  writeFileSync(join(h, ".codex", "AGENTS.md"), "new since the backup\n");
+  const shown = JSON.parse(ok(cli(h, ["restore", id, "--dry-run", "--json"])));
+  assert.equal(shown.action, "backup-restore");
+  assert.deepEqual(shown.excluded, ["~/.claude/settings.json is backed up but never restored: hashstack doesn't write Claude's settings"]);
+  assert.deepEqual(shown.steps.map((s: { kind: string; text: string }) => [s.kind, s.text]), [
+    ["backup", "Back up 3 rule and settings files to ~/.config/hashstack/backups"],
+    ["restore", "Put back ~/.claude/CLAUDE.md from the backup"],
+    ["remove", "Remove ~/.codex/AGENTS.md: it didn't exist when the backup was made"],
+  ]);
+  assert.equal(read(join(h, ".codex", "AGENTS.md")), "new since the backup\n", "a dry run changes nothing");
+});

@@ -25,9 +25,11 @@ const BACKED_UP = [
   ".codex/AGENTS.md", ".codex/config.toml", ".codex/prompts", ".codex/skills",
   ".gemini/GEMINI.md", ".gemini/AGENTS.md", ".gemini/settings.json", ".gemini/commands",
 ];
+/** Backed up, so a person can copy it back by hand, but never put back: hashstack doesn't write Claude's settings (D10). */
+export const NEVER_RESTORED = [".claude/settings.json"];
 
 export const PROFILE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
+export const BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 
 type BackupManifest = { id: string; created: string; present: string[]; absent: string[] };
 const copy = (from: string, to: string) => {
@@ -56,18 +58,27 @@ export function backups(dir: string): BackupManifest[] {
     .map((id) => parseJson(readFileSync(join(dir, id, "manifest.json"), "utf8"), join(dir, id, "manifest.json")));
 }
 
-/** Puts a backup back. Rule files absent at backup time are removed; folders are copied over, never emptied. */
-export function restore(home: string, dir: string, id: string): void {
+/**
+ * What putting a backup back does: the paths it copies back and the rule
+ * files it removes (absent at backup time, files now), relative to HOME.
+ * Folders are copied over, never emptied; NEVER_RESTORED is left alone.
+ */
+export function restorePlan(home: string, dir: string, id: string): { put: string[]; removed: string[] } {
   if (!BACKUP_ID.test(id) || !existsSync(join(dir, id, "manifest.json"))) throw new Error(`no backup ${id}`);
   const m: BackupManifest = parseJson(readFileSync(join(dir, id, "manifest.json"), "utf8"), join(dir, id, "manifest.json"));
-  for (const p of m.present) {
-    if (!BACKED_UP.includes(p)) continue; // only paths this code would have written
-    copy(join(dir, id, "files", p), join(home, p));
-  }
-  for (const p of m.absent) {
-    const live = join(home, p);
-    if (BACKED_UP.includes(p) && existsSync(live) && statSync(live).isFile()) rmSync(live);
-  }
+  // Only paths this code would have written.
+  const restorable = (p: string) => BACKED_UP.includes(p) && !NEVER_RESTORED.includes(p);
+  return {
+    put: m.present.filter(restorable),
+    removed: m.absent.filter((p) => restorable(p) && existsSync(join(home, p)) && statSync(join(home, p)).isFile()),
+  };
+}
+
+/** Puts a backup back, as restorePlan says. */
+export function restore(home: string, dir: string, id: string): void {
+  const { put, removed } = restorePlan(home, dir, id);
+  for (const p of put) copy(join(dir, id, "files", p), join(home, p));
+  for (const p of removed) rmSync(join(home, p));
 }
 
 // ---------------------------------------------------------------- profiles

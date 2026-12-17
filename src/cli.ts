@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { catalog, type AgentSpec } from "./agents.ts";
-import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, readStack, removeProfile, restore, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
+import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, NEVER_RESTORED, readStack, removeProfile, restore, restorePlan, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
 import type { ActionId, AgentName, DisableKey, Intent, PluginListed, RulesState, SkillRow, SkillText, State, Step, Steps } from "./contract.ts";
@@ -118,6 +118,7 @@ const modeOf = (rest: string[], assumeYes: boolean): Mode => {
 function printSteps(s: Steps, empty = "nothing to do") {
   for (const w of s.warnings) console.log(`warning  ${w}`);
   for (const n of s.notices) console.log(`note     ${n}`);
+  for (const x of s.excluded) console.log(`skipped  ${x}`);
   if (s.nothingToDo) return console.log(empty);
   console.log(`${s.steps.length} step${s.steps.length === 1 ? "" : "s"}:`);
   s.steps.forEach((x, i) => console.log(`  ${i + 1}. ${x.text}`));
@@ -571,11 +572,10 @@ async function cmdRestore(id: string | undefined, mode: Mode) {
     process.exitCode = 1;
     return;
   }
-  if (mode.dryRun) {
-    console.error("putting back a rule-file backup can't be previewed yet");
-    process.exitCode = 1;
-    return;
-  }
+  const { put, removed } = restorePlan(HOME, BACKUP_DIR, id);
+  const shown = (p: string) => tilde(HOME, join(HOME, p));
+  const s = stepsOf("backup-restore", [...backupStep(true), ...put.map((p) => say.backupPut(shown(p))), ...removed.map((p) => say.backupRemove(shown(p)))], { excluded: NEVER_RESTORED.map((p) => say.neverRestored(shown(p))) });
+  if (dryRun(s, mode)) return;
   if (!(await confirm(`Put back backup ${id}? Your current files are backed up first.`, assumeYes))) return;
   let release: () => void;
   try {
