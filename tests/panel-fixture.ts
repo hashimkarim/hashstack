@@ -238,6 +238,7 @@ function commands(scenario: Scenario, b: Built): Record<string, string[] | { arg
     sources: ["sources", "--json"],
     "compare-design": ["compare", "design", "--json"],
     "steps-apply": ["stack", "apply", "--dry-run", "--json"],
+    health: ["health", "--json"],
   };
   if (scenario === "offline") {
     Object.assign(all, {

@@ -699,6 +699,95 @@ pub struct SkillText {
     pub truncated: bool,
 }
 
+// ---------------------------------------------------------------- health --json
+
+/// `health --json`: what needs you, asked after first paint (`Health`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Health {
+    pub checked_at: String,
+    /// Home's "Needs your attention", act before info.
+    pub attention: Vec<Attention>,
+    pub needs: Vec<NeedResult>,
+    pub plugins: PluginFacts,
+    pub checks: Vec<HealthCheck>,
+}
+
+/// One attention item. `kind` is an `AttentionKind`, `severity` "act" or "info"; the CLI writes `title` and `detail`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Attention {
+    pub kind: String,
+    pub key: String,
+    pub title: String,
+    pub detail: String,
+    pub severity: String,
+    pub fix: Option<Fix>,
+}
+
+/// One button: an action with the body to preview and run, or a docs link.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Fix {
+    Action { action: String, body: serde_json::Map<String, serde_json::Value>, label: String },
+    Docs { docs: String, label: String },
+}
+
+/// Whether a requirement is met; `state` is "met", "notFound" or "cantCheck".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NeedResult {
+    pub source: String,
+    pub label: String,
+    pub docs: Option<String>,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<NeedFound>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NeedFound {
+    pub bin: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+/// Claude plugin facts, or why there are none (the rest of health still answers).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum PluginFacts {
+    Ok { conflicts: Vec<ConflictView>, cost: Vec<PluginCost>, reenabled: Vec<String> },
+    Unavailable { reason: String },
+}
+
+/// A warning with its one fix. `kind` is a `words::conflict` key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConflictView {
+    pub kind: String,
+    pub refs: Vec<SkillRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
+    pub why: String,
+    pub label: String,
+    pub fix: Option<Fix>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PluginCost {
+    pub plugin: String,
+    pub skills: u64,
+    pub bytes: u64,
+    pub tokens: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HealthCheck {
+    pub label: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
 // ---------------------------------------------------------------- the home screen's view
 
 #[derive(Clone, Debug, PartialEq)]

@@ -21,7 +21,10 @@ function fn(name: string, entries: [string, string][]): string {
   return `pub fn ${name}(key: &str) -> Option<&'static str> {\n    match key {\n${arms}\n        _ => None,\n    }\n}\n`;
 }
 
-const fns = Object.entries(WORDS).flatMap(([group, table]) => {
+// The static subset: a group holding a template (a function) stays in
+// TypeScript, since the CLI fills it in and the clients show the result.
+const isStatic = (v: unknown): boolean => typeof v === "string" || (typeof v === "object" && v !== null && Object.values(v).every((x) => typeof x === "string"));
+const fns = Object.entries(WORDS).filter(([, table]) => Object.values(table).every(isStatic)).flatMap(([group, table]) => {
   const rows = Object.entries(table as Record<string, string | Record<string, string>>);
   if (rows.every(([, v]) => typeof v === "string")) return [fn(group, rows as [string, string][])];
   const fields = Object.keys(rows[0][1] as Record<string, string>);
