@@ -8,7 +8,31 @@ and step.
 ## Next Agent Prompt
 
 **Status (2026-12-17):** done: 00, 01, 02, 03a, 04, 05a1, 05a2, 05a3,
-05b1, G0. In flight on worktrees: 03b, 05b2, 08. Merged-slice notes:
+05b1, 05b2 (summaries text waits for H3), 03b, 06, 08, G0. In flight:
+07a, W1a (web lane branch `panel/web`). Merged-slice notes:
+
+- **03b:** rule-file restore never writes `~/.claude/settings.json`
+  (`NEVER_RESTORED`; `BACKED_UP` unchanged); `backup-restore` previews
+  with `excluded`. gpui reads `Steps`.
+- **05b2:** `stack/summaries.json` ships empty until H3 (9 proposed
+  summaries in review). 06 reads `loadSummaries(ROOT)[summaryKey(repo, ref)]?.[name]`.
+- **06:** `src/describe.ts` owns description, tokens and SKILL.md text;
+  `src/fetch.ts` is the only network code (raw and tree URLs at a pin;
+  loopback-only `HASHSTACK_FETCH_BASE`). `skills show <id|ref> --json`,
+  `/api/skill?id=|ref=`. Tests can't reach the network (`isolatedEnv()`
+  loads `tests/fixtures/net-guard.mjs`). A name with differing duplicate
+  copies reads `unavailable` (B06-2). G3a must set
+  `HASHSTACK_FETCH_BASE` in gpui tests. "about N tokens" isn't in
+  `words.ts` yet: W2 and W4a move it there.
+- **08:** CLI command table complete (`projects remove`,
+  `skill update --all`, `update --check|--dry-run`, `projects --json`,
+  `profile show`, `backup list --json`, `deploy show --json`,
+  `rules show`, `skills --search|--sort|--scope`, `status.personalRules`).
+  `/api/skills` still answers `{ skills, plugins }` until W1a (B08-1).
+  07a counts only global rows for `updateAvailable`; W6e offers
+  `hashstack-update` only when `update --check` says `install: "clone"`;
+  W6a builds `/api/rules` on `rules show`. Known bug: `update` ignores a
+  failed `git pull` and exits 0.
 
 - **03a:** every writing command takes `--dry-run --json` and prints one
   `Steps`; `src/steps.ts` owns step text; `src/actions.ts` is the action
@@ -49,8 +73,8 @@ and step.
   same change. The Design page (`desktop/gpui/src/category.rs`) sends one
   batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
 
-**Your next pickup:** merge 03b, 05b2 and 08 as they finish; then 07a
-(after 08), 06 (after 05b2). Demo HOME for any slice:
+**Your next pickup:** merge 07a; then 07b and 07c (after 07a), 09 (after
+07c). The web lane continues on `panel/web` from W1a. Demo HOME for any slice:
 `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
@@ -98,11 +122,11 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [05a3](slices/05a3-spike-desktop-path.md) spike: desktop-launch PATH
 - [x] [05b1](slices/05b1-manifest-path-about-check.md) manifest: offer path, preset about, requires.check
 - [x] [05b2](slices/05b2-curated-summaries.md) curated summaries (H3)
-- [ ] [06](slices/06-describe-and-reader.md) describe and read any skill
+- [x] [06](slices/06-describe-and-reader.md) describe and read any skill
 - [ ] [07a](slices/07a-health-read.md) health read, local attention kinds
 - [ ] [07b](slices/07b-needs-met.md) needs met
 - [ ] [07c](slices/07c-plugin-facts.md) Claude plugin facts
-- [ ] [08](slices/08-cli-gap-commands.md) CLI gap commands
+- [x] [08](slices/08-cli-gap-commands.md) CLI gap commands
 - [ ] [09](slices/09-conflicts-on-cards.md) conflict indicators with fixes
 - [x] [G0](slices/G0-gpui-foundation.md) gpui foundation and budget spike (H2)
 - [ ] [W1a](slices/W1a-shell.md) new shell and e2e rewrite
