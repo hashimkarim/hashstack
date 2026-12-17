@@ -31,8 +31,8 @@ const newerThan = (a: string, b: string) => {
  */
 export function checkForUpdate(root: string, run: Runner, env: NodeJS.ProcessEnv = process.env): UpdateCheck {
   if (existsSync(join(root, ".git"))) {
-    // No prompt for credentials: a check that would ask fails instead.
-    const git = (...args: string[]) => run("git", ["-C", root, ...args], { timeout: LIMIT, env: { ...env, GIT_TERMINAL_PROMPT: "0" } });
+    // In the checkout as the working directory, never as an argument (the Runner uses a shell on Windows). No prompt for credentials: a check that would ask fails instead.
+    const git = (...args: string[]) => run("git", args, { cwd: root, timeout: LIMIT, env: { ...env, GIT_TERMINAL_PROMPT: "0" } });
     const head = git("rev-parse", "HEAD");
     const have = head.stdout.trim();
     if (head.code !== 0 || !SHA.test(have)) return { install: "clone", have, latest: null, newer: false, why: "git couldn't read this checkout's commit" };

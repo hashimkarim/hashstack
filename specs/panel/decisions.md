@@ -1221,11 +1221,16 @@ generated fixtures.
   share them.
 - **Why:** a bulk update with a confirm per skill would defeat the point;
   stopping at the first failure would leave the rest behind for no reason.
-- **Slice:** 08. **Verdict:** taken.
+- **Slice:** 08. **Verdict:** taken. Its test lives in
+  `tests/update.test.ts` beside the other update tests and their
+  helpers, not in `tests/cli.test.ts`. 07a: count only global rows for
+  the `updateAvailable` attention, or a project row keeps it open after
+  the fix ran.
 
 ### B08-6. What `update --check` calls newer, and how it fails
 - **Decision:** `src/update-check.ts` (new, takes a `Runner`). A clone:
-  `git rev-parse HEAD`, `git ls-remote origin HEAD`, and newer only when
+  `git rev-parse HEAD` and `git ls-remote origin HEAD` run in the checkout
+  (as the working directory, never a `-C` argument), and newer only when
   origin's commit isn't in the local history (`merge-base
   --is-ancestor`), so a checkout ahead of origin is up to date. A package:
   `npm view hashstack version` against `package.json`, numeric x.y.z.

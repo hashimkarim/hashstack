@@ -379,7 +379,7 @@ function check(h: string, git: { head: string; remote?: string; known?: string[]
   const log = join(mkdtempSync(join(tmpdir(), "hs-log-")), "git.log");
   const env = { HASHSTACK_FAKE_LOG: log, HASHSTACK_FAKE_GIT_HEAD: git.head, ...(git.remote ? { HASHSTACK_FAKE_GIT_REMOTE: git.remote } : {}), HASHSTACK_FAKE_GIT_KNOWN: (git.known ?? []).join(",") };
   const r = cli(h, ["update", "--check", ...args], env, fakeBin(["npx", "claude", "git"]));
-  return { r, calls: read(log).trim().split("\n").map((l) => JSON.parse(l).argv as string[]) };
+  return { r, calls: read(log).trim().split("\n").map((l) => JSON.parse(l) as { argv: string[]; cwd: string }) };
 }
 
 test("update --check reports a newer commit for a clone", () => {
@@ -387,8 +387,8 @@ test("update --check reports a newer commit for a clone", () => {
   const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(40));
   const newer = check(h, { head: a, remote: b });
   assert.deepEqual(JSON.parse(ok(newer.r)), { install: "clone", have: a, latest: b, newer: true, why: null });
-  assert.deepEqual(newer.calls.map((x) => x.slice(3)), [["rev-parse", "HEAD"], ["ls-remote", "origin", "HEAD"], ["merge-base", "--is-ancestor", b, "HEAD"]], "only these, never a pull");
-  assert.ok(newer.calls.every((x) => x[1] === "-C" && x[2] === ROOT), "in hashstack's own checkout");
+  assert.deepEqual(newer.calls.map((x) => x.argv), [["git", "rev-parse", "HEAD"], ["git", "ls-remote", "origin", "HEAD"], ["git", "merge-base", "--is-ancestor", b, "HEAD"]], "only these, never a pull");
+  assert.ok(newer.calls.every((x) => x.cwd === ROOT), "in hashstack's own checkout, as the working directory");
   assert.equal(JSON.parse(ok(check(h, { head: a, remote: a }).r)).newer, false, "at origin's commit");
   assert.equal(JSON.parse(ok(check(h, { head: a, remote: c, known: [c] }).r)).newer, false, "ahead of origin");
   const offline = JSON.parse(ok(check(h, { head: a }).r));

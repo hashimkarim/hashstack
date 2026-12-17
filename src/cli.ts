@@ -606,7 +606,7 @@ function updateCheck(json: boolean) {
   if (c.latest === null) {
     console.error(`couldn't check for a newer hashstack: ${c.why}`);
     process.exitCode = 1;
-  } else if (c.newer) console.log(`a newer hashstack is available: ${short(c.latest)} (you have ${short(c.have)}); hashstack update installs it`);
+  } else if (c.newer) console.log(`a newer hashstack is available: ${short(c.latest)} (you have ${short(c.have)}); ${c.install === "clone" ? "hashstack update pulls it" : "update the package you installed hashstack from"}`);
   else console.log(`hashstack is up to date (${short(c.have)})`);
 }
 

@@ -7,9 +7,8 @@
 // pull can never run. Every call is appended to $HASHSTACK_FAKE_LOG as one JSON line.
 import { appendFileSync } from "node:fs";
 
-let argv = process.argv.slice(2);
-if (process.env.HASHSTACK_FAKE_LOG) appendFileSync(process.env.HASHSTACK_FAKE_LOG, JSON.stringify({ argv: ["git", ...argv] }) + "\n");
-if (argv[0] === "-C") argv = argv.slice(2);
+const argv = process.argv.slice(2);
+if (process.env.HASHSTACK_FAKE_LOG) appendFileSync(process.env.HASHSTACK_FAKE_LOG, JSON.stringify({ argv: ["git", ...argv], cwd: process.cwd() }) + "\n");
 const fail = (msg) => { console.error(msg); process.exit(1); };
 const [cmd, ...rest] = argv;
 const is = (...want) => want.every((w, i) => rest[i] === w) && rest.length === want.length;
