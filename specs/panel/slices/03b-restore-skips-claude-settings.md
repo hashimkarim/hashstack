@@ -1,8 +1,9 @@
 # 03b: Rule-backup restore never writes ~/.claude/settings.json
 
-Depends on 02 (and 03a for the preview field, which may land first or
-after: the `excluded` field is in data.md either way). Small; parallel
-with everything after 02.
+Depends on 03a: the rule-backup restore preview is a `Steps` object from
+`src/steps.ts`, and this slice adds the `backup-restore` action to
+`ACTIONS` with it. Small; parallel with everything else after 03a.
+Unblocks W6b (backups live on Profiles and backups, D38).
 
 ## Contract unlocked
 
@@ -17,9 +18,12 @@ The standing firewall holds for rule-backup restore (research F1, D10).
 - A named constant beside `BACKED_UP`, `NEVER_RESTORED =
   [".claude/settings.json"]`, is the one owner of the exclusion; the
   preview reads it.
-- `hashstack restore <rule-backup-id> --dry-run --json`: `Steps.excluded`
-  lists "~/.claude/settings.json is backed up but never restored:
-  hashstack doesn't write Claude's settings".
+- `hashstack restore <rule-backup-id> --dry-run --json` (new here: this
+  slice owns the rule-backup restore preview): `Steps.excluded` lists
+  "~/.claude/settings.json is backed up but never restored: hashstack
+  doesn't write Claude's settings".
+- `src/actions.ts`: `backup-restore` enters `ACTIONS` here, with that
+  preview; `tests/actions.test.ts` (03a) covers it.
 
 ## What the human can run or see
 

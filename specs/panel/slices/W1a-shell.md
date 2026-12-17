@@ -6,10 +6,19 @@ other W slice.
 
 ## Contract unlocked
 
-The panel's frame from mockup C2: a left rail (Home, categories, All
-skills, Connected apps, Agents and rules, Profiles, Deploy targets,
-Updates), a top bar with search (W5 fills it) and "Unsaved changes" (W3
-fills it), page routes in the URL fragment, light and dark.
+The panel's frame from mockup C2: a left rail, a top bar with search (W5
+fills it) and "Unsaved changes" (W3 fills it), page routes in the URL
+fragment, light and dark. The rail is mockup C2's, verbatim, in four
+groups:
+
+1. Home; Agents and rules.
+2. "Categories": one item per category, in manifest order.
+3. "On this computer": All skills; Claude plugins; Connected apps;
+   Profiles and backups; Deploy targets.
+4. "Upkeep": Updates; Health check; Setup.
+
+Health check is its own page (W6e builds it beside Updates). Labels come
+from `src/words.ts`.
 
 ## API seam
 
@@ -37,9 +46,11 @@ fills it), page routes in the URL fragment, light and dark.
   `tests/ui.test.ts` sees only the server. Assertions about what the page
   sends (one source intent for Enable all, a disk intent from All skills,
   …) go in `desktop/tauri/test/e2e.ts`, which drives the real page; a
-  small helper there reads the server's request log (an env-gated log in
-  `src/ui.ts` that writes action and preview bodies to a file under the
-  temp HOME). No web test framework is added.
+  small helper there reads the server's request log. The log is a named
+  test seam in `src/ui.ts` (D41): with `HASHSTACK_UI_REQUEST_LOG=<file>`
+  set (the e2e points it under the temp HOME), each `/api/preview` and
+  `/api/action` body is appended to that file; unset, nothing is logged.
+  No web test framework is added.
 - `desktop/tauri/test/e2e.ts`: rewritten for the new ids (rail links
   `#nav-<page>`, setup ids kept if W6d keeps them). It keeps proving: the
   window starts, the setup flow can be skipped, one change applies through
@@ -55,6 +66,9 @@ pages, in both themes and at 400 px (rail collapses to a menu).
 
 - `cd web && npm run build` and the panel freshness check.
 - `tests/ui.test.ts` CSP and token tests unchanged and green.
+- New: `tests/ui.test.ts` "the request log is written only when
+  HASHSTACK_UI_REQUEST_LOG is set".
+- Tauri e2e: "the rail lists mockup C2's groups and items in order".
 - Tauri: `cargo test --locked` and `xvfb-run -a node test/e2e.ts` green
   with the rewritten script.
 
@@ -64,8 +78,8 @@ pages, in both themes and at 400 px (rail collapses to a menu).
    `specs/panel/assets/shots/W1a/`.
 2. Run the compare-screenshots skill: candidate vs
    `assets/target/home-*` (mockup C2). **Slice variable:** the frame:
-   rail width, rail items and order, top bar placement, page margins, type
-   scale. **Crop/mask:** the rail and the top bar; mask the page body.
+   rail width, rail groups, items and order (verbatim from C2), top bar
+   placement, page margins, type scale. **Crop/mask:** the rail and the top bar; mask the page body.
    **Out of scope:** everything in the page body (W1b onward).
    **Permitted differences:** D20 to D23 cuts; real data.
 3. Run the screenshot-critique skill, unprimed, on the candidate shots as

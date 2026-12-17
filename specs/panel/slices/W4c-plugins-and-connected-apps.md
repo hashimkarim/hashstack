@@ -48,9 +48,8 @@ shows questions and skills.
 
 ## Delegated decisions
 
-Whether plugins and connected apps share one page with two sections or
-two routes (the rail lists Connected apps; plugins may sit under All
-skills).
+Order of facts on a plugin row. (Claude plugins and Connected apps are
+two routes: both are rail items, W1a.)
 
 ## Must stay green
 

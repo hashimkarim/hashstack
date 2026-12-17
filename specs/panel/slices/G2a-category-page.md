@@ -1,6 +1,6 @@
 # G2a: gpui category page
 
-The gpui twin of W2. Depends on G0 and W2, 04, 06, 09. Unblocks G2b.
+The gpui twin of W2. Starts after the web lane is on `main` (D9). Depends on G0 and W2, 04, 06, 09. Unblocks G2b.
 
 ## Contract unlocked
 
@@ -12,6 +12,7 @@ gpui-side rule, label or step text (labels from the generated
 
 - `desktop/gpui/src/category.rs` (new): choices as a radio list, skill rows with one switch, Enable all / Disable all as `source` intents, needs line from `Health.needs`, Compare as an optional dialog.
 - Choices and switches add `Intent`s to `desktop/gpui/src/unsaved.rs` (G1); the G0 spike's `stack set` stand-in is deleted here.
+- As W2: when the page shows a source whose `CardSource.listing` is `notCached`, it runs `sources <id> --all --json` once for that source, then re-reads `status` (status never fetches).
 - Every write goes through `Cli::preview` then `Cli::run` (G0), shown in
   gpui's one confirm-steps view (built in G1).
 
@@ -23,7 +24,7 @@ panel.
 
 ## Verification
 
-- New in `desktop/gpui/tests/ui.rs`: `a_choice_adds_one_choose_intent`, `enable_all_adds_one_source_intent`, `the_needs_line_reads_health_needs`. They mirror W2's behaviour tests
+- New in `desktop/gpui/tests/ui.rs`: `a_choice_adds_one_choose_intent`, `enable_all_adds_one_source_intent`, `the_needs_line_reads_health_needs`, `an_uncached_source_is_listed_once` (`fresh` scenario). They mirror W2's behaviour tests
   (same scenario, same intents or actions, asserted on the CLI calls the
   fake records), named after the web ones.
 - `cargo test --locked --lib --test model --test cli --test ui`.

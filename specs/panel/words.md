@@ -7,8 +7,15 @@ cutover; after that, `src/words.ts` owns every label and
 contract: change it here first, then in `src/words.ts`.
 
 Decisions behind the table are in [decisions.md](decisions.md) (D1, D12 to
-D19). The user may veto any row at checkpoint H1; until then every row is
-taken.
+D19).
+
+**Binding (the user's own wording calls, not up for veto):** skills and
+Claude plugins are Enabled / Disabled with Enable / Disable; categories and
+connected apps are On / Off; `park` → `disable`, `unpark` → `enable`,
+`plugin on|off` → `plugin enable|disable`, JSON `parked` → `disabled`; and
+the CLI is renamed to match ("yes rename the cli too"). Every other row,
+and every code identifier, is a default the user may veto at checkpoint
+H1; until then it is taken.
 
 Hard cutover: no aliases, no deprecation messages, no migration. An old
 command name is an unknown command and prints the usage. Old state on disk
@@ -27,6 +34,10 @@ is not read (see "On disk" below).
 A disabled skill is kept on disk where no agent reads it, so enabling it
 again is instant and works offline. That sentence is said once, in the
 details view, not on every row.
+
+"Turn on / Turn off" for skills was tried in mockup C2's first revision
+and rejected by the user ("use words like enabled, disabled, on, off");
+it stays only for categories and connected apps.
 
 ## UI labels (old term → new term)
 
@@ -66,7 +77,9 @@ details view, not on every row.
 | Listed (not installable) | Also worth knowing | |
 | try (trial install) | Try in one project | |
 | deploy target | Deploy target | unchanged |
-| "Gemini / Antigravity" (web), "Gemini CLI" (gpui) | Gemini | one label, owned by `src/words.ts` |
+| "Gemini / Antigravity" (web), "Gemini CLI" (gpui) | Gemini | the `gemini` agent's one label, owned by `src/words.ts`; `agy` is "Antigravity" (D17, D32) |
+| – (new rail groups) | On this computer, Upkeep | mockup C2's rail headings |
+| profiles, backups (two places) | Profiles and backups | one page and rail item (D38) |
 
 Cut, not renamed (no data source; see decisions D20 to D23): "You've edited
 it", plugin "Update available", "N of M steps done".
@@ -76,7 +89,7 @@ it", plugin "Update available", "N of M steps done".
 | Old | New |
 |---|---|
 | `hashstack park <id>` | `hashstack disable <id>` |
-| `hashstack park` (no id: list) | `hashstack skills --disabled` |
+| `hashstack park` (no id: list) | `hashstack skills --state disabled` |
 | `hashstack unpark <id>` | `hashstack enable <id>` |
 | `hashstack delete <id>` | `hashstack remove <id>` |
 | `hashstack restore <id>` | `hashstack restore <id>` (unchanged; help splits skill backups from rule-file backups) |
@@ -89,7 +102,7 @@ it", plugin "Update available", "N of M steps done".
 | `hashstack rewire` | `hashstack rules refresh` |
 | `hashstack rewire --all [--backup]` | `hashstack rules setup [--backup]` (writes rule files for every agent; `--backup` backs up first, as today) |
 | `hashstack doctor` | `hashstack health` |
-| `hashstack skills --parked` | `hashstack skills --disabled` |
+| `hashstack skills --parked` | `hashstack skills --state disabled` (`--state` takes any `SkillRow.state`; there is no `--disabled`, D36) |
 | `hashstack skills --behind` | `hashstack skills --updates` |
 | `hashstack skills --dupes` | `hashstack skills --duplicates` |
 | `hashstack sources <id> --all` | unchanged; help and output say "Everything this source offers" |
@@ -132,6 +145,7 @@ it", plugin "Update available", "N of M steps done".
 | `layers[].kind` | `overlay` | `overlay` | Your personal rules |
 | `status --json` | `deleted: [{ id, origin, deletedAt }]` | `removed: [{ id, origin, removedAt }]` | Removed |
 | conflict warning `kind` | `same-name` | `samePlace` | These two can't both be on |
+| `SkillRow.readers[].agent` | `antigravity` | `agy` | Antigravity (agent ids follow the catalog, D32) |
 
 JSON enums that a UI renders carry a sibling label from `src/words.ts`
 (for example `rules` and `rulesLabel`), so no client keeps its own label
@@ -166,6 +180,7 @@ park store exists; see research.md R6).
 | `remove()` in the store module | `remove()` (unchanged) |
 | `cmdDoctor`, `wireRules` | `cmdHealth`, `setUpRules` |
 | `cmdStackAdopt` | `cmdStackManage` |
+| `AgentId` in `src/readers.ts` | `AgentName` (one agent id union, D32) |
 | e2e ids `skill-park`, `skill-unpark`, `#tab-*` | rewritten by W1a with the new shell |
 
 The forbidden-words test (`tests/words.test.ts`, slice 02) holds the old
@@ -174,8 +189,14 @@ words as its own fixture and scans `src/`, `web/src/`, `desktop/gpui/src/`,
 `stack/profiles/` and `README.md`. It skips `specs/`, the committed build
 in `src/ui/` (rebuilt from `web/` and covered by the panel freshness
 check), and third-party prose: the recorded listings in
-`tests/fixtures/stack/upstream/` and the text fields of
-`stack/manifest.json` and `stack/connectors.json`.
+`tests/fixtures/stack/upstream/` and the `description` and `credit`
+fields of `stack/manifest.json` and `stack/connectors.json`, which describe
+and credit other products under their own names (a connector's
+description names "Gemini CLI", for example).
+Text hashstack writes in those files and shows in the UI
+(`presets[].check.note`, `_comment`, `about`, titles) is scanned like
+source and reworded to these words in 02 (for example the Astryx note's
+"pinned copy" becomes "tested version").
 
 ## Kept on purpose
 

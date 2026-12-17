@@ -20,11 +20,22 @@ figure and readable SKILL.md text, from one command.
   - Plain text only, 256 KB cap, `truncated` set past it.
   - Tokens: exact from frontmatter when on disk or cached, else the
     listing-description estimate (D4).
+  - Two sync exports, `own(…)` (the own description: disk frontmatter,
+    else the cached listing at the pin) and `tokensFor(…)` (a `Tokens`
+    value), built on `frontmatter()` and `tokensOf()` from
+    `src/inventory.ts`. They are the one description rule and the one
+    token rule; `describe` uses them too.
 - `src/cli.ts`: `skills show <id|ref> [--json]` replaces `cmdSkillShow`'s
   body with `describe` and `text`.
-- `src/stack-state.ts`: `CardSkill` gains `id`, `description`, `summary`,
-  `tokens`, `updateAvailable` from disk rows and the cached listing only
-  (status never fetches); `PresetView.tokens` sums picks.
+- `src/stack-state.ts`: `cardSource` (which builds each `CardSkill`)
+  calls `own` and `tokensFor`, so `CardSkill` gains `id`, `description`,
+  `summary`, `tokens`, `updateAvailable` from disk rows and the cached
+  listing only (status never fetches), and each skills-cli `CardSource`
+  gains `listing: "cached" | "notCached"` so W2 knows when to ask for the
+  listing; `PresetView.tokens` is the sum of
+  `tokensFor` over the picks. `compareState`'s presets carry the same
+  `Tokens` sum, and its `{ known, unknown }` shape and local `tokensOf`
+  go (`compare --json` changes in data.md).
 - `src/ui.ts`: `/api/skill?ref=` or `?id=` runs `skills show … --json`.
 
 ## What the human can run or see
@@ -40,6 +51,8 @@ plain text, before it is installed. A disabled skill reads the same way.
   "text over 256 KB is cut and marked truncated", "an estimate is marked
   not exact; frontmatter on disk is exact", "a summary for another commit
   is not shown".
+- New: `tests/stack-cli.test.ts` "a card skill, its preset and compare
+  --json report the same tokens" (one token rule).
 - New: `tests/fetch.test.ts` "only the raw and tree URL shapes are
   allowed", "the base override accepts loopback only", "no request leaves
   loopback during the suite" (a guard that fails any non-loopback socket).

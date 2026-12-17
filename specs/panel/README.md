@@ -7,13 +7,14 @@ and step.
 
 ## Next Agent Prompt
 
-**Status (2026-12-15):** the spec is written; nothing is built. The words
-table, data contracts, decisions ledger, research and every slice file
-exist. Slice 00 still needs its before shots, the superseded-names line in
-the closed spec, and checkpoint H1.
+**Status (2026-12-17):** the spec is written and revised; no code is
+built. Slice 00's before shots, targets and gpui shots are done
+(`assets/before/`, `assets/target/`), and so is the superseded-names line
+in the closed spec. H1 ran: no veto, defaults taken (decisions.md, "Added during the
+build"). Slice 00 is done.
 
-**Your next pickup is [slice 00](slices/00-spec-and-before-shots.md),
-step 1** (before shots). Then run H1 (non-blocking), then 01, then 02.
+**Your next pickup is [slice 01](slices/01-contract-and-goldens.md).**
+Then 02.
 
 Warnings before you start:
 
@@ -23,8 +24,13 @@ Warnings before you start:
   pages, so build the lane on one branch and land it on `main` when W6e is
   done. CI doesn't run on a branch without a pull request: run the
   standing gates locally per slice and say so.
-- **Client behaviour is tested in the Tauri e2e** (W1a decides the request
-  log); `web/` has no test runner and none is added.
+- **The gpui lane waits for the web lane** (D9). G0 lands on `main` any
+  time after 02; G1 to G5 start only after the web lane is on `main`, then
+  each lands by itself.
+- **Client behaviour is tested in the Tauri e2e**, through W1a's test
+  seam: with `HASHSTACK_UI_REQUEST_LOG=<file>` set, `src/ui.ts` appends
+  each preview and action body to that file. `web/` has no test runner
+  and none is added.
 - **Firewalls** (below) bind every slice. The ones that bite: never call
   `skills remove`; never write `~/.claude/settings.json`,
   `installed_plugins.json` or marketplaces; managed skills never move past
@@ -37,7 +43,7 @@ Warnings before you start:
 
 Global TODO (check off as each slice lands; each line points at its file):
 
-- [ ] [00](slices/00-spec-and-before-shots.md) spec, words, contracts, before shots, H1
+- [x] [00](slices/00-spec-and-before-shots.md) spec, words, contracts, before shots, H1
 - [ ] [01](slices/01-contract-and-goldens.md) contract types and generated goldens
 - [ ] [02](slices/02-rename-cutover.md) hard rename cutover
 - [ ] [03a](slices/03a-every-write-previews.md) every write previews; server enforces
@@ -64,10 +70,10 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [ ] [W4c](slices/W4c-plugins-and-connected-apps.md) Claude plugins and Connected apps
 - [ ] [W5](slices/W5-search-palette.md) search palette (Ctrl K)
 - [ ] [W6a](slices/W6a-agents-and-rules.md) agents and rules
-- [ ] [W6b](slices/W6b-profiles-and-projects.md) profiles, projects, Try
+- [ ] [W6b](slices/W6b-profiles-and-projects.md) profiles and backups, projects, Try
 - [ ] [W6c](slices/W6c-deploy-targets.md) deploy targets
 - [ ] [W6d](slices/W6d-setup.md) first-run setup
-- [ ] [W6e](slices/W6e-updates.md) updates and the health check
+- [ ] [W6e](slices/W6e-updates.md) Updates and Health check pages
 - [ ] [G1](slices/G1-home.md) gpui Home
 - [ ] [G2a](slices/G2a-category-page.md) gpui category page (H4)
 - [ ] [G2b](slices/G2b-drawer.md) gpui drawer
@@ -75,10 +81,11 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [ ] [G3b](slices/G3b-all-skills.md) gpui All skills
 - [ ] [G3c](slices/G3c-plugins-and-connected-apps.md) gpui plugins and Connected apps
 - [ ] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
-- [ ] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles, projects, Try
+- [ ] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles and backups, projects, Try
 - [ ] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
 - [ ] [G4d](slices/G4d-setup.md) gpui first-run setup
 - [ ] [G4e](slices/G4e-updates.md) gpui updates and health
+- [ ] [G5](slices/G5-search-palette.md) gpui search palette (Ctrl K)
 - [ ] [10](slices/10-parity-gate.md) cross-surface parity gate, H5, close-spec
 
 **Before you end your pass, update this section:** the status line and
@@ -123,7 +130,13 @@ its header comment holds the idea and the glossary that became words.md).
    CLI-only gaps get panel surfaces; panel-only capabilities get CLI
    equivalents where missing.
 3. One common vocabulary everywhere, with the CLI renamed to match. No
-   backward compatibility, no aliases, no migrations.
+   backward compatibility, no aliases, no migrations. The user's own
+   wording calls bind: skills and Claude plugins are Enabled / Disabled
+   with Enable / Disable; categories and connected apps are On / Off;
+   `park` → `disable`, `unpark` → `enable`, `plugin on|off` →
+   `plugin enable|disable`, JSON `parked` → `disabled` ("yes rename the
+   cli too"). Only the other words.md rows and code identifiers are open
+   to veto at H1.
 4. Descriptions read live from upstream at the pin, cached per commit,
    plus curated summaries written at curate time and committed; full
    SKILL.md readable before install and while disabled.
@@ -142,7 +155,7 @@ its header comment holds the idea and the glossary that became words.md).
 | [inventory.md](inventory.md) | the capability inventory and the gap-to-slice table |
 | [slices/](slices/) | one file per slice |
 | [visualizations/](visualizations/) | the mockups (see "Visual provenance") |
-| assets/ | before shots, targets, slice shots (slice 00 creates them) |
+| assets/ | before shots and targets (made in slice 00), slice shots (each visual slice) |
 
 ## Slice graph
 
@@ -150,37 +163,41 @@ its header comment holds the idea and the glossary that became words.md).
 00 spec + before shots ──► 01 contract + goldens ──► 02 rename (serial, atomic)
 
 After 02, in parallel:
-  03a previews          03b restore exclusion      04 batch changes
+  03a previews          04 batch changes
   05a1 SKILL.md spike   05a2 dialogs/CSP spike     05a3 desktop PATH spike
-  07a health (local)    08 CLI gap commands        G0 gpui foundation
+  G0 gpui foundation (lands on main any time)
 
 Chains:
+  03a ──► 03b restore exclusion
+  03a ──► 08 CLI gap commands ──► 07a health (local)
   05a1 ──► 05b1 manifest fields ──► 05b2 summaries (H3) ──► 06 describe + reader
   07a ──► 07b needs met      (also needs 05b1, 05a3)
-  07a ──► 07c plugin facts
-  06 + 07c ──► 09 conflicts on cards
+  07a ──► 07c plugin facts   (also needs 04)
+  06 + 07c + 04 ──► 09 conflicts on cards
 
 Web lane (one branch, lands together):
   W1a shell [02, 05a2] ──► W1b Home [07a; 07b, 07c fill in]
   W2 category [W1a, 04, 06, 09, 07b]        W3 drawer [W1a, 04, 03a]
   W4a details [W1a, 06] ──► W4b All skills [04, 08, 09]
   W4c plugins + apps [W2, 04, 07c]          W5 palette [W1a, 05a2, 08]
-  W6a agents/rules [W1a, 03a, 03b, 08]      W6b profiles [W1a, 03a, 08]
+  W6a agents/rules [W1a, 03a, 08]           W6b profiles + backups [W1a, 03a, 03b, 08]
   W6c deploy [W1a, 03a, 08]                 W6d setup [W3, 03a]
-  W6e updates [W1a, 07a, 08]
+  W6e updates + health check [W1a, 07a, 08]
 
-gpui lane (each after G0 and its web twin):
-  G1←W1b  G2a←W2  G2b←W3  G3a←W4a  G3b←W4b  G3c←W4c  G4a..G4e←W6a..W6e
+gpui lane (G1 onward after the web lane is on main; each then lands by itself):
+  G1←W1b  G2a←W2  G2b←W3  G3a←W4a  G3b←W4b  G3c←W4c  G4a..G4e←W6a..W6e  G5←W5
 
 10 parity gate [everything] ──► H5 ──► close-spec
 ```
 
-**Runs in parallel after 02:** 03a, 03b, 04, 05a1, 05a2, 05a3, 07a, 08,
-G0. Then 05b1→05b2→06 and 07b, 07c in their chains. In the web lane, once
-W1a and W1b exist, W2, W3, W4a, W5 and W6a, W6b, W6c, W6e can proceed in
-parallel as their CLI dependencies land; W4b waits for W4a, W4c for W2,
-W6d for W3. Each gpui
-slice can run beside the next web slice.
+**Runs in parallel after 02:** 03a, 04, 05a1, 05a2, 05a3, G0. Then 03b
+and 08 after 03a, 07a after 08, 05b1→05b2→06, and 07b, 07c in their chains
+(07c and 09 also wait for 04). In the web lane, once W1a and W1b exist,
+W2, W3, W4a, W5 and W6a, W6b, W6c, W6e can proceed in parallel as their
+CLI dependencies land; W4b waits for W4a, W4c for W2, W6d for W3. G0 can
+land on `main` at any point after 02; G1 to G5 start once the web lane
+has landed on `main`, and each gpui slice then lands by itself (D9,
+D30).
 
 ### Splits and merges versus the synthesis
 
@@ -189,7 +206,7 @@ because each hid more than one seam, owning module or crop:
 
 | Synthesis slice | Split into | Why |
 |---|---|---|
-| 03 | 03a, 03b | the restore exclusion is a different module (`src/profiles.ts`) and test |
+| 03 | 03a, 03b | the restore exclusion is a different module (`src/profiles.ts`) and test; 03b follows 03a for its preview |
 | 05a | 05a1, 05a2, 05a3 | three unrelated spikes with different verdicts |
 | 05b | 05b1, 05b2 | manifest fields vs a new file with a human review (H3) |
 | 07 | 07a, 07b, 07c | health seam vs `needs.ts` vs the only part that starts `claude` |
@@ -197,6 +214,7 @@ because each hid more than one seam, owning module or crop:
 | W4 | W4a, W4b, W4c | details, All skills, and plugins/apps are three pages and crops |
 | W6 | W6a to W6e | five pages with five targets |
 | G2, G3, G4 | G2a/b, G3a/b/c, G4a to e | follow their web twins' splits |
+| G4 (palette) | G5 | the synthesis folded the palette into gpui's shell work; it is W5's twin, so it gets its own slice |
 
 Nothing was merged. Slice 08 stays one slice: one seam (the command
 table), rows of the same kind in one test file.
@@ -205,19 +223,21 @@ table), rows of the same kind in one test file.
 
 | Seam | Owner | Created in | Replaces |
 |---|---|---|---|
-| `src/words.ts` (labels) + generated `desktop/gpui/src/words.rs` | `src/words.ts`, generator `scripts/words.ts` | 02 | web `AGENT_NAMES`, `RULES_TEXT`; gpui `agent_label`, `rules_label`, `confirm_text` strings |
-| `src/contract.ts` (wire types) | `src/contract.ts` | 01 | hand-copied types in `web/src/lib/hashstack.ts` |
+| `src/words.ts` (labels) + generated `desktop/gpui/src/words.rs` | `src/words.ts`, generator `scripts/words.ts` | 02 | web `AGENT_NAMES`, `RULES_TEXT`, secret `SOURCES`/`sourceLabel`; gpui `agent_label`, `rules_label` strings; `src/agents.ts` catalog labels |
+| agent ids, detection, rules state, rule-path table | `src/agents.ts` | 02 (ids); 07a (detection) | `AgentId` in `src/readers.ts`; `AGENTS`, `detectAgents`, `rulesState` in `src/cli.ts`; the second rule-path list (`RULE_FILES` in `src/profiles.ts`) |
+| `src/contract.ts` (wire types) | `src/contract.ts` | 01 | hand-copied types in `web/src/lib/hashstack.ts`; client rule copies: web `rulesOk`/gpui `rules_ok` (→ `agents[].rulesOk`), `PROFILE_RE` (→ `profileRules`), `tilde` (→ `…Display` paths), web `tokens()`/gpui `model::tokens` (→ `layers[].tokens`) |
 | `src/actions.ts` (action allowlist) | `src/actions.ts` | 03a | `planAction` in `src/ui.ts` |
-| `src/steps.ts` (step text) | `src/steps.ts` | 03a | `preview()` in `src/stack-state.ts`, `lines`/`order` |
-| `src/changes.ts` (intents) | `src/changes.ts` | 04 | `stack pick` resolving on its own |
-| `src/describe.ts` (description and text) | `src/describe.ts` | 06 | `cmdSkillShow`'s body |
+| `src/steps.ts` (step text) | `src/steps.ts` | 03a | `preview()` in `src/stack-state.ts`, `lines`/`order`; `stepText`, `describe` and `STEP_ORDER` in `src/plan.ts` |
+| `src/changes.ts` (intents) | `src/changes.ts` | 04 | `stack pick` resolving on its own; `pickOne` and the per-command `changeStack` lambdas in `src/cli.ts`; intent checks in `cli.ts` |
+| `src/describe.ts` (description and text) | `src/describe.ts` | 06 | `cmdSkillShow`'s body; the `{ known, unknown }` token sums in `compareState`; card descriptions and tokens computed in `src/stack-state.ts` |
 | `src/fetch.ts` (network) | `src/fetch.ts` | 06 | – (first runtime fetch) |
 | `src/health.ts` (attention) | `src/health.ts` | 07a | `cmdDoctor` |
-| `src/needs.ts` (needs met, PATH lookup) | `src/needs.ts` | 07b | `locate()` in `src/cli.ts` |
+| `src/needs.ts` (needs met, PATH lookup) | `src/needs.ts` | 07b | `locate()` (moved out of `src/cli.ts` with detection in 07a) |
 | `stack/summaries.json` | parse `src/manifest.ts`, load `src/stack-files.ts` | 05b2 | – |
 | golden fixtures | `tests/panel-fixture.ts` + `tests/panel-contract.test.ts` | 01 | `desktop/gpui/tests/fixtures/state.json` |
 | client unsaved store | `web/src/lib/unsaved.ts`; gpui `unsaved.rs` | W1a; G1 | – |
-| confirm with steps | `web/src/components/confirm-steps.tsx`; gpui `confirm.rs` | W1a; G1 | `overlays.tsx` confirm |
+| confirm with steps | `web/src/components/confirm-steps.tsx`; gpui `confirm.rs` | W1a; G1 | `overlays.tsx` confirm; gpui `confirm_text`, `verb`, `state_label`, `command`, `Entry`, `Kind` in `model.rs` |
+| skill listing filters | `skills --json --search/--sort/--state/--scope`; `GET /api/skills` in `src/ui.ts` | 08 | the old explorer's client-side filters |
 | skill row | `web/src/components/skill-row.tsx` | W2 | the old card checklist rows |
 | rule text | `hashstack rules show` | 08 | – (no file reads in the server) |
 | similarity | the near-duplicate function in `src/inventory.ts` | 09 (input widened) | – (no second copy for listings) |
@@ -231,7 +251,11 @@ table), rows of the same kind in one test file.
 - **No transitional scaffolding unless named with its removal slice.**
   The only named ones: G0's `stack set` stand-in on the spike page
   (removed in G2a); the web lane's missing pages between W1a and W6e
-  (never on `main`: the lane lands together).
+  (never on `main`: the lane lands together); gpui's `confirm_text`,
+  `verb`, `state_label`, `command`, `Entry` and `Kind` in
+  `desktop/gpui/src/model.rs`, kept with reworded strings by 02 and
+  removed in G1. W1a's request log (`HASHSTACK_UI_REQUEST_LOG`) is a test
+  seam, not scaffolding: it stays.
 - **The CLI owns every rule, label and step.** Web and gpui render JSON
   and send intents or actions; neither computes selection, ownership,
   conflicts, tokens or confirmation prose.
@@ -283,7 +307,8 @@ table), rows of the same kind in one test file.
   declared); the compare-screenshots skill against the before shot or the
   mockup C2 target, with the slice's variable and crop/mask; then an
   **unprimed screenshot-critique as the last check** before the slice is
-  accepted. Permitted differences against mockup C2: decisions D20 to D23.
+  accepted. Permitted differences against mockup C2: decisions D20 to D23,
+  and D39's missing "Compare them" button on Home.
 - Proof of done names the command and where it ran; CI is the arbiter.
 - After each slice: a code-review pass on its diff.
 - The private-name check over this folder stays empty: a case-insensitive
@@ -295,8 +320,8 @@ table), rows of the same kind in one test file.
 
 | Checkpoint | After | What the human sees | Blocking? |
 |---|---|---|---|
-| H1 | 00 | words.md, decisions ledger, mockup C2 | no: defaults proceed after ~5 min |
-| H2 | 05a1; G0 (when W2 lands) | SKILL.md route table (R7); gpui cost ratio (R10) | no: evidence decides |
+| H1 | 00 | words.md (the rows that aren't the user's binding calls), decisions ledger, mockup C2 | no: defaults proceed after ~5 min |
+| H2 | 05a1; G0 (when W2 is done on the web-lane branch) | SKILL.md route table (R7); gpui cost ratio (R10) | no: evidence decides |
 | H3 | 05b2 | the filled `stack/summaries.json` | only for committing the summaries text |
 | H4 | W1b, W2, G2a | shots via preview-shots, with compare and critique results | no |
 | H5 | 10 | blast radius (below), then "push to main" | yes: publishing is outward-facing |
@@ -337,8 +362,12 @@ on disk untouched.
 |---|---|
 | [mockup-c2.html](visualizations/mockup-c2.html) | **the target.** Direction C, revision 2: overview then focus, calmer; its header comment holds the idea, the trade-offs and the glossary that became words.md |
 | [mockup-c.html](visualizations/mockup-c.html) | rejected: the earlier version of C; its side-by-side presets grid was rejected ("the presets UI is ass") and became C2's vertical choice list plus an optional Compare dialog |
-| [mockup-a.html](visualizations/mockup-a.html) | rejected: too dense |
-| [mockup-b.html](visualizations/mockup-b.html) | rejected: too dense |
+| [mockup-a.html](visualizations/mockup-a.html) | rejected: too dense. Its unapplied-change marks in the row margin (+ install, − disable, ^ enable) and the tally bar that opened the steps lost to C2's Unsaved-changes drawer |
+| [mockup-b.html](visualizations/mockup-b.html) | rejected: too dense. The recommended B+C combination (C's Home with B's three-pane skill workspace) was offered and declined; the user took C as the base |
+
+Accepted trade-offs of C2, stated when it was chosen: one extra click to
+reach a category from Home, and comparing presets is one click further
+away (the optional Compare dialog).
 
 The mockups' staged data (a plugin update that re-enabled a skill, two
 updates, an unfinished apply, a "can't both be on" pair) is illustrative;
@@ -348,4 +377,5 @@ changed to "home-server" when the spec was written, to keep private names
 out of the public repo; nothing else in them changed.
 
 Before shots, targets and slice shots live in `assets/` (`before/`,
-`target/`, `shots/<slice>/`), created by slice 00 and each visual slice.
+`target/`, `shots/<slice>/`). Slice 00 made `before/` and `target/`; each
+visual slice adds its `shots/<slice>/`.

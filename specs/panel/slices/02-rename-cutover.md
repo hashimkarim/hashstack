@@ -1,7 +1,7 @@
 # 02: Hard rename cutover
 
 Serial and atomic: nothing else runs while it is open. Depends on 01.
-Unblocks 03a, 03b, 04, 05a1, 05a2, 05a3, 07a, 08, G0.
+Unblocks 03a, 04, 05a1, 05a2, 05a3, G0 (03b, 08 and 07a follow 03a).
 
 ## Contract unlocked
 
@@ -13,16 +13,28 @@ and a test fails on any old word.
 - `src/words.ts` (new): every label, per data.md "Labels". Pure: no
   imports.
 - `scripts/words.ts` (new): renders `desktop/gpui/src/words.rs` from
-  `src/words.ts`. gpui's `agent_label`, `rules_label`, `verb`,
-  `state_label` and `confirm_text` use it; their hand-kept strings go.
+  `src/words.ts`. gpui's `agent_label` and `rules_label` use it; their
+  hand-kept strings go. `confirm_text`, `verb`, `state_label`, `command`,
+  `Entry` and `Kind` in `desktop/gpui/src/model.rs` are named
+  transitional scaffolding (README "Invariants"): 02 only rewords their
+  strings to words.md terms by hand, and G1 deletes them.
+- Agent ids (D32): `src/readers.ts` drops `AgentId` for `AgentName`
+  (`keyof typeof WORDS.agent`), and its `antigravity` entry becomes `agy`;
+  `catalog()` in `src/agents.ts` is typed `Record<AgentName, AgentSpec>`
+  and reads its labels from `WORDS.agent`; `src/cli.ts` `AGENTS` keys stay
+  catalog ids. web `explorer.tsx`'s own agent label map goes with
+  `AGENT_NAMES`.
+- Secret-source labels: web `SOURCES` and `sourceLabel` move to
+  `WORDS.secret` (D34).
 - `src/contract.ts`: renamed values and keys per words.md, plus the
   sibling labels (`rulesLabel`, `label` on agents and conflicts).
 - Commands per words.md "CLI commands": `disable`, `enable`, `remove`,
   `plugin enable|disable`, `stack manage`, `stack enable|disable`,
   `connector on|off`, `rules refresh`, `rules setup`, `health` (today's
-  doctor output, renamed; the JSON comes in 07a), `skills
-  --disabled|--updates|--duplicates`. The old names fall through to the
-  usage text with exit 1.
+  doctor output, renamed; the JSON comes in 07a), `skills --state
+  <state>` (replaces `--parked` and the listing form of `park`; there is
+  no `--disabled`, D36), `skills --updates|--duplicates`. The old names
+  fall through to the usage text with exit 1.
 - On disk per words.md: `disabled/` store, config `version: 3` with
   `disabled` and `ownMix`, stack profile `version: 2`,
   `stack/profiles/minimal.json` rewritten. `stack-config.ts` `notice()`
@@ -33,12 +45,17 @@ and a test fails on any old word.
 - `web/src` labels come from `src/words.ts` (import as a module: it is
   pure); `AGENT_NAMES` and `RULES_TEXT` are deleted.
 - README.md (repo root) command list and help text in `src/cli.ts` `USAGE`.
+- Text hashstack wrote into the shipped data and shows in the UI is
+  reworded to words.md terms: `presets[].check.note` (the Astryx note's
+  "pinned copy" becomes "tested version"), `_comment` in
+  `stack/manifest.json` and `stack/connectors.json`, titles. The
+  `description` and `credit` fields are left as written.
 - Goldens regenerated (`HASHSTACK_UPDATE_GOLDEN=1`), then reviewed as a
   diff: only renames, no other change.
 
 ## What the human can run or see
 
-`node src/cli.ts --help` and `node src/cli.ts skills --disabled` in a demo
+`node src/cli.ts --help` and `node src/cli.ts skills --state disabled` in a demo
 HOME; the old panel with new words (`node tests/panel-fixture.ts populated
 --serve`). Behaviour is unchanged.
 
@@ -48,16 +65,24 @@ HOME; the old panel with new words (`node tests/panel-fixture.ts populated
   in words.md "Code names" with the old words as its own fixture
   (`park`, `parked`, `parking`, `unpark`, `rewire`, `wired`, `doctor`,
   `drifted`, `adopt`, `managed-unselected`, `parkRefused`,
-  `deleteRefused`, `--dupes`, `--behind`, `"custom"`, `Gemini CLI`,
-  `Antigravity` as an agent label).
+  `deleteRefused`, `--dupes`, `--behind`, `--disabled`, `"custom"`,
+  `Gemini CLI`, `Gemini / Antigravity`, `pinned copy`). The fixture never
+  lists a `WORDS.agent` value: the catalog's labels are `src/words.ts`
+  labels (so "Antigravity", the `agy` label, is allowed). Its exemptions
+  are only the `description` and `credit` fields of the shipped data
+  (words.md).
+- New: `tests/contract.test.ts` gains "words.ts imports nothing".
 - New: `tests/words.test.ts` "every old command prints the usage and
   exits 1".
+- New: `tests/cli.test.ts` "skills --state disabled lists disabled
+  skills" and "skills --state reenabled filters" (D36).
 - New: `tests/words.test.ts` "a version 2 config reads as empty with the
   notice" and "a version 1 stack profile is refused with 'save it again'".
 - New: CI step in the `desktop` job or `test` job: `node scripts/words.ts
   && git diff --exit-code desktop/gpui/src/words.rs`.
-- gpui: `words_and_commands_match_the_web_panel` now asserts against the
-  generated words; `confirm_text` no longer contains "parked".
+- gpui: `words_and_commands_match_the_web_panel` asserts `agent_label` and
+  `rules_label` against the generated words; the reworded `confirm_text`
+  scaffolding no longer contains "parked".
 - Tauri e2e: rename `#skill-park`/`#skill-unpark` and the button text it
   matches; the shell rewrite is W1a's.
 - Every existing test, renamed, passes: `tests/disable.test.ts`
@@ -79,7 +104,8 @@ All standing gates, with the goldens' only diff being renames. Firewalls:
 
 ## Feedback that would change it
 
-A veto at H1 changes words.md first; this slice follows the table. A
+A veto at H1 (of a row that isn't a binding user call) changes words.md
+first; this slice follows the table. A
 rename that the forbidden-words test can't express (a word that is also
 ordinary English in some file) is narrowed in the test's fixture with a
 comment, never by skipping a file.

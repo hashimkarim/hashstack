@@ -11,8 +11,9 @@ yourself", from a real check, never from secrets.
 ## API seam
 
 - `src/needs.ts` (new): `needs(sources, locate, run): NeedResult[]` per
-  [data.md](../data.md). `locate()` moves here from `src/cli.ts` (D25);
-  agent detection imports it, so there is one PATH owner.
+  [data.md](../data.md). `locate()` moves here from `src/agents.ts`
+  (where 07a put it; D25, D33); `src/agents.ts` imports it from
+  `needs.ts`, so there is one PATH owner.
 - Version probes run through the `Runner` with a short timeout; the first
   `x.y[.z]` in the output is compared with `min`.
 - `src/health.ts` adds `needs` and the `needMissing` attention kind

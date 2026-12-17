@@ -376,7 +376,8 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 
 Added with the spec on 2026-12-15. Every line above that carries a gap
 marker (46 lines, the legend excluded; line 28 carries two markers), with
-the slice that closes it or "not doing" and why. Line numbers are this
+the slice that closes it or "not doing" and why, plus one unmarked
+candidate decided when the spec was revised (select all per category). Line numbers are this
 file's as written; slice 10 fills the status column with the test that
 proves each one. Slice files are in [slices/](slices/); decisions in
 [decisions.md](decisions.md).
@@ -393,18 +394,18 @@ proves each one. Slice files are in [slices/](slices/); decisions in
 | 48 | Preset review commits | data exists but not shown | W4a (tested version), 07a (`testedVersionMoved`) | open |
 | 64 | Skill description on cards | data exists but not shown | 06, W2 | open |
 | 65 | Search names and descriptions | panel only | 08 (`skills --search`) | open |
-| 68 | Filter by state | panel only | 08 (`skills --state`) | open |
+| 68 | Filter by state | panel only | 02 (`skills --state`, D36), W4b through `/api/skills` (08) | open |
 | 71 | Filter by folder | panel only | 08 (`skills --scope`) | open |
 | 84 | Adopt (Let hashstack look after it) | CLI only | 02 (renamed `stack manage`), W4a | open |
 | 85 | Total skill count | panel only | not doing: a count is not a capability; `skills` lists every row (D29) | decided |
-| 95 | Enable a skill disabled by hand while chosen | shown but not actionable | 04 (`disk` intent), W2 | open |
+| 95 | Enable a skill disabled by hand while chosen | shown but not actionable | 04 (`disk` intent), W2; 07c (`disabledByHand` on Home, D39), W1b | open |
 | 100 | Read a disabled skill's SKILL.md | data exists but not shown | 06 | open |
 | 110 | Why a plugin's skills can't be disabled one by one | data exists but not shown | W4c, G3c | open |
 | 121 | Connector question | data exists but not shown | W4c, G3c | open |
 | 128 | Jump to a connector from the bill | panel only | not doing in the CLI: navigation has no CLI meaning (D29); the panel keeps it on Home (W1b) | decided |
 | 138 | New profile without activating | CLI only | W6b, G4b | open |
-| 144 | List rule-file backups | data exists but not shown | 08 (`backup list --json`), W6a | open |
-| 145 | Restore a rule-file backup | CLI only | 03b (exclusion and preview), W6a | open |
+| 144 | List rule-file backups | data exists but not shown | 08 (`backup list --json`), W6b (Profiles and backups, D38), G4b | open |
+| 145 | Restore a rule-file backup | CLI only | 03b (exclusion and preview), W6b, G4b | open |
 | 151 | Each source's curated skills and tested version | CLI only | W2 (source groups), 06 | open |
 | 155 | Per-skill token cost inside a preset | data exists but not shown | 06 (`CardSkill.tokens`), W2 | open |
 | 158 | Try single skills in one project | CLI only | W6b (the CLI already takes refs), G4b | open |
@@ -429,7 +430,8 @@ proves each one. Slice files are in [slices/](slices/); decisions in
 | 329 | Compare's per-skill tokens | data exists but not shown | W2 (Compare dialog) | open |
 | 331 | Requirements status | shown but not actionable | 07b | open |
 | 340 | Category and connector questions | data exists but not shown | W2, W4c | open |
-| 351 | Rule-file backups list and restore | CLI only | 08, 03b, W6a | open |
+| 351 | Rule-file backups list and restore | CLI only | 08 (list), 03b (restore preview), W6b | open |
+| 57, 293 | Select all per category | – (candidate, unmarked) | not doing: a category's choices (a preset, or Off) already cover it; select all per source is 04 and W2 | decided |
 
 The unmarked candidates under "Gaps and candidate features": descriptions
 and SKILL.md (06, W2, W4a); Enable all / Disable all (04, W2); enable and
@@ -438,6 +440,6 @@ token cost before install (06); licence per skill (06, W4a); "Last
 reviewed" (W4a, 07a); connector previews (03a, W4c); Agents tab sign-in
 and per-agent rules button (W6a); rule files and `profile show` (08, W6a,
 W6b); project folders (08, W6b); updates (08, W6e); plugins list (W4c);
-bill accuracy (07c, W1b); gpui coverage (G0 to G4e); the unasked deploy
+bill accuracy (07c, W1b); gpui coverage (G0 to G5); the unasked deploy
 side effect (03a, W6c); actions without a confirm (03a, W6d); table
 controls (08, W4b).

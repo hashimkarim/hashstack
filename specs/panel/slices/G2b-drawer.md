@@ -1,6 +1,6 @@
 # G2b: gpui unsaved-changes drawer and Apply
 
-The gpui twin of W3. Depends on G0 and W3, 04. Unblocks G3a.
+The gpui twin of W3. Starts after the web lane is on `main` (D9). Depends on G0 and W3, 04. Unblocks G3a.
 
 ## Contract unlocked
 
@@ -10,7 +10,7 @@ gpui-side rule, label or step text (labels from the generated
 
 ## API seam
 
-- `desktop/gpui/src/drawer.rs` (new): a sheet listing intents, Discard per intent, Apply changes → `stack apply --changes - --dry-run --json` in confirm-steps, then run with `--yes`.
+- `desktop/gpui/src/drawer.rs` (new): a sheet listing intents, each labelled with the CLI's `Steps.intents` label (the drawer previews when it opens and after each Discard, as W3; D40), Discard per intent, Apply changes → `stack apply --changes - --dry-run --json` in confirm-steps, then run with `--yes`.
 - Every write goes through `Cli::preview` then `Cli::run` (G0), shown in
   gpui's one confirm-steps view (built in G1).
 
@@ -22,7 +22,7 @@ panel.
 
 ## Verification
 
-- New in `desktop/gpui/tests/ui.rs`: `apply_previews_the_whole_batch`, `discard_drops_one_intent`, `apply_runs_stack_apply_changes_once`. They mirror W3's behaviour tests
+- New in `desktop/gpui/tests/ui.rs`: `apply_previews_the_whole_batch`, `intent_labels_come_from_the_preview`, `discard_drops_one_intent`, `apply_runs_stack_apply_changes_once`. They mirror W3's behaviour tests
   (same scenario, same intents or actions, asserted on the CLI calls the
   fake records), named after the web ones.
 - `cargo test --locked --lib --test model --test cli --test ui`.

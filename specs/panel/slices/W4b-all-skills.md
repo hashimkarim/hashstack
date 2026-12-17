@@ -13,9 +13,10 @@ Update available), and the removed skills with Restore.
 ## API seam
 
 - `web/src/components/all-skills.tsx` (new): renders `skills --json` rows
-  (typed from `src/contract.ts`); filtering and sorting use the same
-  fields the CLI flags use (`--search`, `--sort`, `--state`, `--scope`)
-  so the panel and the CLI agree; the switch adds a `disk` or `skill`
+  (typed from `src/contract.ts`). Search, sort and the state and folder
+  filters call `/api/skills?search=&sort=&state=&scope=` (08, D37), which
+  runs `skills --json --search/--sort/--state/--scope`; the page does no
+  matching or sorting of its own. The switch adds a `disk` or `skill`
   intent; a row opens W4a.
 - Removed skills: `status.removed` with Restore (immediate, confirm-steps).
 
@@ -26,6 +27,8 @@ sort, switch, restore.
 
 ## Verification
 
+- New: `tests/ui.test.ts` "/api/skills with sort, state and scope returns
+  what skills --json with the same flags returns".
 - Tauri e2e: "the switch on a skill Added by you sends a disk intent"
   (request log from W1a).
 - Tauri e2e: replace the old Skills-tab steps with "find your own skill in

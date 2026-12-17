@@ -28,6 +28,10 @@ description and its conflict indicator.
 - A skill name opens the details view (W4a) by `CardSkill.id` or `ref`.
 - "Everything this source offers" lazy-loads `/api/upstream` when the
   group is expanded (status never fetches).
+- When the page shows a source whose `CardSource.listing` is
+  `notCached` (data.md), it requests `/api/upstream` once for that source
+  and re-reads `status`, so the rows fill in. Status itself never
+  fetches.
 
 ## What the human can run or see
 
@@ -38,6 +42,8 @@ switch a skill, Enable all on a source; the top bar counts unsaved changes.
 
 - Tauri e2e: "Enable all sends one source intent" (reads the request log
   from W1a).
+- Tauri e2e, `fresh` scenario: "a category whose source isn't cached asks
+  /api/upstream once for it, then shows descriptions" (request log).
 - Tauri e2e: replace the old `#preset-academic`/`#apply-academic` steps
   with "choose a preset on the Academic page and apply it through the
   drawer" (completes after W3).

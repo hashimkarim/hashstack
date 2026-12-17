@@ -1,5 +1,7 @@
 # Stack: categories, presets, the skill explorer and stack profiles
 
+Superseded names: see [specs/panel/words.md](../../panel/words.md).
+
 Closed record. The code is the source of truth for *how*; this file holds the
 *why*, the rules that must keep holding, and where to look. Companion docs:
 

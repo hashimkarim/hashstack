@@ -1,6 +1,6 @@
 # G4a: gpui agents and rules
 
-The gpui twin of W6a. Depends on G0 and W6a, 03b, 08. Unblocks G4b.
+The gpui twin of W6a. Starts after the web lane is on `main` (D9). Depends on G0 and W6a, 08. Unblocks G4b.
 
 ## Contract unlocked
 
@@ -10,7 +10,7 @@ gpui-side rule, label or step text (labels from the generated
 
 ## API seam
 
-- `desktop/gpui/src/agents.rs` (new): agents, sign-in, Install, Refresh rules, Set up rules, read-only rules text, backups with Restore (excluded line shown).
+- `desktop/gpui/src/agents.rs` (new): agents, sign-in, Install, Refresh rules, Set up rules, read-only rules text. Rule-file backups are G4b's (D38).
 - Every write goes through `Cli::preview` then `Cli::run` (G0), shown in
   gpui's one confirm-steps view (built in G1).
 
@@ -22,7 +22,7 @@ panel.
 
 ## Verification
 
-- New in `desktop/gpui/tests/ui.rs`: `refresh_rules_previews_before_it_runs`, `rules_text_comes_from_rules_show`, `restore_shows_the_excluded_line`. They mirror W6a's behaviour tests
+- New in `desktop/gpui/tests/ui.rs`: `refresh_rules_previews_before_it_runs`, `rules_text_comes_from_rules_show`. They mirror W6a's behaviour tests
   (same scenario, same intents or actions, asserted on the CLI calls the
   fake records), named after the web ones.
 - `cargo test --locked --lib --test model --test cli --test ui`.

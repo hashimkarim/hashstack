@@ -11,10 +11,13 @@ compares against.
 
 ## Status
 
-Written on 2026-12-15: README, words, data, decisions, research, every slice
-file, and the gap-to-slice table at the end of
-[inventory.md](../inventory.md). **Left to do in this slice:** the before
-shots, the superseded-names line in the closed spec, and H1.
+Written on 2026-12-15 and revised on 2026-12-17: README, words, data,
+decisions, research, every slice file, and the gap-to-slice table at the
+end of [inventory.md](../inventory.md). Done: steps 1 to 5 (before shots
+and gpui shots in `assets/before/`, targets in `assets/target/`, the
+superseded-names line in the closed spec, and a "Superseded" line at the
+top of mockup C2's header comment). H1 (step 6) ran on 2026-12-17: no veto,
+defaults taken. The slice is done.
 
 ## API seam
 
@@ -72,8 +75,10 @@ Everything: no code changes.
 
 ## Feedback that would change it
 
-A veto at H1 of any words.md row or decisions entry: update words.md,
-data.md and decisions.md first, then the affected slices, before 02 starts.
+A veto at H1 of a words.md row that isn't one of the user's binding
+wording calls (words.md, "Binding"), or of a decisions entry: update
+words.md, data.md and decisions.md first, then the affected slices, before
+02 starts.
 
 ## Human checkpoint H1 (non-blocking)
 

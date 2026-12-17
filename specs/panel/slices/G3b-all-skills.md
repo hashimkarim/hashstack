@@ -1,6 +1,6 @@
 # G3b: gpui All skills page
 
-The gpui twin of W4b. Depends on G0 and W4b, 04, 08, 09. Unblocks G3c.
+The gpui twin of W4b. Starts after the web lane is on `main` (D9). Depends on G0 and W4b, 04, 08, 09. Unblocks G3c.
 
 ## Contract unlocked
 
@@ -10,7 +10,7 @@ gpui-side rule, label or step text (labels from the generated
 
 ## API seam
 
-- `desktop/gpui/src/all_skills.rs` (new): a virtual list (`virtual_list`, research R5) over `skills --json` with search, sort, state and folder filters using the CLI's rules (`skills --search` semantics), one switch per row, removed skills with Restore.
+- `desktop/gpui/src/all_skills.rs` (new): a virtual list (`virtual_list`, research R5) over `skills --json`; search, sort, state and folder filters run `skills --json --search/--sort/--state/--scope` (no matching in gpui), one switch per row, removed skills with Restore.
 - Every write goes through `Cli::preview` then `Cli::run` (G0), shown in
   gpui's one confirm-steps view (built in G1).
 
@@ -22,7 +22,7 @@ panel.
 
 ## Verification
 
-- New in `desktop/gpui/tests/ui.rs`: `search_calls_skills_search`, `a_switch_on_your_own_skill_adds_a_disk_intent`, `restore_previews_before_it_runs`. They mirror W4b's behaviour tests
+- New in `desktop/gpui/tests/ui.rs`: `search_calls_skills_search`, `filters_and_sort_call_skills_with_the_flags`, `a_switch_on_your_own_skill_adds_a_disk_intent`, `restore_previews_before_it_runs`. They mirror W4b's behaviour tests
   (same scenario, same intents or actions, asserted on the CLI calls the
   fake records), named after the web ones.
 - `cargo test --locked --lib --test model --test cli --test ui`.

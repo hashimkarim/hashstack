@@ -1,6 +1,7 @@
 # 01: Contract types and generated golden fixtures
 
-No behaviour change. Depends on 00. Unblocks 02.
+No behaviour change a person sees; `status --json` gains the fields that
+replace the clients' rule copies. Depends on 00. Unblocks 02.
 
 ## Contract unlocked
 
@@ -14,10 +15,22 @@ shipping.
   CLI boundary (`Status`, `CategoryView`, `CardSkill`, `SkillRow`, the
   current preview shape, plugin list rows, `compare` and `sources` JSON).
   In this slice it describes today's shapes with today's names; 02 renames
-  them. It imports nothing from Node (research F4): no `NodeJS.*`, no
-  `node:` imports, no import from `src/inventory.ts` or
-  `src/stack-state.ts`. Those modules import their output types from
-  `contract.ts`, not the reverse.
+  them. It imports types only, and only from `src/manifest.ts` (pure;
+  `src/words.ts` joins it in 02), which owns `SkillRef`, `Check` and
+  `Requirement`; `contract.ts` re-exports those instead of redeclaring
+  them. Nothing from Node (research F4): no `NodeJS.*`, no `node:`
+  imports, no import from `src/inventory.ts` or `src/stack-state.ts`.
+  Those modules import their output types from `contract.ts`, not the
+  reverse.
+- Client rule copies leave the clients (data.md "`status --json`
+  additions", D34): `status --json` ships `agents[].rulesOk`,
+  `profileRules.name` (the pattern's source, like `deployRules`),
+  `layers[].tokens` (from `tokensOf` in `src/inventory.ts`) and a
+  `<field>Display` `~`-form beside each path a client shows (from
+  `tilde()` in `src/inventory.ts`). Web `rulesOk`, `PROFILE_RE`, `tilde`
+  and `tokens()` and gpui `rules_ok` and `model::tokens` are deleted, and
+  both clients read the shipped fields. (The secret-source labels move in
+  02, with `src/words.ts`.)
 - `tests/panel-fixture.ts`: the one scenario producer. `build(scenario)`
   returns `{ home, env }` from `isolatedEnv()`/`fakeBin()`. Run as a
   script, `node tests/panel-fixture.ts <scenario> --serve` builds the HOME
@@ -46,9 +59,12 @@ demo HOME. The goldens are readable JSON per scenario.
 - New: `tests/panel-contract.test.ts` "every scenario's outputs match the
   goldens", "a golden that differs names the file and the first differing
   path".
-- New: `tests/contract.test.ts` "contract.ts and words.ts import nothing"
-  (reads the files and asserts no `import` line other than `import type`
-  from each other).
+- New: `tests/contract.test.ts` "contract.ts imports types only, from
+  manifest.ts and words.ts" (reads the file and asserts every `import`
+  line is `import type` from those two; 02 extends it to "words.ts imports
+  nothing").
+- New: `tests/ui.test.ts` "status ships rulesOk, profileRules, layer
+  tokens and display paths" (the fields that replace client copies).
 - `cd web && npx tsc -b` passes with the imported types.
 - gpui: `parses_status_json` reads `scenarios/populated/status.json`; add
   `parses_every_scenario`.
@@ -65,7 +81,8 @@ demo HOME. The goldens are readable JSON per scenario.
 ## Must stay green
 
 All standing gates. `tests/ui.test.ts` "state is the CLI's status --json".
-No output byte changes except the goldens being added.
+No output byte changes except the goldens being added and the new
+`status --json` fields above.
 
 ## Feedback that would change it
 

@@ -1,6 +1,8 @@
 # G0: gpui foundation and budget spike
 
-Depends on 01 and 02. Parallel with 03a to 08. Unblocks G1 to G4e.
+Depends on 01 and 02. Parallel with everything after 02; lands on `main`
+any time, without waiting for the web lane (D9). Unblocks G1 to G5, which
+also wait for the web lane to land on `main`.
 
 ## Contract unlocked
 
@@ -15,7 +17,9 @@ costs (D9).
   from `src/contract.ts` and checked against every golden (no
   hand-kept fixture: 01 deleted it).
 - `desktop/gpui/src/words.rs`: generated (02); no label literal elsewhere
-  in `desktop/gpui/src`.
+  in `desktop/gpui/src`, except 02's named scaffolding in `model.rs`
+  (`confirm_text` and its kin), which G1 deletes. The spike page uses
+  `words.rs` only.
 - `desktop/gpui/src/cli.rs`: `Cli::json<T>(args) -> Result<T, CliError>`
   parses stdout only; stderr is carried as the error text; `Cli::preview`
   and `Cli::run` for actions, so gpui follows the same preview-then-run
@@ -38,7 +42,8 @@ costs (D9).
 - New: `desktop/gpui/tests/cli.rs` `stderr_never_reaches_the_json_parser`.
 - New: `desktop/gpui/tests/ui.rs` `the_design_page_previews_before_it_applies`.
 - Record the spike's cost (passes, hours, lines) in research.md "R10.
-  gpui budget"; the ratio against W2 is computed when W2 lands.
+  gpui budget"; the ratio against W2 is computed when W2 is done on the
+  web-lane branch.
 - Visual: shots of the spike page with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json cargo test --test screenshots -- <out-dir>` in `desktop/gpui` (the harness in `desktop/gpui/Cargo.toml`; local only, it needs Vulkan) (no GPU in CI, declared).
   No compare (the spike is not a deliverable); run the
   screenshot-critique skill on the shot as the last check, asking only
@@ -56,13 +61,14 @@ Module layout inside `desktop/gpui/src`; which gpui-component widgets
 
 ## Feedback that would change it
 
-A ratio well over 2.5× with the human choosing a second wave: G1 to G4e
+A ratio well over 2.5× with the human choosing a second wave: G1 to G5
 move to a new spec folder, and slice 10's parity gate covers CLI and HTTP
 only.
 
 ## Human checkpoint H2, gpui part (non-blocking)
 
-When W2 lands, compare the spike's cost with W2's. Over about 2.5×: show
+When W2 is done on the web-lane branch, compare the spike's cost with
+W2's. Over about 2.5×: show
 the numbers to the user (preview-shots for the shots, text for the
 numbers), wait about 5 minutes; if silent, continue gpui in this spec
 (default) and record the call in decisions.md.

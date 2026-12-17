@@ -11,9 +11,11 @@ will take, numbered, and asks.
 ## API seam
 
 - `web/src/components/drawer.tsx` (new): a Sheet listing the unsaved
-  intents in plain words (from `src/words.ts`), with "Discard" per intent
-  and "Apply changes". Apply posts `changes-apply` to `/api/preview`,
-  shows `Steps` in the confirm, then `/api/action`, streaming output.
+  intents, with "Discard" per intent and "Apply changes". Each intent's
+  plain label is the CLI's: the drawer previews `changes-apply` when it
+  opens and after each Discard, and shows `Steps.intents[i].label` beside
+  intent `i` (D40); it composes no prose. Apply shows that preview's
+  `Steps` in the confirm, then posts `/api/action`, streaming output.
 - Reuses `web/src/components/confirm-steps.tsx` (created by W1a, the one
   owner of confirms) and adds what the batch needs: `kept` lines ("These
   two can't both be on: kept X").
@@ -28,7 +30,7 @@ steps, then the run, then fresh state.
 ## Verification
 
 - New: `tests/ui.test.ts` "the drawer's apply is one changes-apply
-  action".
+  action" and "a changes-apply preview labels each intent".
 - Tauri e2e: complete "choose a preset on the Academic page and apply it
   through the drawer" and assert the activity command is
   `hashstack stack apply --changes - --yes`.

@@ -1,6 +1,6 @@
 # G3a: gpui skill details view
 
-The gpui twin of W4a. Depends on G0 and W4a, 06. Unblocks G3b.
+The gpui twin of W4a. Starts after the web lane is on `main` (D9). Depends on G0 and W4a, 06. Unblocks G3b.
 
 ## Contract unlocked
 

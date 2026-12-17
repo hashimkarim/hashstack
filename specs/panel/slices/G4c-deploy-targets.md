@@ -1,6 +1,6 @@
 # G4c: gpui deploy targets
 
-The gpui twin of W6c. Depends on G0 and W6c, 08. Unblocks G4d.
+The gpui twin of W6c. Starts after the web lane is on `main` (D9). Depends on G0 and W6c, 08. Unblocks G4d.
 
 ## Contract unlocked
 

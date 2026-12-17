@@ -2,7 +2,9 @@
 
 Split from the canonical 07 into the health seam with local facts (07a),
 needs met (07b, its own module) and Claude plugin facts (07c, the only
-part that starts `claude`). Depends on 02. Unblocks 07b, 07c, W1b, G1.
+part that starts `claude`). Depends on 02, 03a (`ACTIONS`, which every
+fix names) and 08 (`skill-update-all`, the `updateAvailable` fix).
+Unblocks 07b, 07c, W1b, W6e, G1.
 
 ## Contract unlocked
 
@@ -14,10 +16,21 @@ without slowing `status`.
 - `src/health.ts` (new): `health(read, deps): Health` per
   [data.md](../data.md). Pure over a read plus ports (`Runner`, plugin
   port, needs), so tests inject fakes.
+- `src/agents.ts` becomes the owner of agent detection (D33): `AGENTS`,
+  `detectAgents`, `rulesState` and what they need (`locate`,
+  `locateAgent`, `importOf`, `checkoutWiredIn`, the begin/end markers)
+  move out of `src/cli.ts`, taking the home and core paths as arguments.
+  `state()` and `health()` import them. One rule-path table:
+  `RULE_FILES` moves from `src/profiles.ts` into `src/agents.ts`,
+  `AGENTS[id].rules` is derived from it, and `profiles.ts` imports it
+  (`BACKED_UP` unchanged).
 - Attention kinds in this slice: `unfinishedApply`, `rulesNotSetUp`,
   `reenabledByPlugin` (from rows already marked `reenabled`),
-  `updateAvailable`, `testedVersionMoved`, `brokenLink`, `configNotice`.
-  `needMissing` arrives in 07b and `pluginConflict` in 07c; the JSON
+  `updateAvailable`, `testedVersionMoved`, `brokenLink`, `installedTwice`
+  (rows the existing same-name check marks; info, no fix; D39),
+  `configNotice`.
+  `needMissing` arrives in 07b, and `pluginConflict` and `disabledByHand`
+  in 07c (their fixes are `changes-apply` bodies, which need 04); the JSON
   shape is fixed now, so W1b renders whatever kinds exist.
 - Each `Attention.title`/`detail` comes from a `src/words.ts` template;
   each `fix` names an `ActionId` from `src/actions.ts` with its body, or a
@@ -39,7 +52,11 @@ finish: 2 steps left" with its fix; `--json` shows the same as data.
   one attention item whose fix is stack-apply", "an agent without rules
   set up …rules-refresh", "skills with updates are one item whose fix is
   skill-update-all", "a moved tested version is info with no fix", "a
-  broken link's fix is skill-remove", "the config notice has no fix".
+  broken link's fix is skill-remove", "a skill installed twice is info
+  with no fix", "the config notice has no fix".
+- `tests/cli.test.ts` agent detection tests pass with detection moved to
+  `src/agents.ts`; `tests/profile-cli.test.ts` passes with `RULE_FILES`
+  imported from there.
 - New: "every fix names an action in ACTIONS".
 - New: "health never fetches" (the fetch guard from 06 or a fetcher that
   throws).

@@ -1,6 +1,6 @@
 # G4d: gpui first-run setup
 
-The gpui twin of W6d. Depends on G0 and W6d. Unblocks G4e.
+The gpui twin of W6d. Starts after the web lane is on `main` (D9). Depends on G0 and W6d. Unblocks G4e.
 
 ## Contract unlocked
 

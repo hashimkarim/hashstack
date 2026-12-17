@@ -8,10 +8,6 @@ the window, the default proceeds). Implementing passes append below
 "Added during the build", one entry per decision a slice had to make that
 the spec did not.
 
-No copy of the four drafts for this feature was found when the spec was
-written; where they disagreed is recorded here only as far as the
-synthesis states it, under "Where the drafts split".
-
 Binding user decisions (not up for veto here) are in the README under
 "What the user decided".
 
@@ -25,7 +21,13 @@ Binding user decisions (not up for veto here) are in the README under
   The user asked for one common lingo and a hard cutover.
 - **Alternative:** rename only user-facing strings and keep `park` in code
   and JSON.
-- **Verdict:** taken; user may veto at H1.
+- **Verdict:** the user's own wording calls bind and are not up for veto:
+  Enabled / Disabled with Enable / Disable for skills and Claude plugins,
+  On / Off for categories and connected apps, `park` → `disable`,
+  `unpark` → `enable`, `plugin on|off` → `plugin enable|disable`, JSON
+  `parked` → `disabled`, and the CLI renamed to match ("yes rename the
+  cli too"). The other words.md rows and the code identifiers are taken;
+  the user may veto those at H1.
 
 ### D2. SKILL.md before install: recorded path plus an allowlisted fetch
 - **Decision:** curate-time `path` per offer; runtime fetch from
@@ -48,8 +50,15 @@ Binding user decisions (not up for veto here) are in the README under
 - **Why:** user decision 4; users never pay tokens; a pin move hides a
   stale summary.
 - **Alternative:** summaries keyed by ref only (they would silently
-  outlive the text they summarise).
-- **Verdict:** taken; user may veto at H1.
+  outlive the text they summarise). Rejected by the user when asked:
+  (a) the curate script copies descriptions into the manifest, which
+  works offline but is static (the user asked for "a dynamic way"; the
+  cost of the chosen route is that a source whose listing isn't cached
+  shows no description offline); (b) a Summarise button that runs the
+  user's own agent (costs the user tokens and needs a signed-in agent);
+  (c) the live listing only, with no curated summaries.
+- **Verdict:** binding (user chose "Live upstream + agent at curate
+  time").
 
 ### D4. Token cost before install is an estimate
 - **Decision:** "about N tokens" from the listing description; exact once
@@ -90,13 +99,20 @@ Binding user decisions (not up for veto here) are in the README under
 - **Alternative:** an in-panel editor.
 - **Verdict:** taken; user may veto at H1.
 
-### D9. gpui reaches full parity in this spec, with a budget spike
-- **Decision:** each gpui slice follows its web twin. G0 builds one
-  category page end to end; if it costs more than about 2.5 times the web
-  slice, the human may move gpui to a second wave (H2, non-blocking,
-  default continue).
-- **Why:** user decision 2; the cost is the biggest unknown.
-- **Alternative:** gpui after the whole web lane.
+### D9. gpui reaches full parity in this spec, after the web lane, with a budget spike
+- **Decision:** G0 (foundation and the one-page budget spike) lands on
+  `main` any time after 02. G1 to G5 start after the web lane has landed
+  on `main`; from then each gpui slice lands on `main` by itself. If G0
+  costs more than about 2.5 times W2 (measured when W2 is done on the
+  web-lane branch), the human may move G1 to G5 to a second wave (H2,
+  non-blocking, default continue).
+- **Why:** user decision 2; the cost is the biggest unknown. Each gpui
+  slice copies a finished web page and its tests, and the web pages reach
+  `main` only when the lane lands (D30), so starting G1 earlier would
+  build against a branch.
+- **Alternative:** each gpui slice right after its web twin, beside the
+  next web slice (the earlier plan; it would follow pages that aren't on
+  `main` yet).
 - **Verdict:** taken; user may veto at H1 or H2.
 
 ### D10. Rule-backup restore never writes `~/.claude/settings.json`
@@ -164,11 +180,15 @@ Binding user decisions (not up for veto here) are in the README under
 - **Verdict:** taken; user may veto at H1.
 
 ### D17. One label for Gemini
-- **Decision:** "Gemini".
+- **Decision:** "Gemini" for the `gemini` agent id; `agy` keeps
+  "Antigravity". Both live in `WORDS.agent` (D32), and the catalog's setup
+  list reads them from there.
 - **Why:** the agent id is `gemini`; "Gemini CLI" names a binary and
   "Gemini / Antigravity" a reader pair that the readers table already
-  shows.
-- **Alternative:** "Gemini / Antigravity".
+  shows. The `gemini` row in `status` also covers an installed `agy`
+  (both read `~/.gemini/GEMINI.md`), so the shorter name fits it better.
+- **Alternative:** "Gemini / Antigravity"; or the catalog's current
+  "Gemini CLI".
 - **Verdict:** taken; user may veto at H1.
 
 ### D18. Connected apps keep `connector` in the CLI and `connected` on disk
@@ -217,7 +237,8 @@ Binding user decisions (not up for veto here) are in the README under
 
 ### D25. PATH lookup reuses `locate()` (contradiction with the synthesis)
 - **Decision:** move `locate()` from `src/cli.ts` into `src/needs.ts` and
-  use it for both agent detection and needs.
+  use it for both agent detection and needs (it passes through
+  `src/agents.ts` in 07a on the way, D33).
 - **Why:** the synthesis said "PATH scan in-process, no spawn", but the
   code already finds programs with `which`/`where`, including the Windows
   rule that skips npm's extensionless shim. Two PATH lookups would be two
@@ -245,9 +266,25 @@ Binding user decisions (not up for veto here) are in the README under
 - **Why:** mockup C2: every switch and choice becomes an unsaved change.
 - **Verdict:** taken; user may veto at H1.
 
+### D29. Inventory gaps deliberately not done
+- **Decision:** no CLI equivalent for a total skill count, jumping from
+  the bill to a card, the panel opening by itself on first run, or a
+  remembered tab; the panel's deploy edit keeps replacing (merge stays a
+  CLI convenience); editing personal rules stays in the editor (D8); no
+  select all per category on any surface (a category's choices, a preset
+  or Off, already cover it; select all per source is 04 and W2).
+- **Why:** each is navigation or presentation with no CLI meaning, or a
+  convenience the other surface doesn't need. User decision 2 asks for CLI
+  equivalents "where missing" for capabilities, not for UI state.
+- **Alternative:** a CLI flag per item.
+- **Verdict:** taken; user may veto at H1.
+
 ### D30. The web lane is built on one branch and lands together
 - **Decision:** W1a to W6e commit on one branch; it lands on `main` when
-  W6e is done (not in the synthesis: added by the spec writer).
+  W6e is done (not in the synthesis: added by the spec writer). The gpui
+  lane waits for it: G0 may land on `main` any time after 02, but G1 to G5
+  start only after the web lane has landed, and then each gpui slice lands
+  by itself (D9).
 - **Why:** W1a deletes the old pages; landing slice by slice would leave
   `main` with a panel missing pages, or need old components mounted in the
   new shell (a transitional mix the invariants forbid).
@@ -270,22 +307,172 @@ Binding user decisions (not up for veto here) are in the README under
   records the plugin enabled (partial and misleading).
 - **Verdict:** taken; user may veto at H1.
 
-### D29. Inventory gaps deliberately not done
-- **Decision:** no CLI equivalent for a total skill count, jumping from
-  the bill to a card, the panel opening by itself on first run, or a
-  remembered tab; the panel's deploy edit keeps replacing (merge stays a
-  CLI convenience); editing personal rules stays in the editor (D8).
-- **Why:** each is navigation or presentation with no CLI meaning, or a
-  convenience the other surface doesn't need. User decision 2 asks for CLI
-  equivalents "where missing" for capabilities, not for UI state.
-- **Alternative:** a CLI flag per item.
+### D32. One agent id set, owned by the catalog
+- **Decision:** the agent ids are the catalog's in `src/agents.ts`
+  (`claude`, `codex`, `agy`, `gemini`, …). `src/readers.ts` drops its own
+  `AgentId` (which spelled `antigravity`) and `src/cli.ts`'s `AGENTS`
+  keys stay a subset of the catalog ids. `WORDS.agent` has one label per
+  catalog id and `catalog()` reads its labels from it. The union is
+  written once as `AgentName = keyof typeof WORDS.agent`, and `catalog()`
+  is typed `Record<AgentName, AgentSpec>`, so the compiler keeps the two
+  key sets equal. Slice 02 makes the switch; the forbidden-words fixture
+  never lists a `WORDS.agent` value.
+- **Why:** three id lists disagreed (`antigravity` in the readers table,
+  `agy` in the catalog, four ids in `AGENTS`). `contract.ts` may import
+  types only from `words.ts` and `manifest.ts`, and `web/` can't import
+  `src/agents.ts` (it imports Node), so the union has to be spelled where
+  both can reach it.
+- **Alternative:** declare `AgentName` in `src/agents.ts` (unreachable from
+  `contract.ts` and `web/`); or keep a separate readers id list mapped at
+  the edge.
+- **Verdict:** taken; user may veto at H1.
+
+### D33. Agent detection moves to `src/agents.ts` in 07a, PATH lookup to `src/needs.ts` in 07b
+- **Decision:** 07a moves `AGENTS`, `detectAgents`, `rulesState` and the
+  helpers they need (`locate`, `locateAgent`, `importOf`,
+  `checkoutWiredIn`, the hashstack begin/end markers) out of `src/cli.ts`
+  into `src/agents.ts`; they take the home and core paths as arguments
+  instead of reading `cli.ts`'s module constants. `RULE_FILES` moves from
+  `src/profiles.ts` into `src/agents.ts` as the one rule-path table:
+  `AGENTS[id].rules` is derived from it, and `profiles.ts` imports it
+  (`BACKED_UP` unchanged). 07b then moves `locate` into `src/needs.ts`,
+  which `src/agents.ts` imports.
+- **Why:** `state()` and `health()` both need detection, and
+  `src/agents.ts` can't import `src/cli.ts`. Moving `locate` with
+  detection in 07a, then once more into its final owner in 07b, keeps
+  07a from pulling 07b's module forward. D25 still holds.
+- **Alternative:** create `src/needs.ts` early in 07a just to hold
+  `locate`.
+- **Verdict:** taken; user may veto at H1.
+
+### D34. What replaces the client rule copies
+- **Decision:** slice 01 ships `agents[].rulesOk`, `profileRules.name`
+  (the pattern's source, like `deployRules`), a `<field>Display` sibling
+  for each path a client shows (from `tilde()` in `src/inventory.ts`) and
+  `layers[].tokens` (from `tokensOf`), and deletes web `rulesOk`,
+  `PROFILE_RE`, `tilde` and `tokens()` and gpui `rules_ok` and
+  `model::tokens`. The secret-source wording (web `SOURCES`: each kind's
+  short label, long label and placeholder, and `sourceLabel`) moves to
+  `WORDS.secret` in 02, because `src/words.ts` doesn't exist before 02.
+- **Why:** the CLI owns every rule and label; each copy is a second owner.
+- **Alternative:** move the secret labels in 01 into the status JSON, then
+  again into `words.ts` in 02 (two moves).
+- **Verdict:** taken; user may veto at H1.
+
+### D35. Step text: one function, the whole line
+- **Decision:** `stepText(op, origin)` moves from `src/plan.ts` to
+  `src/steps.ts` and absorbs `plan.ts`'s `describe` (which only added the
+  verb). `Step.text` is the whole line, verb included; the CLI's plan
+  printout and the apply stream print it. `STEP_ORDER` is deleted.
+- **Why:** with `order` gone from the JSON (03a) and steps numbered in run
+  order, nothing groups by kind; a verb-less text plus a verb added by
+  each printer would be two text owners. The `describe` name is freed for
+  `src/describe.ts`.
+- **Alternative:** keep `STEP_ORDER` in `steps.ts` and group steps by kind
+  in previews.
+- **Verdict:** taken; user may veto at H1.
+
+### D36. `skills --state` arrives with the rename; there is no `--disabled`
+- **Decision:** slice 02 replaces `skills --parked` and the listing form of
+  `park` with `skills --state <state>`, which filters on any
+  `SkillRow.state`. Slice 08 adds `--search`, `--sort` and `--scope`.
+- **Why:** one filter flag, not a shorthand beside it; adding `--disabled`
+  in 02 and replacing it in 08 would rename a rename.
+- **Alternative:** `--disabled` in 02, `--state` in 08 with `--disabled`
+  kept as shorthand (the earlier plan).
+- **Verdict:** taken; user may veto at H1.
+
+### D37. `GET /api/skills` belongs to slice 08
+- **Decision:** 08 adds `GET /api/skills` to `src/ui.ts`; it runs
+  `skills --json` and passes only `search`, `sort`, `state` and `scope`
+  through as the CLI flags. W4b (filters and sort) and W5 (palette search)
+  call it; gpui runs the command directly.
+- **Why:** W4b and W5 both need it and neither depends on the other; the
+  route is a thin shell over 08's flags.
+- **Alternative:** W5 or W4b creates it, and the other gains a dependency.
+- **Verdict:** taken; user may veto at H1.
+
+### D38. Rule-file backups sit on "Profiles and backups"
+- **Decision:** the rail follows mockup C2 verbatim, so rule-file backups
+  (list, Back up now, Restore with its exclusion line) move from W6a to
+  W6b ("Profiles and backups") and from G4a to G4b. W6a keeps agents,
+  sign-in, rules actions and the read-only rules text.
+- **Why:** C2 puts backups on that page and names it so; a page labelled
+  "Profiles and backups" with the backups elsewhere would mislead.
+- **Alternative:** keep backups on Agents and rules and rename the rail
+  item.
+- **Verdict:** taken; user may veto at H1.
+
+### D39. Two more attention kinds from facts the CLI already has
+- **Decision:** `installedTwice` (info, no fix) from the rows the existing
+  same-name check in `src/inventory.ts` marks, and `disabledByHand` (info,
+  fix: a `disk` intent with `on: true`) from the chosen-but-disabled check
+  `src/plan.ts` already warns about. `installedTwice` arrives in 07a;
+  `disabledByHand` arrives in 07c, because its fix is a `changes-apply`
+  body and 07c already depends on 04 (07a doesn't). Mockup C2's
+  "Compare them" button on the installed-twice item is a permitted
+  difference: a `Fix` is an action or a docs link, never navigation.
+- **Why:** mockup C2's Home shows both; neither needs a new scan. The
+  `disk` intent already edits the hand-disable list.
+- **Alternative:** cut both as permitted differences; or add a navigation
+  variant to `Fix`.
+- **Verdict:** taken; user may veto at H1.
+
+### D40. The drawer's intent labels come from the CLI
+- **Decision:** a `changes-apply` preview carries `Steps.intents`, one
+  plain label per intent in the order sent. The drawer previews when it
+  opens and after each Discard, and renders those labels; it never
+  composes prose.
+- **Why:** the CLI owns every label; the client would otherwise template
+  words over intent fields.
+- **Alternative:** the drawer renders labels from `src/words.ts`
+  templates itself (client prose).
+- **Verdict:** taken; user may veto at H1.
+
+### D41. W1a's request log is a named test seam
+- **Decision:** with `HASHSTACK_UI_REQUEST_LOG=<file>` set, `src/ui.ts`
+  appends each `/api/preview` and `/api/action` body to that file. Unset,
+  nothing is logged. The Tauri e2e reads it to assert what the page sent.
+- **Why:** `web/` has no test runner and the server test can't see what a
+  page sends; the name doesn't clash with the `HASHSTACK_FAKE_*`
+  test variables.
+- **Alternative:** read the activity stream (it shows commands, not the
+  bodies the page sent).
+- **Verdict:** taken; user may veto at H1.
+
+### D42. Every config change goes through `intend`
+- **Decision:** `stack set`, `stack enable|disable`, `disable|enable <id>`,
+  `connector on|off`, `plugin enable|disable`, and `init`'s category step
+  build intents and call `intend`; `pickOne` and the per-command
+  `changeStack` lambdas are deleted, so `changeStack` takes only intents.
+  `src/cli.ts` parses the `Changes` shape; `intend` owns every meaning
+  check and reports it in `refused`.
+- **Why:** one resolver; `init` was the one caller left that would keep a
+  lambda-shaped second path.
+- **Alternative:** leave `init` on its own lambda.
 - **Verdict:** taken; user may veto at H1.
 
 ## Where the drafts split
 
-The synthesis kept which calls the four drafts agreed on and the
-alternative each decision beat. It did not keep a per-draft record of who
-argued for what, so this table attributes no positions to single drafts.
+Where single drafts stood out:
+
+- **A (fewest slices)** proposed about five slices: a docs slice to settle
+  the remaining names, one CLI slice for every rename, new command and
+  JSON change, one web slice and one gpui slice in parallel, and a small
+  content slice for the summaries. The synthesis
+  split far finer: this spec wrote 43 slice files (G5 was added after, for
+  44), because each of A's slices hid several seams and crops.
+- **D (cross-surface parity)** had the CLI decide everything (choices,
+  available actions, conflicts, health findings, numbered steps), with
+  gpui starting early on the typed JSON in parallel with the web panel.
+  It found that rule-backup restore writes `~/.claude/settings.json`
+  (D10, research F1).
+- **C (seam quality)** asked for one wording owner feeding the CLI, JSON,
+  panel and gpui (D1, `src/words.ts`), and for a probe of both SKILL.md
+  routes before choosing one (spike 05a1, D2).
+- **A and C disagreed** on whether the maintainer's machine has a disabled
+  store on disk, which decides whether renaming the store strands
+  anything. Research R6 settled it: there is none (D15).
 
 **All four agreed** (firm ground): the CLI owns every rule, label and step,
 and clients only render JSON and send intents; `status --json` stays fast
@@ -305,7 +492,10 @@ generated fixtures.
 | How Enable all reaches the CLI | source-level intents expanded in the CLI | the panel sending ref lists: the server caps them at 64 and open-design lists about 170 |
 | `doctor` becomes | `health` | `check`: collides with `presets[].check` and `check-pins` |
 | SKILL.md path | curate-time recorded path, raw fetch | `skills add -p` into a cache project and read `skillPath` (kept as the fallback) |
-| gpui timing | full parity, each slice after its web twin, budget spike first | a second wave by default; the spike lets the human choose it at H2 |
+| gpui timing | full parity in this spec: G0 any time, G1 to G5 after the web lane lands, budget spike first (D9) | each gpui slice beside its web twin: the twins aren't on `main` until the lane lands; a second wave by default: the spike lets the human choose it at H2 |
+| Scope | web panel, gpui and CLI (user decision 2) | the web panel only, the option recommended when scope was asked: rejected by the user |
+| Which writes ask first | every write shows its steps and asks (user decision 5) | only destructive ones: rejected by the user |
+| Design direction | mockup C2 | the recommended B+C combination, A and B (too dense); see README "Visual provenance" |
 | Remove | immediate, with its own confirm | in the drawer: it isn't desired state |
 | Unfinished apply | remaining steps only | a progress journal (the closed spec rejected one) |
 | Restore and `settings.json` | restore skips it, `BACKED_UP` unchanged | removing it from `BACKED_UP` (firewall) |
@@ -313,4 +503,14 @@ generated fixtures.
 
 ## Added during the build
 
-(Empty. Append here: decision, why, alternative, slice, verdict.)
+(Append here: decision, why, alternative, slice, verdict.)
+
+### H1. Checkpoint H1: no veto, defaults taken (2026-12-17)
+- **Decision:** the words table, ledger and mockup C2 stand as written;
+  01 starts.
+- **Why:** the user read the summary of the spec and its decisions and
+  said "run the checks then start building"; both checks (a shape review
+  and a scrollback audit) ran and their fixes landed before this entry.
+- **Alternative:** hold 01 for a line-by-line read of words.md: the
+  user can still veto any non-binding row later, before 02 lands.
+- **Slice:** 00. **Verdict:** taken.

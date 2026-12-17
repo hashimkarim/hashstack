@@ -47,7 +47,8 @@ unauthenticated GETs.
 - **Result:** dialog, sheet, switch, radio, command, table, collapsible,
   input and virtual_list exist; every mockup C2 build note has a native
   counterpart.
-- **Feeds:** slice G0's budget spike.
+- **Feeds:** slice G0's budget spike; G5 (the command widget for the
+  palette).
 
 ### R6. The maintainer's machine strands nothing (re-run 2026-12-15)
 - **Measured:** `ls ~/.config/hashstack`.

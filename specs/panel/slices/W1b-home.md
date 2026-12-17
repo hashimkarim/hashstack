@@ -14,10 +14,13 @@ status each, category tiles.
 - `web/src/components/home.tsx` (new): renders `status.layers` as the
   "Loaded into every session" ruler (segments size with flex-grow classes,
   no inline styles), plus the plugin segment from `health.plugins.cost`
-  when present (D5); `health.attention` as "Needs your attention", each
-  row with its one fix (`Fix.action` goes through `/api/preview` then
-  `/api/action`; a docs fix opens the link); `status.agents` with
-  `rulesLabel`; one tile per category with `modeTitle`.
+  when present (D5); segment sizes and figures from `layers[].tokens`;
+  `health.attention` as "Needs your attention", each row with its one fix
+  (`Fix.action` goes through `/api/preview` then `/api/action`; a docs fix
+  opens the link; an info item with no fix has no button). The first four
+  `act` items show, in the CLI's order; every other item (further `act`
+  items and all `info` items) folds under "N more", as in mockup C2. `status.agents` with `rulesLabel`; one tile
+  per category with `modeTitle`.
 - Fixes confirm through `confirm-steps.tsx` (W1a).
 - Health is fetched after first paint; Home shows a quiet "Checking…"
   row until it answers.
@@ -33,7 +36,9 @@ Home with real attention items and fixes that preview before they run.
 
 - New: `tests/ui.test.ts` "Home's fix runs only after its preview" (API
   level).
-- Tauri e2e: add "Home lists an unfinished apply and its fix previews".
+- Tauri e2e: add "Home lists an unfinished apply and its fix previews"
+  and "only the first four act items show; the rest fold under N
+  more".
 - Panel freshness.
 
 ## Visual gates (in this order; screenshot-critique is last)
@@ -46,7 +51,8 @@ Home with real attention items and fixes that preview before they run.
    page body; mask the rail and top bar (W1a). **Out of scope:** category
    pages, the drawer. **Permitted differences:** D20 to D23 cuts; real
    counts and names; staged mockup items (plugin update, two updates)
-   appear only when the scenario has them.
+   appear only when the scenario has them; the installed-twice item has no
+   "Compare them" button (D39).
 3. Run the screenshot-critique skill, unprimed, on the candidate shots as
    the last check.
 

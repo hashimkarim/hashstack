@@ -5,12 +5,12 @@ are five pages with five targets). Depends on W1a, 07a and 08. Unblocks G4e.
 
 ## Contract unlocked
 
-One Updates page: skills with an update (Update, Update all), and hashstack itself only after "Check for updates" (D22); plus the full health check (the old doctor lines from `health.checks`).
+Two pages under "Upkeep" in the rail (W1a): Updates, with skills that have an update (Update, Update all) and hashstack itself only after "Check for updates" (D22); and Health check, its own page, with the full health check (the old doctor lines from `health.checks`, and `health.needs`).
 
 ## API seam
 
 - `web/src/components/updates.tsx` (new): rows with `updateAvailable` from `skills --json`; actions `skill-update`, `skill-update-all`, `hashstack-update` (after `update --check --json` says a newer version exists), all through confirm-steps.
-- Health check block: `health.checks` and `health.needs` as a read-only list.
+- `web/src/components/health.tsx` (new): the Health check page, `health.checks` and `health.needs` as a read-only list.
 
 ## What the human can run or see
 
@@ -23,17 +23,17 @@ One Updates page: skills with an update (Update, Update all), and hashstack itse
 
 ## Visual gates (in this order; screenshot-critique is last)
 
-1. Shots: the page at 1400 dark, 1400 light, 400 dark →
+1. Shots: both pages at 1400 dark, 1400 light, 400 dark →
    `specs/panel/assets/shots/W6e/`.
 2. Run the compare-screenshots skill: candidate vs `assets/target/updates-*` and `assets/target/health-*` (mockup C2's updates and health views).
-   **Slice variable:** the update list and the health block. **Crop/mask:** the page body. **Out of scope:**
+   **Slice variable:** the update list and the health check page. **Crop/mask:** the page body. **Out of scope:**
    the rail badge count styling (W1a). **Permitted differences:** D20 to D23 cuts; real data.
 3. Run the screenshot-critique skill, unprimed, on the candidate shots as
    the last check.
 
 ## Delegated decisions
 
-Whether the health block sits here or on Agents and rules.
+Order of checks on the Health check page (attention items stay on Home).
 
 ## Must stay green
 

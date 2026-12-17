@@ -1,8 +1,8 @@
 # W5: Search palette (Ctrl K)
 
 Depends on W1a, 05a2 (the palette route under the CSP) and 08
-(`skills --search`). Unblocks nothing (G4 mirrors it in G1's shell work if
-gpui keeps a palette).
+(`skills --search` and the `/api/skills` route, D37). Unblocks G5 (its
+gpui twin).
 
 ## Contract unlocked
 
@@ -25,9 +25,8 @@ Ctrl K anywhere, type "front", pick frontend-design: its details open.
 
 - The palette does not match on its own: it calls `/api/skills?search=`,
   which runs `skills --search`, so there is one match rule (no client
-  copy).
-- New: `tests/ui.test.ts` "/api/skills?search= returns what skills
-  --search returns".
+  copy). The route and its test "/api/skills?search= returns what skills
+  --search returns" are 08's.
 - Tauri e2e: "Ctrl K opens the palette and finds a skill".
 - Panel freshness; CSP test.
 

@@ -1,7 +1,7 @@
 # 04: Batch changes (the drawer's one seam)
 
-Depends on 02. Parallel with 03a, 03b, 05a*, 07a, 08, G0. Unblocks W2, W3,
-W4b, W4c, G2b.
+Depends on 02. Parallel with 03a, 03b, 05a*, 08, G0. Unblocks 07c, 09,
+W2, W3, W4b, W4c, G2b.
 
 ## Contract unlocked
 
@@ -14,16 +14,24 @@ source-level intents expanded in the CLI.
 - `src/changes.ts` (new): `Intent`, `Changes`, and the pure
   `intend(cfg, read, intents)` per [data.md](../data.md). It calls
   `selection.toggle` for skill and source intents, so same-folder pairs
-  resolve exactly as single toggles do, and reports `kept`.
+  resolve exactly as single toggles do, and reports `kept`. `intend` owns
+  every meaning check (unknown category, ref, source, connector, plugin
+  or row id) and reports each in `refused`.
 - `src/cli.ts`: `stack apply --changes <file|->` reads `Changes` (from a
-  file or stdin), validates every intent against the manifest and the
-  inventory, then either prints `Steps` (`--dry-run --json`) or saves the
-  config and runs the plan (`--yes`). Without `--changes`, `stack apply`
-  is unchanged.
+  file or stdin) and checks only its JSON shape, then calls `intend` and
+  either prints `Steps` (`--dry-run --json`) or saves the config and runs
+  the plan (`--yes`). Without `--changes`, `stack apply` is unchanged.
+- The preview's `Steps.intents` gives one plain label per intent, in the
+  order sent (D40); W3 and G2b render it.
 - `src/actions.ts`: `changes-apply` (body `{ intents }`, at most 500,
   validated shape-only; meaning is the CLI's).
-- `stack enable|disable <category> <refs…>` (renamed `pick`) build one
-  intent list and go through `intend`, so there is one resolver.
+- Every command that changes the config builds intents and goes through
+  `intend` (D42): `stack set` (`choose`), `stack enable|disable <category>
+  <refs…>` (renamed `pick`; `skill`), `disable|enable <id>` (`skill` for a
+  chosen skill, else `disk`), `connector on|off` (`connector`), `plugin
+  enable|disable` (`plugin`) and `init`'s category step (`choose`).
+  `pickOne` and the per-command `changeStack` lambdas are deleted;
+  `changeStack` takes intents only. One resolver.
 
 ## What the human can run or see
 
@@ -47,6 +55,12 @@ prints numbered steps and, for a same-folder pair, which skill was kept.
   midway with the fake runner, then `stack apply --dry-run` shows the rest).
 - New: "a disk intent disables a skill Added by you and records it in
   config disabled".
+- New: "each single-switch command previews the same Steps as its intent
+  through --changes" (one case each for `stack set`, `stack enable`,
+  `stack disable`, `disable <id>`, `enable <id>`, `connector on`,
+  `connector off`, `plugin enable`, `plugin disable`).
+- New: "an unknown category is refused by intend, not by the shape check"
+  and "a changes preview labels every intent".
 - New: `tests/ui.test.ts` "changes-apply previews then runs one command".
 - Goldens: `steps-changes-*.json` in `populated` and `conflicts`.
 

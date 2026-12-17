@@ -1,6 +1,6 @@
 # G3c: gpui Claude plugins and Connected apps
 
-The gpui twin of W4c. Depends on G0 and W4c, 04, 07c. Unblocks G4a.
+The gpui twin of W4c. Starts after the web lane is on `main` (D9). Depends on G0 and W4c, 04, 07c. Unblocks G4a.
 
 ## Contract unlocked
 

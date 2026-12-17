@@ -7,9 +7,12 @@ listed here are unchanged from the closed spec's
 disabled store) layout, install record and plan semantics still bind.
 
 All TypeScript shapes below live in `src/contract.ts` (slice 01), the one
-owner of wire types. `src/contract.ts` and `src/words.ts` import nothing
-from Node, so `web/` imports them type-only (`import type`) and the gpui
-serde model is checked against the same generated goldens.
+owner of wire types. `src/words.ts` imports nothing; `src/contract.ts`
+imports types only (`import type`) and only from `src/words.ts` and
+`src/manifest.ts`, both pure, so `web/` imports it type-only and the gpui
+serde model is checked against the same generated goldens. Shapes that
+`src/manifest.ts` already owns (`SkillRef`, `Check`, `Requirement`) are
+re-exported by `contract.ts`, not redeclared.
 
 ## Ownership at a glance
 
@@ -17,6 +20,7 @@ serde model is checked against the same generated goldens.
 |---|---|---|---|
 | Wire types | `src/contract.ts` | – | `src/*`, `web/src`, goldens for gpui |
 | Labels | `src/words.ts` → generated `desktop/gpui/src/words.rs` | `scripts/words.ts` | every surface |
+| Agent ids (`AgentName`), the catalog, agent detection, rules state, the rule-path table | `src/agents.ts` | – | `src/cli.ts` (`state()`), `src/health.ts`, `src/profiles.ts`, `src/readers.ts` |
 | `status --json` | `src/stack-state.ts` (stack, connectors, layers), assembled in `src/cli.ts` | `hashstack status --json` | panel, gpui |
 | Steps | `src/steps.ts` | every `--dry-run --json` | panel drawer and confirms, gpui |
 | Action allowlist | `src/actions.ts` | – | `src/ui.ts`, gpui, parity test |
@@ -35,17 +39,33 @@ serde model is checked against the same generated goldens.
 export const WORDS = {
   state: { enabled: "Enabled", disabled: "Disabled", reenabled: "Re-enabled by a plugin update", missing: "Broken link" },
   rules: { setUp: "Rules set up", notSetUp: "Rules not set up", missing: "No rules file", projectLevel: "Rules live in each project" },
-  agent: { claude: "Claude Code", codex: "Codex", gemini: "Gemini", cursor: "Cursor" },
+  agent: { claude: "Claude Code", codex: "Codex", agy: "Antigravity", gemini: "Gemini", cursor: "Cursor", /* …one label per catalog id in src/agents.ts */ },
   mode: { off: "Off", ownMix: "Your own mix" },
   choice: { ownMix: "Pick my own", ownMixSay: "Enable and disable skills one by one in the list below.", off: "Off", offSay: (category: string) => `Nothing from ${category} is loaded.` },
   step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand", write: "Write", run: "Run" },
   attention: { /* one title template per AttentionKind, below */ },
   need: { met: "which you have", notFound: "which isn't installed", cantCheck: "check this yourself" },
+  secret: { env: { label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" }, gh: { … }, keychain: { … }, file: { … } },   // was web SOURCES/sourceLabel (02)
   // …every other label in words.md
 } as const;
 ```
 
-Pure data and pure functions of strings; no imports. `scripts/words.ts`
+Pure data and pure functions of strings; no imports.
+
+`WORDS.agent` has exactly one key per agent id in the catalog
+(`catalog()` in `src/agents.ts`), and the catalog reads its labels from
+it. The one agent id union is spelled from those keys, because
+`contract.ts` and `web/` can't import `src/agents.ts` (it imports Node);
+the catalog is typed against it, so an agent added on one side and not
+the other fails the type check (D32):
+
+```ts
+export type AgentName = keyof typeof WORDS.agent;   // claude, codex, agy, gemini, …: the catalog's ids
+// src/agents.ts: export function catalog(…): Record<AgentName, AgentSpec>
+// src/readers.ts: READERS is Partial<Record<AgentName, …>>; its old AgentId (with "antigravity") goes
+```
+
+`scripts/words.ts`
 renders the static subset to `desktop/gpui/src/words.rs`; CI fails when the
 committed file differs (slice 02). Templates that take arguments are
 rendered as Rust `fn`s by the generator.
@@ -60,7 +80,9 @@ listing and the shipped data.
 ```ts
 type Status = {
   // existing fields, renamed per words.md, plus:
-  agents: { name: AgentName; label: string; found: boolean; rules: RulesState | null; rulesLabel: string | null }[];
+  agents: { name: AgentName; label: string; found: boolean; rules: RulesState | null; rulesLabel: string | null; rulesOk: boolean | null }[];   // rulesOk replaces web rulesOk / gpui rules_ok (01)
+  layers: Layer[];
+  profileRules: { name: string };       // the profile-name pattern's source, like deployRules (01); replaces web PROFILE_RE
   removed: { id: string; origin: string; removedAt: string }[];   // was `deleted`
   personalRules: { path: string; exists: boolean; bytes: number }; // the overlay, view-only (D8); added in 08
   stack: {
@@ -80,14 +102,23 @@ type CategoryView = {
   pairs: { refs: SkillRef[]; why: string }[];
 };
 
+type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
+// tokens from tokensOf() in src/inventory.ts (01); replaces web tokens() and gpui model::tokens. The ruler's total is the sum of layers[].tokens.
+
+type CardSource = {                   // existing fields unchanged, plus:
+  listing: "cached" | "notCached" | null;   // skills-cli sources: whether the listing at the pin is in the cache (06); null for a manual source
+};
+
 type PresetView = {
   id: string; title: string; about: string; recommended: boolean;
   picks: SkillRef[]; manual: string[]; check: Check | null;
-  tokens: Tokens;                       // sum over picks; exact only when every pick is exact
+  tokens: Tokens;                       // sum of tokensFor() over picks (06); exact only when every pick is exact
   requires: Requirement[];              // union over the preset's sources; results come from health
 };
 
 type Tokens = { value: number; exact: boolean } | null;  // exact: SKILL.md frontmatter on disk or cached; else "about", from the listing description
+
+type Similar = { ref: SkillRef | null; id: string | null; name: string };   // one shape for CardSkill, SkillDescription and SkillRow (09)
 
 type CardSkill = {
   ref: SkillRef; name: string; dir: string; licence: string; credit: string; curated: boolean;
@@ -97,7 +128,7 @@ type CardSkill = {
   summary: string | null;               // curated summary for this repo@pin, if one exists
   tokens: Tokens;
   updateAvailable: { have: string; pin: string } | null;
-  similar: { ref: SkillRef; name: string }[];        // slice 09; same meaning as SkillRow.similar
+  similar: Similar[];                                // slice 09; same meaning as SkillRow.similar
   installedTwice: string[];                          // row ids, slice 09; same meaning as SkillRow.installedTwice
 };
 
@@ -105,13 +136,22 @@ type ConflictView = {
   kind: "conflict" | "plugin" | "samePlace";
   refs: SkillRef[]; plugin?: string; why: string;
   label: string;                        // from words.ts
-  fix: Fix | null;                      // slice 09: e.g. disable one of the two, or disable the plugin
+  fix: Fix | null;                      // slice 09: keep one of the two (a skill intent), or for a plugin conflict disable the plugin (a plugin intent, on: false)
 };
 ```
 
 `status --json` never reports a plugin conflict (D31): those come only
 from `health --json` (`plugins.conflicts`), which the clients merge after
 first paint.
+
+Display paths: every path a client shows (`SkillRow.where.path`,
+`where.link`, `where.scope.project`, `removed[].origin`) ships a
+`~`-form sibling named `<field>Display`, made by `tilde()` in
+`src/inventory.ts` (01); the raw path stays for actions. This replaces the
+web `tilde()` copy.
+
+`compare <category> --json` presets carry `tokens: Tokens`, the same sum
+as `PresetView.tokens`; the old `{ known, unknown }` shape goes (06).
 
 ## Steps: `src/steps.ts`
 
@@ -128,14 +168,19 @@ type Steps = {
   notices: string[];
   excluded: string[];                    // e.g. "~/.claude/settings.json is never restored" (slice 03b)
   kept: { kept: SkillRef; dropped: SkillRef; why: string }[];   // same-folder pairs resolved by Enable all (slice 04)
+  intents?: { label: string }[];         // changes-apply only: one plain label per intent, in the order sent (slice 04); the drawer renders these
   nothingToDo: boolean;
 };
-type Step = { kind: StepKind; text: string; destructive: boolean };
+type Step = { kind: StepKind; text: string; destructive: boolean };   // text is the whole line, verb included ("Disable frontend-design")
 type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 ```
 
-`plan.ts` keeps `Op` and `STEP_ORDER`; `steps.ts` turns ops and non-plan
-writes (rule files, backups, deploy targets, config) into `Step`s. The old
+`plan.ts` keeps `Op`. `steps.ts` owns step text: `stepText(op, origin)`
+(moved from `plan.ts`, merged with `plan.ts`'s verb-adding `describe`, so
+the name no longer collides with `src/describe.ts`) and the `Step`s for
+non-plan writes (rule files, backups, deploy targets, config). The CLI's
+plan printout and the apply stream print `Step.text`. `STEP_ORDER` is
+deleted: steps are numbered in run order, never grouped (D35). The old
 `preview()` in `src/stack-state.ts` and its `lines`/`order` fields are
 replaced by `steps.ts`, not kept beside it.
 
@@ -157,8 +202,8 @@ type ActionSpec = {
 export const ACTIONS: Record<ActionId, ActionSpec>;
 ```
 
-`03a` creates `ACTIONS` for the actions that exist then; 04 adds
-`changes-apply`, and 08 adds `projects-remove`, `skill-update-all` and
+`03a` creates `ACTIONS` for the actions that exist then; 03b adds
+`backup-restore`, 04 adds `changes-apply`, and 08 adds `projects-remove`, `skill-update-all` and
 `hashstack-update`, each with its preview in the same change.
 
 Category choices, skill switches, connectors and plugin switches are not
@@ -182,7 +227,7 @@ type Intent =
   | { kind: "source"; category: string; source: string; on: boolean }                // Enable all / Disable all, expanded in the CLI
   | { kind: "connector"; id: string; on: boolean }
   | { kind: "plugin"; id: string; on: boolean }
-  | { kind: "disk"; id: string; on: boolean };                                       // a skill not owned by a category: Added by you, plugin skill
+  | { kind: "disk"; id: string; on: boolean };                                       // a hand disable by row id: a skill Added by you, a plugin skill, or a chosen skill disabled by hand (on: true releases it)
 
 type Changes = { version: 1; intents: Intent[] };   // at most 500 intents; refs are never listed for a whole source
 
@@ -191,7 +236,17 @@ export function intend(cfg: StackConfig, read: StackRead, intents: Intent[]):
 ```
 
 - `hashstack stack apply --changes <file|-> --dry-run --json` prints
-  `Steps` for the whole batch; `--yes` saves the config, then runs the plan.
+  `Steps` for the whole batch, with `Steps.intents` labelling each intent
+  in plain words (the CLI owns that prose); `--yes` saves the config, then
+  runs the plan.
+- `src/cli.ts` only parses the JSON shape; `intend` owns every meaning
+  check (unknown category, ref, source, connector or plugin) and reports
+  it in `refused`.
+- Every command that changes the config builds intents and goes through
+  `intend`: `stack set`, `stack enable|disable`, `disable|enable <id>`,
+  `connector on|off`, `plugin enable|disable` and `init`'s category step
+  (slice 04). Each single-switch command previews the same `Steps` as its
+  intent sent through `--changes`.
 - Any refused intent refuses the whole batch with every reason; nothing is
   written.
 - Source-level intents resolve same-folder pairs through
@@ -225,7 +280,7 @@ type Attention = {
 };
 type AttentionKind =
   | "needMissing" | "testedVersionMoved" | "pluginConflict" | "unfinishedApply" | "rulesNotSetUp"
-  | "reenabledByPlugin" | "updateAvailable" | "brokenLink" | "configNotice";
+  | "reenabledByPlugin" | "updateAvailable" | "brokenLink" | "installedTwice" | "disabledByHand" | "configNotice";
 type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | { docs: string; label: string };
 ```
 
@@ -233,21 +288,21 @@ type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | 
 |---|---|---|
 | `needMissing` | `needs.ts` result `notFound` | docs link (secrets and env vars are never probed) |
 | `testedVersionMoved` | preset `check.commits[repo]` ≠ the source's `ref` | none; info only (curator fault, enforced in CI) |
-| `pluginConflict` | manifest `conflicts[].plugin` and Claude reports it enabled | `changes-apply` disabling the skill, or open the plugin |
+| `pluginConflict` | manifest `conflicts[].plugin` and Claude reports it enabled | `changes-apply` with one `plugin` intent, `on: false` ("Disable the plugin", as mockup C2) |
 | `unfinishedApply` | `stack apply --dry-run` has steps | `stack-apply` |
 | `rulesNotSetUp` | an installed agent with rules `notSetUp` or `missing` | `rules-refresh` |
 | `reenabledByPlugin` | row state `reenabled` | `stack-apply` |
 | `updateAvailable` | rows with `updateAvailable` | `skill-update-all` |
 | `brokenLink` | row state `missing` | `skill-remove` |
+| `installedTwice` | rows whose `installedTwice` is not empty (the existing same-name check in `src/inventory.ts`) | none; info only (D39) |
+| `disabledByHand` | a chosen skill also in config `disabled` (the check `plan.ts` already warns about) | `changes-apply` with one `disk` intent, `on: true` (D39) |
 | `configNotice` | `stack-config.ts` `notice()` | none |
 
 ## Needs: `src/needs.ts`
 
+`Requirement` is the manifest's (below), owned by `src/manifest.ts`.
+
 ```ts
-type Requirement = {
-  label: string; docs?: string;
-  check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand";
-};
 type NeedResult = {
   source: string; label: string; docs: string | null;
   state: "met" | "notFound" | "cantCheck";
@@ -258,8 +313,9 @@ type NeedResult = {
 
 - Every `bin` must be on PATH for `met`; a `version.min` compares the first
   `x.y[.z]` the probe prints.
-- PATH lookup has one owner: `locate()` moves from `src/cli.ts` into
-  `src/needs.ts` and agent detection imports it.
+- PATH lookup has one owner: `locate()` moves out of `src/cli.ts` with
+  agent detection into `src/agents.ts` (07a), then into `src/needs.ts`
+  (07b), which `src/agents.ts` imports (D25, D33).
 - Env vars and secrets (a `WOKWI_CLI_TOKEN`, an API key) are never read;
   their part of a requirement stays label and docs only.
 - A desktop-launched app may not see the shell PATH; there is no
@@ -267,6 +323,9 @@ type NeedResult = {
   PATH looks like a desktop default.
 
 ## Manifest additions (`stack/manifest.json`, `stack/connectors.json`; owner `src/manifest.ts`)
+
+`src/manifest.ts` owns `SkillRef`, `Check`, `Requirement`, `Offer` and
+`Preset`; `src/contract.ts` re-exports the ones on the wire.
 
 ```ts
 type Offer = { name: string; licence?: string; credit?: string; path: string };   // path: repo-relative folder holding SKILL.md at the pin
@@ -314,7 +373,7 @@ type SkillDescription = {
   licence: string | null; credit: string | null;
   testedVersion: { repo: string; commit: string; checked: string | null } | null;
   readers: { agent: AgentName; label: string; confidence: "documented" | "probed" | "unconfirmed" }[];
-  similar: { ref: SkillRef | null; id: string | null; name: string }[];
+  similar: Similar[];
   actions: ActionId[];                  // what the details view may offer
 };
 type SkillText = {
@@ -324,6 +383,13 @@ type SkillText = {
 };
 // --json prints { description: SkillDescription, text: SkillText | { unavailable: string } }
 ```
+
+`src/describe.ts` also exports two sync functions, `own(…)` (a skill's own
+description: disk frontmatter, else the cached listing at the pin) and
+`tokensFor(…)` (a `Tokens` value), built on `frontmatter()` and
+`tokensOf()` from `src/inventory.ts`. `cardSource` (which builds each
+`CardSkill`), `PresetView.tokens` and `compare --json` call them, so there
+is one description rule and one token rule (06).
 
 ## Rule text: `hashstack rules show core|personal [--json]` (slice 08)
 
