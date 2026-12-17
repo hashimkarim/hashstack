@@ -112,20 +112,20 @@ Run `hashstack` with no command for every flag.
 | `init` | Detect agents, set up hashstack's rules, ask what you work on, set matching categories to their recommended presets |
 | `status` / `health` | Agents, each category's choice, what's loaded into every session, health (read-only) |
 | `skills` | Every skill any agent can see: who reads it, who owns it, what it costs, whether it's installed twice ([below](#the-skill-list)) |
-| `skill update` | Update one skill ([below](#updating-skills)) |
-| `projects` | The project folders whose skills are listed too |
+| `skill update` | Update one skill, or with `--all` every one hashstack installed ([below](#updating-skills)) |
+| `projects` | The project folders whose skills are listed too; `add` or `remove` one |
 | `stack` | Choose skills by category, then make the disk match ([below](#categories-and-presets)) |
 | `sources` | Each source's curated skills, or everything it has at its pin ([below](#everything-upstream-compare-and-try)) |
 | `compare` | A category's presets side by side, with when each was last reviewed (read-only) |
 | `try` | Install a preset or a mix into one project only; your global setup is untouched |
 | `connector` | List connected apps, or turn one on or off ([below](#connected-apps)) |
 | `deploy` | Your deploy targets and where their secrets live ([below](#deploy-targets)) |
-| `update` | Pull hashstack, refresh rule files, apply your categories and connected apps, count skills with an update available |
-| `rules refresh`, `rules setup` | Refresh rule files after editing your personal rules; `setup` also writes them for agents not installed yet |
+| `update` | Pull hashstack, refresh rule files, apply your categories and connected apps, count skills with an update available; `--check` only asks whether a newer hashstack is out |
+| `rules refresh`, `rules setup`, `rules show` | Refresh rule files after editing your personal rules; `setup` also writes them for agents not installed yet; `show core\|personal` prints hashstack's rules or yours |
 | `backup`, `restore` | Back up your agents' rule and settings files; `restore` puts back a backup or a removed skill |
 | `disable`, `enable`, `remove` | Turn a skill off without losing it, bring it back, or remove it with a backup first ([below](#disabling-and-removing-skills)) |
 | `plugin` | List Claude's plugins and enable or disable one ([below](#skills-inside-claude-plugins)) |
-| `profile` | Save and switch whole setups ([below](#backups-and-profiles)) |
+| `profile` | Save, show and switch whole setups ([below](#backups-and-profiles)) |
 | `ui` | A local control panel in your browser ([below](#the-control-panel)) |
 | `agents` | Coding agents: installed, signed in, rules set up; install one with its official installer |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
@@ -147,11 +147,17 @@ own record, not from the disabled folder, so they show no description or
 cost. `status` adds up the always-on cost of enabled and re-enabled rows,
 leaving out skills inside Claude plugins. A plugin skill that can't be
 disabled says why, in the list and as `disableRefused` in `--json`.
+`--search <text>` keeps rows whose name or description holds the text (any
+case), `--sort tokens|name` orders them, and `--scope global|<folder>` keeps
+the global skills or one project folder's; the panel's filters run these
+same flags.
 
 `hashstack skills show <id>` prints a skill's `SKILL.md`, up to its first
 256 KB. Project folders are added with `hashstack projects add <folder>`: an
 absolute path to an existing folder that isn't your home folder. hashstack
-never searches for projects on its own.
+never searches for projects on its own. `projects remove <folder>` stops
+listing one and leaves the folder alone; it refuses while a skill in it is
+disabled by hand, since that skill couldn't be enabled again.
 
 ### Categories and presets
 
@@ -223,8 +229,8 @@ Before hashstack first writes a rule file, it backs up your agents' rule and
 settings files to `~/.config/hashstack/backups`: `CLAUDE.md`, `AGENTS.md`,
 `GEMINI.md`, settings, skills, commands and prompts from `~/.claude`,
 `~/.codex` and `~/.gemini`. It never copies sign-in tokens, chat history or
-caches. `hashstack backup` makes one any time and `hashstack restore <id>`
-puts one back, backing up the current files first. A restore puts back what
+caches. `hashstack backup` makes one any time, `backup list` lists them, and
+`hashstack restore <id>` puts one back, backing up the current files first. A restore puts back what
 was backed up and removes rule files that didn't exist then; skills and
 commands added since stay. It never writes `~/.claude/settings.json`: the
 backup keeps a copy you can put back by hand.
@@ -242,8 +248,9 @@ profile's choices as yours, and makes the disk match through the same steps
 as `stack apply`; agents pick it up in their next session. Switching saves
 the active profile first, so edits made since are kept. Skills you leave are
 disabled, so switching back is instant and works offline; only a skill that
-was never installed is downloaded, at its pinned commit. `profile use
-<name> --dry-run` prints the steps first.
+was never installed is downloaded, at its pinned commit. `profile show
+<name>` lists what a profile holds, and `profile use <name> --dry-run`
+prints the steps first.
 
 - If a step fails, your choices already point at the new profile and the
   output names what's left; `profile use <name>` again finishes it. Using
@@ -307,8 +314,9 @@ for you to clear, never taken over.
 
 Versions move only when the curated manifest moves. Nothing updates on its
 own: `hashstack skills --updates` and the panel's "Update available" filter
-list the skills hashstack installed whose tested version has moved, and `hashstack
-skill update <id>` updates one of them.
+list the skills hashstack installed whose tested version has moved, `hashstack
+skill update <id>` updates one of them, and `skill update --all` updates
+every one of them after one question.
 
 - **A skill hashstack installed** is installed again at the manifest's pin,
   never past it. A disabled one updates its disabled copy and stays disabled.

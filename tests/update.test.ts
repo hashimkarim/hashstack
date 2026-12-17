@@ -8,7 +8,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -17,6 +17,8 @@ import { loadManifest } from "../src/stack-files.ts";
 import { disabledStore } from "../src/disable.ts";
 import { installedFile } from "../src/plugins.ts";
 import { treeUrl } from "../src/skills-cli.ts";
+import type { Runner } from "../src/run.ts";
+import { checkForUpdate } from "../src/update-check.ts";
 import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, snapshot, tempHome } from "./helpers.ts";
 
 const OLD = "0123456789abcdef0123456789abcdef01234567";
@@ -307,4 +309,114 @@ test("a project's copy of a skill that is also installed globally: update and di
   assert.match(live.stderr, /in a project folder; hashstack updates only global skills/);
   assert.deepEqual(json(RECORD(h)).skills["scrapling:scrapling-official"], before, `the global record moved: ${live.stdout}${live.stderr}`);
   assert.ok(npxCalls(h).every((a) => !a.includes("-g")), "a global install ran");
+});
+
+test("skill update --all updates every skill with an update and previews each", () => {
+  const h = home();
+  ok(cli(h, ["sources", "open-design", "--all"]));
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "open-design:design-brief", "--yes"])); // Anthropic's frontend-design is disabled in the folder's slot
+  ok(cli(h, ["stack", "disable", "design", "open-design:design-brief", "--yes"])); // disabled: managed, nobody picks it
+  for (const ref of ["unslop:unslop", "open-design:frontend-design", "open-design:design-brief", "anthropic-skills:frontend-design"]) installedAt(h, ref, OLD);
+  const pin = (source: string) => pinOf(source).ref.slice(0, 12);
+  const old = OLD.slice(0, 12);
+
+  clear(h);
+  const before = snapshot(h);
+  const preview = JSON.parse(ok(cli(h, ["skill", "update", "--all", "--dry-run", "--json"])));
+  assert.equal(snapshot(h), before, "the preview writes nothing");
+  assert.deepEqual(calls(h), [], "the preview runs nothing");
+  assert.equal(preview.action, "skill-update-all");
+  // Anthropic's frontend-design, disabled in the folder's slot, has no row of its own, so it isn't listed (as with skill update <id>).
+  assert.deepEqual(preview.steps.map((x: { kind: string; text: string }) => `${x.kind}: ${x.text}`).sort(), [
+    `install: Update open-design:design-brief from ${old} to the tested version ${pin("open-design")}; it stays disabled`,
+    `install: Update open-design:frontend-design from ${old} to the tested version ${pin("open-design")}`,
+    `install: Update unslop:unslop from ${old} to the tested version ${pin("unslop")}`,
+  ]);
+
+  clear(h);
+  const out = ok(cli(h, ["skill", "update", "--all", "--yes"]));
+  assert.equal(npxCalls(h).filter((a) => a[2] === "add").length, 3, out);
+  const record = json(RECORD(h)).skills;
+  for (const [ref, source] of [["unslop:unslop", "unslop"], ["open-design:frontend-design", "open-design"], ["open-design:design-brief", "open-design"]]) {
+    assert.equal(record[ref].ref, pinOf(source).ref, ref);
+  }
+  assert.equal(record["anthropic-skills:frontend-design"].ref, OLD, "the disabled partner isn't touched");
+  assert.equal(json(LOCK(h)).skills["frontend-design"].source, "nexu-io/open-design", "the pick in place stays in place");
+  assert.equal(row(h, "design-brief").state, "disabled");
+  assert.ok(rows(h).every((r) => !r.updateAvailable), "nothing left to update");
+  assert.match(ok(cli(h, ["stack", "apply", "--dry-run"])), /nothing to do/);
+
+  clear(h);
+  assert.match(ok(cli(h, ["skill", "update", "--all", "--yes"])), /every skill hashstack installed is at its tested version/);
+  assert.deepEqual(npxCalls(h), []);
+});
+
+test("update --dry-run --json lists its steps and writes nothing", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  rmSync(AGENTS(h, "unslop"), { recursive: true }); // the disk no longer matches: apply would install it again
+  clear(h);
+  const before = snapshot(h);
+  const s = JSON.parse(ok(cli(h, ["update", "--dry-run", "--json"])));
+  assert.equal(snapshot(h), before);
+  assert.deepEqual(calls(h).filter((a) => a[0] !== "claude"), [], "no pull, no install, no git");
+  assert.equal(s.action, "hashstack-update");
+  // Pull (this is a clone), the rules refresh with its first backup (one write per agent found on this machine), then stack apply.
+  const kinds = s.steps.map((x: { kind: string }) => x.kind);
+  assert.deepEqual([kinds[0], kinds[1], kinds.at(-1)], ["run", "backup", "install"], kinds.join(" "));
+  assert.match(s.steps[0].text, /git pull --ff-only/);
+  assert.ok(s.steps.some((x: { kind: string; text: string }) => x.kind === "write" && x.text.includes("~/.claude/CLAUDE.md")));
+  assert.match(s.steps.at(-1).text, /^Install unslop/);
+});
+
+/**
+ * `update --check` with a fake git standing in for this clone's: HEAD is
+ * `head`, origin's HEAD `remote`, and `known` the commits already in the
+ * local history. Its calls are logged outside the HOME, which must not change.
+ */
+function check(h: string, git: { head: string; remote?: string; known?: string[] }, args = ["--json"]) {
+  const log = join(mkdtempSync(join(tmpdir(), "hs-log-")), "git.log");
+  const env = { HASHSTACK_FAKE_LOG: log, HASHSTACK_FAKE_GIT_HEAD: git.head, ...(git.remote ? { HASHSTACK_FAKE_GIT_REMOTE: git.remote } : {}), HASHSTACK_FAKE_GIT_KNOWN: (git.known ?? []).join(",") };
+  const r = cli(h, ["update", "--check", ...args], env, fakeBin(["npx", "claude", "git"]));
+  return { r, calls: read(log).trim().split("\n").map((l) => JSON.parse(l) as { argv: string[]; cwd: string }) };
+}
+
+test("update --check reports a newer commit for a clone", () => {
+  const h = home();
+  const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(40));
+  const newer = check(h, { head: a, remote: b });
+  assert.deepEqual(JSON.parse(ok(newer.r)), { install: "clone", have: a, latest: b, newer: true, why: null });
+  assert.deepEqual(newer.calls.map((x) => x.argv), [["git", "rev-parse", "HEAD"], ["git", "ls-remote", "origin", "HEAD"], ["git", "merge-base", "--is-ancestor", b, "HEAD"]], "only these, never a pull");
+  assert.ok(newer.calls.every((x) => x.cwd === ROOT), "in hashstack's own checkout, as the working directory");
+  assert.equal(JSON.parse(ok(check(h, { head: a, remote: a }).r)).newer, false, "at origin's commit");
+  assert.equal(JSON.parse(ok(check(h, { head: a, remote: c, known: [c] }).r)).newer, false, "ahead of origin");
+  const offline = JSON.parse(ok(check(h, { head: a }).r));
+  assert.deepEqual([offline.latest, offline.newer], [null, false]);
+  assert.match(offline.why, /git ls-remote origin HEAD failed/);
+  assert.match(ok(check(h, { head: a, remote: b }, []).r), new RegExp(`a newer hashstack is available: ${b.slice(0, 12)} \\(you have ${a.slice(0, 12)}\\)`));
+  assert.equal(check(h, { head: a }, []).r.status, 1, "a check that couldn't run says so");
+});
+
+test("update --check writes nothing", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  rmSync(join(h, "fake.log"));
+  const before = snapshot(h);
+  for (const remote of ["b".repeat(40), undefined]) for (const args of [["--json"], []]) check(h, { head: "a".repeat(40), remote }, args);
+  assert.equal(snapshot(h), before);
+});
+
+test("update --check asks npm for an installed package's latest version", () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-pkg-"));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "hashstack", version: "0.9.2" }));
+  const asked: string[][] = [];
+  const npm = (stdout: string, code = 0): Runner => (cmd, args) => { asked.push([cmd, ...args]); return { code, stdout, stderr: "" }; };
+  assert.deepEqual(checkForUpdate(root, npm("0.10.0\n")), { install: "package", have: "0.9.2", latest: "0.10.0", newer: true, why: null });
+  assert.deepEqual(asked, [["npm", "view", "hashstack", "version"]]);
+  assert.equal(checkForUpdate(root, npm("0.9.2\n")).newer, false);
+  assert.equal(checkForUpdate(root, npm("0.9.1\n")).newer, false);
+  const failed = checkForUpdate(root, npm("", 1));
+  assert.deepEqual([failed.latest, failed.newer], [null, false]);
+  assert.match(failed.why!, /npm view hashstack version failed/);
 });

@@ -116,8 +116,8 @@ export type Op =
 export type ActionId =
   | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "stack-manage" | "plugin-update"
   | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
-  | "projects-add" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
-  | "changes-apply"
+  | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
+  | "changes-apply" | "skill-update-all" | "hashstack-update"
   | "stack-set" | "connector-on" | "connector-off" | "skill-disable" | "skill-enable" | "plugin-set";
 export type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 /** One step, its whole line in `text`, verb included ("Disable agents:frontend-design"). */
@@ -199,6 +199,8 @@ export type State = {
     backups: { id: string; files: number }[];
   };
   core: { bytes: number; overlayBytes: number; overlay: string };
+  /** Your personal rules (the overlay), view-only. */
+  personalRules: { path: string; exists: boolean; bytes: number };
   skills: { name: string; bytes: number }[];
   layers: Layer[];
   stack: StackView;
@@ -215,6 +217,28 @@ export type State = {
   /** The profile-name pattern's source. */
   profileRules: { name: string };
 };
+
+// ---------------------------------------------------------------- read commands (slice 08)
+
+/** `rules show core|personal --json`: plain text, never rendered. */
+export type RulesText = { which: "core" | "personal"; path: string; exists: boolean; text: string; bytes: number };
+/** One row of `projects --json`, as config holds it. */
+export type ProjectListed = { path: string; pathDisplay: string };
+/** `profile show <name> --json`: what a profile holds; `stack` is null for rule files only. */
+export type ProfileShown = {
+  name: string;
+  active: boolean;
+  /** A shipped example not created yet: `profile use` creates it. */
+  example: boolean;
+  ruleFiles: { agent: string; path: string }[];
+  stack: { categories: Record<string, Choice | { preset: string; picks: SkillRef[] }>; connected: string[]; disabled: { key: DisableKey; label: string }[]; plugins: Record<string, boolean> } | null;
+};
+/** One row of `backup list --json`: `files` are the HOME-relative paths it copied. */
+export type BackupListed = { id: string; created: string; files: string[] };
+/** `deploy show <name> --json`: the target as agents read it. */
+export type DeployShown = { name: string; text: string };
+/** `update --check --json`: `latest` is null, with `why`, when the check couldn't run. */
+export type UpdateCheck = { install: "clone" | "package"; have: string; latest: string | null; newer: boolean; why: string | null };
 
 // ---------------------------------------------------------------- agents, sources, compare
 

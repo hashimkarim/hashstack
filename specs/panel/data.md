@@ -447,7 +447,50 @@ type RulesText = { which: "core" | "personal"; path: string; exists: boolean; te
 ```
 
 Read-only. The panel's `/api/rules?which=` runs this command; gpui runs it
-directly. Plain text, never rendered.
+directly. Plain text, never rendered. `core` is the file agents import
+(the checkout's `core/AGENTS.md`, or an installed package's copy in the
+config folder); `personal` is Your personal rules. A file that isn't there
+reads as `exists: false`, `text: ""`, `bytes: 0`.
+
+## Read commands added in slice 08
+
+Each is read-only and prints one JSON value with `--json`; the field names
+are these, and the types live in `src/contract.ts`.
+
+```ts
+// projects --json: every configured project folder, as config holds it (one that no longer exists is listed, so it can be removed)
+type ProjectListed = { path: string; pathDisplay: string };
+// profile show <name> --json: a saved profile, or a shipped example not created yet
+type ProfileShown = {
+  name: string; active: boolean; example: boolean;
+  ruleFiles: { agent: string; path: string }[];   // the rule files it holds, `~` form
+  stack: { categories: Record<string, Choice | { preset: string; picks: SkillRef[] }>; connected: string[]; disabled: { key: DisableKey; label: string }[]; plugins: Record<string, boolean> } | null;   // null: rule files only
+};
+// backup list --json: every rule-file backup, oldest first; files are HOME-relative paths it copied
+type BackupListed = { id: string; created: string; files: string[] };
+// deploy show <name> --json: the target as agents read it in DEPLOY.md
+type DeployShown = { name: string; text: string };
+// update --check --json: nothing written; `latest` null with `why` when the check couldn't run
+type UpdateCheck = { install: "clone" | "package"; have: string; latest: string | null; newer: boolean; why: string | null };
+```
+
+- `skills --json` takes `--search <text>` (name or description,
+  case-insensitive substring), `--sort tokens|name` (tokens: largest
+  first; name: A to Z; default: the scan's order), `--scope
+  global|<project folder>` (a listed project folder) beside `--state`,
+  `--agent`, `--owner`, `--duplicates` and `--updates`. A flag's value is
+  never read as another flag.
+- `GET /api/skills?search=&sort=&state=&scope=` passes exactly those four
+  through as `skills --json` flags and answers `{ skills, plugins }`:
+  `skills` is that command's output, `plugins` is `plugin list --json`
+  (the old explorer reads both until W1a).
+- `update --check`: a clone compares `git ls-remote origin HEAD` with its
+  own `HEAD`, and `newer` is true only when the remote commit is not
+  already in the local history (`git merge-base --is-ancestor`), so a
+  checkout ahead of origin reads as up to date. An installed package
+  compares `npm view hashstack version` with its `package.json` version,
+  numerically. Both run through the `Runner` with a time limit; there is
+  no runtime fetch.
 
 ## Fetching: `src/fetch.ts`
 

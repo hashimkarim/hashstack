@@ -1,0 +1,16 @@
+{
+  "action": "projects-remove",
+  "title": "Remove this project folder from the list?",
+  "steps": [
+    {
+      "kind": "write",
+      "text": "Stop listing the skills in ~/work/demo; the folder and its skills stay as they are",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

@@ -1253,3 +1253,114 @@ generated fixtures.
 - **Alternative:** leave gpui red for a later slice (G1), and add 03b's
   golden unchecked.
 - **Slice:** 03b. **Verdict:** taken.
+
+### B08-1. `/api/skills` keeps its `{ skills, plugins }` answer until W1a
+- **Decision:** the route passes `search`, `sort`, `state` and `scope`
+  (and nothing else) to `skills --json` and answers `{ skills, plugins }`
+  as before; `skills` is exactly that command's output. A CLI refusal of
+  a filter value is a 400 with a fixed string.
+- **Why:** the old explorer reads both lists from this route until W1a
+  deletes it; a bare array would break the old shell before the web lane
+  lands.
+- **Alternative:** answer the bare `skills --json` array and add a
+  `/api/plugins` route, changing the old explorer now.
+- **Slice:** 08. **Verdict:** taken; W1a or W4c may split it.
+
+### B08-2. A flag's value is never read as a flag in `skills`
+- **Decision:** `skills` parses its valued flags (`--search`, `--sort`,
+  `--scope`, `--agent`, `--owner`, `--state`) by position, so
+  `--search --updates` searches for the text "--updates". The server
+  needs no check of its own on values.
+- **Why:** `/api/skills` passes user text through; before, a value such as
+  `--updates` also switched that filter on.
+- **Slice:** 08. **Verdict:** taken.
+
+### B08-3. `--scope` takes `global` or a listed project folder; `--sort tokens` is largest first
+- **Decision:** a `--scope` folder must be one `projects` lists (matched
+  by its real path), else the command refuses it; `--sort tokens` puts
+  the largest first, `--sort name` A to Z, and without `--sort` the scan's
+  order stays.
+- **Why:** a folder that isn't listed has no rows, so silence would hide a
+  typo; largest first is how `status` and `health` already list the bill.
+- **Slice:** 08. **Verdict:** taken.
+
+### B08-4. `projects remove` matches config's own string and checks hand-disabled keys
+- **Decision:** the folder is matched as config holds it (or by real
+  path when both exist), so a folder that was deleted can still be
+  removed. It refuses while config `disabled` or `releasing` holds a key
+  in that folder, naming each with its plan label. The step is a `write`,
+  not destructive: the folder and its skills stay.
+- **Why:** the slice's refusal; once the folder is unlisted, a skill
+  disabled in it could never be enabled from hashstack.
+- **Alternative:** resolve through `checkProjectDir` (fails for a folder
+  that no longer exists); also consult the disabled store (hand disables
+  are already in config).
+- **Slice:** 08. **Verdict:** taken.
+
+### B08-5. `skill update --all`: one preview, one question, one lock, and the rest go on after a failure
+- **Decision:** the rows with `updateAvailable` in the global scope,
+  resolved to their install-record ref the way `skill update <id>` does
+  and de-duplicated by ref; project rows are named in `notices`. Each
+  update runs under one writer lock; a failure is printed and the others
+  still run, and the command exits 1. A pick disabled in a shared
+  folder's slot has no row of its own, so it isn't updated (as with
+  `skill update <id>`). `updateManaged` split into `pinUpdate`
+  (planning), `pinStep` and `installAtPin` (running) so both commands
+  share them.
+- **Why:** a bulk update with a confirm per skill would defeat the point;
+  stopping at the first failure would leave the rest behind for no reason.
+- **Slice:** 08. **Verdict:** taken. Its test lives in
+  `tests/update.test.ts` beside the other update tests and their
+  helpers, not in `tests/cli.test.ts`. 07a: count only global rows for
+  the `updateAvailable` attention, or a project row keeps it open after
+  the fix ran.
+
+### B08-6. What `update --check` calls newer, and how it fails
+- **Decision:** `src/update-check.ts` (new, takes a `Runner`). A clone:
+  `git rev-parse HEAD` and `git ls-remote origin HEAD` run in the checkout
+  (as the working directory, never a `-C` argument), and newer only when
+  origin's commit isn't in the local history (`merge-base
+  --is-ancestor`), so a checkout ahead of origin is up to date. A package:
+  `npm view hashstack version` against `package.json`, numeric x.y.z.
+  20 s per tool, `GIT_TERMINAL_PROMPT=0`; a failure says which tool failed
+  in a fixed string, never what it printed. `--json` exits 0 with
+  `latest: null` and `why`; the text form exits 1.
+- **Why:** the checkout this spec is built in is ahead of origin; a
+  differing sha alone would say "newer". Tool output can quote a remote
+  URL holding a token.
+- **Alternative:** compare shas for equality; echo stderr.
+- **Slice:** 08. **Verdict:** taken. `src/fetch.ts` doesn't exist yet
+  (06), so the slice's "a fetcher that refuses" has nothing to bind to:
+  tests use a fake `git` (`tests/fixtures/bin/git.mjs`, which fails any
+  other command, so no pull can run) and a fake `Runner` for npm. "update
+  --check writes nothing" lives in `tests/update.test.ts` beside that
+  helper, not in `tests/cli.test.ts`.
+
+### B08-7. `update --dry-run` plans with the hashstack you have now
+- **Decision:** steps are the pull (a clone only; its text names no path,
+  so goldens match on every machine), the rules refresh's steps, then the
+  stack plan as `stack apply` would make it now, with a notice that a
+  newer hashstack may plan more. `update` is no longer an exception to
+  "every write takes --dry-run" in the usage text.
+- **Why:** the pull can change the manifest, and the preview can't run it.
+- **Slice:** 08. **Verdict:** taken.
+
+### B08-8. `rules show core` is the file agents import; byte counts are UTF-8 bytes
+- **Decision:** `core` reads `CORE` (the checkout's `core/AGENTS.md`, or an
+  installed package's copy, which may not exist yet), not the package's
+  shipped file. `RulesText.bytes` and `status.personalRules.bytes` are
+  UTF-8 bytes; `core.overlayBytes` (characters) is unchanged.
+- **Why:** the panel's "Open the file" line should name what agents read;
+  the field is called bytes.
+- **Slice:** 08. **Verdict:** taken.
+
+### B08-9. `profile show` covers shipped examples and labels disabled keys
+- **Decision:** a shipped example not created yet shows with `example:
+  true` and no rule files; `stack.disabled` pairs each key with its plan
+  label, so clients don't format keys. No goldens are added for the new
+  read commands (`projects`, `profile show`, `backup list`, `deploy show`,
+  `rules show`, `update --check`); their types are in `src/contract.ts`
+  and data.md, and gpui models them when a G slice reads them.
+- **Why:** `profile use` accepts examples, so show should too; a golden
+  needs a gpui type, which no gpui slice reads yet.
+- **Slice:** 08. **Verdict:** taken.
