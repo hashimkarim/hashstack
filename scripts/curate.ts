@@ -34,8 +34,8 @@
  *   skill does for the user in one plain sentence of at most 140
  *   characters: no marketing words, no "This skill", no "Use when", no
  *   abbreviation a newcomer wouldn't know. If the own description is clear
- *   and only lacks a full stop, say so instead of rewording it. The human
- *   reviews every line before it is committed (specs/panel H3).
+ *   and only lacks a full stop, leave the entry empty and tell the reviewer.
+ *   The human reviews every line before it is committed (specs/panel H3).
  */
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
