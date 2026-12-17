@@ -131,7 +131,7 @@ pub struct Layer {
 pub struct StackView {
     pub categories: Vec<Category>,
     pub conflicts: Vec<Warning>,
-    pub plan: Preview,
+    pub plan: Steps,
     pub notices: Vec<String>,
 }
 
@@ -343,21 +343,33 @@ pub struct ProfileRules {
 
 // ---------------------------------------------------------------- steps
 
-/// What every `--dry-run --json` prints today. Slice 03a replaces it with `Steps`.
+/// What every `--dry-run --json` prints (src/steps.ts): the steps in run
+/// order, numbered from 1 by whoever shows them, and what to know first.
+/// `title` is the action's confirm title (`words::action`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Preview {
-    pub ops: Vec<Op>,
-    pub lines: Vec<String>,
-    pub steps: Vec<PreviewStep>,
-    pub order: Vec<String>,
+#[serde(rename_all = "camelCase")]
+pub struct Steps {
+    pub action: String,
+    pub title: String,
+    pub steps: Vec<Step>,
     pub warnings: Vec<String>,
     pub notices: Vec<String>,
-    /// On a preview made from intents: same-folder pairs the batch resolved.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kept: Option<Vec<Kept>>,
+    /// What the action leaves alone on purpose, e.g. Claude's settings on a rule-backup restore.
+    pub excluded: Vec<String>,
+    /// Same-folder pairs the batch resolved.
+    pub kept: Vec<Kept>,
     /// On a preview made from intents: one plain label per intent, in the order sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intents: Option<Vec<IntentLabel>>,
+    pub nothing_to_do: bool,
+}
+
+/// One step: `kind` is a `words::step` key, `text` the whole line, verb included.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Step {
+    pub kind: String,
+    pub text: String,
+    pub destructive: bool,
 }
 
 /// A same-folder pair an Enable resolved: `kept` is on, `dropped` was switched off.
@@ -406,48 +418,6 @@ pub enum Intent {
     Plugin { id: String, on: bool },
     /// A hand disable by row id; `on: true` releases it.
     Disk { id: String, on: bool },
-}
-
-/// One step: `op` is a `words::step` key, `text` the step without its verb.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PreviewStep {
-    pub op: String,
-    pub text: String,
-}
-
-/// One step of a plan.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum Op {
-    Enable { disabled_id: String },
-    Disable { key: DisableKey },
-    Swap { disabled_id: String, out: SkillRef },
-    Install {
-        repo: String,
-        #[serde(rename = "ref")]
-        pin: String,
-        names: Vec<String>,
-        refs: Vec<SkillRef>,
-        scope: Scope,
-    },
-    Plugin { id: String, enabled: bool },
-    Manual { source: String, note: String },
-}
-
-/// What a disable moves; `root` is a reader root (`ReaderRoot`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum DisableKey {
-    Project { project: String, root: String, name: String },
-    Root { root: String, name: String },
-    Plugin { plugin: String, skill: String },
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Scope {
-    Global,
-    Project(String),
 }
 
 // ---------------------------------------------------------------- skills, plugins, sources, compare

@@ -1219,3 +1219,37 @@ generated fixtures.
   the pin, wait for the user's review at H3. If the user stays silent,
   the file stays empty.
 - **Slice:** 05b2. **Verdict:** pending H3.
+
+### B03b1. The rule-backup restore preview lists the exclusion always, and each path it changes
+- **Decision:** `restore <rule-backup-id> --dry-run --json` prints the
+  fresh backup the restore makes first, one `restore` step per path it
+  puts back ("Put back ~/.claude/CLAUDE.md from the backup") and one
+  `remove` step per rule file it deletes ("Remove … : it didn't exist when
+  the backup was made"), both destructive. `excluded` always holds
+  "~/.claude/settings.json is backed up but never restored: hashstack
+  doesn't write Claude's settings", whether or not this backup has the
+  file. `profiles.ts` `restorePlan` is the one owner of what a restore
+  touches; `restore()` runs it and the preview prints it. The body is
+  `{ backup: <id> }`, as `skill-restore`'s; its title is "Put back this
+  backup?". The human dry run prints `excluded` as `skipped` lines.
+- **Why:** the rule holds for every rule-file backup, so saying it every
+  time is true and tells the person where the file went; one plan for both
+  run and preview keeps them from drifting.
+- **Alternative:** list it only when this backup holds the file, or when
+  the live file exists (one more condition to get wrong, for the same
+  line); one step for the whole restore (hides which rule files it
+  deletes).
+- **Slice:** 03b. **Verdict:** taken.
+
+### B03b2. gpui reads `Steps`, the shape 03a gave every dry run
+- **Decision:** `desktop/gpui/src/model.rs` `Preview` (ops, lines,
+  order, op-keyed steps) becomes `Steps` as data.md "Steps" has it; the
+  Design page's bar prints each step's whole line and lists `excluded`
+  with warnings and notices. `Op`, `DisableKey`, `Scope` and
+  `PreviewStep`, read only by the old `Preview`, are gone.
+- **Why:** since 03a, `status --json`'s `plan` and every `steps-*` golden
+  are `Steps`, so `parses_every_golden`, the `cli` and `ui` tests were red
+  on main; 03b's new golden could not be checked until gpui read the shape.
+- **Alternative:** leave gpui red for a later slice (G1), and add 03b's
+  golden unchecked.
+- **Slice:** 03b. **Verdict:** taken.

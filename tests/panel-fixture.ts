@@ -186,6 +186,7 @@ export const ACTION_BODIES: Record<ActionId, (b: Built) => Body> = {
   "rules-setup": () => ({}),
   "rules-profiles": () => ({}),
   backup: () => ({}),
+  "backup-restore": (b) => ({ backup: (JSON.parse(run(b, ["status", "--json"]).stdout) as { rules: { backups: { id: string }[] } }).rules.backups[0].id }),
   "profile-use": () => ({ name: "minimal" }),
   "profile-save": () => ({ name: "work" }),
   "profile-new": () => ({ name: "extra" }),

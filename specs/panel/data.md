@@ -169,7 +169,7 @@ type Steps = {
   steps: Step[];                         // in run order; numbered from 1 by the client
   warnings: string[];
   notices: string[];
-  excluded: string[];                    // e.g. "~/.claude/settings.json is never restored" (slice 03b)
+  excluded: string[];                    // what the action leaves alone on purpose: "~/.claude/settings.json is backed up but never restored: …" (slice 03b)
   kept: { kept: SkillRef; dropped: SkillRef; why: string }[];   // same-folder pairs resolved by Enable all (slice 04)
   intents?: { label: string }[];         // every preview made from intents (changes-apply and the single-switch commands): one plain label per intent, in the order sent (slice 04, B03a1); the drawer renders these
   nothingToDo: boolean;

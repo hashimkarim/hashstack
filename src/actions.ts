@@ -14,7 +14,7 @@ import type { ActionId } from "./contract.ts";
 import { checkProfile, NAME as DEPLOY_NAME, type Profile } from "./deploy.ts";
 import { DISABLED_ID, SKILL_BACKUP_ID } from "./disable.ts";
 import { MANIFEST_ID, PLUGIN, SKILL_NAME, splitRef } from "./manifest.ts";
-import { PROFILE_NAME } from "./profiles.ts";
+import { BACKUP_ID, PROFILE_NAME } from "./profiles.ts";
 
 type Body = Record<string, unknown>;
 type Refused = { error: string };
@@ -100,6 +100,7 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
   "rules-setup": command(() => ["rules", "setup", "--backup"]),
   "rules-profiles": command(() => ["profile", "split"]),
   backup: command(() => ["backup"], { yes: false }),
+  "backup-restore": command((b) => (named(b.backup, BACKUP_ID) ? ["restore", b.backup] : { error: "unknown backup" }), { destructive: true }),
   "profile-use": command(profile("use")),
   "profile-save": command(profile("save"), { yes: false }),
   "profile-new": command((b) => { const t = profile("new")(b); return Array.isArray(t) && b.empty === true ? [...t, "--empty"] : t; }, { yes: false }),

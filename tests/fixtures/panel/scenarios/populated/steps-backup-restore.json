@@ -1,0 +1,28 @@
+{
+  "action": "backup-restore",
+  "title": "Put back this backup?",
+  "steps": [
+    {
+      "kind": "backup",
+      "text": "Back up 2 rule and settings files to ~/.config/hashstack/backups",
+      "destructive": false
+    },
+    {
+      "kind": "restore",
+      "text": "Put back ~/.claude/skills from the backup",
+      "destructive": true
+    },
+    {
+      "kind": "remove",
+      "text": "Remove ~/.claude/CLAUDE.md: it didn't exist when the backup was made",
+      "destructive": true
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [
+    "~/.claude/settings.json is backed up but never restored: hashstack doesn't write Claude's settings"
+  ],
+  "kept": [],
+  "nothingToDo": false
+}

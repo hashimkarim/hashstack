@@ -226,7 +226,8 @@ settings files to `~/.config/hashstack/backups`: `CLAUDE.md`, `AGENTS.md`,
 caches. `hashstack backup` makes one any time and `hashstack restore <id>`
 puts one back, backing up the current files first. A restore puts back what
 was backed up and removes rule files that didn't exist then; skills and
-commands added since stay.
+commands added since stay. It never writes `~/.claude/settings.json`: the
+backup keeps a copy you can put back by hand.
 
 If your rule files already hold your own rules, the setup asks how to
 combine them with hashstack's. **Merge** puts the core at the top and keeps

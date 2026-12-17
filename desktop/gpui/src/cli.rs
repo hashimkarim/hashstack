@@ -8,7 +8,7 @@ use std::process::Stdio;
 
 use serde::de::DeserializeOwned;
 
-use crate::model::{Preview, State, Status};
+use crate::model::{State, Status, Steps};
 use crate::node::{self, Node};
 
 #[derive(Clone, Debug)]
@@ -101,7 +101,7 @@ impl Cli {
 
     /// The steps an action would take, with nothing written: the action's
     /// arguments and input with `--dry-run --json`. `run` takes the same with `--yes`.
-    pub fn preview(&self, args: &[String], input: Option<&str>) -> Result<Preview, CliError> {
+    pub fn preview(&self, args: &[String], input: Option<&str>) -> Result<Steps, CliError> {
         self.json(&[args, &["--dry-run".into(), "--json".into()]].concat(), input)
     }
 

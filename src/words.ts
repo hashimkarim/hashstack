@@ -48,6 +48,7 @@ export const WORDS = {
     "rules-setup": "Set up rules for every agent?",
     "rules-profiles": "Make profiles from your rules?",
     backup: "Back up your rule and settings files?",
+    "backup-restore": "Put back this backup?",
     "profile-use": "Switch profiles?",
     "profile-save": "Save this profile?",
     "profile-new": "Create this profile?",
