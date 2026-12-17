@@ -110,6 +110,16 @@ pub fn layer(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn ui(key: &str) -> Option<&'static str> {
+    match key {
+        "home" => Some("Home"),
+        "pickMyOwn" => Some("Pick my own"),
+        "applyChanges" => Some("Apply changes"),
+        "cancel" => Some("Cancel"),
+        _ => None,
+    }
+}
+
 pub fn secret_label(key: &str) -> Option<&'static str> {
     match key {
         "env" => Some("Env variable"),

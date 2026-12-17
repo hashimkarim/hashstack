@@ -5,11 +5,16 @@
 //! HASHSTACK_NODE points at, as tests/helpers.ts' fakeBin() does for Node.
 #![allow(dead_code)]
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+/// The environment is the process's: tests in one binary take turns.
+static ENV: Mutex<()> = Mutex::new(());
 
 pub struct Isolated {
     pub home: PathBuf,
     /// Every call the fake npx received, one JSON line each.
     pub log: PathBuf,
+    _turn: MutexGuard<'static, ()>,
 }
 
 fn node_on_path() -> PathBuf {
@@ -19,8 +24,10 @@ fn node_on_path() -> PathBuf {
 }
 
 /// Sets HOME, USERPROFILE, HASHSTACK_NODE, PATH and HASHSTACK_FAKE_LOG for this
-/// process; the CLI it runs inherits them. Call once, before anything reads the environment.
+/// process; the CLI it runs inherits them. Call first in each test, with a name
+/// of its own; the test holds the environment until the returned value drops.
 pub fn isolate(name: &str) -> Isolated {
+    let turn = ENV.lock().unwrap_or_else(|e| e.into_inner());
     let root = std::env::temp_dir().join(format!("hs-gpui-{name}-{}", std::process::id()));
     let home = root.join("home");
     let bin = root.join("bin");
@@ -42,7 +49,7 @@ pub fn isolate(name: &str) -> Isolated {
     }
     let log = root.join("fake.log");
     let path = std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap();
-    // SAFETY: each test binary calls this once, from its only test, before anything else reads the environment.
+    // SAFETY: tests that read the environment hold `turn`, so no other thread reads it while it changes.
     unsafe {
         std::env::set_var("HOME", &home);
         std::env::set_var("USERPROFILE", &home); // what Node's homedir() reads on Windows
@@ -53,7 +60,7 @@ pub fn isolate(name: &str) -> Isolated {
             std::env::remove_var(k);
         }
     }
-    Isolated { home, log }
+    Isolated { home, log, _turn: turn }
 }
 
 /// How many times the fake npx ran.

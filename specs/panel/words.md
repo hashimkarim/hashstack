@@ -60,6 +60,8 @@ it stays only for categories and connected apps.
 | adopt | Let hashstack look after it | |
 | Custom (mode) | Your own mix | the radio choice is "Pick my own" |
 | draft, drafts | Unsaved changes | the button is "Apply changes" |
+| – | Home | the first page, and the link back to it |
+| – | Cancel | drops a change before it is applied |
 | plan, dry run, preview | the steps | Apply changes shows them, numbered |
 | upstream, show everything upstream | Everything this source offers | |
 | same-folder pair | These two can't both be on | |

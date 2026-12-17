@@ -1,9 +1,14 @@
 //! Runs the hashstack CLI. The window never edits config or rule files
-//! itself: every action is the same command a person would type.
+//! itself: every action is the same command a person would type, previewed
+//! with `--dry-run --json` before it runs, as the web panel's server does.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
-use crate::model::{self, State};
+use serde::de::DeserializeOwned;
+
+use crate::model::{Preview, State, Status};
 use crate::node::{self, Node};
 
 #[derive(Clone, Debug)]
@@ -16,6 +21,17 @@ pub struct Cli {
 pub struct Ran {
     pub code: i32,
     pub output: String,
+}
+
+/// Why a `--json` command gave no value: what it printed on stderr when it
+/// failed, why it couldn't start, or why its stdout didn't parse.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CliError(pub String);
+
+impl std::fmt::Display for CliError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
 /// The CLI an installer put beside the app: next to the exe on Windows, in
@@ -42,33 +58,58 @@ impl Cli {
         Self { node: node::find(), script }
     }
 
-    pub fn run(&self, args: &[String]) -> Ran {
-        let fail = |output: String| Ran { code: 127, output };
+    /// Runs the CLI with `args`, writing `input` to its stdin when given.
+    fn exec(&self, args: &[String], input: Option<&str>) -> Result<std::process::Output, String> {
         if !Path::new(&self.script).is_file() {
-            return fail(format!("This install is missing its copy of the hashstack CLI ({}). Reinstall the app, or set HASHSTACK_CLI.", self.script.display()));
+            return Err(format!("This install is missing its copy of the hashstack CLI ({}). Reinstall the app, or set HASHSTACK_CLI.", self.script.display()));
         }
-        let node = match &self.node {
-            Ok(n) => n,
-            Err(e) => return fail(e.clone()),
-        };
+        let node = self.node.as_ref().map_err(Clone::clone)?;
         let mut cmd = node::command(&node.bin);
         if let Some(path) = &node.path {
             cmd.env("PATH", path);
         }
-        match cmd.arg("--no-warnings").arg(&self.script).args(args).output() {
+        cmd.arg("--no-warnings").arg(&self.script).args(args);
+        let fail = |e: std::io::Error| format!("could not run {}: {e}", node.bin.display());
+        let Some(input) = input else { return cmd.output().map_err(fail) };
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn().map_err(fail)?;
+        // Dropping stdin after the write closes it, so the CLI sees the end of the batch.
+        child.stdin.take().expect("piped stdin").write_all(input.as_bytes()).map_err(fail)?;
+        child.wait_with_output().map_err(fail)
+    }
+
+    /// Runs an action and keeps everything it printed, for the output panel.
+    pub fn run(&self, args: &[String], input: Option<&str>) -> Ran {
+        match self.exec(args, input) {
             Ok(out) => Ran {
                 code: out.status.code().unwrap_or(1),
                 output: format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)),
             },
-            Err(e) => fail(format!("could not run {}: {e}", node.bin.display())),
+            Err(output) => Ran { code: 127, output },
         }
     }
 
-    pub fn state(&self) -> Result<State, String> {
-        let ran = self.run(&["status".into(), "--json".into()]);
-        if ran.code != 0 {
-            return Err(ran.output);
+    /// Runs a `--json` command and parses its stdout only; on a non-zero exit
+    /// the error is what it printed on stderr.
+    pub fn json<T: DeserializeOwned>(&self, args: &[String], input: Option<&str>) -> Result<T, CliError> {
+        let out = self.exec(args, input).map_err(CliError)?;
+        if !out.status.success() {
+            return Err(CliError(String::from_utf8_lossy(&out.stderr).trim_end().to_owned()));
         }
-        model::parse(&ran.output)
+        serde_json::from_slice(&out.stdout).map_err(|e| CliError(format!("hashstack {} printed something unreadable: {e}", args.join(" "))))
+    }
+
+    /// The steps an action would take, with nothing written: the action's
+    /// arguments and input with `--dry-run --json`. `run` takes the same with `--yes`.
+    pub fn preview(&self, args: &[String], input: Option<&str>) -> Result<Preview, CliError> {
+        self.json(&[args, &["--dry-run".into(), "--json".into()]].concat(), input)
+    }
+
+    pub fn status(&self) -> Result<Status, CliError> {
+        self.json(&["status".into(), "--json".into()], None)
+    }
+
+    pub fn state(&self) -> Result<State, String> {
+        self.status().map(|s| State::from(&s)).map_err(|e| e.0)
     }
 }
