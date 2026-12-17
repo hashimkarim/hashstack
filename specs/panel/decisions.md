@@ -690,3 +690,46 @@ generated fixtures.
 - **Alternative:** reword check-pins' output too (outside the panel's
   vocabulary).
 - **Slice:** 02. **Verdict:** taken.
+
+### B05a1-1. D2 kept for the fetch; the curated path comes from the CLI, not from a name match
+- **Decision:** keep D2's runtime route (raw fetch from a recorded `path`
+  at the pin). Change where 05b1's curated `path` comes from:
+  `scripts/curate.ts --paths` reads each offer's `skillPath` from a
+  throwaway `skills add -p` lockfile at curate time, the same source the
+  weekly `stack-network.e2e.ts` checks against. It does not derive the
+  path from tree plus frontmatter name. For slice 06's non-curated entries,
+  the tree route serves a name only when it has one candidate, or when
+  every candidate has the same blob sha. Otherwise there is no text before
+  install.
+- **Why:** research R7. Raw fetch by path passed everywhere: 716 GETs all
+  200, and every body matches its tree blob sha. Name matching found the
+  install's folder for 47 of 52 offers. The other 5 are ambiguous, never
+  wrong, and their SKILL.md copies are identical. In open-design, 7 listed
+  names have differing copies. The CLI is the one owner of which copy
+  wins. Reimplementing its container priority (`findSkillMdPaths`, which
+  covered 50/50) in hashstack would be a second owner that drifts with
+  CLI versions.
+- **Alternative:** the slice's literal rule ("any mismatch: switch D2 to
+  the `skills add -p` fallback"), applied at runtime. Rejected because it
+  replaces the half that passed (the fetch) to fix the half that failed
+  (path discovery), and it runs the skills CLI and writes a project on
+  every preview. This departs from the slice's wording, so the user may
+  overrule it.
+- **Slice:** 05a1. **Verdict:** taken. H2 (SKILL.md part) is non-blocking:
+  no answer came, and this entry is the evidence's call. 05b1 (`--paths`
+  source) and 06 (duplicate-name rule) need reslicing before they start.
+
+### B05a1-2. No real `skills add` over the network in the spike
+- **Decision:** the lockfile side of R7 comes from real-install lockfiles
+  where one exists (11 rows from the maintainer's global lock, read only;
+  1 recorded probe) and otherwise from the pinned CLI 1.11.0's own
+  discovery code, run offline over a checkout rebuilt from the tree
+  (`unshare -rn`, scratch HOME). It is calibrated against those 12 rows and
+  the recorded `add -l` counts.
+- **Why:** a pinned `skills add` always clones from github.com, and its
+  telemetry, audit and `gh` fallbacks reach other hosts. The spike was
+  allowed only raw.githubusercontent.com and api.github.com.
+- **Alternative:** a real `-p` install per source over the network. It is
+  still worth running once to confirm the 5 tie-breaks; 05b1's weekly
+  `stack-network.e2e.ts` does exactly that.
+- **Slice:** 05a1. **Verdict:** taken.

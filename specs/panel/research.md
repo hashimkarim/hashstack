@@ -57,6 +57,128 @@ unauthenticated GETs.
   store and bumping the config version loses nothing here.
 - **Feeds:** D15.
 
+### R7. SKILL.md route (run 2026-12-17, spike 05a1)
+- **Measured:** for each of the 11 skills-cli sources in `stack/manifest.json`,
+  one `GET api.github.com/repos/<repo>/git/trees/<ref>?recursive=1`, then a
+  raw GET at the pin for every `skill.md` blob, every symlink and the
+  discovery config files (`.claude-plugin/marketplace.json`,
+  `.claude-plugin/plugin.json`, `skills.sh.json`, `skills-lock.json`). Tree
+  route: the offer's folder is the `skill.md` blob whose frontmatter name
+  (hashstack's `frontmatter()`) equals the offer. The connector source
+  (`hashimkarim/android-agent-lab`) was read from a local clone at the pin,
+  not over the network.
+- **The lockfile side, and where each value comes from:** the spike made
+  no network `skills add`. A pinned add always runs `git clone` from
+  github.com, and its telemetry, audit and `gh` fallbacks reach other
+  hosts, all outside this spike's network allowance (B05a1-2). Each row's
+  `skillPath` is labelled:
+  **L** = a real install's lockfile at the pin (the maintainer's global
+  lock, `dzhng/skills@c363ed3…`, 11 rows); **P** = the recorded real-install
+  probe (`specs/done/stack/assets/probes.md`, 1 row); **C** = the pinned
+  skills CLI 1.11.0's own `discoverSkills` + `filterSkillsForAdd`, run
+  offline over a checkout rebuilt from the tree (directories, `skill.md` and
+  config bodies, symlinks; other files empty), path derived as its
+  `getSkillRepoPaths` does (38 rows); **A** = the same code over a
+  `git archive` of the local clone (2 rows).
+- **Calibration of C:** it reproduced all 12 L and P rows. Run unfiltered,
+  it lists exactly the skill counts of the recorded `add -l` fixtures in
+  `tests/fixtures/stack/upstream/` (anthropics/skills 20, open-design 170,
+  ui-ux-pro-max-skill 7, stitch-skills 16, dzhng/skills 38, kicad-happy 11,
+  thesis-skills 7, wokwi 4). Not calibrated: tie-breaking. All 12 real rows
+  had a single candidate, so no real install has yet confirmed which copy
+  wins where a name has two.
+- **Result:**
+  - Raw fetch: all 716 raw GETs returned 200 (45 offer SKILL.md files:
+    144 ms min, 200 ms median, 370 ms max, six at a time). Every offer's
+    raw body hashes to its tree entry's git blob sha, so what is fetched
+    is byte for byte the file at the pin.
+  - Tree plus frontmatter name: **47 of 52 offers unique and equal to the
+    lockfile `skillPath`; 5 ambiguous** (two folders carry the name). None
+    resolved to a wrong folder. In all 5, both SKILL.md copies are
+    byte-identical (same blob sha), so either serves the same text; in 4
+    of them the folders differ (other files).
+  - The CLI's priority: the CLI took the copy under its own priority
+    containers (`skills/` over `plugins/_official/examples/`,
+    `.claude/skills/` over `cli/assets/skills/`). Its tree-only discovery,
+    `findSkillMdPaths`, which runs only on unpinned blob installs, narrows
+    all 50 network offers to that one candidate. This is a candidate
+    tie-break, checked against C, not against a real install.
+  - Beyond the offers (input for slice 06): in open-design, 29 of the 170
+    listed names have more than one tree candidate, and for 7 of them the
+    copies differ (deck-guizang-editorial, deck-open-slide-canvas,
+    deck-swiss-international, frontend-slides, hatch-pet, ppt-keynote,
+    high-end-visual-design). ui-ux-pro-max-skill has 6 duplicated names,
+    all identical. Every other source has none. On 2 open-design files
+    (neither offered) hashstack's parser reads a name where the CLI's YAML
+    parser reads none.
+  - Quota: 11 tree calls took `x-ratelimit-remaining` from 60 to 49
+    (221–570 ms each, none `truncated`). The cached rerun made 0 calls.
+    Raw GETs use no quota.
+- **Reconciles with R1 and R2:**
+  - R1's "9,363 bytes" for frontend-design is the JavaScript string length.
+    The file is 9,390 bytes (9,363 UTF-16 units).
+  - R2's "565 SKILL.md files" in open-design counts paths ending in
+    `SKILL.md`; 3 of them are `references/source-*-SKILL.md`. There are 562
+    `skill.md` blobs.
+  - The probe's `cli/assets/skills/` copy of ui-ux-pro-max does not exist
+    at this pin (only its siblings do), so that offer has one candidate.
+- **Feeds:** D2 as amended by B05a1-1, slices 05b1 and 06.
+
+| Source | Offer | Tree path (frontmatter name) | Lockfile `skillPath` | Match | Raw | Bytes |
+|---|---|---|---|---|---|---|
+| anthropics/skills | frontend-design | `skills/frontend-design/SKILL.md` | `skills/frontend-design/SKILL.md` (C) | yes | 200 | 9,390 |
+| heydamir/unslop | unslop | `skills/unslop/SKILL.md` | `skills/unslop/SKILL.md` (C) | yes | 200 | 32,353 |
+| nexu-io/open-design | design-brief | 2 candidates: `plugins/_official/examples/design-brief/SKILL.md`, `skills/design-brief/SKILL.md` | `skills/design-brief/SKILL.md` (C) | ambiguous | 200 / 200 | 13,805 / 13,805 |
+| nexu-io/open-design | reference-design-contract | `skills/reference-design-contract/SKILL.md` | `skills/reference-design-contract/SKILL.md` (C) | yes | 200 | 5,366 |
+| nexu-io/open-design | pptx-html-fidelity-audit | 2 candidates: `plugins/_official/examples/pptx-html-fidelity-audit/SKILL.md`, `skills/pptx-html-fidelity-audit/SKILL.md` | `skills/pptx-html-fidelity-audit/SKILL.md` (C) | ambiguous | 200 / 200 | 14,169 / 14,169 |
+| meta/astryx | astryx | `plugins/astryx/skills/astryx/SKILL.md` | `plugins/astryx/skills/astryx/SKILL.md` (C) | yes | 200 | 2,673 |
+| nextlevelbuilder/ui-ux-pro-max-skill | ui-ux-pro-max | `.claude/skills/ui-ux-pro-max/SKILL.md` | `.claude/skills/ui-ux-pro-max/SKILL.md` (P) | yes | 200 | 18,653 |
+| nextlevelbuilder/ui-ux-pro-max-skill | design-system | 2 candidates: `.claude/skills/design-system/SKILL.md`, `cli/assets/skills/design-system/SKILL.md` | `.claude/skills/design-system/SKILL.md` (C) | ambiguous | 200 / 200 | 7,458 / 7,458 |
+| nextlevelbuilder/ui-ux-pro-max-skill | ui-styling | 2 candidates: `.claude/skills/ui-styling/SKILL.md`, `cli/assets/skills/ui-styling/SKILL.md` | `.claude/skills/ui-styling/SKILL.md` (C) | ambiguous | 200 / 200 | 10,945 / 10,945 |
+| nextlevelbuilder/ui-ux-pro-max-skill | banner-design | 2 candidates: `.claude/skills/banner-design/SKILL.md`, `cli/assets/skills/banner-design/SKILL.md` | `.claude/skills/banner-design/SKILL.md` (C) | ambiguous | 200 / 200 | 7,071 / 7,071 |
+| google-labs-code/stitch-skills | stitch::generate-design | `plugins/stitch-design/skills/generate-design/SKILL.md` | `plugins/stitch-design/skills/generate-design/SKILL.md` (C) | yes | 200 | 13,672 |
+| google-labs-code/stitch-skills | stitch::manage-design-system | `plugins/stitch-design/skills/manage-design-system/SKILL.md` | `plugins/stitch-design/skills/manage-design-system/SKILL.md` (C) | yes | 200 | 8,103 |
+| google-labs-code/stitch-skills | design-md | `plugins/stitch-utilities/skills/design-md/SKILL.md` | `plugins/stitch-utilities/skills/design-md/SKILL.md` (C) | yes | 200 | 8,081 |
+| google-labs-code/stitch-skills | enhance-prompt | `plugins/stitch-utilities/skills/enhance-prompt/SKILL.md` | `plugins/stitch-utilities/skills/enhance-prompt/SKILL.md` (C) | yes | 200 | 6,640 |
+| google-labs-code/stitch-skills | stitch-loop | `plugins/stitch-utilities/skills/stitch-loop/SKILL.md` | `plugins/stitch-utilities/skills/stitch-loop/SKILL.md` (C) | yes | 200 | 12,121 |
+| google-labs-code/stitch-skills | stitch::react-components | `plugins/stitch-build/skills/react-components/SKILL.md` | `plugins/stitch-build/skills/react-components/SKILL.md` (C) | yes | 200 | 10,350 |
+| dzhng/skills | write-spec | `skills/plan/write-spec/SKILL.md` | `skills/plan/write-spec/SKILL.md` (L) | yes | 200 | 18,713 |
+| dzhng/skills | implement-spec | `skills/implement/implement-spec/SKILL.md` | `skills/implement/implement-spec/SKILL.md` (L) | yes | 200 | 15,943 |
+| dzhng/skills | close-spec | `skills/implement/close-spec/SKILL.md` | `skills/implement/close-spec/SKILL.md` (L) | yes | 200 | 6,540 |
+| dzhng/skills | review | `skills/review/review/SKILL.md` | `skills/review/review/SKILL.md` (L) | yes | 200 | 1,908 |
+| dzhng/skills | code-review | `skills/review/code-review/SKILL.md` | `skills/review/code-review/SKILL.md` (L) | yes | 200 | 22,284 |
+| dzhng/skills | refactor-change | `skills/review/refactor-change/SKILL.md` | `skills/review/refactor-change/SKILL.md` (L) | yes | 200 | 12,778 |
+| dzhng/skills | write-docs | `skills/implement/write-docs/SKILL.md` | `skills/implement/write-docs/SKILL.md` (L) | yes | 200 | 3,739 |
+| dzhng/skills | write-tests | `skills/implement/write-tests/SKILL.md` | `skills/implement/write-tests/SKILL.md` (L) | yes | 200 | 10,896 |
+| dzhng/skills | explore-unknowns | `skills/plan/explore-unknowns/SKILL.md` | `skills/plan/explore-unknowns/SKILL.md` (L) | yes | 200 | 6,845 |
+| dzhng/skills | screenshot-critique | `skills/visual/screenshot-critique/SKILL.md` | `skills/visual/screenshot-critique/SKILL.md` (L) | yes | 200 | 10,096 |
+| dzhng/skills | compare-screenshots | `skills/visual/compare-screenshots/SKILL.md` | `skills/visual/compare-screenshots/SKILL.md` (L) | yes | 200 | 10,672 |
+| aklofas/kicad-happy | kicad | `skills/kicad/SKILL.md` | `skills/kicad/SKILL.md` (C) | yes | 200 | 81,037 |
+| aklofas/kicad-happy | datasheets | `skills/datasheets/SKILL.md` | `skills/datasheets/SKILL.md` (C) | yes | 200 | 11,429 |
+| aklofas/kicad-happy | bom | `skills/bom/SKILL.md` | `skills/bom/SKILL.md` (C) | yes | 200 | 22,871 |
+| aklofas/kicad-happy | emc | `skills/emc/SKILL.md` | `skills/emc/SKILL.md` (C) | yes | 200 | 13,175 |
+| aklofas/kicad-happy | spice | `skills/spice/SKILL.md` | `skills/spice/SKILL.md` (C) | yes | 200 | 25,390 |
+| aklofas/kicad-happy | jlcpcb | `skills/jlcpcb/SKILL.md` | `skills/jlcpcb/SKILL.md` (C) | yes | 200 | 11,399 |
+| aklofas/kicad-happy | lcsc | `skills/lcsc/SKILL.md` | `skills/lcsc/SKILL.md` (C) | yes | 200 | 12,226 |
+| aklofas/kicad-happy | pcbway | `skills/pcbway/SKILL.md` | `skills/pcbway/SKILL.md` (C) | yes | 200 | 8,859 |
+| aklofas/kicad-happy | digikey | `skills/digikey/SKILL.md` | `skills/digikey/SKILL.md` (C) | yes | 200 | 18,893 |
+| aklofas/kicad-happy | mouser | `skills/mouser/SKILL.md` | `skills/mouser/SKILL.md` (C) | yes | 200 | 11,688 |
+| aklofas/kicad-happy | element14 | `skills/element14/SKILL.md` | `skills/element14/SKILL.md` (C) | yes | 200 | 11,340 |
+| wokwi/skills | debug-esp32-firmware | `skills/debug-esp32-firmware/SKILL.md` | `skills/debug-esp32-firmware/SKILL.md` (C) | yes | 200 | 4,080 |
+| wokwi/skills | find-memory-leaks | `skills/find-memory-leaks/SKILL.md` | `skills/find-memory-leaks/SKILL.md` (C) | yes | 200 | 3,791 |
+| wokwi/skills | test-lvgl-ui | `skills/test-lvgl-ui/SKILL.md` | `skills/test-lvgl-ui/SKILL.md` (C) | yes | 200 | 3,770 |
+| wokwi/skills | verify-esp-idf-build | `skills/verify-esp-idf-build/SKILL.md` | `skills/verify-esp-idf-build/SKILL.md` (C) | yes | 200 | 3,097 |
+| hashimkarim/thesis-skills | thesis-writing | `skills/thesis-writing/SKILL.md` | `skills/thesis-writing/SKILL.md` (C) | yes | 200 | 4,271 |
+| hashimkarim/thesis-skills | thesis-research | `skills/thesis-research/SKILL.md` | `skills/thesis-research/SKILL.md` (C) | yes | 200 | 3,045 |
+| hashimkarim/thesis-skills | thesis-literature-review | `skills/thesis-literature-review/SKILL.md` | `skills/thesis-literature-review/SKILL.md` (C) | yes | 200 | 2,711 |
+| hashimkarim/thesis-skills | thesis-citations | `skills/thesis-citations/SKILL.md` | `skills/thesis-citations/SKILL.md` (C) | yes | 200 | 2,953 |
+| hashimkarim/thesis-skills | thesis-latex | `skills/thesis-latex/SKILL.md` | `skills/thesis-latex/SKILL.md` (C) | yes | 200 | 2,775 |
+| hashimkarim/thesis-skills | thesis-presentation | `skills/thesis-presentation/SKILL.md` | `skills/thesis-presentation/SKILL.md` (C) | yes | 200 | 2,268 |
+| hashimkarim/thesis-skills | convert-pdfs-to-markdown | `skills/convert-pdfs-to-markdown/SKILL.md` | `skills/convert-pdfs-to-markdown/SKILL.md` (C) | yes | 200 | 4,220 |
+| D4Vinci/Scrapling | scrapling-official | `agent-skill/Scrapling-Skill/SKILL.md` | `agent-skill/Scrapling-Skill/SKILL.md` (C) | yes | 200 | 27,750 |
+| hashimkarim/android-agent-lab | adb-coordination | `skills/adb-coordination/SKILL.md` | `skills/adb-coordination/SKILL.md` (A) | yes | not fetched (local clone) | 6,255 |
+| hashimkarim/android-agent-lab | android-agent-lab-projects | `skills/android-agent-lab-projects/SKILL.md` | `skills/android-agent-lab-projects/SKILL.md` (A) | yes | not fetched (local clone) | 2,774 |
+
 ## Findings from the code
 
 ### F1. Rule-backup restore writes `~/.claude/settings.json`
@@ -129,7 +251,7 @@ not to the CLI gap slice 08.
 
 | Spike | Slice | Question | Pass | If it fails |
 |---|---|---|---|---|
-| SKILL.md route | 05a1 | Does tree plus frontmatter-name match find the same folder as a real install's `skillPath`, for every curated offer? | 100% match on the curated sources; a raw fetch of each path returns 200 | use the `skills add -p` fallback (D2), record it, H2 |
+| SKILL.md route | 05a1 | **Ran 2026-12-17, see R7: 47/52 unique and matching, 5 ambiguous (identical SKILL.md), raw 100% 200; D2 amended by B05a1-1.** Does tree plus frontmatter-name match find the same folder as a real install's `skillPath`, for every curated offer? | 100% match on the curated sources; a raw fetch of each path returns 200 | use the `skills add -p` fallback (D2), record it, H2 |
 | Dialogs and palette under CSP | 05a2 | Do shadcn Dialog, Sheet and a command palette render and focus-trap with `style-src 'self'` and no inline styles? | no CSP violation in the console; keyboard works | fall back to shadcn Dialog plus a plain listbox |
 | PATH from a desktop launch | 05a3 | What PATH does the Tauri window's CLI child see when launched from the desktop menu, and can `locate()` find a user-installed tool? | the observed PATH recorded per OS available | word `cantCheck` for a desktop PATH; no login-shell lookup |
 | gpui budget | G0 | What does one category page end to end cost in gpui against W2? | ≤ 2.5× | H2: the human may move gpui to a second wave |
