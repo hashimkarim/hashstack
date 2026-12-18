@@ -28,6 +28,18 @@ const disabledAs = (key: DisableKey, status: DisabledEntry["status"] = "disabled
 const rec = (dir: string): InstallRecordView[string] => ({ dir, scope: "global" });
 const kinds = (ops: { op: string }[]) => ops.map((o) => o.op);
 
+test("an install step for a program runs after every skill and plugin step and before manual steps", () => {
+  const tool = { op: "tool" as const, source: "t", requirement: { label: "The T CLI", check: { bin: ["t"] }, install: { npm: "t-cli", version: "1.0.0" } } };
+  const plugins: PluginRecord[] = [{ id: "p@m", version: "1", enabled: true, installPath: "/x" }];
+  const { ops } = plan(
+    want({ tools: [tool], skills: [skill("a", "new")], plugins: { "p@m": false }, manual: [{ source: "m", note: "by hand" }] }),
+    [row(agents("old"))], [], { "a:old": rec("old") }, plugins,
+  );
+  assert.deepEqual(kinds(ops), ["disable", "install", "plugin", "tool", "manual"]);
+  assert.deepEqual(ops[3], tool, "passed through as given");
+  assert.deepEqual(kinds(plan(want({}), [], [], {}).ops), [], "no tools given, none planned");
+});
+
 test("steps come in order: enable, disable, install, plugin, manual", () => {
   const plugins: PluginRecord[] = [{ id: "p@m", version: "1", enabled: true, installPath: "/x" }];
   const { ops, warnings } = plan(

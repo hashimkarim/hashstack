@@ -26,11 +26,13 @@ export type Want = {
   plugins: Record<string, boolean>;
   /** Steps to print for manual sources whose selection changed. */
   manual: { source: string; note: string }[];
+  /** Programs to install, worked out by the caller from the needs check (stack-state.ts `toolOps`), so plan() stays pure. */
+  tools?: Extract<Op, { op: "tool" }>[];
 };
 /** An entry in the disabled store, with where it stands (disable.ts disabledStatus). */
 export type DisabledEntry = { disabledId: string; key: DisableKey; managed?: SkillRef; status: DisabledStatus };
 
-const ORDER: Op["op"][] = ["enable", "disable", "swap", "install", "plugin", "manual"];
+const ORDER: Op["op"][] = ["enable", "disable", "swap", "install", "plugin", "tool", "manual"];
 /** A disable key as a line shows it: `<root>:<folder>`, with its project or plugin first. */
 export const keyLabel = (key: DisableKey) => ("plugin" in key ? `${key.plugin} ${key.skill}` : "project" in key ? `${key.project} ${key.root}:${key.name}` : `${key.root}:${key.name}`);
 /** A folder in a scope's skills-CLI root, as a disable key. */
@@ -41,6 +43,15 @@ export const recordKey = (rec: InstallRecordView[string]): DisableKey => cliKey(
 export const slotKey = (rec: InstallRecordView[string] | undefined, name: string): DisableKey => (rec ? recordKey(rec) : cliKey("global", folderOf(name)));
 /** A row an agent reads now: not disabled, not a broken link. */
 export const live = (row: SkillRow | undefined): row is SkillRow => row !== undefined && row.state !== "disabled" && row.state !== "missing";
+
+/** Chosen skills whose folder is also disabled by hand (config `disabled`): they stay disabled, and health says so (D39). `id` is the folder's row id. */
+export function disabledByHand(skills: Desired[], disabled: DisableKey[], record: InstallRecordView): { skill: Desired; id: string }[] {
+  const byHand = new Set(disabled.map(idOf));
+  return skills.flatMap((skill) => {
+    const id = idOf(slotKey(record[skill.ref], skill.name));
+    return byHand.has(id) ? [{ skill, id }] : [];
+  });
+}
 
 /**
  * `plugins`: Claude's installed plugins, or undefined when they weren't
@@ -55,7 +66,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
   const both = (p: DisabledEntry) => warnings.add(`${keyLabel(p.key)} is in place and disabled, and the two copies differ (disabled id ${p.disabledId}). Compare them, remove the one you don't want, then apply again.`);
   const installs = new Map<string, InstallOp>();
   const claimed = new Set<string>();
-  const disabledByHand = new Set(want.disabled.map(idOf));
+  const byHand = new Set(disabledByHand(want.skills, want.disabled, record).map((h) => h.skill.ref));
   // Managed skills nobody selects, by folder id: this plan disables them, so they don't block a pick for the same folder.
   const leaving = new Map<string, SkillRef[]>();
   for (const [ref, rec] of Object.entries(record)) if (!want.skills.some((d) => d.ref === ref)) leaving.set(idOf(recordKey(rec)), [...(leaving.get(idOf(recordKey(rec))) ?? []), ref]);
@@ -82,7 +93,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
     claimed.add(dir);
     const id = idOf(slotKey(rec, d.name));
     if (swapping.has(id)) continue;
-    if (disabledByHand.has(id)) { warnings.add(`${d.ref} is selected, and also disabled outside categories; it stays disabled.`); continue; }
+    if (byHand.has(d.ref)) { warnings.add(`${d.ref} is selected, and also disabled outside categories; it stays disabled.`); continue; }
     const p = entries.get(id);
     if (rec) wanted.add(id);
     if (p && rec && (!p.managed || p.managed === d.ref)) {
@@ -143,6 +154,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
     }
   }
 
+  ops.push(...(want.tools ?? []));
   for (const m of want.manual) ops.push({ op: "manual", ...m });
   ops.sort((a, b) => ORDER.indexOf(a.op) - ORDER.indexOf(b.op));
   return { ops, warnings: [...warnings] };

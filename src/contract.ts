@@ -8,10 +8,10 @@
  * Types only, imported only from src/manifest.ts and src/words.ts (pure), so nothing from
  * Node reaches the panel's build (tests/contract.test.ts).
  */
-import type { Check, Listing, Requirement, SkillRef } from "./manifest.ts";
+import type { Check, Install, Installable, Listing, Requirement, SkillRef } from "./manifest.ts";
 import type { AgentName } from "./words.ts";
 
-export type { AgentName, Check, Listing, Requirement, SkillRef };
+export type { AgentName, Check, Install, Installable, Listing, Requirement, SkillRef };
 
 // ---------------------------------------------------------------- selection
 
@@ -69,7 +69,7 @@ export type SkillRow = {
   state: "enabled" | "disabled" | "reenabled" | "missing";
   /** Other rows with the same name. */
   installedTwice: string[];
-  similar: { id: string; score: number }[];
+  similar: Similar[];
   /** A skill hashstack installed whose recorded commit isn't its source's pin now. */
   updateAvailable?: { have: string; pin: string };
   /** Your own skill whose skills-lockfile entry names a source, so `skills update` can move it (unpinned). */
@@ -102,7 +102,7 @@ export type PluginListed = { id: string; version: string; enabled: boolean | "un
 
 /** A token figure: exact from SKILL.md frontmatter on disk, disabled or cached; else an estimate ("about") from the listing description. Null when neither is known. */
 export type Tokens = { value: number; exact: boolean } | null;
-/** A skill that says nearly the same thing (slice 09 fills it). */
+/** A skill that says nearly the same thing (one shape for SkillRow, CardSkill and SkillDescription). */
 export type Similar = { ref: SkillRef | null; id: string | null; name: string };
 /** What the details view shows about any skill: on disk, disabled, or only offered (src/describe.ts). */
 export type SkillDescription = {
@@ -144,13 +144,15 @@ export type Op =
   /** `refs[i]` is the SkillRef of `names[i]`, so the install record is keyed without the manifest. */
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
   | { op: "plugin"; id: string; enabled: boolean }
+  /** A program a source in use needs, installed by its recipe (specs/requirement-installs.md). Shown as an `install` step. */
+  | { op: "tool"; source: string; requirement: Installable }
   | { op: "manual"; source: string; note: string };
 /** Every action the panel and gpui may ask the server to run (src/actions.ts). */
 export type ActionId =
   | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "stack-manage" | "plugin-update"
   | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
-  | "changes-apply" | "skill-update-all" | "hashstack-update";
+  | "changes-apply" | "skill-update-all" | "hashstack-update" | "hook-install" | "hook-uninstall";
 export type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 /** One step, its whole line in `text`, verb included ("Disable agents:frontend-design"). */
 export type Step = { kind: StepKind; text: string; destructive: boolean };
@@ -188,6 +190,9 @@ export type CardSkill = {
   summary: string | null;
   tokens: Tokens;
   updateAvailable: { have: string; pin: string } | null;
+  similar: Similar[];
+  /** Every duplicate row id for this skill's name (empty unless 2+ rows share the name). */
+  installedTwice: string[];
 };
 /** A source as a card shows it: credit, licence, needs, and each offered skill with where it stands. `listing`: whether its listing at the pin is cached. */
 export type CardSource =
@@ -210,11 +215,11 @@ export type Category = {
   presets: Preset[];
   sources: CardSource[];
   listed: Listing[];
-  /** Skills in this card that install into one folder: ticking one unticks the other. */
-  pairs: { refs: SkillRef[]; why: string }[];
+  /** Skills in this card that install into one folder: ticking one unticks the other; `keep[ref]` disables the other(s). */
+  pairs: { refs: SkillRef[]; label: string; why: string; keep: Record<SkillRef, Fix> }[];
 };
 /** `status --json`'s `stack`, and `stack --json`. */
-export type StackView = { categories: Category[]; conflicts: Warning[]; plan: Steps; notices: string[] };
+export type StackView = { categories: Category[]; conflicts: ConflictView[]; plan: Steps; notices: string[] };
 export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource };
 /** Always-on bytes by who put them there, the core first. `name` is the category or connector; `tokens` is tokensOf(bytes). */
 export type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
@@ -346,7 +351,7 @@ export type NeedResult = {
   found?: { bin: string; path: string; version?: string };
   why?: string;
 };
-/** A warning with its one fix (slice 09 fills `fix`). */
+/** A warning with its one fix: disable the plugin for a plugin conflict, else keep refs[0] by disabling the other(s). */
 export type ConflictView = { kind: Warning["kind"]; refs: SkillRef[]; plugin?: string; why: string; label: string; fix: Fix | null };
 /** `health --json`: what needs you, after first paint (it may be slower than status). */
 export type Health = {

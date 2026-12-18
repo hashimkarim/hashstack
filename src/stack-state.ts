@@ -6,20 +6,21 @@
  * runs a step. A command builds one read (`readState`) and derives from it;
  * a command that writes reads again afterwards. Shapes: specs/done/stack/data.md.
  */
-import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
+import { allSources, folderOf, isInstallable, managerOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest, loadSummaries } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
 import { NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
-import type { CardSkill, CardSource, Compared, Layer, ListedRow, SkillRow, SourceListing, StackView } from "./contract.ts";
+import type { CardSkill, CardSource, Compared, ConflictView, Fix, Intent, Layer, ListedRow, Op, SkillRow, SourceListing, StackView, Warning } from "./contract.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
 import { inPlace, disabledStatus, pluginDisableRefusal, readDisabledStore } from "./disable.ts";
 import { plan, type Want } from "./plan.ts";
 import { toSteps } from "./steps.ts";
 import { lockOf, lockSources } from "./skills-cli.ts";
 import { cached, cachedAvailable, inListing, isPickable } from "./upstream.ts";
-import { cardState, findRef, listingOf, own, sumTokens, summaryOf, tokensFor } from "./describe.ts";
-import type { Runner } from "./run.ts";
+import { cardState, findRef, listingOf, own, similarFor, sumTokens, summaryOf, tokensFor } from "./describe.ts";
+import { locate, needs, pathOf } from "./needs.ts";
+import { spawnRunner, type Runner } from "./run.ts";
 import { WORDS } from "./words.ts";
 
 /** Where hashstack runs: the user's home, the package root (for `stack/`), and the environment. */
@@ -153,12 +154,41 @@ export function listedRow(home: string, row: SkillRow, records: PluginRecord[]):
 
 // ---------------------------------------------------------------- the plan and the category cards
 
-/** The desired stack against the disk. `manual`: what to print for manual sources whose selection changed. */
-export function planOf(read: StackRead, manual: Want["manual"] = []) {
+/** How the needs check looks: a PATH lookup and the Runner version probes go through. By default the read's PATH and spawnRunner; tests pass fakes. */
+export type NeedPorts = { locate?: (bin: string) => string | null; run?: Runner };
+
+/** The sources in use: a pick's, a chosen preset's manual source, a connected app's. Only these raise a missing need or get a program installed. */
+export const sourcesInUse = (read: Pick<StackRead, "resolved" | "cfg" | "connectors">): Set<string> => new Set([
+  ...read.resolved.desired.map((d) => splitRef(d.ref).source),
+  ...read.resolved.manual.map((m) => m.source),
+  ...read.cfg.connected.filter((id) => Object.hasOwn(read.connectors, id)),
+]);
+
+/**
+ * The install steps apply would run now (specs/requirement-installs.md):
+ * one per requirement of a source in use that has a recipe whose package
+ * manager is on PATH and whose need reads `notFound`. Never on `cantCheck`.
+ * Only those requirements are checked, so a read starts no other probe.
+ */
+export function toolOps(read: StackRead, ports: NeedPorts = {}): Extract<Op, { op: "tool" }>[] {
+  const { home, env } = read.place;
+  const path = pathOf(env);
+  const find = ports.locate ?? ((bin: string) => locate(bin, path));
+  const sources = allSources(read.manifest, read.connectors);
+  return [...sourcesInUse(read)].flatMap((source) => (sources[source]?.requires ?? []).flatMap((requirement) => {
+    if (!isInstallable(requirement) || !find(managerOf(requirement.install))) return [];
+    const [need] = needs({ [source]: { ...sources[source], requires: [requirement] } }, find, ports.run ?? spawnRunner, { path, home });
+    return need.state === "notFound" ? [{ op: "tool" as const, source, requirement }] : [];
+  }));
+}
+
+/** The desired stack against the disk. `manual`: what to print for manual sources whose selection changed. `ports`: how the needs check behind install steps looks. */
+export function planOf(read: StackRead, manual: Want["manual"] = [], ports: NeedPorts = {}) {
   const { place, cfg, manifest, connectors, installRecord, resolved, store, projects, records } = read;
   const rows = read.rows();
   const entries = store.disabled.map((m) => ({ disabledId: m.disabledId, key: m.key, managed: m.managed, status: disabledStatus(place.home, m, place.env) }));
-  const { ops, warnings } = plan({ skills: resolved.desired, disabled: cfg.disabled, released: cfg.releasing, plugins: cfg.plugins, manual }, rows, entries, installRecord, records);
+  const tools = toolOps(read, ports);
+  const { ops, warnings } = plan({ skills: resolved.desired, disabled: cfg.disabled, released: cfg.releasing, plugins: cfg.plugins, manual, tools }, rows, entries, installRecord, records);
   const origins = new Map(store.disabled.map((m) => [m.disabledId, m.origin]));
   const old = configNotice(place.home);
   const notices = [...(old ? [old] : []), ...store.broken, ...projects.notices, ...resolved.ignored];
@@ -192,12 +222,16 @@ export function manualChanges(read: Pick<StackRead, "manifest" | "connectors">, 
 export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[] = []): CardSource {
   if (s.kind === "manual") return { id, kind: s.kind, url: s.url, note: s.note, credit: s.credit, licence: s.licence ?? null, requires: s.requires ?? [], listing: null };
   const extra = picks.map(splitRef).filter((r) => r.source === id && !s.offer.some((o) => o.name === r.name)).map((r) => ({ name: r.name }));
+  const globalRows = p.read.rows().filter((r) => r.where.scope === "global");
   const skill = (o: { name: string; licence?: string; credit?: string }, curated: boolean): CardSkill => {
     const f = findRef(p.read, refOf(id, o.name));
+    const dupes = globalRows.filter((r) => r.name === o.name);
     return {
       ref: refOf(id, o.name), name: o.name, dir: folderOf(o.name), licence: o.licence ?? s.licence, credit: o.credit ?? s.credit, state: cardState(p.read, f), curated,
       id: f.row?.id ?? f.stored?.disabledId ?? null, description: own(p.read, f).own, summary: summaryOf(p.read, f), tokens: tokensFor(p.read, f),
       updateAvailable: f.row?.updateAvailable ?? null,
+      similar: similarFor(p.read, f),
+      installedTwice: dupes.length > 1 ? dupes.map((r) => r.id) : [],
     };
   };
   return {
@@ -245,6 +279,21 @@ function requiresOf(manifest: Manifest, p: Preset): Requirement[] {
   return [...requires.values()];
 }
 
+/** A conflict warning paired with its one fix: disable the plugin, else keep refs[0] by disabling the other(s). */
+function conflictView(read: StackRead, w: Warning): ConflictView {
+  if (w.kind === "plugin" && w.plugin) {
+    return { ...w, fix: { action: "changes-apply", body: { intents: [{ kind: "plugin", id: w.plugin, on: false }] }, label: WORDS.attention.pluginConflict.fix } };
+  }
+  const keep = w.refs[0];
+  const intents: Intent[] = w.refs.slice(1).flatMap((ref) =>
+    (read.resolved.by[ref] ?? [])
+      .filter((s): s is { category: string } => "category" in s)
+      .map((s): Intent => ({ kind: "skill", category: s.category, ref, on: false })),
+  );
+  const fix: Fix | null = keep && intents.length ? { action: "changes-apply", body: { intents }, label: WORDS.conflictFix.keep(keep) } : null;
+  return { ...w, fix };
+}
+
 /** `status --json`'s `stack`, and `stack --json`: everything a category card shows. */
 export function stackState(p: StackPlan): StackView {
   return {
@@ -271,10 +320,20 @@ export function stackState(p: StackPlan): StackView {
         })),
         sources,
         listed: c.listed ?? [],
-        pairs: sameName(offered).map(({ refs, why }) => ({ refs, why })),
+        pairs: sameName(offered).map(({ refs, label, why }) => ({
+          refs, label, why,
+          keep: Object.fromEntries(refs.map((ref) => [
+            ref,
+            {
+              action: "changes-apply" as const,
+              body: { intents: refs.filter((r) => r !== ref).map((r): Intent => ({ kind: "skill", category: id, ref: r, on: false })) },
+              label: WORDS.ui.keepThisOne,
+            },
+          ])),
+        })),
       };
     }),
-    conflicts: p.resolved.warnings,
+    conflicts: p.resolved.warnings.map((w) => conflictView(p.read, w)),
     plan: toSteps("stack-apply", p),
     notices: p.notices,
   };

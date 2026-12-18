@@ -143,6 +143,7 @@ test("stack --json carries each card: presets with checks, sources with credit, 
     ref: "anthropic-skills:frontend-design", name: "frontend-design", dir: "frontend-design",
     licence: "Apache-2.0 (per skill)", credit: "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills", state: "enabled", curated: true,
     id: idOf({ root: "agents", name: "frontend-design" }), description: fd.description, summary: null, tokens: fd.tokens, updateAvailable: null,
+    similar: [], installedTwice: [],
   });
   assert.match(fd.description, /design-judgment/, "its own description, from the SKILL.md on disk");
   assert.equal(fd.tokens.exact, true);
@@ -416,7 +417,7 @@ test("unknown categories, presets and refs are refused before anything is saved"
   for (const [args, msg] of [
     [["stack", "set", "nope", "x"], /unknown category: nope/],
     [["stack", "set", "design", "nope"], /design has no preset nope\. Presets: frontend-design-unslop, /],
-    [["stack", "set", "release", "off"], /not released yet/],
+    [["stack", "set", "release", "nope"], /release has no preset nope\. Presets: ci-optimization, off$/m],
     [["stack", "enable", "design", "nope:x"], /nope:x isn't offered/],
     [["stack", "enable", "design"], /usage: hashstack stack enable design <source:skill>…$/m],
     [["stack", "frobnicate"], /usage: hashstack stack/],
@@ -522,4 +523,71 @@ test("disabling a category pick that a connected connector also selects is refus
   assert.match(r.stderr, /comes with the connector android-agent-lab too.*turn off android-agent-lab first/);
   assert.ok(exists(join(AGENTS(h, "adb-coordination"), "SKILL.md")));
   assert.deepEqual(load(h).categories, { coding: { ownMix: ["android-agent-lab:adb-coordination"] } }, "config changed");
+});
+
+test("a same-folder pair marks both skills and offers keep-this-one", () => {
+  const h = home();
+  ok(cli(h, ["sources", "open-design", "--all"]));
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  // Pick open-design:frontend-design in Design too (show-all pick): Design's card now has both frontend-design refs.
+  ok(cli(h, ["stack", "enable", "design", "open-design:frontend-design", "--yes"]));
+  const view = JSON.parse(ok(cli(h, ["status", "--json"]))).stack;
+  const design = view.categories.find((c: { id: string }) => c.id === "design");
+  assert.equal(design.pairs.length, 1);
+  const pair = design.pairs[0];
+  assert.deepEqual(pair.refs, ["anthropic-skills:frontend-design", "open-design:frontend-design"]);
+  assert.equal(pair.label, "These two can't both be on");
+  assert.deepEqual(pair.keep["anthropic-skills:frontend-design"], {
+    action: "changes-apply",
+    body: { intents: [{ kind: "skill", category: "design", ref: "open-design:frontend-design", on: false }] },
+    label: "Keep this one",
+  });
+  assert.deepEqual(pair.keep["open-design:frontend-design"], {
+    action: "changes-apply",
+    body: { intents: [{ kind: "skill", category: "design", ref: "anthropic-skills:frontend-design", on: false }] },
+    label: "Keep this one",
+  });
+
+  // Cross-category conflict: picking both across Design and Coding produces a ConflictView with a runnable fix.
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  ok(cli(h, ["stack", "enable", "coding", "open-design:frontend-design", "--yes"]));
+  const both = JSON.parse(ok(cli(h, ["status", "--json"]))).stack;
+  assert.equal(both.conflicts.length, 1);
+  const conflict = both.conflicts[0];
+  assert.equal(conflict.kind, "samePlace");
+  assert.equal(conflict.label, "These two can't both be on");
+  assert.deepEqual(conflict.refs, ["anthropic-skills:frontend-design", "open-design:frontend-design"]);
+  assert.deepEqual(conflict.fix, {
+    action: "changes-apply",
+    body: { intents: [{ kind: "skill", category: "coding", ref: "open-design:frontend-design", on: false }] },
+    label: "Keep anthropic-skills:frontend-design",
+  });
+  // `stack` text prints the indicator under the category.
+  const text = ok(cli(h, ["stack"]));
+  assert.match(text, /These two can't both be on: anthropic-skills:frontend-design \+ open-design:frontend-design \(Keep anthropic-skills:frontend-design\)/);
+  // Applying the fix clears the conflict.
+  const { node } = fakeBin(["npx"]);
+  const fixed = spawnSync(node, [CLI, "stack", "apply", "--changes", "-", "--yes"], {
+    cwd: ROOT, encoding: "utf8", env: isolatedEnv(h), input: JSON.stringify({ version: 1, ...conflict.fix.body }),
+  });
+  assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+  assert.deepEqual(JSON.parse(ok(cli(h, ["status", "--json"]))).stack.conflicts, []);
+});
+
+test("installed twice lists both row ids", () => {
+  const h = home();
+  ok(cli(h, ["stack", "set", "design", "frontend-design-unslop", "--yes"]));
+  // Add an independent second copy of frontend-design in ~/.claude/skills.
+  const extra = join(h, ".claude", "skills", "frontend-design");
+  rmSync(extra, { recursive: true, force: true });
+  mkdirSync(extra, { recursive: true });
+  writeFileSync(join(extra, "SKILL.md"), "---\nname: frontend-design\ndescription: A second independent copy.\n---\n\nbody\n");
+  const status = JSON.parse(ok(cli(h, ["status", "--json"])));
+  const design = status.stack.categories.find((c: { id: string }) => c.id === "design");
+  const fd = design.sources.find((s: { id: string }) => s.id === "anthropic-skills").skills.find((s: { name: string }) => s.name === "frontend-design");
+  assert.deepEqual(
+    [...fd.installedTwice].sort(),
+    [idOf({ root: "agents", name: "frontend-design" }), idOf({ root: "claude", name: "frontend-design" })].sort(),
+  );
+  assert.match(ok(cli(h, ["stack"])), /anthropic-skills:frontend-design: Installed twice/);
 });

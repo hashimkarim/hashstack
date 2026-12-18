@@ -59,7 +59,8 @@ test("upstream and compare take ids known to status --json, and return the CLI's
   assert.equal(cmp.status, 200, cmp.body);
   assert.deepEqual(JSON.parse(cmp.body).presets.map((p: { id: string }) => p.id), ["astryx", "stitch"]);
   assert.equal(JSON.parse((await call("/api/compare?category=design")).body).presets.length, 5);
-  for (const q of ["category=nope", "category=release", "category=design&presets=nope", "category=design&presets=--json"]) assert.equal((await call(`/api/compare?${q}`)).status, 400, q);
+  assert.deepEqual(JSON.parse((await call("/api/compare?category=release")).body).presets.map((p: { id: string }) => p.id), ["ci-optimization"]);
+  for (const q of ["category=nope", "category=design&presets=nope", "category=design&presets=--json"]) assert.equal((await call(`/api/compare?${q}`)).status, 400, q);
 });
 
 test("a show-all ref is accepted when it is in the cached listing; forged and unlisted refs are refused by the CLI's preview", async () => {

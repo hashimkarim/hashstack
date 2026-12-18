@@ -41,7 +41,7 @@ test("status is read-only and reports categories", () => {
   const r = run(["status"], home);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /categories:\n {2}design {5}off/);
-  assert.match(r.stdout, /release {4}coming soon/);
+  assert.match(r.stdout, /release {4}off/);
   assert.match(r.stdout, /loaded into every session/);
   assert.ok(!existsSync(join(home, ".config")), "status wrote nothing");
 });

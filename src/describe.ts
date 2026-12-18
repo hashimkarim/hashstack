@@ -10,14 +10,15 @@
  */
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { allSources, COMMIT, folderOf, offerOf, REPO, SKILL_NAME, SKILL_PATH, splitRef, summaryKey, type Manifest, type Offer, type SkillRef, type SkillsCliSource } from "./manifest.ts";
+import { allSources, COMMIT, folderOf, offerOf, refOf, REPO, SKILL_NAME, SKILL_PATH, splitRef, summaryKey, type Manifest, type Offer, type SkillRef, type SkillsCliSource } from "./manifest.ts";
 import { toggleOf } from "./changes.ts";
-import type { ActionId, SkillDescription, SkillRow, SkillState, SkillText, Tokens } from "./contract.ts";
+import type { ActionId, Similar, SkillDescription, SkillRow, SkillState, SkillText, Tokens } from "./contract.ts";
 import type { DisabledMeta } from "./disable.ts";
 import { DISABLED_ID, storedSkillMd } from "./disable.ts";
 import { rawUrl, treeUrl, type Fetcher } from "./fetch.ts";
-import { frontmatter, idOf, tokensOf } from "./inventory.ts";
+import { frontmatter, idOf, similarPairs, tokensOf } from "./inventory.ts";
 import { live, slotKey } from "./plan.ts";
+import { picksOf } from "./selection.ts";
 import type { Listed } from "./skills-cli.ts";
 import type { StackRead } from "./stack-state.ts";
 import { writeJson, writeText } from "./store.ts";
@@ -157,6 +158,68 @@ function actionsOf(f: Found): ActionId[] {
   return ["changes-apply", ...(plugin ? [] : (["skill-remove"] as const)), ...(plugin || r.updateAvailable || r.tracked ? (["skill-update"] as const) : [])];
 }
 
+type SimilarEntry = { ref: SkillRef | null; id: string | null; name: string; description: string };
+type SimilarIndex = { items: SimilarEntry[]; byRef: Map<SkillRef, Similar[]>; byId: Map<string, Similar[]> };
+const similarities = new WeakMap<StackRead, SimilarIndex>();
+
+/**
+ * Every offered or picked skill (using its known description from disk, disabled
+ * store, cache or cached listing) plus every other skill on disk, judged once
+ * per read by `similarPairs` in src/inventory.ts.
+ */
+function similarIndex(read: StackRead): SimilarIndex {
+  const cachedIndex = similarities.get(read);
+  if (cachedIndex) return cachedIndex;
+  const refs = new Set<SkillRef>();
+  for (const [sid, s] of Object.entries(allSources(read.manifest, read.connectors))) {
+    if (s.kind === "skills-cli") for (const o of s.offer) refs.add(refOf(sid, o.name));
+  }
+  for (const [id, c] of Object.entries(read.manifest.categories)) {
+    for (const ref of picksOf(read.cfg.categories[id], c)) refs.add(ref);
+  }
+  const items: SimilarEntry[] = [];
+  const covered = new Set<string>();
+  for (const ref of refs) {
+    const f = findRef(read, ref);
+    const id = f.row?.id ?? f.stored?.disabledId ?? null;
+    if (id) covered.add(id);
+    items.push({ ref, id, name: f.name, description: own(read, f).own ?? "" });
+  }
+  for (const r of read.rows()) {
+    if (r.where.scope !== "global" || covered.has(r.id)) continue;
+    items.push({ ref: "ref" in r.owner ? r.owner.ref : null, id: r.id, name: r.name, description: r.description });
+  }
+  const byRef = new Map<SkillRef, Similar[]>();
+  const byId = new Map<string, Similar[]>();
+  const record = (from: SimilarEntry, to: SimilarEntry) => {
+    const hit: Similar = { ref: to.ref, id: to.id, name: to.name };
+    if (from.ref) byRef.set(from.ref, [...(byRef.get(from.ref) ?? []), hit]);
+    if (from.id) byId.set(from.id, [...(byId.get(from.id) ?? []), hit]);
+  };
+  for (const [a, b] of similarPairs(items)) {
+    record(a, b);
+    record(b, a);
+  }
+  const index = { items, byRef, byId };
+  similarities.set(read, index);
+  return index;
+}
+
+/** Skills whose descriptions say nearly the same thing as `f`, on disk or before install. */
+export function similarFor(read: StackRead, f: Found): Similar[] {
+  if (f.row && f.row.where.scope !== "global") return f.row.similar;
+  const index = similarIndex(read);
+  if (f.ref && index.byRef.has(f.ref)) return index.byRef.get(f.ref)!;
+  const id = f.row?.id ?? f.stored?.disabledId ?? null;
+  if (id && index.byId.has(id)) return index.byId.get(id)!;
+  // An unpicked show-all ref not in the index: judge it against the same pool.
+  if (f.ref && !index.items.some((x) => x.ref === f.ref)) {
+    const extra: SimilarEntry = { ref: f.ref, id, name: f.name, description: own(read, f).own ?? "" };
+    return similarPairs([...index.items, extra]).flatMap(([a, b]) => (a === extra ? [{ ref: b.ref, id: b.id, name: b.name }] : b === extra ? [{ ref: a.ref, id: a.id, name: a.name }] : []));
+  }
+  return [];
+}
+
 /** Everything the details view shows about a skill, from disk and the caches; never fetches. */
 export function describe(read: StackRead, idOrRef: string): SkillDescription {
   const f = find(read, idOrRef);
@@ -176,7 +239,7 @@ export function describe(read: StackRead, idOrRef: string): SkillDescription {
     credit: s ? s.offer?.credit ?? s.source.credit : null,
     testedVersion: s ? { repo: s.source.repo, commit: s.source.ref, checked: checkedAt(read.manifest, s.id, s.source.ref) } : null,
     readers: (f.row?.readers ?? []).map((r) => ({ ...r, label: WORDS.agent[r.agent] })),
-    similar: [],
+    similar: similarFor(read, f),
     actions: actionsOf(f).filter((a) => a !== "changes-apply" || toggle.length > 0),
     toggle,
   };
