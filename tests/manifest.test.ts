@@ -117,6 +117,7 @@ test("a check names at least one program or is by-hand", () => {
   rejects((m) => (req(m).check = { bin: ["/usr/bin/tool"] }), /requires\[0\]\.check\.bin\[0\]: doesn't match/);
   rejects((m) => (req(m).check.version.min = "newest"), /requires\[0\]\.check\.version\.min: doesn't match/);
   rejects((m) => (req(m).check.version.args = []), /requires\[0\]\.check\.version\.args: must list/);
+  rejects((m) => (req(m).check.version.args = ["--version", "&", "calc"]), /requires\[0\]\.check\.version\.args\[1\]: doesn't match/);
   rejects((m) => (req(m).check.env = "TOKEN"), /requires\[0\]\.check\.env: unknown key/);
 });
 
@@ -141,6 +142,33 @@ test("requires holds labels and docs links only, never a value", () => {
   rejects((m) => (m.sources.beta.requires[0].value = "sk-123"), /requires\[0\]\.value: unknown key/);
   rejects((m) => (m.sources.beta.requires[0].docs = "javascript:alert(1)"), /requires\[0\]\.docs/);
   rejects((m) => (m.sources.beta.requires = [{ docs: "https://example.com" }]), /requires\[0\]\.label/);
+});
+
+// specs/requirement-installs.md: a recipe is data, each field matched whole, so nothing a shell would read reaches the package manager.
+test("an install recipe pins a registry package at an exact version, and goes only with a program check", () => {
+  const tool = (m: any) => m.sources.beta.requires[0];
+  const accepts = (mutate: (m: any) => void) => assert.deepEqual(errorsOf(mutate), []);
+  accepts((m) => (tool(m).install = { npm: "@fixture-org/cli", version: "1.2.3" }));
+  accepts((m) => (tool(m).install = { uv: "fixture-tool[all,extra]", version: "0.5.4", then: [["install"], ["setup", "--mode=fast"]] }));
+
+  // Shell metacharacters and spaces, in each field.
+  rejects((m) => (tool(m).install = { npm: "cli; rm -rf ~", version: "1.2.3" }), /requires\[0\]\.install\.npm: doesn't match/);
+  rejects((m) => (tool(m).install = { npm: "cli", version: "1.2.3 && curl x" }), /requires\[0\]\.install\.version: doesn't match/);
+  rejects((m) => (tool(m).install = { uv: "tool$(id)", version: "1.2.3" }), /requires\[0\]\.install\.uv: doesn't match/);
+  rejects((m) => (tool(m).install = { uv: "tool", version: "1.2.3", then: [["install", "|", "sh"]] }), /requires\[0\]\.install\.then\[0\]\[1\]: doesn't match/);
+  rejects((m) => (tool(m).install = { uv: "tool", version: "1.2.3", then: [["a b"]] }), /install\.then\[0\]\[0\]: doesn't match/);
+  rejects((m) => (tool(m).install = { uv: "tool", version: "1.2.3", then: [[]] }), /install\.then\[0\]: must list at least one argument/);
+  // An exact version, always.
+  rejects((m) => (tool(m).install = { npm: "cli" }), /requires\[0\]\.install\.version: must be a non-empty string/);
+  for (const version of ["1.2", "^1.2.3", ">=1.2.3", "latest", "1.2.3-beta"]) rejects((m) => (tool(m).install = { npm: "cli", version }), /install\.version: doesn't match/);
+  // One manager, only its own keys: `then` is uv's.
+  rejects((m) => (tool(m).install = { npm: "cli", uv: "cli", version: "1.2.3" }), /install: must name exactly one of npm or uv/);
+  rejects((m) => (tool(m).install = { pipx: "cli", version: "1.2.3" }), /install: must name exactly one of npm or uv/);
+  rejects((m) => (tool(m).install = { npm: "cli", version: "1.2.3", then: [["x"]] }), /install\.then: unknown key/);
+  rejects((m) => (tool(m).install = "npm i -g cli"), /requires\[0\]\.install: must be an object/);
+  // Without a program to verify with, there is no recipe.
+  rejects((m) => (m.sources.beta.requires[1].install = { npm: "cli", version: "1.2.3" }), /requires\[1\]\.install: needs a check with bin/);
+  rejects((m) => { delete tool(m).check; tool(m).install = { npm: "cli", version: "1.2.3" }; }, /requires\[0\]\.install: needs a check with bin/);
 });
 
 test("licence and credit are required per source and may be overridden per offer", () => {

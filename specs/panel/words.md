@@ -62,6 +62,8 @@ it stays only for categories and connected apps.
 | draft, drafts | Unsaved changes | the button is "Apply changes" |
 | – | Home | the first page, and the link back to it |
 | – | Cancel | drops a change before it is applied |
+| – | Keep this one | per-skill fix on a same-folder pair (`pairs[].keep[ref].label`) |
+| – | Keep `<ref>` | conflict fix on `stack.conflicts` (`ConflictView.fix.label`) |
 | plan, dry run, preview | the steps | Apply changes shows them, numbered |
 | upstream, show everything upstream | Everything this source offers | |
 | same-folder pair | These two can't both be on | |
@@ -226,6 +228,37 @@ label, `<n>` a count; templates live in `src/words.ts` as functions, so
 | `installedTwice` | `<name>` is installed twice | Copies in `<paths>`. | – (info) |
 | `testedVersionMoved` | `<choice>` wasn't tested at this version | `<category>`'s `<source>` is pinned at a commit this choice wasn't checked at. | – (info) |
 | `configNotice` | Your saved choices read as empty | the notice from `stack-config.ts` | – (info) |
+| `needMissing` | Needs `<label>` | It isn't installed. / `<version>` is installed; this needs `<min>` or newer. With a recipe whose package manager is missing, followed by: Installing it needs `<npm\|uv>` on your PATH. | Install it (`stack-apply`, when it has a recipe whose package manager is on PATH) / How to install (a docs link) |
+| `pluginConflict` | `<name>` is loaded twice in Claude | The Claude plugin `<plugin>` provides the same skill as your `<choice>` choice. | Disable the plugin |
+| `disabledByHand` | `<name>` is disabled by hand | `<choice>` still includes it. | Enable |
+
+When Claude doesn't answer, `plugins.reason` reads: `` `claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH `` (07c).
+
+## Needs (`health --json` `needs`, slice 07b)
+
+A need reads "Needs `<label>`, `<state words>`", the state words from
+`WORDS.need` (B07b-6):
+
+| State | Words |
+|---|---|
+| `met` | which you have |
+| `notFound` | which isn't installed |
+| `cantCheck` | check this yourself |
+
+A `cantCheck` need's `why` is "check this yourself", or the desktop-PATH
+reason above. A `notFound` need whose program is too old has the
+`needMissing` detail as its `why`.
+
+## Install steps (`src/apply.ts`, [../requirement-installs.md](../requirement-installs.md))
+
+Why an install step failed, as `stack apply` reports it:
+
+| Case | Words |
+|---|---|
+| package manager gone since the preview | `<npm\|uv>` isn't on your PATH |
+| non-zero exit | `<command>` exited with code `<n>`: `<its last stderr lines>` |
+| npm's `EACCES` | npm can't write to its global folder (EACCES). Point npm's prefix at a folder you own (`<npm docs link>`); hashstack never uses sudo |
+| exit 0, program still not found | installed, but `<bin>` isn't on your PATH: npm's global bin folder or uv's tool folder may be missing from it (`<docs>`) |
 
 ## Kept on purpose
 

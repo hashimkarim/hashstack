@@ -25,7 +25,12 @@ fn parses_status_json() {
     assert_eq!(coding.skills.len(), 2);
     let hardware = s.categories.iter().find(|c| c.name == "hardware").unwrap();
     assert!(!hardware.on && hardware.mode == "Off");
-    assert!(s.categories.iter().find(|c| c.name == "release").unwrap().coming_soon);
+    let release = s.categories.iter().find(|c| c.name == "release").unwrap();
+    assert!(!release.coming_soon);
+    assert_eq!(release.recommended, Some(("ci-optimization".into(), "ci-optimization".into())));
+    // No shipped category is coming soon today, so flip the first one (design) to check the flag parses.
+    let soon = model::parse(&FIXTURE.replacen("\"comingSoon\": false", "\"comingSoon\": true", 1)).unwrap();
+    assert!(soon.categories.iter().find(|c| c.name == "design").unwrap().coming_soon);
     assert!(s.connectors.iter().all(|c| c.kind == Kind::Connector));
     assert!(!s.connectors.iter().find(|c| c.name == "themespace").unwrap().installs_something, "themespace is manual-only");
     assert!(s.core_bytes > 0);
@@ -80,8 +85,13 @@ fn words_and_commands_match_the_web_panel() {
     assert_eq!(model::verb(&academic), Some("Turn on"));
     assert_eq!(model::command(&academic), ["stack", "set", "academic", "thesis-skills", "--yes"]);
     assert_eq!(model::state_label(&academic), "Off");
-    assert_eq!(model::verb(&get("release")), None, "a coming-soon category has no switch");
-    assert_eq!(model::state_label(&get("release")), "Coming soon");
+    assert_eq!(model::verb(&get("release")), Some("Turn on"));
+    assert_eq!(model::state_label(&get("release")), "Off");
+    // No shipped category is coming soon today; the label and the missing switch still hold for one.
+    let mut soon = get("release");
+    soon.coming_soon = true;
+    assert_eq!(model::verb(&soon), None, "a coming-soon category has no switch");
+    assert_eq!(model::state_label(&soon), "Coming soon");
     let themespace = get("themespace");
     assert_eq!(model::verb(&themespace), Some("Mark as connected"));
     assert_eq!(model::command(&themespace), ["connector", "on", "themespace", "--yes"]);

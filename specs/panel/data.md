@@ -100,7 +100,7 @@ type CategoryView = {
   presets: PresetView[];
   sources: CardSource[];
   listed: Listing[];
-  pairs: { refs: SkillRef[]; why: string }[];
+  pairs: { refs: SkillRef[]; label: string; why: string; keep: Record<SkillRef, Fix> }[];
 };
 
 type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
@@ -130,14 +130,14 @@ type CardSkill = {
   tokens: Tokens;
   updateAvailable: { have: string; pin: string } | null;
   similar: Similar[];                                // slice 09; same meaning as SkillRow.similar
-  installedTwice: string[];                          // row ids, slice 09; same meaning as SkillRow.installedTwice
+  installedTwice: string[];                          // every duplicate row id for this skill's name (empty unless 2+ rows share the name), slice 09
 };
 
 type ConflictView = {
   kind: "conflict" | "plugin" | "samePlace";
   refs: SkillRef[]; plugin?: string; why: string;
   label: string;                        // from words.ts
-  fix: Fix | null;                      // slice 09: keep one of the two (a skill intent), or for a plugin conflict disable the plugin (a plugin intent, on: false)
+  fix: Fix | null;                      // slice 09: keep refs[0] by disabling the other ref(s) in every category picking them, or for a plugin conflict disable the plugin (a plugin intent, on: false)
 };
 ```
 
@@ -191,6 +191,10 @@ on|off`, `disable|enable <id>`, `plugin enable|disable <id>`) are batches
 of one or more intents, so their dry runs print `action: "changes-apply"`
 (BW1a-1).
 
+A requirement's install step (`Op { op: "tool" }`,
+[../requirement-installs.md](../requirement-installs.md)) is a `Step` of
+kind `install`, like a skill's: no new `StepKind`.
+
 `plan.ts` keeps `Op`. `steps.ts` owns step text: `stepText(op, origin)`
 (moved from `plan.ts`, merged with `plan.ts`'s verb-adding `describe`, so
 the name no longer collides with `src/describe.ts`) and the `Step`s for
@@ -208,7 +212,7 @@ type ActionId =
   | "stack-manage" | "plugin-update" | "rules-refresh" | "rules-setup" | "rules-profiles"
   | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install"
-  | "setup-done" | "hashstack-update";
+  | "setup-done" | "hashstack-update" | "hook-install" | "hook-uninstall";
 
 type ActionSpec = {
   args(body: Record<string, unknown>): string[] | { error: string };      // the CLI args; the body's shape checked
@@ -227,7 +231,8 @@ refuses it, and an action runs only after its dry run succeeded (B03a2).
 
 `03a` creates `ACTIONS` for the actions that exist then; 03b adds
 `backup-restore`, 04 adds `changes-apply`, and 08 adds `projects-remove`, `skill-update-all` and
-`hashstack-update`, each with its preview in the same change.
+`hashstack-update`, each with its preview in the same change. Live sync
+adds `hook-install` and `hook-uninstall` ([../live-sync.md](../live-sync.md)).
 
 Category choices, skill switches, connectors and plugin switches are not
 separate actions: they are intents sent through `changes-apply`. `src/ui.ts` `planAction` is replaced by a lookup in `ACTIONS`. The server
@@ -309,8 +314,16 @@ export function intend(cfg: StackConfig, read: StackRead, intents: Intent[]):
 `hashstack health [--json]` (was `doctor`). Slower than status: it may run
 `claude plugin list --json` once, probe PATH and run version probes through
 the `Runner`. It never fetches. Panel and gpui call it after first paint.
-Until 07c, `plugins` reads `{ state: "unavailable" }` (health doesn't
-start `claude` yet), and until 07b `needs` is empty (B07a-1).
+`plugins` (07c) comes from the same read every other item uses, made
+with Claude's plugin port, so `unfinishedApply` and `stack apply
+--dry-run` see the same plugins. It is `unavailable` when `claude` didn't
+answer (the records read from `installed_plugins.json` have `enabled:
+"unknown"`); with no `installed_plugins.json` Claude has no plugins, so
+`claude` isn't started and it is `ok` with empty lists (B07c-1).
+`conflicts` are the selection resolver's `plugin` warnings whose skill is
+loaded, each with the `pluginConflict` fix; `cost` has one row per
+enabled plugin, its loaded skills billed with `tokenBill`; `reenabled`
+holds the ids of plugin skill rows in state `reenabled` (B07c-2).
 
 ```ts
 type Health = {
@@ -337,10 +350,10 @@ type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | 
 
 | Kind | Source | Fix |
 |---|---|---|
-| `needMissing` | `needs.ts` result `notFound` | docs link (secrets and env vars are never probed) |
+| `needMissing` | `needs.ts` result `notFound` for a source in use (a pick, a preset's `manual`, or a connected app) | `stack-apply` ("Install it") when the requirement has an `install` recipe whose package manager is on PATH ([../requirement-installs.md](../requirement-installs.md)); else the docs link, the detail naming the missing package manager when there is a recipe; without `docs`, none and the item is info (secrets and env vars are never probed) |
 | `testedVersionMoved` | a chosen preset's `check.commits[source]` ≠ the source's `ref` | none; info only (curator fault, enforced in CI) |
 | `pluginConflict` | manifest `conflicts[].plugin` and Claude reports it enabled | `changes-apply` with one `plugin` intent, `on: false` ("Disable the plugin", as mockup C2) |
-| `unfinishedApply` | `stack apply --dry-run` has steps, other than only re-disabling `reenabled` rows (that is `reenabledByPlugin`) | `stack-apply` |
+| `unfinishedApply` | `stack apply --dry-run` has steps, other than only re-disabling `reenabled` rows (that is `reenabledByPlugin`); install steps for programs don't count (each is its `needMissing` item) | `stack-apply` |
 | `rulesNotSetUp` | an installed agent with rules `notSetUp` or `missing` | `rules-refresh` |
 | `reenabledByPlugin` | row state `reenabled` | `stack-apply` |
 | `updateAvailable` | global rows with `updateAvailable`; one item for all of them (B08-5) | `skill-update-all` |
@@ -354,24 +367,42 @@ type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | 
 `Requirement` is the manifest's (below), owned by `src/manifest.ts`.
 
 ```ts
+needs(sources: Record<string, Source>, locate: (bin: string) => string | null, run: Runner, at: { path: string; home: string }): NeedResult[]
+
 type NeedResult = {
   source: string; label: string; docs: string | null;
   state: "met" | "notFound" | "cantCheck";
-  found?: { bin: string; path: string; version?: string };
-  why?: string;                         // cantCheck: "check this yourself" (by-hand, no check, or no PATH visible)
+  found?: { bin: string; path: string; version?: string };   // the first bin, when every bin was found (with the version its probe printed)
+  why?: string;                         // cantCheck: "check this yourself", or the desktop-PATH reason; notFound: the version found and the min
 };
 ```
 
+- Health checks every requirement of every source, manifest and connected
+  apps alike, so a category page can say what an unchosen choice needs;
+  only a source in use raises `needMissing` (B07b-1).
 - Every `bin` must be on PATH for `met`; a `version.min` compares the first
-  `x.y[.z]` the probe prints.
+  `x.y[.z]` the probe prints on stdout or stderr, numerically per part
+  (`3.9` < `3.10`). A probe that fails, times out (5 s) or prints no
+  version reads `cantCheck` (B07b-3). Each distinct probe runs once.
+- A probe runs only the program `locate()` found, with the manifest's
+  `args`; nothing else is started, not even `which` (B07b-2). The one
+  exception is an install step the user confirmed in a preview: a
+  requirement's `install` recipe, run by `stack apply`
+  ([../requirement-installs.md](../requirement-installs.md), RI-4).
 - PATH lookup has one owner: `locate()` moves out of `src/cli.ts` with
   agent detection into `src/agents.ts` (07a), then into `src/needs.ts`
-  (07b), which `src/agents.ts` imports (D25, D33).
+  (07b), which `src/agents.ts` imports (D25, D33). It walks PATH itself;
+  on Windows it tries `.exe`, `.cmd`, `.bat` and `.com`, and a `python3`
+  that isn't found is looked for as `python` (B07b-4).
 - Env vars and secrets (a `WOKWI_CLI_TOKEN`, an API key) are never read;
-  their part of a requirement stays label and docs only.
-- A desktop-launched app may not see the shell PATH; there is no
-  login-shell lookup. Slice 05a3 decides how `cantCheck` is worded when
-  PATH looks like a desktop default.
+  their part of a requirement is its own `"by-hand"` requirement, label and
+  docs only. No environment variable but PATH is read.
+- The CLI adds no login-shell lookup of its own; it checks the PATH it is
+  given (the desktop apps may hand it their login shell's PATH, B05a3-1).
+  When a `bin` isn't found and no PATH entry is inside the home folder
+  (resolved, compared by path segment), the need reads `cantCheck` with the
+  desktop-PATH reason (B05a3-2), and so does one found below `min`; a
+  found `bin` new enough reads `met` whatever the PATH.
 
 ## Manifest additions (`stack/manifest.json`, `stack/connectors.json`; owner `src/manifest.ts`)
 
@@ -381,7 +412,8 @@ type NeedResult = {
 ```ts
 type Offer = { name: string; licence?: string; credit?: string; path: string };   // path: the skill's SKILL.md at the pin, repo-relative: a lockfile skillPath verbatim
 type Preset = { title: string; about: string; recommended?: boolean; picks: SkillRef[]; manual?: string[]; check?: Check };
-type Requirement = { label: string; docs?: string; check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand" };
+type Requirement = { label: string; docs?: string; check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand"; install?: Install };
+type Install = { npm: string; version: string } | { uv: string; version: string; then?: string[][] };   // specs/requirement-installs.md
 ```
 
 - `path` matches `^([\w.@-]+/)*SKILL.md$` (any case), has no `.` or
@@ -396,6 +428,12 @@ type Requirement = { label: string; docs?: string; check?: { bin: string[]; vers
 - `requires[].check` is optional; without it the need reads `cantCheck`.
   `bin` names programs (no path separators); every one must be on PATH.
   `version` probes the first `bin` with `args`; `min` is `x[.y[.z]]`.
+  Each arg is a plain word or flag (`--version`, `-V`), nothing a shell
+  would read (B07b-2).
+- `requires[].install` is the recipe `stack apply` may run for a program
+  check: an npm or PyPI package at an exact `x.y.z`, each field checked
+  whole, and only with `check: { bin }`. Shape, rules and when a step is
+  planned: [../requirement-installs.md](../requirement-installs.md).
 
 ## Curated summaries: `stack/summaries.json`
 

@@ -1,19 +1,15 @@
 
 │
-●   claude-code_2-1-346_agent  Agent detected — installing non-interactively
+●   claude-code_2-1-351_agent  Agent detected — installing non-interactively
 [?25l│
-◇  Source: https://github.com/hashimkarim/thesis-skills.git @ 03007f9e349b8c27bd0d211fe665cc9bd0e38494
+◇  Source: https://github.com/hashimkarim/thesis-skills.git @ 101ea8fa0fff242a91fe25213f9324c0b0466f28
 [?25h[?25l│
 ◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◇  Repository cloned
 [?25h[?25l│
-[1G[J◇  Found 7 skills
+[1G[J◇  Found 6 skills
 [?25h
 │
 ◇  Available Skills
-│
-│    convert-pdfs-to-markdown
-│
-│      Convert scholarly or technical PDFs into local Markdown reading copies with extracted images and traceable sources, or diagnose and repair poor PDF extraction.
 │
 │    thesis-citations
 │

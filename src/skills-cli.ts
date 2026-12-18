@@ -17,6 +17,41 @@ import type { Runner, RunOpts } from "./run.ts";
 // commit). 1.11.0 needs Node 22.20, hence the CLI's floor.
 export const SKILLS_CLI = "skills@1.11.0";
 
+/**
+ * Host-agent marker env vars `skills@1.11.0` (`@vercel/detect-agent`) reads to
+ * narrow `skills add` to a single calling agent. Stripped when hashstack spawns
+ * the skills CLI, so running hashstack inside one agent (Claude Code, Codex,
+ * Antigravity, Cursor, …) still installs/links into every agent on this machine.
+ */
+export const AGENT_HOST_ENV = [
+  "AI_AGENT",
+  "ANTIGRAVITY_AGENT",
+  "AUGMENT_AGENT",
+  "CLAUDECODE",
+  "CLAUDE_CODE",
+  "CLAUDE_CODE_IS_COWORK",
+  "CODEX_CI",
+  "CODEX_SANDBOX",
+  "CODEX_THREAD_ID",
+  "COPILOT_ALLOW_ALL",
+  "COPILOT_GITHUB_TOKEN",
+  "COPILOT_MODEL",
+  "CURSOR_AGENT",
+  "CURSOR_EXTENSION_HOST_ROLE",
+  "CURSOR_TRACE_ID",
+  "GEMINI_CLI",
+  "OPENCODE",
+  "OPENCODE_CLIENT",
+  "REPL_ID",
+] as const;
+
+/** A copy of `env` with every host-agent marker removed. */
+export function withoutHostAgent(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  for (const key of AGENT_HOST_ENV) delete out[key];
+  return out;
+}
+
 /** What `add` takes to install from an exact commit. */
 export const treeUrl = (repo: string, ref: string) => `https://github.com/${repo}/tree/${ref}`;
 
@@ -76,7 +111,7 @@ export function install(home: string, spec: InstallSpec, run: Runner, env: NodeJ
   const root = skillsRoot(home, scope);
   const before = new Set(folders(root));
   const args = ["-y", SKILLS_CLI, "add", treeUrl(repo, ref), project ? "-p" : "-g", ...names.flatMap((n) => ["-s", n]), ...(project ? ["--no-gitignore"] : []), "-y"];
-  const r = run("npx", args, { cwd: project ?? undefined, stream: opts.stream });
+  const r = run("npx", args, { cwd: project ?? undefined, env: withoutHostAgent(env), stream: opts.stream });
   if (r.code !== 0) throw new Error(`skills add exited ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
 
   const fresh = folders(root).filter((d) => !before.has(d));
@@ -117,9 +152,9 @@ export function rawListing(repo: string, ref: string, run: Runner, opts?: RunOpt
  * Exactly one name, always: a bare `update -g` updates every tracked skill.
  * hashstack's own skills never come here; they reinstall at the pin.
  */
-export function updateTracked(name: string, run: Runner, opts: { stream?: boolean } = {}): void {
+export function updateTracked(name: string, run: Runner, opts: { stream?: boolean; env?: NodeJS.ProcessEnv } = {}): void {
   if (!SKILL_NAME.test(name)) throw new Error(`refusing skill name ${JSON.stringify(name)}: not a name the skills CLI accepts`);
-  const r = run("npx", ["-y", SKILLS_CLI, "update", "-g", name, "-y"], { stream: opts.stream });
+  const r = run("npx", ["-y", SKILLS_CLI, "update", "-g", name, "-y"], { env: withoutHostAgent(opts.env ?? process.env), stream: opts.stream });
   if (r.code !== 0) throw new Error(`skills update exited ${r.code}${r.stderr.trim() ? `: ${r.stderr.trim()}` : ""}`);
 }
 

@@ -121,6 +121,25 @@ pub fn action(key: &str) -> Option<&'static str> {
         "setup-done" => Some("Finish setup?"),
         "changes-apply" => Some("Apply these changes?"),
         "hashstack-update" => Some("Update hashstack?"),
+        "hook-install" => Some("Tell running agent sessions when your skills change?"),
+        "hook-uninstall" => Some("Stop telling running agent sessions when your skills change?"),
+        _ => None,
+    }
+}
+
+pub fn need(key: &str) -> Option<&'static str> {
+    match key {
+        "met" => Some("which you have"),
+        "notFound" => Some("which isn't installed"),
+        "cantCheck" => Some("check this yourself"),
+        "desktopPath" => Some("This app may not see your terminal's PATH; check this in a terminal"),
+        _ => None,
+    }
+}
+
+pub fn health(key: &str) -> Option<&'static str> {
+    match key {
+        "pluginsUnavailable" => Some("`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH"),
         _ => None,
     }
 }
@@ -181,6 +200,7 @@ pub fn ui(key: &str) -> Option<&'static str> {
         "pickMyOwn" => Some("Pick my own"),
         "applyChanges" => Some("Apply changes"),
         "cancel" => Some("Cancel"),
+        "keepThisOne" => Some("Keep this one"),
         _ => None,
     }
 }

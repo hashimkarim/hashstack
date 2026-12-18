@@ -171,7 +171,7 @@ test("actions accept only known actions and manifest names", async () => {
       { kind: "connector", id: "../../etc", on: true },
       { kind: "connector", id: "themespace; rm -rf ~", on: true },
       { kind: "choose", category: "nope", to: "off" },
-      { kind: "choose", category: "release", to: "off" }, // coming soon
+      { kind: "choose", category: "release", to: { preset: "nope" } },
       { kind: "choose", category: "design", to: { preset: "nope" } },
       { kind: "choose", category: "design", to: { preset: "--yes" } },
       { kind: "choose", category: "constructor", to: "off" },

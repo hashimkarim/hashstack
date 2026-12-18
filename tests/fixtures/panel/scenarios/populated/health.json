@@ -1,10 +1,106 @@
 {
   "checkedAt": "2026-01-01T00:00:00.000Z",
   "attention": [],
-  "needs": [],
+  "needs": [
+    {
+      "source": "astryx",
+      "label": "The Astryx CLI",
+      "docs": "https://github.com/meta/astryx",
+      "state": "notFound"
+    },
+    {
+      "source": "ui-ux-pro-max",
+      "label": "Python 3 on PATH",
+      "docs": "https://www.python.org/downloads/",
+      "state": "met",
+      "found": {
+        "bin": "python3",
+        "path": "~/.local/bin/python3"
+      }
+    },
+    {
+      "source": "stitch",
+      "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
+      "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
+      "state": "cantCheck",
+      "why": "check this yourself"
+    },
+    {
+      "source": "wokwi",
+      "label": "wokwi-cli 0.29 or newer",
+      "docs": "https://wokwi.com/dashboard/ci",
+      "state": "notFound",
+      "found": {
+        "bin": "wokwi-cli",
+        "path": "~/.local/bin/wokwi-cli",
+        "version": "0.28.0"
+      },
+      "why": "0.28.0 is installed; this needs 0.29 or newer."
+    },
+    {
+      "source": "wokwi",
+      "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+      "docs": "https://wokwi.com/dashboard/ci",
+      "state": "cantCheck",
+      "why": "check this yourself"
+    },
+    {
+      "source": "convert-pdfs-to-markdown",
+      "label": "Python 3.10 or newer",
+      "docs": "https://www.python.org/downloads/",
+      "state": "met",
+      "found": {
+        "bin": "python3",
+        "path": "~/.local/bin/python3",
+        "version": "3.12.3"
+      }
+    },
+    {
+      "source": "convert-pdfs-to-markdown",
+      "label": "uv, for uvx",
+      "docs": "https://docs.astral.sh/uv/getting-started/installation/",
+      "state": "notFound"
+    },
+    {
+      "source": "scrapling",
+      "label": "Python 3.10 or newer",
+      "docs": "https://www.python.org/downloads/",
+      "state": "met",
+      "found": {
+        "bin": "python3",
+        "path": "~/.local/bin/python3",
+        "version": "3.12.3"
+      }
+    },
+    {
+      "source": "scrapling",
+      "label": "The Scrapling CLI",
+      "docs": "https://github.com/D4Vinci/Scrapling",
+      "state": "met",
+      "found": {
+        "bin": "scrapling",
+        "path": "~/.local/bin/scrapling"
+      }
+    }
+  ],
   "plugins": {
-    "state": "unavailable",
-    "reason": "Claude plugins aren't checked yet"
+    "state": "ok",
+    "conflicts": [],
+    "cost": [
+      {
+        "plugin": "fixture-plugin@fixture-mkt",
+        "skills": 1,
+        "bytes": 44,
+        "tokens": 11
+      },
+      {
+        "plugin": "inline-plugin@fixture-mkt",
+        "skills": 1,
+        "bytes": 44,
+        "tokens": 11
+      }
+    ],
+    "reenabled": []
   },
   "checks": [
     {

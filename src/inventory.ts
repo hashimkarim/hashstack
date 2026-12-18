@@ -238,9 +238,10 @@ export function scan(home: string, opts: ScanOptions = {}): SkillRow[] {
   }
 
   for (const r of rows) r.installedTwice = rows.filter((o) => o !== r && o.name === r.name).map((o) => o.id);
-  for (const [a, b, score] of similarPairs(rows)) {
-    a.similar.push({ id: b.id, score });
-    b.similar.push({ id: a.id, score });
+  const refOfRow = (r: SkillRow): SkillRef | null => ("ref" in r.owner ? r.owner.ref : null);
+  for (const [a, b] of similarPairs(rows)) {
+    a.similar.push({ ref: refOfRow(b), id: b.id, name: b.name });
+    b.similar.push({ ref: refOfRow(a), id: a.id, name: a.name });
   }
   return rows;
 }
@@ -255,17 +256,20 @@ function shingles(text: string): Set<string> {
 /** Jaccard similarity of description shingles at or above this flags two skills as similar. */
 const SIMILAR = 0.5;
 
-/** Differently named rows whose descriptions say nearly the same thing. Advisory only. */
-function similarPairs(rows: SkillRow[]): [SkillRow, SkillRow, number][] {
-  const sets = rows.map((r) => shingles(r.description));
-  const out: [SkillRow, SkillRow, number][] = [];
-  for (let i = 0; i < rows.length; i++) {
-    for (let j = i + 1; j < rows.length; j++) {
-      if (rows[i].name === rows[j].name || !sets[i].size || !sets[j].size) continue;
+/** Anything with a name and a description that `similarPairs` can judge (disk rows and listings alike). */
+export type Comparable = { name: string; description: string };
+
+/** Differently named skills whose descriptions say nearly the same thing. Advisory only; the one similarity owner. */
+export function similarPairs<T extends Comparable>(items: readonly T[]): [T, T, number][] {
+  const sets = items.map((r) => shingles(r.description));
+  const out: [T, T, number][] = [];
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      if (items[i].name === items[j].name || !sets[i].size || !sets[j].size) continue;
       let shared = 0;
       for (const s of sets[i]) if (sets[j].has(s)) shared++;
       const score = shared / (sets[i].size + sets[j].size - shared);
-      if (score >= SIMILAR) out.push([rows[i], rows[j], Math.round(score * 100) / 100]);
+      if (score >= SIMILAR) out.push([items[i], items[j], Math.round(score * 100) / 100]);
     }
   }
   return out;

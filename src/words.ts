@@ -35,6 +35,8 @@ export const WORDS = {
   mode: { off: "Off", ownMix: "Your own mix" },
   /** A conflict warning (`conflicts[].kind`). */
   conflict: { conflict: "These two conflict", plugin: "Conflicts with a Claude plugin", samePlace: "These two can't both be on" },
+  /** A conflict's fix button label when it names one of the conflicting refs. */
+  conflictFix: { keep: (ref: string) => `Keep ${ref}` },
   /** A plan step's kind. */
   step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand", write: "Write", run: "Run", backup: "Back up", restore: "Restore", remove: "Remove" },
   /** The confirm title of each action's steps (`Steps.title`), by action id. */
@@ -64,6 +66,8 @@ export const WORDS = {
     "setup-done": "Finish setup?",
     "changes-apply": "Apply these changes?",
     "hashstack-update": "Update hashstack?",
+    "hook-install": "Tell running agent sessions when your skills change?",
+    "hook-uninstall": "Stop telling running agent sessions when your skills change?",
   },
   /** Home's "Needs your attention" items (`Attention`), by kind: title and detail templates, and the fix's button label (words.md "Attention items"). */
   attention: {
@@ -75,7 +79,34 @@ export const WORDS = {
     installedTwice: { title: (name: string) => `${name} is installed twice`, detail: (paths: string[]) => `Copies in ${paths.join(", ")}.` },
     testedVersionMoved: { title: (choice: string) => `${choice} wasn't tested at this version`, detail: (category: string, source: string) => `${category}'s ${source} is pinned at a commit this choice wasn't checked at.` },
     configNotice: { title: "Your saved choices read as empty", detail: (notice: string) => notice },
+    needMissing: {
+      title: (label: string) => `Needs ${label}`,
+      detail: (old?: { version: string; min: string }) => (old ? `${old.version} is installed; this needs ${old.min} or newer.` : "It isn't installed."),
+      fix: "How to install",
+      /** The fix when apply can install it (a recipe whose package manager is on PATH). */
+      install: "Install it",
+      /** Added to the detail when it has a recipe but its package manager isn't on PATH. */
+      needsManager: (manager: string) => `Installing it needs ${manager} on your PATH.`,
+    },
+    pluginConflict: { title: (name: string) => `${name} is loaded twice in Claude`, detail: (plugin: string, choice: string) => `The Claude plugin ${plugin} provides the same skill as your ${choice} choice.`, fix: "Disable the plugin" },
+    disabledByHand: { title: (name: string) => `${name} is disabled by hand`, detail: (choice: string) => `${choice} still includes it.`, fix: "Enable" },
   },
+  /** A requirement's state (`NeedResult.state`): "Needs <label>, <words>"; `desktopPath` is a `cantCheck` reason (words.md "Needs"). */
+  need: {
+    met: "which you have",
+    notFound: "which isn't installed",
+    cantCheck: "check this yourself",
+    desktopPath: "This app may not see your terminal's PATH; check this in a terminal",
+  },
+  /** Why an install step failed (src/apply.ts; words.md "Install steps"). */
+  tool: {
+    noManager: (manager: string) => `${manager} isn't on your PATH`,
+    failed: (command: string, code: number, tail: string) => `${command} exited with code ${code}${tail ? `: ${tail}` : ""}`,
+    npmAccess: "npm can't write to its global folder (EACCES). Point npm's prefix at a folder you own (https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally); hashstack never uses sudo",
+    notOnPath: (bin: string, docs: string | undefined) => `installed, but ${bin} isn't on your PATH: npm's global bin folder or uv's tool folder may be missing from it${docs ? ` (${docs})` : ""}`,
+  },
+  /** `health --json` text outside the attention items: why there are no Claude plugin facts (`plugins.reason`). */
+  health: { pluginsUnavailable: "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH" },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */
@@ -104,6 +135,7 @@ export const WORDS = {
     pickMyOwn: "Pick my own",
     applyChanges: "Apply changes",
     cancel: "Cancel",
+    keepThisOne: "Keep this one",
   },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */
   secret: {

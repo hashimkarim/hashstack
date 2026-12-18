@@ -326,7 +326,7 @@
   {
     "id": "thesis-skills",
     "repo": "hashimkarim/thesis-skills",
-    "ref": "03007f9e349b8c27bd0d211fe665cc9bd0e38494",
+    "ref": "101ea8fa0fff242a91fe25213f9324c0b0466f28",
     "state": "curated",
     "skills": [
       {
@@ -364,7 +364,15 @@
         "dir": "thesis-presentation",
         "description": "",
         "curated": true
-      },
+      }
+    ]
+  },
+  {
+    "id": "convert-pdfs-to-markdown",
+    "repo": "hashimkarim/convert-pdfs-to-markdown",
+    "ref": "0fd28fa5a5895b4e86a34e5bc32702e3e692f85f",
+    "state": "curated",
+    "skills": [
       {
         "name": "convert-pdfs-to-markdown",
         "dir": "convert-pdfs-to-markdown",
@@ -382,6 +390,20 @@
       {
         "name": "scrapling-official",
         "dir": "scrapling-official",
+        "description": "",
+        "curated": true
+      }
+    ]
+  },
+  {
+    "id": "ci-optimization",
+    "repo": "hashimkarim/ci-optimization",
+    "ref": "edfeda6c36515269fd81d3a815b84436b6b693d7",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "ci-optimization",
+        "dir": "ci-optimization",
         "description": "",
         "curated": true
       }

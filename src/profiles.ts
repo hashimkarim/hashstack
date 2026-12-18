@@ -23,7 +23,7 @@ const BACKED_UP = [
   ".codex/AGENTS.md", ".codex/config.toml", ".codex/prompts", ".codex/skills",
   ".gemini/GEMINI.md", ".gemini/AGENTS.md", ".gemini/settings.json", ".gemini/commands",
 ];
-/** Backed up, so a person can copy it back by hand, but never put back: hashstack doesn't write Claude's settings (D10). */
+/** Backed up, so a person can copy it back by hand, but never put back: restore never writes Claude's settings (D10). */
 export const NEVER_RESTORED = [".claude/settings.json"];
 
 export const PROFILE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -160,7 +160,8 @@ export function stackSnapshot(cfg: StackConfig, manifest: Manifest, installed: P
 /**
  * Config after switching to a profile's choices. Setup and project folders
  * stay. A preset that no longer exists becomes an own mix of its saved picks;
- * only plugins still installed are switched, and the others are named.
+ * only plugins still installed are switched, with one warning per saved
+ * plugin that isn't (D11), and installed ones the profile doesn't name are noted.
  */
 export function profileConfig(cfg: StackConfig, prof: StackProfile, manifest: Manifest, installed: PluginRecord[]) {
   const warnings: string[] = [];
@@ -174,6 +175,7 @@ export function profileConfig(cfg: StackConfig, prof: StackProfile, manifest: Ma
     }
   }
   const plugins = Object.fromEntries(Object.entries(prof.plugins).filter(([id]) => installed.some((r) => r.id === id)));
+  for (const id of Object.keys(prof.plugins)) if (!Object.hasOwn(plugins, id)) warnings.push(`${id} is saved in this profile but isn't installed in Claude, so it is skipped`);
   const later = installed.filter((r) => !(r.id in prof.plugins)).map((r) => r.id);
   const notices = later.length ? [`not in this profile, so left as they are: ${later.join(", ")}`] : [];
   // Skills disabled by hand that this switch lets go of, and any an earlier switch couldn't enable yet: apply enables them, and cli.ts's settleReleasing forgets each once it is gone.

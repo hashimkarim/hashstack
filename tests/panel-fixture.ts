@@ -76,6 +76,22 @@ function fresh(claude = true): Built {
   return { home, node: fake.node, env: isolatedEnv(home, { only: [fake.dir, tools].join(delimiter) }) };
 }
 
+/**
+ * Programs a requirement checks, as fakes in ~/.local/bin (added to PATH, so
+ * PATH has an entry under home and a missing one reads notFound): each prints
+ * its version line, or nothing.
+ */
+function needBins(b: Built, programs: Record<string, string>) {
+  const dir = join(b.home, ".local", "bin");
+  mkdirSync(dir, { recursive: true });
+  for (const [name, line] of Object.entries(programs)) {
+    if (process.platform === "win32") writeFileSync(join(dir, `${name}.cmd`), `@echo off\r\n${line ? `echo ${line}\r\n` : ""}`);
+    else writeFileSync(join(dir, name), `#!/bin/sh\n${line ? `echo "${line}"\n` : ""}`, { mode: 0o755 });
+  }
+  const key = Object.keys(b.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  b.env[key] = [b.env[key], dir].join(delimiter);
+}
+
 const BUILD: Record<Scenario, () => Built> = {
   /** First run: nothing chosen, nothing installed. */
   fresh: () => fresh(),
@@ -85,11 +101,13 @@ const BUILD: Record<Scenario, () => Built> = {
    * picks, a connector connected, rules set up, your own skills (one twice,
    * one deleted, one disabled), an empty project folder listed, two saved
    * profiles (work active), a deploy target, and two Claude plugins, one read from its
-   * marketplace folder.
+   * marketplace folder. Python 3.12 and scrapling are on PATH, and a wokwi-cli
+   * older than Wokwi needs.
    */
   populated: () => {
     const b = fresh();
     const { home } = b;
+    needBins(b, { python3: "Python 3.12.3", scrapling: "", "wokwi-cli": "wokwi-cli 0.28.0" });
     plugins(home);
     skill(join(home, ".claude", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.");
     skill(join(home, ".agents", "skills", "release-notes"), "release-notes", "Draft release notes from merged pull requests.");
@@ -207,6 +225,8 @@ export const ACTION_BODIES: Record<ActionId, (b: Built) => Body> = {
   "agent-install": () => ({ name: "codex" }),
   "setup-done": () => ({}),
   "hashstack-update": () => ({}),
+  "hook-install": () => ({}),
+  "hook-uninstall": () => ({}),
   "changes-apply": () => ({ intents: [{ kind: "choose", category: "academic", to: "off" }, { kind: "connector", id: "themespace", on: true }] }),
 };
 

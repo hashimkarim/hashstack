@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { record, managed } from "../src/install-record.ts";
 import type { Runner } from "../src/run.ts";
-import { install, listAvailable, lockOf, parseListing, putLockEntry, SKILLS_CLI, takeLockEntry, treeUrl } from "../src/skills-cli.ts";
+import { AGENT_HOST_ENV, install, listAvailable, lockOf, parseListing, putLockEntry, SKILLS_CLI, takeLockEntry, treeUrl, updateTracked } from "../src/skills-cli.ts";
 import { FIXTURES, fakeRunner, isolatedEnv, tempHome } from "./helpers.ts";
 
 const UPSTREAM = join(FIXTURES, "stack", "upstream");
@@ -46,6 +46,29 @@ test("a global install runs add <tree URL> -g -s <name>… -y and returns the fo
   assert.deepEqual(calls(log).map((c) => c.argv), [["-y", SKILLS_CLI, "add", treeUrl(ALPHA, SHA), "-g", "-s", "alpha-one", "-s", "alpha-two", "-y"]]);
   // Installing again makes no new folder; the folders are still found.
   assert.deepEqual(install(home, { repo: ALPHA, ref: SHA, names: ["alpha-one"], scope: "global" }, fakeRunner(home, log), isolatedEnv(home)), [{ name: "alpha-one", dir: "alpha-one" }]);
+});
+
+test("install and updateTracked strip host-agent env vars so skills CLI links into every installed agent", () => {
+  const home = tempHome();
+  const seen: (NodeJS.ProcessEnv | undefined)[] = [];
+  const fake = fakeRunner(home);
+  const spy: Runner = (cmd, args, opts) => {
+    seen.push(opts?.env);
+    return fake(cmd, args, opts);
+  };
+  const polluted: NodeJS.ProcessEnv = {
+    ...isolatedEnv(home),
+    KEEP_ME: "yes",
+    ...Object.fromEntries(AGENT_HOST_ENV.map((k) => [k, "1"])),
+  };
+  install(home, { repo: ALPHA, ref: SHA, names: ["alpha-one"], scope: "global" }, spy, polluted);
+  updateTracked("alpha-one", (_cmd, _args, opts) => { seen.push(opts?.env); return { code: 0, stdout: "", stderr: "" }; }, { env: polluted });
+  assert.equal(seen.length, 2);
+  for (const env of seen) {
+    assert.ok(env, "env passed to runner");
+    assert.equal(env.KEEP_ME, "yes");
+    for (const k of AGENT_HOST_ENV) assert.equal(env[k], undefined, `${k} must be stripped`);
+  }
 });
 
 test("a project install runs -p with the project as cwd, --no-gitignore, and writes nothing in HOME", () => {
