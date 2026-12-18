@@ -22,8 +22,8 @@ export const HARNESSES = ["claude", "codex", "gemini", "agy"] as const;
 export type Harness = (typeof HARNESSES)[number];
 export const isHarness = (v: unknown): v is Harness => HARNESSES.includes(v as Harness);
 
-/** What a session last saw (its `<key>.json`): the revision, each skill it reads as `name\tpath`, and the rules' hash. */
-type Seen = { revision: string; skills: string[]; rules: string };
+/** What a session last saw (its `<key>.json`): the revision, each skill it reads as `name\tpath`, the rules' hash, and the folder it started in. */
+type Seen = { revision: string; skills: string[]; rules: string; cwd?: string };
 
 const LISTED = 40;
 const PRUNE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
@@ -114,19 +114,21 @@ export function answer(h: Harness, input: Record<string, unknown>, home: string,
 
   const dir = seenDir(home);
   const file = join(dir, `${key}.json`);
-  const cwd = typeof input.cwd === "string" ? input.cwd : "";
-  const mine = live.skills.filter((s) => Array.isArray(s.agents) && s.agents.includes(h) && (!s.project || (cwd !== "" && inside(cwd, s.project))));
-  const current: Seen = { revision: live.revision, skills: mine.map((s) => `${s.name}\t${s.path}`), rules: live.rules?.hash ?? "" };
-
   let seen: Seen | null = null;
   try { seen = JSON.parse(readFileSync(file, "utf8")); } catch {}
-  if (!seen || typeof seen.revision !== "string" || !Array.isArray(seen.skills)) {
+  const fresh = !seen || typeof seen.revision !== "string" || !Array.isArray(seen.skills);
+  // Project skills count by the folder the session started in: an agent's cwd moves with each cd.
+  const cwd = !fresh && typeof seen!.cwd === "string" ? seen!.cwd : typeof input.cwd === "string" ? input.cwd : "";
+  const mine = live.skills.filter((s) => Array.isArray(s.agents) && s.agents.includes(h) && (!s.project || (cwd !== "" && inside(cwd, s.project))));
+  const current: Seen = { revision: live.revision, skills: mine.map((s) => `${s.name}\t${s.path}`), rules: live.rules?.hash ?? "", ...(cwd ? { cwd } : {}) };
+
+  if (fresh) {
     // A new session loaded the current skills already: record them, say nothing.
     mkdirSync(dir, { recursive: true });
     if (claim(file, JSON.stringify(current))) prune(dir, now);
     return silent;
   }
-  if (seen.revision === current.revision) return silent;
+  if (seen!.revision === current.revision) return silent;
   // Parallel tool calls fire together: one call at a time compares and records, so the note is said once.
   const lock = join(dir, `${key}.lock`);
   if (!claim(lock)) {

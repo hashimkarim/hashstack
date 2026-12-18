@@ -212,7 +212,7 @@ function ruleSteps(p: RulePlan, freshBackup: boolean): Step[] {
 }
 const ruleNotices = (p: RulePlan) => (p.owner ? [OWNED_ELSEWHERE(p.owner)] : p.cursor ? [CURSOR_NOTE] : []);
 
-/** Whether this run wrote a rule file outside the writer lock: live.json is stamped then too. */
+/** Whether this run may have changed rule text outside the writer lock: live.json is stamped then too. */
 let rulesWritten = false;
 
 async function setUpRules(assumeYes: boolean, all = false, freshBackup = false) {
@@ -546,6 +546,7 @@ async function cmdUpdate(rest: string[], mode: Mode) {
   const assumeYes = mode.assumeYes;
   if (existsSync(join(ROOT, ".git")) && (await confirm(`git pull hashstack at ${ROOT}?`, assumeYes))) {
     spawnSync("git", ["-C", ROOT, "pull", "--ff-only"], { stdio: "inherit" });
+    rulesWritten = true; // a clone's agents import its core in place
   }
   await setUpRules(assumeYes); // refresh embedded core and personal-rules blocks
   // Installs stay at the manifest's pinned refs: versions move only when the
@@ -1545,6 +1546,7 @@ async function deploy(args: string[], assumeYes: boolean) {
   if (await confirm(`Add one line to your personal rules so agents know where deploy targets live?`, assumeYes)) {
     mkdirSync(OVERLAY, { recursive: true });
     writeFileSync(OVERLAY_RULES, withPointer(overlay));
+    rulesWritten = true;
     await setUpRules(assumeYes);
   }
 }

@@ -105,7 +105,7 @@ test("each agent hears only about skills it reads, and a project's skills only i
   for (const id of ["c", "x", "p"]) hook(home, "codex", s(id, id === "p" ? "/w/proj/sub" : "/elsewhere"));
   writeLive(home, [{ ...ALPHA, agents: ["claude"] }, { ...BETA, agents: ["codex"], project: "/w/proj" }]);
   assert.equal(hook(home, "codex", s("c", "/elsewhere")).stdout, "", "claude's skill and another project's: nothing for codex here");
-  assert.match(JSON.parse(hook(home, "codex", s("p", "/w/proj/sub")).stdout).hookSpecificOutput.additionalContext, /Now on: beta/);
+  assert.match(JSON.parse(hook(home, "codex", s("p", "/elsewhere")).stdout).hookSpecificOutput.additionalContext, /Now on: beta/, "the folder the session started in counts, wherever it has cd'd since");
 });
 
 test("each agent gets its own output shape; Antigravity's silence is {}", () => {

@@ -11,7 +11,8 @@ added until you run it.
 ## Pieces
 
 - **The revision stamp: `~/.config/hashstack/live.json`.** It is written after
-  every command that took the writer lock or refreshed or set up rules,
+  every command that took the writer lock or may have changed rule text
+  (rules setup and refresh, `deploy add`'s pointer line, `update`'s pull),
   dry runs excepted. The file is written only when its content changed.
   `src/live.ts` owns it: `snapshotOf` is a pure function of the stack read
   (`readState(...).rows()`, the disabled store, the skill backups) and the
@@ -39,7 +40,9 @@ type Live = {
 ```
 
 The read never asks `claude plugin list`, whichever command stamps, so the
-same disk always gives the same revision.
+same disk always gives the same revision. The cost: skills inside Claude
+plugins aren't in `skills`, so switching a plugin, or one of its skills, is
+not announced. Claude's own `/reload-plugins` covers those.
 
 ## The hook
 
@@ -53,7 +56,8 @@ main thread still gets one.
    session has already loaded the current skills.
 3. Same revision as recorded: print nothing (zero tokens).
 4. Revision changed: compare the skills this agent reads (`agents` holds it;
-   a project skill counts only when `cwd` is inside its project) and the rules
+   a project skill counts only when the folder the session started in, its
+   first `cwd`, is inside its project; an agent's `cwd` moves with `cd`) and the rules
    hash with what the session last saw. Nothing relevant changed: record the
    revision and print nothing. Otherwise print one note in the agent's native
    add-context JSON and record it.
@@ -125,7 +129,9 @@ embedded in `agy` 1.6.0 (antigravity.google/docs/hooks).
 - The command is `"<node>" "<…/hashstack-hook.js>" <agent> 2>/dev/null || true`.
   `<node>` is the first `node` on PATH (a stable link such as Homebrew's),
   falling back to this Node. The redirect keeps a missing file from failing
-  the turn. Run `hook install` again after moving hashstack or Node.
+  the turn. Run `hook install` again after moving hashstack or Node. A run
+  that finds a different `node` first on PATH rewrites the commands, and
+  Codex then asks for trust again.
 - It writes `live.json` too, so sessions have a baseline.
 - After installing, it prints Codex's trust note: open `/hooks` in Codex and
   trust the new hooks.
@@ -137,9 +143,9 @@ embedded in `agy` 1.6.0 (antigravity.google/docs/hooks).
   it run hook install? otherwise appending is allowed". Restore still never
   writes it, and `BACKED_UP` is unchanged.
 - **The stamp happens at the end of `main()`, not per command.** Every write
-  that changes skills, config or profiles takes the writer lock, and rules
-  setup and refresh are the only writes outside it. So "took the lock, or
-  set up or refreshed rules, and wasn't a dry run" is the one test. Read-only
+  that changes skills, config or profiles takes the writer lock; the only
+  writes outside it are to rule text. So "took the lock, or may have changed
+  rule text, and wasn't a dry run" is the one test. Read-only
   commands stay read-only.
 - **The stamp runs even when a command failed.** The revision hashes the
   disk, so a half-done change is still announced. The brief said "after it
