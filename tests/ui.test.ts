@@ -423,3 +423,35 @@ test("/api/skills?search= returns what skills --search returns", async () => {
     assert.deepEqual(JSON.parse(r.body).skills, await cliJson("skills", "--json", "--search", text), text);
   }
 });
+
+// ---------------------------------------------------------------- /api/health and Home's fixes (W1b, B07a-2)
+// Last in the file: the fix writes rule files into this HOME.
+type HealthReply = { checkedAt: string; attention: { key: string; fix: { action: string; body: Record<string, unknown> } | { docs: string } | null }[] };
+const health = async (): Promise<HealthReply> => {
+  const r = await call("/api/health");
+  assert.equal(r.status, 200, r.body);
+  assert.match(String(r.headers["content-type"]), /^application\/json/);
+  return JSON.parse(r.body);
+};
+
+test("/api/health is the CLI's health --json", async () => {
+  const { checkedAt, ...served } = await health();
+  const { checkedAt: _, ...cli } = (await cliJson("health", "--json")) as HealthReply;
+  assert.ok(!Number.isNaN(Date.parse(checkedAt)));
+  assert.deepEqual(served, cli);
+  assert.equal((await call("/api/health", { token: null })).status, 403);
+});
+
+test("Home's fix runs only after its preview", async () => {
+  // Claude's folder without a rules file: its rules aren't set up, and the item's fix sets them up.
+  mkdirSync(join(HOME, ".claude"), { recursive: true });
+  const item = (await health()).attention.find((a) => a.key === "rulesNotSetUp:claude");
+  assert.ok(item?.fix && "action" in item.fix, "Claude's rules item carries an action fix");
+  // The page sends the fix as an action body: its action and its body, nothing else.
+  const body = { action: item.fix.action, ...item.fix.body };
+  assert.equal((await call("/api/action", { method: "POST", body })).status, 409, "the fix ran without a preview");
+  assert.ok(!existsSync(join(HOME, ".claude", "CLAUDE.md")), "nothing ran");
+  const run = await act(body);
+  assert.equal(JSON.parse(run.body.trim().split("\n").at(-1)!).exit, 0, run.body);
+  assert.ok(!(await health()).attention.some((a) => a.key === "rulesNotSetUp:claude"), "the fixed item is gone");
+});

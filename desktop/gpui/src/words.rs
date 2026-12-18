@@ -172,6 +172,28 @@ pub fn rail(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn home(key: &str) -> Option<&'static str> {
+    match key {
+        "attention" => Some("Needs your attention"),
+        "agents" => Some("Agents"),
+        "allAgents" => Some("All agents"),
+        "tokens" => Some("tokens"),
+        "skill" => Some("skill"),
+        "coreNote" => Some("In every agent"),
+        "overlayNote" => Some("Added after them"),
+        "notCounted" => Some("What isn't counted"),
+        "notCountedText" => Some("MCP servers and anything else in your rule files aren't counted."),
+        "checking" => Some("Checking…"),
+        "nothing" => Some("Nothing needs you."),
+        "couldntCheck" => Some("Couldn't check"),
+        "more" => Some("more"),
+        "noAgents" => Some("No agents found."),
+        "comingLater" => Some("Coming later"),
+        "profile" => Some("Profile"),
+        _ => None,
+    }
+}
+
 pub fn ui(key: &str) -> Option<&'static str> {
     match key {
         "search" => Some("Search skills, actions and settings"),

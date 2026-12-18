@@ -87,6 +87,9 @@ it stays only for categories and connected apps.
 | – (a category not released yet, in the rail) | Later | |
 | – (top bar) | Search skills, actions and settings | the search button; W5 opens the palette from it |
 | – (top bar) | Switch to light theme / Switch to dark theme | the theme button |
+| – (Home) | Needs your attention, Agents, All agents, Categories | Home's headings and the link to Agents and rules, `WORDS.home` (W1b); "Categories" is `WORDS.rail.categories` |
+| – (Home ruler) | tokens, In every agent, Added after them, What isn't counted, MCP servers and anything else in your rule files aren't counted. | the ruler's figure, the two rule layers' notes and the fold under it (mockup C2); a plugin `unavailable` reason is shown as the CLI wrote it |
+| – (Home states) | Checking…, Nothing needs you., Couldn't check, N more, No agents found., Coming later, Profile | while health hasn't answered, an empty attention list, a failed health read, the folded items, no agent found, a category not released yet (its tile), the active profile |
 | – (new need reason) | This app may not see your terminal's PATH; check this in a terminal | a need's `cantCheck` reason when a `bin` isn't found and PATH looks like a desktop default: no entry under the home folder (B05a3-2, research.md R9) |
 
 Cut, not renamed (no data source; see decisions D20 to D23): "You've edited

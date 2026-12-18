@@ -95,6 +95,25 @@ export const WORDS = {
   },
   /** The rail's group headings (mockup C2), and the mark of a category not released yet. */
   rail: { categories: "Categories", computer: "On this computer", upkeep: "Upkeep", later: "Later" },
+  /** Home (W1b): headings, the ruler's words and the attention list's states (words.md "UI labels"). */
+  home: {
+    attention: "Needs your attention",
+    agents: "Agents",
+    allAgents: "All agents",
+    tokens: "tokens",
+    skill: "skill",
+    coreNote: "In every agent",
+    overlayNote: "Added after them",
+    notCounted: "What isn't counted",
+    notCountedText: "MCP servers and anything else in your rule files aren't counted.",
+    checking: "Checking…",
+    nothing: "Nothing needs you.",
+    couldntCheck: "Couldn't check",
+    more: "more",
+    noAgents: "No agents found.",
+    comingLater: "Coming later",
+    profile: "Profile",
+  },
   /** Controls the panel and the gpui app share: the top bar, the category page's own-mix choice, the Apply button. */
   ui: {
     search: "Search skills, actions and settings",
