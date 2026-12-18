@@ -100,7 +100,7 @@ type CategoryView = {
   presets: PresetView[];
   sources: CardSource[];
   listed: Listing[];
-  pairs: { refs: SkillRef[]; why: string }[];
+  pairs: { refs: SkillRef[]; label: string; why: string; keep: Record<SkillRef, Fix> }[];
 };
 
 type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
@@ -130,14 +130,14 @@ type CardSkill = {
   tokens: Tokens;
   updateAvailable: { have: string; pin: string } | null;
   similar: Similar[];                                // slice 09; same meaning as SkillRow.similar
-  installedTwice: string[];                          // row ids, slice 09; same meaning as SkillRow.installedTwice
+  installedTwice: string[];                          // every duplicate row id for this skill's name (empty unless 2+ rows share the name), slice 09
 };
 
 type ConflictView = {
   kind: "conflict" | "plugin" | "samePlace";
   refs: SkillRef[]; plugin?: string; why: string;
   label: string;                        // from words.ts
-  fix: Fix | null;                      // slice 09: keep one of the two (a skill intent), or for a plugin conflict disable the plugin (a plugin intent, on: false)
+  fix: Fix | null;                      // slice 09: keep refs[0] by disabling the other ref(s) in every category picking them, or for a plugin conflict disable the plugin (a plugin intent, on: false)
 };
 ```
 

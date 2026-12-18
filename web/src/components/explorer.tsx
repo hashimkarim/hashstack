@@ -150,7 +150,10 @@ function Detail({ s, r, rows, onOpen, plugins }: { s: State; r: ListedRow; rows:
   const ref = o.kind === "category" || o.kind === "notChosen" ? o.ref : null
   const src = ref ? sourceOf(s, ref) : null
   const plugin = o.kind === "plugin" ? plugins.find((p) => p.id === o.plugin) : undefined
-  const others = [...r.installedTwice.map((id) => ({ id, why: "installed twice" })), ...r.similar.map((n) => ({ id: n.id, why: `similar description (${Math.round(n.score * 100)}%)` }))]
+  const others = [
+    ...r.installedTwice.map((id) => ({ id, why: "installed twice" })),
+    ...r.similar.filter((n): n is typeof n & { id: string } => Boolean(n.id)).map((n) => ({ id: n.id, why: `similar to ${n.name}` })),
+  ]
   const disabled = r.state === "disabled"
   const update = r.update
 

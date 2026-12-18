@@ -35,6 +35,8 @@ export const WORDS = {
   mode: { off: "Off", ownMix: "Your own mix" },
   /** A conflict warning (`conflicts[].kind`). */
   conflict: { conflict: "These two conflict", plugin: "Conflicts with a Claude plugin", samePlace: "These two can't both be on" },
+  /** A conflict's fix button label when it names one of the conflicting refs. */
+  conflictFix: { keep: (ref: string) => `Keep ${ref}` },
   /** A plan step's kind. */
   step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand", write: "Write", run: "Run", backup: "Back up", restore: "Restore", remove: "Remove" },
   /** The confirm title of each action's steps (`Steps.title`), by action id. */
@@ -103,7 +105,7 @@ export const WORDS = {
   /** The always-on layers that aren't a category or a connector. */
   layer: { core: "hashstack's rules", overlay: "Your personal rules", own: "Your own skills" },
   /** Controls the panel and the gpui app share: the page links, the category page's own-mix choice, the Apply button. */
-  ui: { home: "Home", pickMyOwn: "Pick my own", applyChanges: "Apply changes", cancel: "Cancel" },
+  ui: { home: "Home", pickMyOwn: "Pick my own", applyChanges: "Apply changes", cancel: "Cancel", keepThisOne: "Keep this one" },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */
   secret: {
     env: { label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" },

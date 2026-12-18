@@ -139,7 +139,7 @@ pub struct Layer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StackView {
     pub categories: Vec<Category>,
-    pub conflicts: Vec<Warning>,
+    pub conflicts: Vec<ConflictView>,
     pub plan: Steps,
     pub notices: Vec<String>,
 }
@@ -220,7 +220,9 @@ pub struct Listing {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pair {
     pub refs: Vec<SkillRef>,
+    pub label: String,
     pub why: String,
+    pub keep: BTreeMap<SkillRef, Fix>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -296,6 +298,9 @@ pub struct CardSkill {
     pub tokens: Option<Tokens>,
     #[serde(rename = "updateAvailable")]
     pub update_available: Option<UpdateAvailable>,
+    pub similar: Vec<Similar>,
+    #[serde(rename = "installedTwice")]
+    pub installed_twice: Vec<String>,
 }
 
 /// `kind` is a `words::conflict` key; `label` its words.
@@ -465,7 +470,7 @@ pub struct ListedRow {
     pub readers: Vec<Reader>,
     pub state: String,
     pub installed_twice: Vec<String>,
-    pub similar: Vec<SimilarRow>,
+    pub similar: Vec<Similar>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_available: Option<UpdateAvailable>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -529,12 +534,6 @@ pub enum Owner {
 pub struct Reader {
     pub agent: String,
     pub confidence: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SimilarRow {
-    pub id: String,
-    pub score: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

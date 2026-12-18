@@ -69,7 +69,7 @@ export type SkillRow = {
   state: "enabled" | "disabled" | "reenabled" | "missing";
   /** Other rows with the same name. */
   installedTwice: string[];
-  similar: { id: string; score: number }[];
+  similar: Similar[];
   /** A skill hashstack installed whose recorded commit isn't its source's pin now. */
   updateAvailable?: { have: string; pin: string };
   /** Your own skill whose skills-lockfile entry names a source, so `skills update` can move it (unpinned). */
@@ -102,7 +102,7 @@ export type PluginListed = { id: string; version: string; enabled: boolean | "un
 
 /** A token figure: exact from SKILL.md frontmatter on disk, disabled or cached; else an estimate ("about") from the listing description. Null when neither is known. */
 export type Tokens = { value: number; exact: boolean } | null;
-/** A skill that says nearly the same thing (slice 09 fills it). */
+/** A skill that says nearly the same thing (one shape for SkillRow, CardSkill and SkillDescription). */
 export type Similar = { ref: SkillRef | null; id: string | null; name: string };
 /** What the details view shows about any skill: on disk, disabled, or only offered (src/describe.ts). */
 export type SkillDescription = {
@@ -187,6 +187,9 @@ export type CardSkill = {
   summary: string | null;
   tokens: Tokens;
   updateAvailable: { have: string; pin: string } | null;
+  similar: Similar[];
+  /** Every duplicate row id for this skill's name (empty unless 2+ rows share the name). */
+  installedTwice: string[];
 };
 /** A source as a card shows it: credit, licence, needs, and each offered skill with where it stands. `listing`: whether its listing at the pin is cached. */
 export type CardSource =
@@ -209,11 +212,11 @@ export type Category = {
   presets: Preset[];
   sources: CardSource[];
   listed: Listing[];
-  /** Skills in this card that install into one folder: ticking one unticks the other. */
-  pairs: { refs: SkillRef[]; why: string }[];
+  /** Skills in this card that install into one folder: ticking one unticks the other; `keep[ref]` disables the other(s). */
+  pairs: { refs: SkillRef[]; label: string; why: string; keep: Record<SkillRef, Fix> }[];
 };
 /** `status --json`'s `stack`, and `stack --json`. */
-export type StackView = { categories: Category[]; conflicts: Warning[]; plan: Steps; notices: string[] };
+export type StackView = { categories: Category[]; conflicts: ConflictView[]; plan: Steps; notices: string[] };
 export type Connector = { name: string; title: string; description: string; question: string; on: boolean; source: CardSource };
 /** Always-on bytes by who put them there, the core first. `name` is the category or connector; `tokens` is tokensOf(bytes). */
 export type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
@@ -345,7 +348,7 @@ export type NeedResult = {
   found?: { bin: string; path: string; version?: string };
   why?: string;
 };
-/** A warning with its one fix: a plugin conflict's is set by health (07c); 09 fills the others. */
+/** A warning with its one fix: disable the plugin for a plugin conflict, else keep refs[0] by disabling the other(s). */
 export type ConflictView = { kind: Warning["kind"]; refs: SkillRef[]; plugin?: string; why: string; label: string; fix: Fix | null };
 /** `health --json`: what needs you, after first paint (it may be slower than status). */
 export type Health = {

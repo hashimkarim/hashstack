@@ -979,9 +979,22 @@ const modeLabel = (c: ReturnType<typeof stackState>["categories"][number]) => (c
 
 function cmdStackShow(json: boolean) {
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
-  if (json) return console.log(JSON.stringify(stackState(p), null, 2));
-  for (const c of stackState(p).categories) {
+  const view = stackState(p);
+  if (json) return console.log(JSON.stringify(view, null, 2));
+  for (const c of view.categories) {
     console.log(`  ${c.id.padEnd(10)} ${modeLabel(c)}${c.mode === "ownMix" ? `: ${c.picks.join(", ")}` : ""}${c.manual.length ? `  (+ by hand: ${c.manual.join(", ")})` : ""}`);
+    const skills = c.sources.flatMap((s) => (s.kind === "skills-cli" ? s.skills : []));
+    const refs = new Set([...c.picks, ...skills.map((sk) => sk.ref)]);
+    const conflicts = view.conflicts.filter((w) => w.refs.some((r) => refs.has(r)));
+    for (const w of conflicts) console.log(`    ! ${w.label}: ${w.refs.join(" + ")}${w.fix ? ` (${w.fix.label})` : ""}`);
+    for (const pair of c.pairs) {
+      if (conflicts.some((w) => pair.refs.every((r) => w.refs.includes(r)))) continue;
+      console.log(`    - ${pair.label}: ${pair.refs.join(" + ")}`);
+    }
+    for (const sk of skills) {
+      if (sk.installedTwice.length) console.log(`    - ${sk.ref}: Installed twice`);
+      if (sk.similar.length) console.log(`    - ${sk.ref}: Similar to ${sk.similar.map((s) => s.name).join(", ")}`);
+    }
   }
   console.log("");
   printSteps(toSteps("stack-apply", p), MATCHES);

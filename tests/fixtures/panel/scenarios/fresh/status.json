@@ -252,7 +252,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -278,7 +280,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -304,7 +308,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "open-design:reference-design-contract",
@@ -318,7 +324,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "open-design:pptx-html-fidelity-audit",
@@ -332,7 +340,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -368,7 +378,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -404,7 +416,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "ui-ux-pro-max:design-system",
@@ -418,7 +432,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "ui-ux-pro-max:ui-styling",
@@ -432,7 +448,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "ui-ux-pro-max:banner-design",
@@ -446,7 +464,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -478,7 +498,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:stitch::manage-design-system",
@@ -492,7 +514,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:design-md",
@@ -506,7 +530,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:enhance-prompt",
@@ -520,7 +546,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:stitch-loop",
@@ -534,7 +562,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:stitch::react-components",
@@ -548,7 +578,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -627,7 +659,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:implement-spec",
@@ -641,7 +675,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:close-spec",
@@ -655,7 +691,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:review",
@@ -669,7 +707,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:code-review",
@@ -683,7 +723,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:refactor-change",
@@ -697,7 +739,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:write-docs",
@@ -711,7 +755,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:write-tests",
@@ -725,7 +771,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:explore-unknowns",
@@ -739,7 +787,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:screenshot-critique",
@@ -753,7 +803,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:compare-screenshots",
@@ -767,7 +819,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -930,7 +984,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:datasheets",
@@ -944,7 +1000,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:bom",
@@ -958,7 +1016,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:emc",
@@ -972,7 +1032,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:spice",
@@ -986,7 +1048,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:jlcpcb",
@@ -1000,7 +1064,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:lcsc",
@@ -1014,7 +1080,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:pcbway",
@@ -1028,7 +1096,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:digikey",
@@ -1042,7 +1112,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:mouser",
@@ -1056,7 +1128,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:element14",
@@ -1070,7 +1144,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -1117,7 +1193,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "wokwi:find-memory-leaks",
@@ -1131,7 +1209,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "wokwi:test-lvgl-ui",
@@ -1145,7 +1225,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "wokwi:verify-esp-idf-build",
@@ -1159,7 +1241,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -1238,7 +1322,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-research",
@@ -1252,7 +1338,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-literature-review",
@@ -1266,7 +1354,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-citations",
@@ -1280,7 +1370,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-latex",
@@ -1294,7 +1386,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-presentation",
@@ -1308,7 +1402,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:convert-pdfs-to-markdown",
@@ -1322,7 +1418,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -1419,7 +1517,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -1490,7 +1590,9 @@
             "description": null,
             "summary": null,
             "tokens": null,
-            "updateAvailable": null
+            "updateAvailable": null,
+            "similar": [],
+            "installedTwice": []
           },
           {
             "ref": "android-agent-lab:android-agent-lab-projects",
@@ -1504,7 +1606,9 @@
             "description": null,
             "summary": null,
             "tokens": null,
-            "updateAvailable": null
+            "updateAvailable": null,
+            "similar": [],
+            "installedTwice": []
           }
         ],
         "listing": "notCached"

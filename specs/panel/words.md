@@ -62,6 +62,8 @@ it stays only for categories and connected apps.
 | draft, drafts | Unsaved changes | the button is "Apply changes" |
 | – | Home | the first page, and the link back to it |
 | – | Cancel | drops a change before it is applied |
+| – | Keep this one | per-skill fix on a same-folder pair (`pairs[].keep[ref].label`) |
+| – | Keep `<ref>` | conflict fix on `stack.conflicts` (`ConflictView.fix.label`) |
 | plan, dry run, preview | the steps | Apply changes shows them, numbered |
 | upstream, show everything upstream | Everything this source offers | |
 | same-folder pair | These two can't both be on | |

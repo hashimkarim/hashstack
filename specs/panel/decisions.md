@@ -1794,3 +1794,49 @@ generated fixtures.
   but isn't installed in Claude, so it is skipped"; the profile test that
   asserted the old silent skip now asserts the warning.
 - **Slice:** 07c. **Verdict:** taken.
+
+### B09-1. One `Similar` shape across `SkillRow`, `CardSkill` and `SkillDescription`, computed by one `similarPairs`
+- **Decision:** `similarPairs<T extends Comparable>` in `src/inventory.ts`
+  is the one similarity owner (threshold `SIMILAR = 0.5`). `SkillRow.similar`
+  moves to `Similar` (`{ ref, id, name }`), dropping `score`, so
+  `SkillRow`, `CardSkill` and `SkillDescription` share one shape (data.md).
+  `src/describe.ts` builds a per-read memoized `similarIndex(read)` over
+  all offered/picked skills (via `own()`, covering disk, disabled copy,
+  cached SKILL.md and cached listing) plus every other disk row, and feeds
+  both `CardSkill.similar` and `SkillDescription.similar`.
+- **Why:** one similarity implementation and one wire type across all
+  three surfaces, working before install as well as on disk.
+- **Alternative:** keep `score` on `SkillRow.similar` as a separate shape.
+- **Slice:** 09. **Verdict:** taken.
+
+### B09-2. `CardSkill.installedTwice` and card `similar` judge global rows only
+- **Decision:** `CardSkill.installedTwice` lists every global row id
+  sharing `o.name` when 2+ global rows share it (`[]` otherwise), and
+  `similarIndex` includes global disk rows alongside offered/picked
+  skills (a project-scoped row's `SkillDescription.similar` reads
+  `f.row.similar` from `scan()`).
+- **Why:** categories and connected apps are global; `try` installing a
+  skill into one project folder must leave the global stack unchanged.
+  Listing all duplicate global row ids lets a category card link to both
+  copies even when the card skill itself isn't installed yet.
+- **Alternative:** copy `f.row?.installedTwice ?? []` (omits `f.row.id`
+  and misses duplicates when `notInstalled`), or include project rows
+  (breaks the `try` isolation invariant).
+- **Slice:** 09. **Verdict:** taken.
+
+### B09-3. Per-ref `keep` fixes on `Category.pairs`, and `ConflictView.fix` on `StackView.conflicts`
+- **Decision:** each `Category.pairs` entry carries `label` (`WORDS.conflict.samePlace`)
+  and `keep: Record<SkillRef, Fix>`, where `keep[ref]` is `"Keep this one"`
+  (`WORDS.ui.keepThisOne`) sending `changes-apply` with a `skill` intent
+  (`on: false`) for every other ref in the pair. Each `StackView.conflicts`
+  entry is a `ConflictView`: a `plugin` warning disables the plugin; a
+  `samePlace` or `conflict` warning keeps `refs[0]` by disabling the other
+  ref(s) in every category picking them (`label: "Keep <ref>"`), or `null`
+  if none is picked in a category. `status --json` still never starts
+  `claude` so it never emits a `plugin` conflict (D31).
+- **Why:** on a category card row, "Keep this one" sits on the skill's own
+  row and is unambiguous; on a cross-category conflict banner naming both
+  refs, "Keep <ref>" says which one stays.
+- **Alternative:** leave `pairs` without `keep` fixes, or compute intents in
+  the clients.
+- **Slice:** 09. **Verdict:** taken.

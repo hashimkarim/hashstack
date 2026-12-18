@@ -397,3 +397,23 @@ test("a chosen skill disabled by hand is one item whose fix is a disk intent tha
   assert.equal(after.find((r) => r.id === id)?.state, "enabled");
   assert.deepEqual(of(healthOf(b), "disabledByHand"), []);
 });
+
+test("a plugin conflict carries a disable-the-plugin fix", () => {
+  const b = build("conflicts");
+  const h = healthOf(b);
+  assert.equal(h.plugins.state, "ok");
+  assert.deepEqual(h.plugins.conflicts.map((c) => ({ kind: c.kind, plugin: c.plugin, fix: c.fix })), [{
+    kind: "plugin",
+    plugin: OFFICIAL,
+    fix: { action: "changes-apply", body: { intents: [{ kind: "plugin", id: OFFICIAL, on: false }] }, label: "Disable the plugin" },
+  }]);
+});
+
+test("status never lists a plugin conflict", () => {
+  const b = build("conflicts");
+  const status = JSON.parse(run(b, ["status", "--json"]).stdout) as { stack: { conflicts: { kind: string }[] } };
+  assert.ok(status.stack.conflicts.some((c) => c.kind === "samePlace"), "same-folder conflict is in status");
+  assert.equal(status.stack.conflicts.some((c) => c.kind === "plugin"), false, "status never starts claude or lists a plugin conflict");
+  const h = healthOf(b);
+  assert.equal(h.plugins.state === "ok" && h.plugins.conflicts.some((c) => c.kind === "plugin"), true, "health carries the plugin conflict");
+});
