@@ -181,6 +181,8 @@ pub fn ui(key: &str) -> Option<&'static str> {
         "pickMyOwn" => Some("Pick my own"),
         "applyChanges" => Some("Apply changes"),
         "cancel" => Some("Cancel"),
+        "cancelAll" => Some("Cancel all"),
+        "nothingWritten" => Some("Nothing is written until you apply."),
         _ => None,
     }
 }

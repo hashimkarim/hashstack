@@ -20,9 +20,20 @@ export const unsaved = {
   add: (intent: Intent) => set([...intents, intent]),
   /** Drops one change (its Cancel in the drawer). */
   remove: (index: number) => set(intents.filter((_, i) => i !== index)),
-  /** After an apply, or Cancel all. */
+  /** After an apply: drops the changes it sent, keeping any made while it ran. */
+  drop: (sent: readonly Intent[]) => set(intents.filter((x) => !sent.includes(x))),
+  /** Cancel all. */
   clear: () => set([]),
 }
+
+// Scaffolding until W2's category page makes changes (removed there, BW3-3):
+// the Tauri e2e and the drawer's shots add intents through this.
+declare global {
+  interface Window {
+    hashstackUnsaved?: typeof unsaved
+  }
+}
+window.hashstackUnsaved = unsaved
 
 /** The unsaved intents, in order; the top bar shows how many. */
 export const useUnsaved = () => useSyncExternalStore(subscribe, () => intents)
