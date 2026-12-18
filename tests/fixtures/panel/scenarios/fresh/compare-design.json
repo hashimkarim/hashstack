@@ -86,12 +86,16 @@
       "tokens": null,
       "requires": [
         {
-          "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+          "label": "The Astryx CLI",
           "docs": "https://github.com/meta/astryx",
           "check": {
             "bin": [
               "astryx"
             ]
+          },
+          "install": {
+            "npm": "@astryxdesign/cli",
+            "version": "0.7.29"
           }
         }
       ],

@@ -42,8 +42,9 @@
     "installedTwice": [],
     "similar": [
       {
+        "ref": null,
         "id": "1cd3727da2b2",
-        "score": 0.54
+        "name": "android-agent-lab-projects"
       }
     ],
     "removeRefused": "this skill comes with the connector android-agent-lab, so apply would install it again; turn off android-agent-lab first",
@@ -92,8 +93,9 @@
     "installedTwice": [],
     "similar": [
       {
+        "ref": null,
         "id": "c38955753c18",
-        "score": 0.54
+        "name": "adb-coordination"
       }
     ],
     "removeRefused": "this skill comes with the connector android-agent-lab, so apply would install it again; turn off android-agent-lab first",
@@ -218,8 +220,9 @@
     "installedTwice": [],
     "similar": [
       {
+        "ref": "dzhng-skills:write-spec",
         "id": "b430a2e6beb6",
-        "score": 0.5
+        "name": "write-spec"
       }
     ],
     "removeRefused": "dzhng-skills:review is picked in coding, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
@@ -342,8 +345,9 @@
     "installedTwice": [],
     "similar": [
       {
+        "ref": "dzhng-skills:review",
         "id": "4c8b9643209b",
-        "score": 0.5
+        "name": "review"
       }
     ],
     "removeRefused": "dzhng-skills:write-spec is picked in coding, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",

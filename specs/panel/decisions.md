@@ -1739,3 +1739,321 @@ generated fixtures.
   machine's PATH. `withoutOurs`/`hasOwnRules` (status's `rules.files`)
   stay in `cli.ts`: D33 didn't list them and only `state()` reads them.
 - **Slice:** 07a. **Verdict:** taken.
+
+### B07b-1. Health checks every source's needs; only a source in use raises `needMissing`
+- **Decision:** `Health.needs` holds every requirement of every source,
+  manifest and connected apps alike. A `notFound` raises a `needMissing`
+  item only when the source is in use: a pick (preset or own mix), a
+  preset's `manual` source, or a connected app. The item's fix is the
+  requirement's `docs` link; without one the item has no fix and is
+  `info` (data.md: an act item has exactly one fix).
+- **Why:** the category page's needs line (W2, G2a) reads `Health.needs`
+  for choices not made yet; Home should not nag about tools for things
+  never chosen.
+- **Alternative:** check only sources in use (the category page would have
+  nothing to say before a choice), or raise every miss.
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07b-2. `locate()` walks PATH itself; a probe runs only the found program, with checked args
+- **Decision:** `locate(bin, path)` in `src/needs.ts` reads the PATH it is
+  given and checks each folder for an executable file (on Windows `.exe`,
+  `.cmd`, `.bat`, `.com`), instead of spawning `which` / `where`. A version
+  probe runs the path `locate()` found, with the manifest's `args`, through
+  the `Runner`. `requires[].check.version.args` must now match
+  `^-{0,2}[A-Za-z0-9][\w.-]*$` (`src/manifest.ts` `ARG`), since Windows runs
+  the Runner through a shell.
+- **Why:** the brief's rule that nothing but the named program runs; the
+  panel fixtures' PATH has no `which` on it, so the old lookup never found
+  anything there; and health checks PATH from its `Place`, not from this
+  process.
+- **Alternative:** keep `which` and add it to the fixtures' PATH (still
+  starts a second program per lookup, and reads only this process's PATH).
+- **Slice:** 07b. **Verdict:** taken. Agent detection now also finds the
+  fake `claude` on the fixtures' PATH; no golden changed because of it.
+
+### B07b-3. Probe timeout 5 s; a failed or unreadable probe is `cantCheck`
+- **Decision:** a probe gets 5 s. The version is the first `x.y[.z]` on
+  stdout, then stderr (Python 2 prints there), compared per part as
+  numbers. A probe that exits non-zero, times out or prints no version
+  reads `cantCheck` with "check this yourself", keeping `found`. `found`
+  is present whenever every `bin` was found; a version below `min` reads
+  `notFound` with `found.version` and a `why` naming the version and the
+  min (the `needMissing` detail), unless PATH looks like a desktop
+  default: then it reads `cantCheck` with the desktop-PATH reason, since a
+  terminal may find a newer copy (B05a3-2). Each distinct probe runs once
+  per health.
+- **Why:** a program that is there but won't say its version isn't
+  "not installed"; saying so would be a guess.
+- **Alternative:** treat an unreadable probe as `notFound`, or as `met`.
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07b-4. On Windows, a `python3` that isn't found is looked for as `python`
+- **Decision:** `namesOf()` in `src/needs.ts` tries `python3`, then
+  `python`, on Windows only; `found.bin` names the one found. The
+  `Requirement` shape is unchanged.
+- **Why:** B05b1-4's caveat: python.org's Windows installer puts `python`
+  and `py` on PATH, not `python3`. The Microsoft Store's `python3` stub is
+  still found as `python3`; with a version probe it prints no version and
+  reads `cantCheck`, without one it reads `met` (unmeasured; Windows isn't
+  in the measured set).
+- **Alternative:** a list of names per bin in the manifest (more shape
+  for one case), or no widening.
+- **Slice:** 07b. **Verdict:** taken; revisit when Windows is measured.
+
+### B07b-5. Wokwi's token is its own `by-hand` requirement
+- **Decision:** the Wokwi source's one requirement ("wokwi-cli 0.29 or
+  newer, and a WOKWI_CLI_TOKEN set in your shell for build checks") is
+  split into "wokwi-cli 0.29 or newer" (the program check) and "A
+  WOKWI_CLI_TOKEN set in your shell, for build checks" (`"by-hand"`).
+- **Why:** "Needs <label>, which you have" from a real check would
+  otherwise claim the token was checked. Env vars are never read.
+- **Alternative:** keep one label and word `met` as "the program is
+  there" (the line would still read as covering the token).
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07b-6. Need words and the `needMissing` item
+- **Decision:** `WORDS.need` holds `met`, `notFound`, `cantCheck` and
+  `desktopPath` (static, so `words.rs` gets `need()`).
+  `WORDS.attention.needMissing` is "Needs <label>" / "It isn't
+  installed." or "<version> is installed; this needs <min> or newer." /
+  "How to install". `health` (text) prints a "needs:" section, one
+  "Needs <label>, <words>" line each, with a differing `why` in brackets.
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07b-7. `populated` has fake need programs under `~/.local/bin`
+- **Decision:** the `populated` scenario puts fake `python3` (3.12.3),
+  `scrapling` and `wokwi-cli` (0.28.0) in `~/.local/bin` and adds it to
+  PATH, so its `health.json` shows met with and without a version,
+  notFound by absence and by version, and by-hand. The other scenarios'
+  PATH has nothing under home, so their misses read `cantCheck` with the
+  desktop-PATH reason.
+- **Why:** the paths sit under the scenario HOME, which the goldens write
+  as `~`; and a PATH entry under home is what makes a miss `notFound`
+  (B05a3-2).
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07c-1. When health's plugin facts are unavailable
+- **Decision:** `plugins` is `unavailable` when any record the port
+  returns has `enabled: "unknown"` (`claude` didn't answer, so the
+  records came from `installed_plugins.json`), or when the read wasn't
+  made with the port. With no `installed_plugins.json` Claude has no
+  plugins: `claude` isn't started and `plugins` is `ok` with empty lists.
+  Reason: "`claude plugin list` didn't answer, so plugin conflicts and
+  plugin skill costs aren't known; they need `claude` on your PATH"
+  (`WORDS.health.pluginsUnavailable`, a static group, so `words.rs`
+  carries it too).
+- **Why:** `plugins.ts` already folds a failed `claude` into
+  `enabled: "unknown"`; a second failure signal on the port would be a
+  parallel path. An empty machine has nothing unknown about its plugins.
+- **Alternative:** `unavailable` whenever `claude` isn't on PATH, even
+  with no plugins installed.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-2. `cost` bills enabled plugins on their own rows; `reenabled` holds row ids
+- **Decision:** one `cost` row per plugin Claude reports enabled, in
+  Claude's order: `tokenBill` over that plugin's own loaded rows, so a
+  skill sharing a name with one outside the plugin is still billed to the
+  plugin (Claude loads both). A disabled plugin has no row. `reenabled`
+  holds the ids of plugin skill rows in state `reenabled`, the ids the
+  `reenabledByPlugin:<id>` keys use.
+- **Why:** `tokenBill` over all rows dedups by folder name, which drops
+  exactly the conflicting copy; the ruler (D5) counts what loads.
+- **Alternative:** cost for disabled plugins too (what enabling would
+  add), which W4c may want; it would need its own field.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-3. A plugin conflict needs a loaded skill, fills `ConflictView.fix`, and hides installed-twice
+- **Decision:** `conflicts` are the selection resolver's `plugin`
+  warnings narrowed to refs whose skill is loaded (`findRef` row is
+  live), not a second loop over `manifest.conflicts`. Each carries the
+  same fix as its `pluginConflict` item (one `plugin` intent, `on:
+  false`), so 09 needn't fill it. A name with a plugin conflict gets no
+  `installedTwice` item: the conflict already says it is loaded twice,
+  with a fix. Two picks for one hand-disabled folder are one
+  `disabledByHand` item, named for the first.
+- **Why:** a chosen skill that is disabled isn't loaded twice; one
+  finding, one item (as B07a-4).
+- **Alternative:** leave `fix: null` for 09; show both items.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-4. Attention wording and order follow mockup C2
+- **Decision:** `pluginConflict`: "`<name>` is loaded twice in Claude" /
+  "The Claude plugin `<plugin>` provides the same skill as your
+  `<choice>` choice." / "Disable the plugin", first among the act items.
+  `disabledByHand`: "`<name>` is disabled by hand" / "`<choice>` still
+  includes it." / "Enable", info, after `installedTwice` (data.md's
+  table order). `<choice>` is the first category bringing the ref, else
+  its connector.
+- **Why:** the slice says "as mockup C2"; its "loaded twice: the skill and
+  the Claude plugin" line was illustrative.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-5. Text `health` prints a batch fix with its stdin
+- **Decision:** a fix whose action reads stdin (`changes-apply`) prints
+  as `echo '<batch json>' | hashstack stack apply --changes - --yes`,
+  keeping `--yes` (other fixes print without it, so the command asks).
+- **Why:** `hashstack stack apply --changes -` alone can't be run, and
+  with stdin taken by the batch the command can't ask, so without
+  `--yes` it would refuse; the line is the panel's command.
+- **Alternative:** print the nearest single command (`plugin disable`,
+  `enable`), which takes a different path than the panel's fix.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-6. One chosen-but-disabled predicate; D11's warning text
+- **Decision:** `disabledByHand()` in `src/plan.ts` lists chosen skills
+  whose slot id (`idOf(slotKey(...))`) is in config `disabled`; `plan()`
+  and health both use it. D11's warning: "`<id>` is saved in this profile
+  but isn't installed in Claude, so it is skipped"; the profile test that
+  asserted the old silent skip now asserts the warning.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B09-1. One `Similar` shape across `SkillRow`, `CardSkill` and `SkillDescription`, computed by one `similarPairs`
+- **Decision:** `similarPairs<T extends Comparable>` in `src/inventory.ts`
+  is the one similarity owner (threshold `SIMILAR = 0.5`). `SkillRow.similar`
+  moves to `Similar` (`{ ref, id, name }`), dropping `score`, so
+  `SkillRow`, `CardSkill` and `SkillDescription` share one shape (data.md).
+  `src/describe.ts` builds a per-read memoized `similarIndex(read)` over
+  all offered/picked skills (via `own()`, covering disk, disabled copy,
+  cached SKILL.md and cached listing) plus every other disk row, and feeds
+  both `CardSkill.similar` and `SkillDescription.similar`.
+- **Why:** one similarity implementation and one wire type across all
+  three surfaces, working before install as well as on disk.
+- **Alternative:** keep `score` on `SkillRow.similar` as a separate shape.
+- **Slice:** 09. **Verdict:** taken.
+
+### B09-2. `CardSkill.installedTwice` and card `similar` judge global rows only
+- **Decision:** `CardSkill.installedTwice` lists every global row id
+  sharing `o.name` when 2+ global rows share it (`[]` otherwise), and
+  `similarIndex` includes global disk rows alongside offered/picked
+  skills (a project-scoped row's `SkillDescription.similar` reads
+  `f.row.similar` from `scan()`).
+- **Why:** categories and connected apps are global; `try` installing a
+  skill into one project folder must leave the global stack unchanged.
+  Listing all duplicate global row ids lets a category card link to both
+  copies even when the card skill itself isn't installed yet.
+- **Alternative:** copy `f.row?.installedTwice ?? []` (omits `f.row.id`
+  and misses duplicates when `notInstalled`), or include project rows
+  (breaks the `try` isolation invariant).
+- **Slice:** 09. **Verdict:** taken.
+
+### B09-3. Per-ref `keep` fixes on `Category.pairs`, and `ConflictView.fix` on `StackView.conflicts`
+- **Decision:** each `Category.pairs` entry carries `label` (`WORDS.conflict.samePlace`)
+  and `keep: Record<SkillRef, Fix>`, where `keep[ref]` is `"Keep this one"`
+  (`WORDS.ui.keepThisOne`) sending `changes-apply` with a `skill` intent
+  (`on: false`) for every other ref in the pair. Each `StackView.conflicts`
+  entry is a `ConflictView`: a `plugin` warning disables the plugin; a
+  `samePlace` or `conflict` warning keeps `refs[0]` by disabling the other
+  ref(s) in every category picking them (`label: "Keep <ref>"`), or `null`
+  if none is picked in a category. `status --json` still never starts
+  `claude` so it never emits a `plugin` conflict (D31).
+- **Why:** on a category card row, "Keep this one" sits on the skill's own
+  row and is unambiguous; on a cross-category conflict banner naming both
+  refs, "Keep <ref>" says which one stays.
+- **Alternative:** leave `pairs` without `keep` fixes, or compute intents in
+  the clients.
+- **Slice:** 09. **Verdict:** taken.
+
+### LS-1. `hook install` / `hook uninstall` may write `~/.claude/settings.json`
+- **Decision:** the "never write `~/.claude/settings.json`" firewall gets
+  one exception: `hashstack hook install` and `hook uninstall` append or
+  remove hashstack's own live-sync hook entries there, backing the file up
+  first and leaving every other key and hook byte for byte. Restore still
+  never writes it; `BACKED_UP` is unchanged.
+- **Why:** running sessions can only hear about skill changes through
+  Claude Code's hooks, which live in that file. The user approved it: "can
+  we just have it run hook install? otherwise appending is allowed".
+- **Alternative:** print the entries for the user to paste by hand (the
+  user asked for `hook install` to do it), or a project-level settings file
+  (doesn't reach every session).
+- **Slice:** live sync ([../live-sync.md](../live-sync.md)), outside the
+  panel slices. **Verdict:** taken.
+
+### ST-1. Release & deploy ships with ci-optimization from its own public repo
+- **Decision:** the user's GitHub Actions audit skill is published as a
+  standalone public repo (`hashimkarim/ci-optimization`, MIT) and bundled
+  as an ordinary pinned `skills-cli` source. It is the recommended (and
+  only) preset of Release & deploy, which is no longer coming soon; the
+  category now covers CI and release work. No shipped category is coming
+  soon after this, so the tests that used `release` as the coming-soon
+  example now assert its live behaviour; the gpui model test keeps the
+  coming-soon label by flipping the flag on a copy.
+- **Why:** the user: "i want it to be a public skill and to be bundled with
+  hashstack"; "why not make it a standalone repo? then people who dont
+  want hashstack can find it easily".
+- **Alternative:** vendor the skill into hashstack (breaks install-never-fork
+  and hides it from people who don't use hashstack), or keep Release &
+  deploy coming soon and file the skill under Coding workflow.
+- **Lost coverage:** the CLI and server refusals for a coming-soon category
+  (`changes.ts`, `stack-state.ts`, `cli.ts` try, `ui.ts` compare) no longer
+  run end to end, since the CLI only reads the shipped manifest. The
+  manifest parser test still covers the `comingSoon` shape.
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
+### ST-2. Documents ships with convert-pdfs-to-markdown from its own public repo
+- **Decision:** the PDF converter moved out of thesis-skills into a
+  standalone public repo (`hashimkarim/convert-pdfs-to-markdown`, MIT),
+  bundled as an ordinary pinned `skills-cli` source. A new Documents
+  category, after Academic, offers it as its recommended preset.
+  thesis-skills is repinned to the commit that drops the converter, and
+  its preset no longer picks it, so one skill lives in one category. The
+  source needs Python 3.10+ and uv (for `uvx`) as two separate
+  requirements, because a version probe reads only the first program.
+- **Why:** the user: "the markdown conversion skill i feel like should
+  maybe be its own thing cus i truly believe its SO MUCH better than the
+  microsoft one". It is useful beyond theses, and nobody looking for a
+  PDF converter finds it inside a thesis bundle. The name
+  `pdf-to-markdown` was taken by the user's fork of another project, so
+  the repo is named after the skill, as ci-optimization is.
+- **Alternative:** keep the converter in thesis-skills and file thesis-skills
+  under Documents too, or leave both copies.
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
+### RI-1. hashstack installs a requirement's program, through npm or uv only
+- **Decision:** a requirement may carry an `install` recipe, and `stack
+  apply` installs its program as one more previewed step
+  ([../requirement-installs.md](../requirement-installs.md)). Only two
+  package managers, each with a shipped consumer: npm (the Astryx CLI) and
+  uv (the Scrapling CLI). Everything else (Python, uv itself, wokwi-cli,
+  tokens, MCP servers) keeps its docs link.
+- **Why:** the user wants choosing Astryx or Scrapling to leave a working
+  tool, not a "set this up yourself" item.
+- **Alternative:** pipx and cargo too (no consumer yet); system package
+  managers (need elevation).
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
+### RI-2. Install steps come from a need's state at plan time
+- **Decision:** `src/stack-state.ts` plans an install step for each
+  requirement of a source in use whose need reads `notFound` and whose
+  package manager is on PATH; `plan()` stays pure and is handed the steps.
+  Never on `cantCheck`. Health's `needMissing` item gets the `stack-apply`
+  fix ("Install it") in that case, and a planned install step alone is not
+  an unfinished apply (its `needMissing` item says it).
+- **Why:** applying again retries a failed install, and stops once the
+  program is found; a desktop PATH that can't see your tools must not
+  reinstall them on every apply. One item per finding.
+- **Alternative:** record installs and replay them (repeats a successful
+  install; misses one made by hand).
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
+### RI-3. Programs are never uninstalled
+- **Decision:** leaving a choice doesn't remove a program hashstack
+  installed; nothing about installs is recorded.
+- **Why:** other things may use the program.
+- **Alternative:** record and remove them with the choice (risks removing
+  something the user relies on).
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
+### RI-4. The one exception to B07b-2, and to the requirement checker's key list
+- **Decision:** "a need starts nothing but the found program's version
+  probe" (B07b-2) and "a requirement holds only `label`, `docs` and
+  `check`" both still hold, except for an `install` recipe the user
+  confirmed in a preview. The recipe is data (package, exact version,
+  plain-word follow-up arguments), each field matched whole in
+  `src/manifest.ts`, and needs `check: { bin }`; no sudo, no shell string,
+  no secret.
+- **Why:** installing is the feature; the checks keep a manifest typo or a
+  shell metacharacter from ever reaching the package manager, which starts
+  through a shell on Windows.
+- **Alternative:** a command string per requirement (unreviewable, shell
+  injection on Windows).
+- **Slice:** outside the panel slices. **Verdict:** taken.

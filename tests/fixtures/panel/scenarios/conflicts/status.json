@@ -200,12 +200,16 @@
             },
             "requires": [
               {
-                "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+                "label": "The Astryx CLI",
                 "docs": "https://github.com/meta/astryx",
                 "check": {
                   "bin": [
                     "astryx"
                   ]
+                },
+                "install": {
+                  "npm": "@astryxdesign/cli",
+                  "version": "0.7.29"
                 }
               }
             ],
@@ -296,7 +300,9 @@
                   "value": 23,
                   "exact": true
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -325,7 +331,9 @@
                   "value": 21,
                   "exact": true
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -354,7 +362,9 @@
                   "value": 96,
                   "exact": false
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "open-design:reference-design-contract",
@@ -371,7 +381,9 @@
                   "value": 84,
                   "exact": false
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "open-design:pptx-html-fidelity-audit",
@@ -388,7 +400,9 @@
                   "value": 205,
                   "exact": false
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "cached"
@@ -402,12 +416,16 @@
             "credit": "Astryx (MIT) — https://github.com/meta/astryx",
             "requires": [
               {
-                "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+                "label": "The Astryx CLI",
                 "docs": "https://github.com/meta/astryx",
                 "check": {
                   "bin": [
                     "astryx"
                   ]
+                },
+                "install": {
+                  "npm": "@astryxdesign/cli",
+                  "version": "0.7.29"
                 }
               }
             ],
@@ -424,7 +442,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -460,7 +480,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "ui-ux-pro-max:design-system",
@@ -474,7 +496,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "ui-ux-pro-max:ui-styling",
@@ -488,7 +512,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "ui-ux-pro-max:banner-design",
@@ -502,7 +528,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -534,7 +562,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:stitch::manage-design-system",
@@ -548,7 +578,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:design-md",
@@ -562,7 +594,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:enhance-prompt",
@@ -576,7 +610,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:stitch-loop",
@@ -590,7 +626,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "stitch:stitch::react-components",
@@ -604,7 +642,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -689,7 +729,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:implement-spec",
@@ -703,7 +745,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:close-spec",
@@ -717,7 +761,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:review",
@@ -731,7 +777,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:code-review",
@@ -745,7 +793,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:refactor-change",
@@ -759,7 +809,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:write-docs",
@@ -773,7 +825,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:write-tests",
@@ -787,7 +841,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:explore-unknowns",
@@ -801,7 +857,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:screenshot-critique",
@@ -815,7 +873,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "dzhng-skills:compare-screenshots",
@@ -829,7 +889,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -858,7 +920,9 @@
                   "value": 96,
                   "exact": false
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "open-design:reference-design-contract",
@@ -875,7 +939,9 @@
                   "value": 84,
                   "exact": false
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "open-design:pptx-html-fidelity-audit",
@@ -892,7 +958,9 @@
                   "value": 205,
                   "exact": false
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "open-design:frontend-design",
@@ -909,7 +977,9 @@
                   "value": 78,
                   "exact": false
                 },
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "cached"
@@ -975,7 +1045,7 @@
             },
             "requires": [
               {
-                "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+                "label": "wokwi-cli 0.29 or newer",
                 "docs": "https://wokwi.com/dashboard/ci",
                 "check": {
                   "bin": [
@@ -988,6 +1058,11 @@
                     "min": "0.29"
                   }
                 }
+              },
+              {
+                "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": "by-hand"
               }
             ],
             "tokens": null
@@ -1022,7 +1097,7 @@
             },
             "requires": [
               {
-                "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+                "label": "wokwi-cli 0.29 or newer",
                 "docs": "https://wokwi.com/dashboard/ci",
                 "check": {
                   "bin": [
@@ -1035,6 +1110,11 @@
                     "min": "0.29"
                   }
                 }
+              },
+              {
+                "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": "by-hand"
               }
             ],
             "tokens": null
@@ -1062,7 +1142,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:datasheets",
@@ -1076,7 +1158,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:bom",
@@ -1090,7 +1174,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:emc",
@@ -1104,7 +1190,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:spice",
@@ -1118,7 +1206,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:jlcpcb",
@@ -1132,7 +1222,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:lcsc",
@@ -1146,7 +1238,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:pcbway",
@@ -1160,7 +1254,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:digikey",
@@ -1174,7 +1270,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:mouser",
@@ -1188,7 +1286,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "kicad-happy:element14",
@@ -1202,7 +1302,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -1216,7 +1318,7 @@
             "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
             "requires": [
               {
-                "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+                "label": "wokwi-cli 0.29 or newer",
                 "docs": "https://wokwi.com/dashboard/ci",
                 "check": {
                   "bin": [
@@ -1229,6 +1331,11 @@
                     "min": "0.29"
                   }
                 }
+              },
+              {
+                "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": "by-hand"
               }
             ],
             "skills": [
@@ -1244,7 +1351,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "wokwi:find-memory-leaks",
@@ -1258,7 +1367,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "wokwi:test-lvgl-ui",
@@ -1272,7 +1383,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "wokwi:verify-esp-idf-build",
@@ -1286,7 +1399,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -1308,7 +1423,7 @@
       {
         "id": "academic",
         "title": "Academic / thesis",
-        "description": "Thesis writing, literature review, research design, citations, LaTeX, presentations, PDF conversion.",
+        "description": "Thesis writing, literature review, research design, citations, LaTeX and presentations.",
         "question": "Are you writing a thesis, paper, or doing academic research?",
         "comingSoon": false,
         "choice": "off",
@@ -1328,16 +1443,15 @@
               "thesis-skills:thesis-literature-review",
               "thesis-skills:thesis-citations",
               "thesis-skills:thesis-latex",
-              "thesis-skills:thesis-presentation",
-              "thesis-skills:convert-pdfs-to-markdown"
+              "thesis-skills:thesis-presentation"
             ],
             "manual": [],
             "check": {
-              "date": "2026-12-15",
+              "date": "2026-12-18",
               "commits": {
-                "thesis-skills": "03007f9e349b8c27bd0d211fe665cc9bd0e38494"
+                "thesis-skills": "101ea8fa0fff242a91fe25213f9324c0b0466f28"
               },
-              "note": "Thesis writing from research design to presentation. PDF conversion needs Python 3.10+ and uvx."
+              "note": "Thesis writing from research design to the final presentation. PDF conversion moved to the Documents category."
             },
             "requires": [],
             "tokens": null
@@ -1348,7 +1462,7 @@
             "id": "thesis-skills",
             "kind": "skills-cli",
             "repo": "hashimkarim/thesis-skills",
-            "ref": "03007f9e349b8c27bd0d211fe665cc9bd0e38494",
+            "ref": "101ea8fa0fff242a91fe25213f9324c0b0466f28",
             "licence": "MIT",
             "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
             "requires": [],
@@ -1365,7 +1479,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-research",
@@ -1379,7 +1495,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-literature-review",
@@ -1393,7 +1511,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-citations",
@@ -1407,7 +1527,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-latex",
@@ -1421,7 +1543,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               },
               {
                 "ref": "thesis-skills:thesis-presentation",
@@ -1435,21 +1559,124 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
+              }
+            ],
+            "listing": "notCached"
+          }
+        ],
+        "listed": [],
+        "pairs": []
+      },
+      {
+        "id": "documents",
+        "title": "Documents",
+        "description": "Turning PDFs into Markdown your agent can read: papers, reports, manuals and scans, with tables, equations and figures kept.",
+        "question": "Do you work with PDFs your agent needs to read?",
+        "comingSoon": false,
+        "choice": "off",
+        "mode": "off",
+        "modeTitle": "Off",
+        "picks": [],
+        "manual": [],
+        "presets": [
+          {
+            "id": "convert-pdfs-to-markdown",
+            "title": "convert-pdfs-to-markdown",
+            "about": "Converts PDFs to Markdown locally with Marker: OCR for scans, LaTeX equations, tables and extracted figures.",
+            "recommended": true,
+            "picks": [
+              "convert-pdfs-to-markdown:convert-pdfs-to-markdown"
+            ],
+            "manual": [],
+            "check": {
+              "date": "2026-12-18",
+              "commits": {
+                "convert-pdfs-to-markdown": "0fd28fa5a5895b4e86a34e5bc32702e3e692f85f"
+              },
+              "note": "Local Marker 1.10.1 pipeline with OCR, equations, tables and images, plus a checksum record per file. Needs Python 3.10+ and uv; the first run downloads models."
+            },
+            "requires": [
+              {
+                "label": "Python 3.10 or newer",
+                "docs": "https://www.python.org/downloads/",
+                "check": {
+                  "bin": [
+                    "python3"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "3.10"
+                  }
+                }
               },
               {
-                "ref": "thesis-skills:convert-pdfs-to-markdown",
+                "label": "uv, for uvx",
+                "docs": "https://docs.astral.sh/uv/getting-started/installation/",
+                "check": {
+                  "bin": [
+                    "uvx"
+                  ]
+                }
+              }
+            ],
+            "tokens": null
+          }
+        ],
+        "sources": [
+          {
+            "id": "convert-pdfs-to-markdown",
+            "kind": "skills-cli",
+            "repo": "hashimkarim/convert-pdfs-to-markdown",
+            "ref": "0fd28fa5a5895b4e86a34e5bc32702e3e692f85f",
+            "licence": "MIT",
+            "credit": "hashimkarim/convert-pdfs-to-markdown (MIT) — https://github.com/hashimkarim/convert-pdfs-to-markdown",
+            "requires": [
+              {
+                "label": "Python 3.10 or newer",
+                "docs": "https://www.python.org/downloads/",
+                "check": {
+                  "bin": [
+                    "python3"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "3.10"
+                  }
+                }
+              },
+              {
+                "label": "uv, for uvx",
+                "docs": "https://docs.astral.sh/uv/getting-started/installation/",
+                "check": {
+                  "bin": [
+                    "uvx"
+                  ]
+                }
+              }
+            ],
+            "skills": [
+              {
+                "ref": "convert-pdfs-to-markdown:convert-pdfs-to-markdown",
                 "name": "convert-pdfs-to-markdown",
                 "dir": "convert-pdfs-to-markdown",
                 "licence": "MIT",
-                "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
+                "credit": "hashimkarim/convert-pdfs-to-markdown (MIT) — https://github.com/hashimkarim/convert-pdfs-to-markdown",
                 "state": "notInstalled",
                 "curated": true,
                 "id": null,
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -1488,12 +1715,11 @@
             },
             "requires": [
               {
-                "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
-                "docs": "https://github.com/D4Vinci/Scrapling",
+                "label": "Python 3.10 or newer",
+                "docs": "https://www.python.org/downloads/",
                 "check": {
                   "bin": [
-                    "python3",
-                    "scrapling"
+                    "python3"
                   ],
                   "version": {
                     "args": [
@@ -1501,6 +1727,24 @@
                     ],
                     "min": "3.10"
                   }
+                }
+              },
+              {
+                "label": "The Scrapling CLI",
+                "docs": "https://github.com/D4Vinci/Scrapling",
+                "check": {
+                  "bin": [
+                    "scrapling"
+                  ]
+                },
+                "install": {
+                  "uv": "scrapling[all]",
+                  "version": "0.5.4",
+                  "then": [
+                    [
+                      "install"
+                    ]
+                  ]
                 }
               }
             ],
@@ -1517,12 +1761,11 @@
             "credit": "D4Vinci/Scrapling (BSD-3-Clause) — https://github.com/D4Vinci/Scrapling",
             "requires": [
               {
-                "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
-                "docs": "https://github.com/D4Vinci/Scrapling",
+                "label": "Python 3.10 or newer",
+                "docs": "https://www.python.org/downloads/",
                 "check": {
                   "bin": [
-                    "python3",
-                    "scrapling"
+                    "python3"
                   ],
                   "version": {
                     "args": [
@@ -1530,6 +1773,24 @@
                     ],
                     "min": "3.10"
                   }
+                }
+              },
+              {
+                "label": "The Scrapling CLI",
+                "docs": "https://github.com/D4Vinci/Scrapling",
+                "check": {
+                  "bin": [
+                    "scrapling"
+                  ]
+                },
+                "install": {
+                  "uv": "scrapling[all]",
+                  "version": "0.5.4",
+                  "then": [
+                    [
+                      "install"
+                    ]
+                  ]
                 }
               }
             ],
@@ -1546,7 +1807,9 @@
                 "description": null,
                 "summary": null,
                 "tokens": null,
-                "updateAvailable": null
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
               }
             ],
             "listing": "notCached"
@@ -1558,16 +1821,65 @@
       {
         "id": "release",
         "title": "Release & deploy",
-        "description": "Per-platform release toolkits (Linux channels, macOS notarization, Windows package managers, Android, web). Tracked for a future release.",
-        "question": "Do you publish apps or packages to app stores and package managers?",
-        "comingSoon": true,
+        "description": "CI and release work. Today it offers GitHub Actions optimization: faster, cheaper and safer workflows and runners.",
+        "question": "Do you run CI or ship releases with GitHub Actions?",
+        "comingSoon": false,
         "choice": "off",
         "mode": "off",
         "modeTitle": "Off",
         "picks": [],
         "manual": [],
-        "presets": [],
-        "sources": [],
+        "presets": [
+          {
+            "id": "ci-optimization",
+            "title": "ci-optimization",
+            "about": "Audits GitHub Actions workflows and runners for speed, cost and security, and changes nothing unless you ask.",
+            "recommended": true,
+            "picks": [
+              "ci-optimization:ci-optimization"
+            ],
+            "manual": [],
+            "check": {
+              "date": "2026-12-18",
+              "commits": {
+                "ci-optimization": "edfeda6c36515269fd81d3a815b84436b6b693d7"
+              },
+              "note": "Read-only audit of GitHub Actions workflows and runners for speed, cost and security; it edits workflows only when asked. Its measurements use the GitHub CLI (gh)."
+            },
+            "requires": [],
+            "tokens": null
+          }
+        ],
+        "sources": [
+          {
+            "id": "ci-optimization",
+            "kind": "skills-cli",
+            "repo": "hashimkarim/ci-optimization",
+            "ref": "edfeda6c36515269fd81d3a815b84436b6b693d7",
+            "licence": "MIT",
+            "credit": "ci-optimization (MIT) — https://github.com/hashimkarim/ci-optimization",
+            "requires": [],
+            "skills": [
+              {
+                "ref": "ci-optimization:ci-optimization",
+                "name": "ci-optimization",
+                "dir": "ci-optimization",
+                "licence": "MIT",
+                "credit": "ci-optimization (MIT) — https://github.com/hashimkarim/ci-optimization",
+                "state": "notInstalled",
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
+              }
+            ],
+            "listing": "notCached"
+          }
+        ],
         "listed": [],
         "pairs": []
       }
@@ -1580,7 +1892,21 @@
           "anthropic-skills:frontend-design",
           "open-design:frontend-design"
         ],
-        "why": "Both install into the folder frontend-design; only one can be installed."
+        "why": "Both install into the folder frontend-design; only one can be installed.",
+        "fix": {
+          "action": "changes-apply",
+          "body": {
+            "intents": [
+              {
+                "kind": "skill",
+                "category": "coding",
+                "ref": "open-design:frontend-design",
+                "on": false
+              }
+            ]
+          },
+          "label": "Keep anthropic-skills:frontend-design"
+        }
       }
     ],
     "plan": {
@@ -1630,7 +1956,9 @@
             "description": null,
             "summary": null,
             "tokens": null,
-            "updateAvailable": null
+            "updateAvailable": null,
+            "similar": [],
+            "installedTwice": []
           },
           {
             "ref": "android-agent-lab:android-agent-lab-projects",
@@ -1644,7 +1972,9 @@
             "description": null,
             "summary": null,
             "tokens": null,
-            "updateAvailable": null
+            "updateAvailable": null,
+            "similar": [],
+            "installedTwice": []
           }
         ],
         "listing": "notCached"

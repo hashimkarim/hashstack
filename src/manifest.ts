@@ -15,12 +15,23 @@
 export type SkillRef = string;
 /** `path`: the skill's SKILL.md at the pin, repo-relative, as the skills CLI's lockfile records it (`skillPath`). */
 export type Offer = { name: string; licence?: string; credit?: string; path: string };
+/** Programs that must all be on PATH, the first probed for a version. */
+export type ProgramCheck = { bin: string[]; version?: { args: string[]; min: string } };
 /**
- * Something a source needs that hashstack doesn't install. Labels and docs
- * links only, never a value. `check`: programs that must all be on PATH,
- * the first probed for a version; "by-hand" when only a person can tell.
+ * How hashstack installs a requirement's program, as data, never a command
+ * string: a package from a public registry at an exact version, through a
+ * package manager already on PATH. `then`: argument lists run with the
+ * requirement's first `bin` afterwards. specs/requirement-installs.md.
  */
-export type Requirement = { label: string; docs?: string; check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand" };
+export type Install = { npm: string; version: string } | { uv: string; version: string; then?: string[][] };
+/**
+ * Something a source needs. Labels and docs links only, never a value.
+ * `check`: programs on PATH, or "by-hand" when only a person can tell.
+ * `install`: the recipe hashstack may run for it (only with a program check).
+ */
+export type Requirement = { label: string; docs?: string; check?: ProgramCheck | "by-hand"; install?: Install };
+/** A requirement hashstack can install: a program check and a recipe. */
+export type Installable = Requirement & { check: ProgramCheck; install: Install };
 export type SkillsCliSource = { kind: "skills-cli"; repo: string; ref: string; licence: string; credit: string; offer: Offer[]; requires?: Requirement[] };
 export type ManualSource = { kind: "manual"; url: string; note: string; credit: string; licence?: string; requires?: Requirement[] };
 export type Source = SkillsCliSource | ManualSource;
@@ -53,9 +64,19 @@ export const REPO = /^[\w.-]+\/[\w.-]+$/;
 export const PLUGIN = /^[\w.-]+@[\w.-]+$/;
 /** A repo-relative path to a SKILL.md: no leading `/`, no `.` or `..` segment. */
 export const SKILL_PATH = /^(?!.*(^|\/)\.{1,2}(\/|$))([\w.@-]+\/)*skill\.md$/i;
-/** A program name `which` looks up: no path separators. */
+/** A program name looked up on PATH: no path separators. */
 const BIN = /^[A-Za-z0-9][\w.+-]{0,63}$/;
+/** A version probe's argument: a plain word or flag, nothing a shell would read (Windows runs probes through one). */
+const ARG = /^-{0,2}[A-Za-z0-9][\w.-]*$/;
 const VERSION = /^\d+(\.\d+){0,2}$/;
+/** A recipe's npm package: `[@scope/]name`. */
+const NPM_PACKAGE = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+/** A recipe's PyPI name, optionally with `[extras]`. */
+const PYPI_PACKAGE = /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*\])?$/;
+/** A recipe pins an exact `x.y.z`. */
+const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+/** A recipe's follow-up argument: a plain word, nothing a shell would read. */
+const THEN_ARG = /^[A-Za-z0-9._=-]+$/;
 /** The longest a preset's `about` or a curated summary may be. */
 const SENTENCE_MAX = 140;
 const SUMMARY_KEY = /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/;
@@ -94,6 +115,11 @@ export const isSentence = (text: string) => /^[A-Z0-9]/.test(text) && SENTENCE_E
 export const allSources = (manifest: Manifest, connectors: Record<string, Connector>): Record<string, Source> =>
   ({ ...manifest.sources, ...Object.fromEntries(Object.entries(connectors).map(([id, c]) => [id, c.source])) });
 
+/** The package manager a recipe runs. */
+export const managerOf = (install: Install): "npm" | "uv" => ("npm" in install ? "npm" : "uv");
+/** Whether hashstack can install a requirement: it has a recipe (the manifest checker guarantees the program check that goes with one). */
+export const isInstallable = (r: Requirement): r is Installable => r.install !== undefined && typeof r.check === "object";
+
 const isObj = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The checks both files share; each problem is collected, never thrown. */
@@ -112,11 +138,34 @@ function checker() {
     if (!Array.isArray(v)) return err(path, "must be a list");
     v.forEach((r, i) => {
       if (!isObj(r)) return err(`${path}[${i}]`, "must be an object");
-      only(r, `${path}[${i}]`, ["label", "docs", "check"]); // a value has nowhere to go
+      only(r, `${path}[${i}]`, ["label", "docs", "check", "install"]); // a value has nowhere to go
       str(r.label, `${path}[${i}].label`);
       if (r.docs !== undefined) str(r.docs, `${path}[${i}].docs`, URL_RE);
       if (r.check !== undefined && r.check !== "by-hand") check(r.check, `${path}[${i}].check`);
+      if (r.install === undefined) return;
+      // A recipe needs a program to verify the install with.
+      if (!isObj(r.check)) err(`${path}[${i}].install`, "needs a check with bin");
+      install(r.install, `${path}[${i}].install`);
     });
+  };
+  const install = (v: unknown, path: string) => {
+    if (!isObj(v)) return err(path, "must be an object");
+    if ("npm" in v === "uv" in v) return err(path, "must name exactly one of npm or uv");
+    if ("npm" in v) {
+      only(v, path, ["npm", "version"]);
+      str(v.npm, `${path}.npm`, NPM_PACKAGE);
+    } else {
+      only(v, path, ["uv", "version", "then"]);
+      str(v.uv, `${path}.uv`, PYPI_PACKAGE);
+      if (v.then !== undefined) {
+        if (!Array.isArray(v.then)) err(`${path}.then`, "must be a list of argument lists");
+        else v.then.forEach((args: unknown, i: number) => {
+          if (!Array.isArray(args) || !args.length) return err(`${path}.then[${i}]`, "must list at least one argument");
+          args.forEach((a: unknown, j: number) => str(a, `${path}.then[${i}][${j}]`, THEN_ARG));
+        });
+      }
+    }
+    str(v.version, `${path}.version`, EXACT_VERSION);
   };
   const check = (c: unknown, path: string) => {
     if (!isObj(c)) return err(path, `must be "by-hand" or an object`);
@@ -127,7 +176,7 @@ function checker() {
     if (!isObj(c.version)) return err(`${path}.version`, "must be an object");
     only(c.version, `${path}.version`, ["args", "min"]);
     if (!Array.isArray(c.version.args) || !c.version.args.length) err(`${path}.version.args`, "must list the probe's arguments");
-    else c.version.args.forEach((a: unknown, i: number) => str(a, `${path}.version.args[${i}]`));
+    else c.version.args.forEach((a: unknown, i: number) => str(a, `${path}.version.args[${i}]`, ARG));
     str(c.version.min, `${path}.version.min`, VERSION);
   };
   /** One source, either kind; undefined when it isn't even an object. */

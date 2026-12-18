@@ -6,17 +6,20 @@
  * behind the default branch. The skills CLI silently skips unknown -s names,
  * so this check is the only thing standing between a rename and a quietly
  * smaller install. It also checks stack/summaries.json: every key is a
- * current pin and every name is in the listing at that pin. Fails only on
- * broken pins and stale summaries; drift is informational.
+ * current pin and every name is in the listing at that pin. And every
+ * requirement's install recipe pins a version its registry has (live only;
+ * specs/requirement-installs.md "Pins"). Fails only on broken pins, stale
+ * summaries and missing recipe versions; drift is informational.
  *
  *   node scripts/check-pins.ts                    network; run in CI (uses GITHUB_TOKEN when set)
  *   node scripts/check-pins.ts --recorded <dir>   names only, against recorded listings
  *   --summaries <file>                            check this summaries file instead of stack/summaries.json
  */
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { allSources, parseSummaries, summaryKey } from "../src/manifest.ts";
+import { allSources, isInstallable, parseSummaries, summaryKey } from "../src/manifest.ts";
 import { loadConnectors, loadManifest } from "../src/stack-files.ts";
 import { listing } from "./listing.ts";
 
@@ -101,5 +104,23 @@ if (Array.isArray(summaries)) {
   else if (missing.length) console.log(`FAIL summaries ${key}: not in the listing at the pin: ${missing.join(", ")}`);
   else continue;
   failed++;
+}
+// Each recipe's exact version, on its registry. The CLI itself never asks a registry (src/fetch.ts's allowlist is unchanged).
+const recipes = sources.flatMap(([id, s]) => (s.requires ?? []).filter(isInstallable).map((r) => ({ id, install: r.install })));
+if (recorded) console.log(`skip recipes: ${recipes.length} install recipe(s) are checked live only`);
+else for (const { id, install } of recipes) {
+  if ("npm" in install) {
+    const label = `${id}: npm ${install.npm}@${install.version}`;
+    const r = spawnSync("npm", ["view", `${install.npm}@${install.version}`, "version"], { encoding: "utf8", shell: process.platform === "win32" });
+    // npm view prints nothing (and may still exit 0) for a version that doesn't exist.
+    if (r.status === 0 && r.stdout.trim() === install.version) console.log(`ok   ${label}`);
+    else { console.log(`FAIL ${label}: not on npm (${(r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`})`); failed++; }
+  } else {
+    const name = install.uv.replace(/\[.*\]$/, "");
+    const label = `${id}: PyPI ${name}==${install.version}`;
+    const res = await fetch(`https://pypi.org/pypi/${encodeURIComponent(name)}/${encodeURIComponent(install.version)}/json`, { headers: { "User-Agent": "hashstack-check-pins" } });
+    if (res.ok) console.log(`ok   ${label}`);
+    else { console.log(`FAIL ${label}: HTTP ${res.status}`); failed++; }
+  }
 }
 process.exitCode = failed ? 1 : 0;

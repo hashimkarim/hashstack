@@ -21,7 +21,7 @@
   "warnings": [],
   "notices": [],
   "excluded": [
-    "~/.claude/settings.json is backed up but never restored: hashstack doesn't write Claude's settings"
+    "~/.claude/settings.json is backed up but never restored: restore never writes Claude's settings"
   ],
   "kept": [],
   "nothingToDo": false
