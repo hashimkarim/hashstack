@@ -141,6 +141,13 @@ pub fn need(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn health(key: &str) -> Option<&'static str> {
+    match key {
+        "pluginsUnavailable" => Some("`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH"),
+        _ => None,
+    }
+}
+
 pub fn verb(key: &str) -> Option<&'static str> {
     match key {
         "enable" => Some("Enable"),

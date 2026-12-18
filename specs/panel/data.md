@@ -302,8 +302,16 @@ export function intend(cfg: StackConfig, read: StackRead, intents: Intent[]):
 `hashstack health [--json]` (was `doctor`). Slower than status: it may run
 `claude plugin list --json` once, probe PATH and run version probes through
 the `Runner`. It never fetches. Panel and gpui call it after first paint.
-Until 07c, `plugins` reads `{ state: "unavailable" }` (health doesn't
-start `claude` yet).
+`plugins` (07c) comes from the same read every other item uses, made
+with Claude's plugin port, so `unfinishedApply` and `stack apply
+--dry-run` see the same plugins. It is `unavailable` when `claude` didn't
+answer (the records read from `installed_plugins.json` have `enabled:
+"unknown"`); with no `installed_plugins.json` Claude has no plugins, so
+`claude` isn't started and it is `ok` with empty lists (B07c-1).
+`conflicts` are the selection resolver's `plugin` warnings whose skill is
+loaded, each with the `pluginConflict` fix; `cost` has one row per
+enabled plugin, its loaded skills billed with `tokenBill`; `reenabled`
+holds the ids of plugin skill rows in state `reenabled` (B07c-2).
 
 ```ts
 type Health = {

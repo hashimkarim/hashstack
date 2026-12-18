@@ -60,7 +60,7 @@
   ],
   "plugins": {
     "state": "unavailable",
-    "reason": "Claude plugins aren't checked yet"
+    "reason": "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH"
   },
   "checks": [
     {

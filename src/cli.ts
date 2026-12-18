@@ -498,16 +498,19 @@ async function cmdInit(assumeYes: boolean) {
   console.log("`hashstack status` shows what loads into every session; keep it lean.");
 }
 
-/** `health [--json]`: what needs you, each with its fix, then needs and the checks (read-only; never fetches, and doesn't start `claude`). */
+/** `health [--json]`: what needs you, each with its fix, then needs and the checks (read-only; never fetches; asks `claude plugin list` once). */
 function cmdHealth(json: boolean) {
-  const h = health(stackRead(), { core: CORE, personalRules: OVERLAY_RULES });
+  const h = health(stackRead(loadStack(HOME), claudePlugins), { core: CORE, personalRules: OVERLAY_RULES });
   if (json) return console.log(JSON.stringify(h, null, 2));
   console.log(h.attention.length ? "needs your attention:" : "nothing needs your attention");
   for (const a of h.attention) {
     console.log(`  ${a.severity === "act" ? "!" : "-"} ${a.title}: ${a.detail}`);
     if (a.fix && "action" in a.fix) {
-      const args = ACTIONS[a.fix.action].args(a.fix.body);
-      if (Array.isArray(args)) console.log(`      ${a.fix.label}: hashstack ${args.filter((x) => x !== "--yes").join(" ")}`);
+      const spec = ACTIONS[a.fix.action];
+      const args = spec.args(a.fix.body);
+      // A batch of changes reads its intents on stdin, so the line pipes them in and keeps --yes: with stdin taken, it can't ask.
+      const stdin = spec.input ? `echo '${spec.input(a.fix.body)}' | ` : "";
+      if (Array.isArray(args)) console.log(`      ${a.fix.label}: ${stdin}hashstack ${args.filter((x) => spec.input || x !== "--yes").join(" ")}`);
     } else if (a.fix) console.log(`      ${a.fix.label}: ${a.fix.docs}`);
   }
   if (h.needs.length) console.log("\nneeds:");
@@ -1531,7 +1534,8 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   agents [--json]          coding agents: installed, signed in, rules set up
   agents install <a>       install claude, codex or agy with its official installer
   status [--json]          categories and what loads into every session (read-only)
-  health [--json]          what needs you, each with its fix, then needs and checks: agents, rules, skills lockfile (read-only)
+  health [--json]          what needs you, each with its fix, then needs and checks: agents, rules, skills lockfile,
+                           Claude plugin conflicts and costs (read-only; asks claude plugin list once)
   skills [--json] [--search text] [--sort tokens|name] [--scope global|<folder>]
          [--agent a] [--owner o] [--state s] [--duplicates] [--updates]
                            every skill any agent can see (read-only): --search matches

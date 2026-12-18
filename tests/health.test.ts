@@ -3,7 +3,7 @@
 // in rows or a manifest; the CLI tests run `health` the way the panel does.
 import { strict as assert } from "node:assert";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -178,7 +178,7 @@ test("every fix names an action in ACTIONS whose preview takes its body", () => 
   const goldens = join(FIXTURES, "panel", "scenarios");
   const golden = readdirSync(goldens).flatMap((s) => (existsSync(join(goldens, s, "health.json")) ? (JSON.parse(readFileSync(join(goldens, s, "health.json"), "utf8")) as Health).attention : []));
   const fixes = [...h.attention, ...golden].flatMap((a) => (a.fix ? [a.fix] : []));
-  assert.deepEqual([...new Set(fixes.map((f) => ("action" in f ? f.action : "docs")))].sort(), ["rules-refresh", "skill-remove", "skill-update-all", "stack-apply"]);
+  assert.deepEqual([...new Set(fixes.map((f) => ("action" in f ? f.action : "docs")))].sort(), ["changes-apply", "rules-refresh", "skill-remove", "skill-update-all", "stack-apply"]);
   for (const f of fixes) {
     assert.ok("action" in f && Object.hasOwn(ACTIONS, f.action), JSON.stringify(f));
     assert.ok(Array.isArray(ACTIONS[f.action].preview({ action: f.action, ...f.body })), JSON.stringify(f));
@@ -267,4 +267,133 @@ test("health says a need is met with a fake python3 on PATH, and lists it in the
   const met = cli(home, ["health"], env).stdout;
   assert.match(met, /ok {2}Needs Python 3 on PATH, which you have\n/);
   assert.doesNotMatch(met.split("\nneeds:")[0], /Python/, "not in the attention list");
+});
+
+// ---------------------------------------------------------------- Claude plugin facts (07c)
+
+const OFFICIAL = "frontend-design@claude-plugins-official";
+const healthOf = (b: ReturnType<typeof build>) => JSON.parse(run(b, ["health", "--json"]).stdout) as Health;
+/** Runs a fix the way the panel does: its action's args, with the batch on stdin. */
+function runFix(b: ReturnType<typeof build>, fix: Attention["fix"], dryRun = false) {
+  assert.ok(fix && "action" in fix);
+  const spec = ACTIONS[fix.action];
+  const args = dryRun ? spec.preview(fix.body) : spec.args(fix.body);
+  assert.ok(Array.isArray(args), JSON.stringify(args));
+  return run(b, args, { input: spec.input?.(fix.body) }).stdout;
+}
+const fakeList = (home: string) => join(home, ".claude", "fake-plugin-list.json");
+const claudeCalls = (log: string) => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter((l) => l && JSON.parse(l).argv[0] === "claude") : []);
+
+test("a plugin conflict appears only when Claude reports the plugin enabled", () => {
+  const b = build("conflicts");
+  const on = healthOf(b);
+  assert.equal(on.plugins.state, "ok");
+  assert.deepEqual(on.plugins.state === "ok" && on.plugins.conflicts.map((c) => [c.plugin, c.refs]), [[OFFICIAL, ["anthropic-skills:frontend-design"]]]);
+  const items = of(on, "pluginConflict");
+  assert.deepEqual(items.map((a) => [a.key, a.severity, a.title]), [[`pluginConflict:${OFFICIAL}`, "act", "frontend-design is loaded twice in Claude"]]);
+  assert.equal(items[0].detail, `The Claude plugin ${OFFICIAL} provides the same skill as your Design choice.`);
+  assert.deepEqual(of(on, "installedTwice").map((a) => a.key), ["installedTwice:release-notes"], "the conflict is one item, not also installed twice");
+
+  // Claude says the plugin is off: nothing is loaded twice.
+  const list = JSON.parse(readFileSync(fakeList(b.home), "utf8"));
+  list.find((p: { id: string }) => p.id === OFFICIAL).enabled = false;
+  writeFileSync(fakeList(b.home), JSON.stringify(list));
+  const off = healthOf(b);
+  assert.deepEqual(off.plugins.state === "ok" && off.plugins.conflicts, []);
+  assert.deepEqual(of(off, "pluginConflict"), []);
+});
+
+test("a plugin conflict's fix is one plugin intent that disables the plugin", () => {
+  const b = build("conflicts");
+  const [item] = of(healthOf(b), "pluginConflict");
+  const fix = { action: "changes-apply", body: { intents: [{ kind: "plugin", id: OFFICIAL, on: false }] }, label: "Disable the plugin" };
+  assert.deepEqual(item.fix, fix);
+  const h = healthOf(b);
+  assert.deepEqual(h.plugins.state === "ok" && h.plugins.conflicts.map((c) => c.fix), [fix], "the conflict carries the same fix");
+  // The CLI accepts it: the preview has the one plugin step, and running it switches the plugin through `claude plugin`.
+  const preview = JSON.parse(runFix(b, item.fix, true));
+  assert.deepEqual(preview.steps.filter((s: { kind: string }) => s.kind === "plugin").map((s: { text: string }) => s.text), [`Disable the Claude plugin ${OFFICIAL}`]);
+  runFix(b, item.fix);
+  assert.equal(JSON.parse(readFileSync(fakeList(b.home), "utf8")).find((p: { id: string }) => p.id === OFFICIAL).enabled, false);
+  assert.deepEqual(of(healthOf(b), "pluginConflict"), []);
+});
+
+test("text health prints a plugin conflict's fix as a line that runs", () => {
+  const b = build("conflicts");
+  const line = run(b, ["health"]).stdout.match(/! frontend-design is loaded twice in Claude: .*\n {6}Disable the plugin: (echo '.*' \| hashstack stack apply --changes - --yes)\n/)?.[1];
+  assert.ok(line);
+  const r = spawnSync("/bin/sh", ["-c", line.replace("hashstack", `"${b.node}" "${CLI}"`)], { cwd: ROOT, encoding: "utf8", env: b.env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(JSON.parse(readFileSync(fakeList(b.home), "utf8")).find((p: { id: string }) => p.id === OFFICIAL).enabled, false);
+});
+
+test("a plugin conflict needs its skill loaded: a hand-disabled pick isn't loaded twice", () => {
+  const b = build("conflicts");
+  const id = (JSON.parse(run(b, ["skills", "--json"]).stdout) as SkillRow[]).find((r) => r.name === "frontend-design" && r.owner.kind === "category")!.id;
+  run(b, ["stack", "apply", "--changes", "-", "--yes"], { input: JSON.stringify({ version: 1, intents: [{ kind: "disk", id, on: false }] }) });
+  const h = healthOf(b);
+  assert.deepEqual(h.plugins.state === "ok" && h.plugins.conflicts, []);
+  assert.deepEqual(of(h, "pluginConflict"), []);
+  assert.deepEqual(of(h, "disabledByHand").map((a) => a.key), [`disabledByHand:${id}`], "two picks for that folder are one item");
+});
+
+test("claude is asked once per health run", () => {
+  const b = build("conflicts");
+  const log = join(b.home, "claude.log");
+  for (const args of [["health", "--json"], ["health"]]) {
+    rmSync(log, { force: true });
+    run(b, args, { env: { HASHSTACK_FAKE_LOG: log } });
+    assert.deepEqual(claudeCalls(log).map((l) => JSON.parse(l).argv), [["claude", "plugin", "list", "--json"]], args.join(" "));
+  }
+});
+
+test("claude missing makes plugins unavailable and the rest still answers", () => {
+  const p = place();
+  mkdirSync(join(p.home, ".claude", "plugins"), { recursive: true });
+  writeFileSync(join(p.home, ".claude", "plugins", "installed_plugins.json"), readFileSync(join(FIXTURES, "stack", "installed_plugins.json"), "utf8").replaceAll("$HOME", p.home));
+  mkdirSync(join(p.home, ".codex")); // an agent without rules: an item the rest of health still finds
+  const empty = join(p.home, "empty-path");
+  mkdirSync(empty);
+  const h = json(cli(p.home, ["health", "--json"], isolatedEnv(p.home, { only: empty }))) as Health;
+  assert.deepEqual(h.plugins, { state: "unavailable", reason: WORDS.health.pluginsUnavailable });
+  assert.deepEqual(of(h, "rulesNotSetUp").map((a) => a.key), ["rulesNotSetUp:claude", "rulesNotSetUp:codex"]);
+  assert.ok(h.checks.length > 0);
+  assert.deepEqual(of(h, "pluginConflict"), []);
+});
+
+test("plugin cost sums each plugin's skills", () => {
+  const p = place();
+  const plugin = (name: string, skills: string[]) => {
+    const dir = join(p.home, ".claude", "plugins", "cache", "mkt", name, "1.0.0");
+    for (const s of skills) {
+      mkdirSync(join(dir, "skills", s), { recursive: true });
+      writeFileSync(join(dir, "skills", s, "SKILL.md"), `---\nname: ${s}\ndescription: ${s} from ${name}, a plugin skill.\n---\n\nBody text that isn't billed.\n`);
+    }
+    return dir;
+  };
+  // Your own skill shares a name with one of on@mkt's: Claude loads both, so the plugin is billed for its copy too.
+  mkdirSync(join(p.home, ".claude", "skills", "one"), { recursive: true });
+  writeFileSync(join(p.home, ".claude", "skills", "one", "SKILL.md"), "---\nname: one\ndescription: my own.\n---\n");
+  const records = [
+    { id: "on@mkt", version: "1.0.0", enabled: true, installPath: plugin("on", ["one", "two"]) },
+    { id: "off@mkt", version: "1.0.0", enabled: false, installPath: plugin("off", ["three"]) },
+  ];
+  const h = check(readState(p, EMPTY, { installed: () => records }));
+  const bytes = ["one", "two"].reduce((n, s) => n + Buffer.byteLength(`name: ${s}\ndescription: ${s} from on, a plugin skill.`), 0);
+  assert.deepEqual(h.plugins.state === "ok" && h.plugins.cost, [{ plugin: "on@mkt", skills: 2, bytes, tokens: Math.round(bytes / 4) }], "a disabled plugin loads nothing, so it isn't billed");
+});
+
+test("a chosen skill disabled by hand is one item whose fix is a disk intent that enables it", () => {
+  const b = build("fresh");
+  run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"]);
+  const rows = JSON.parse(run(b, ["skills", "--json"]).stdout) as SkillRow[];
+  const id = rows.find((r) => r.name === "frontend-design" && r.owner.kind === "category")!.id;
+  run(b, ["stack", "apply", "--changes", "-", "--yes"], { input: JSON.stringify({ version: 1, intents: [{ kind: "disk", id, on: false }] }) });
+  const items = of(healthOf(b), "disabledByHand");
+  assert.deepEqual(items.map((a) => [a.key, a.severity, a.title, a.detail]), [[`disabledByHand:${id}`, "info", "frontend-design is disabled by hand", "Design still includes it."]]);
+  assert.deepEqual(items[0].fix, { action: "changes-apply", body: { intents: [{ kind: "disk", id, on: true }] }, label: "Enable" });
+  runFix(b, items[0].fix);
+  const after = JSON.parse(run(b, ["skills", "--json"]).stdout) as SkillRow[];
+  assert.equal(after.find((r) => r.id === id)?.state, "enabled");
+  assert.deepEqual(of(healthOf(b), "disabledByHand"), []);
 });

@@ -222,6 +222,10 @@ label, `<n>` a count; templates live in `src/words.ts` as functions, so
 | `testedVersionMoved` | `<choice>` wasn't tested at this version | `<category>`'s `<source>` is pinned at a commit this choice wasn't checked at. | – (info) |
 | `configNotice` | Your saved choices read as empty | the notice from `stack-config.ts` | – (info) |
 | `needMissing` | Needs `<label>` | It isn't installed. / `<version>` is installed; this needs `<min>` or newer. | How to install (a docs link) |
+| `pluginConflict` | `<name>` is loaded twice in Claude | The Claude plugin `<plugin>` provides the same skill as your `<choice>` choice. | Disable the plugin |
+| `disabledByHand` | `<name>` is disabled by hand | `<choice>` still includes it. | Enable |
+
+When Claude doesn't answer, `plugins.reason` reads: `` `claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH `` (07c).
 
 ## Needs (`health --json` `needs`, slice 07b)
 

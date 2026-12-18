@@ -86,6 +86,8 @@ export const WORDS = {
       detail: (old?: { version: string; min: string }) => (old ? `${old.version} is installed; this needs ${old.min} or newer.` : "It isn't installed."),
       fix: "How to install",
     },
+    pluginConflict: { title: (name: string) => `${name} is loaded twice in Claude`, detail: (plugin: string, choice: string) => `The Claude plugin ${plugin} provides the same skill as your ${choice} choice.`, fix: "Disable the plugin" },
+    disabledByHand: { title: (name: string) => `${name} is disabled by hand`, detail: (choice: string) => `${choice} still includes it.`, fix: "Enable" },
   },
   /** A requirement's state (`NeedResult.state`): "Needs <label>, <words>"; `desktopPath` is a `cantCheck` reason (words.md "Needs"). */
   need: {
@@ -94,6 +96,8 @@ export const WORDS = {
     cantCheck: "check this yourself",
     desktopPath: "This app may not see your terminal's PATH; check this in a terminal",
   },
+  /** `health --json` text outside the attention items: why there are no Claude plugin facts (`plugins.reason`). */
+  health: { pluginsUnavailable: "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH" },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */

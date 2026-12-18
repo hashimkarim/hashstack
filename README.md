@@ -111,7 +111,7 @@ Run `hashstack` with no command for every flag.
 |---|---|
 | `init` | Detect agents, set up hashstack's rules, ask what you work on, set matching categories to their recommended presets |
 | `status` | Agents, each category's choice, what's loaded into every session (read-only) |
-| `health` | What needs you, each with the one command that fixes it, then what your choices need (programs on PATH) and the checks: agents, rules, skills lockfile (read-only) |
+| `health` | What needs you, each with the one command that fixes it, then what your choices need (programs on PATH) and the checks: agents, rules, skills lockfile, Claude plugin conflicts and costs (read-only) |
 | `skills` | Every skill any agent can see: who reads it, who owns it, what it costs, whether it's installed twice ([below](#the-skill-list)) |
 | `skill update` | Update one skill, or with `--all` every one hashstack installed ([below](#updating-skills)) |
 | `projects` | The project folders whose skills are listed too; `add` or `remove` one |

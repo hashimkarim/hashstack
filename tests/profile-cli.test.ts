@@ -110,11 +110,24 @@ test("a profile switches only the plugins it names that are still installed; one
   const shown = preview(h, "work");
   assert.deepEqual(planSteps(shown), [{ kind: "plugin", text: `Disable the Claude plugin ${FIXTURE_PLUGIN}`, destructive: false }]);
   assert.deepEqual(shown.notices, [`not in this profile, so left as they are: ${INLINE_PLUGIN}`]);
-  assert.deepEqual(shown.warnings, [], "a plugin no longer installed is skipped quietly");
+  assert.deepEqual(shown.warnings, ["gone@nowhere is saved in this profile but isn't installed in Claude, so it is skipped"], "a plugin no longer installed is named (D11)");
   ok(cli(h, ["profile", "use", "work"]));
   assert.equal(pluginOn(h, FIXTURE_PLUGIN), false);
   assert.equal(pluginOn(h, INLINE_PLUGIN), false, "left as it was");
   assert.deepEqual(load(h).plugins, { [FIXTURE_PLUGIN]: false });
+});
+
+test("switching to a profile that names an uninstalled plugin warns and skips it", () => {
+  const h = home();
+  ok(cli(h, ["profile", "new", "old", "--empty"]));
+  writeFileSync(join(PROFILES(h, "old"), "stack.json"), JSON.stringify({ version: 2, categories: {}, connected: [], disabled: [], plugins: { "gone@nowhere": false, [FIXTURE_PLUGIN]: false }, showAll: {} }));
+  const shown = preview(h, "old");
+  assert.deepEqual(shown.warnings, ["gone@nowhere is saved in this profile but isn't installed in Claude, so it is skipped"]);
+  assert.deepEqual(planSteps(shown), [{ kind: "plugin", text: `Disable the Claude plugin ${FIXTURE_PLUGIN}`, destructive: false }], "the installed one is still switched");
+  const out = ok(cli(h, ["profile", "use", "old"]));
+  assert.match(out, /warning {2}gone@nowhere is saved in this profile but isn't installed/);
+  assert.equal(pluginOn(h, FIXTURE_PLUGIN), false);
+  assert.deepEqual(load(h).plugins, { [FIXTURE_PLUGIN]: false }, "the uninstalled one isn't written to config");
 });
 
 test("a preset that no longer exists falls back to your own mix with its saved picks, and says so", () => {

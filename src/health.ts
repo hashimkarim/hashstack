@@ -2,15 +2,18 @@
  * Health: what needs you, each item with at most one fix, and the standing
  * checks (specs/panel/data.md, "Health"). Pure over one stack read plus ports,
  * so tests inject fakes. Asked after first paint, never by `status`. It never
- * fetches, and it doesn't start `claude`: Claude plugin facts are slice 07c's.
- * Needs come from src/needs.ts: PATH lookups and the manifest's version probes.
+ * fetches; Claude's plugin facts come from the read's plugin port, the one
+ * `claude plugin list --json` a health run makes. Needs come from src/needs.ts:
+ * PATH lookups and the manifest's version probes.
  */
 import { existsSync } from "node:fs";
 import { AGENTS, detectAgents, rulesState, type RulesAgent } from "./agents.ts";
-import type { ActionId, Attention, Fix, Health } from "./contract.ts";
-import { idOf, tilde } from "./inventory.ts";
-import { allSources, splitRef } from "./manifest.ts";
+import type { ActionId, Attention, ConflictView, Fix, Health, Intent } from "./contract.ts";
+import { findRef } from "./describe.ts";
+import { idOf, tilde, tokenBill, tokensOf } from "./inventory.ts";
+import { allSources, splitRef, type SkillRef } from "./manifest.ts";
 import { locate, needs, pathOf } from "./needs.ts";
+import { disabledByHand, live } from "./plan.ts";
 import { spawnRunner, type Runner } from "./run.ts";
 import { lockOf } from "./skills-cli.ts";
 import { notice } from "./stack-config.ts";
@@ -23,12 +26,52 @@ export type HealthDeps = { core: string; personalRules: string; locate?: (bin: s
 const W = WORDS.attention;
 const action = (id: ActionId, body: Record<string, unknown>, label: string): Fix => ({ action: id, body, label });
 const loaded = (state: string) => state === "enabled" || state === "reenabled";
+const changes = (intent: Intent, label: string) => action("changes-apply", { intents: [intent] }, label);
+
+/** The choice that brings a ref: its first category's title, else its connector's. */
+function choiceOf(read: StackRead, ref: SkillRef): string {
+  const [who] = read.resolved.by[ref] ?? [];
+  if (who && "category" in who) return read.manifest.categories[who.category]?.title ?? who.category;
+  if (who && "connector" in who) return read.connectors[who.connector]?.title ?? who.connector;
+  return splitRef(ref).source;
+}
+
+/**
+ * Claude's plugin facts from the read's plugin records: unavailable when
+ * `claude` didn't answer (the records came from installed_plugins.json, state
+ * unknown) or the read didn't ask. A conflict is the resolver's plugin warning
+ * narrowed to skills that are loaded; its fix disables the plugin.
+ */
+function pluginFacts(read: StackRead): Health["plugins"] {
+  const records = read.records;
+  if (!records || records.some((r) => r.enabled === "unknown")) return { state: "unavailable", reason: WORDS.health.pluginsUnavailable };
+  const rows = read.rows();
+  const conflicts: ConflictView[] = read.resolved.warnings.flatMap((w) => {
+    const refs = w.kind === "plugin" && w.plugin ? w.refs.filter((ref) => live(findRef(read, ref).row)) : [];
+    return refs.length ? [{ kind: w.kind, refs, plugin: w.plugin, why: w.why, label: w.label, fix: changes({ kind: "plugin", id: w.plugin!, on: false }, W.pluginConflict.fix) }] : [];
+  });
+  // Each enabled plugin's loaded skills, billed on their own: a skill the plugin shares a name with is loaded twice, so it costs twice.
+  const cost = records.filter((p) => p.enabled === true).map((p) => {
+    const bill = tokenBill(rows.filter((r) => r.owner.kind === "plugin" && r.owner.plugin === p.id));
+    const bytes = bill.reduce((n, b) => n + b.bytes, 0);
+    return { plugin: p.id, skills: bill.length, bytes, tokens: tokensOf(bytes) };
+  });
+  const reenabled = rows.filter((r) => r.state === "reenabled" && r.owner.kind === "plugin").map((r) => r.id);
+  return { state: "ok", conflicts, cost, reenabled };
+}
 
 export function health(read: StackRead, deps: HealthDeps): Health {
   const { home, root, env } = read.place;
   const rows = read.rows();
   const act: Attention[] = [];
   const info: Attention[] = [];
+
+  const plugins = pluginFacts(read);
+  const conflicts = plugins.state === "ok" ? plugins.conflicts : [];
+  for (const c of conflicts) {
+    const names = c.refs.map((ref) => splitRef(ref).name);
+    act.push({ kind: "pluginConflict", key: `pluginConflict:${c.plugin}`, title: W.pluginConflict.title(names.join(", ")), detail: W.pluginConflict.detail(c.plugin!, choiceOf(read, c.refs[0])), severity: "act", fix: c.fix });
+  }
 
   // An apply that stopped part way: the plan has steps. A plugin update that
   // brought back a disabled skill also gives the plan a step, but that is
@@ -77,11 +120,21 @@ export function health(read: StackRead, deps: HealthDeps): Health {
   }
 
   // Copies an agent loads: a disabled copy of the same name isn't loaded twice.
+  // A plugin conflict already says its skill is loaded twice, with the fix.
+  const conflicted = new Set(conflicts.flatMap((c) => c.refs.map((ref) => splitRef(ref).name)));
   const twice = new Map<string, string[]>();
   for (const r of rows) if (loaded(r.state) && r.installedTwice.length) twice.set(r.name, [...(twice.get(r.name) ?? []), tilde(home, r.where.path)]);
   for (const [name, paths] of twice) {
-    if (paths.length < 2) continue;
+    if (paths.length < 2 || conflicted.has(name)) continue;
     info.push({ kind: "installedTwice", key: `installedTwice:${name}`, title: W.installedTwice.title(name), detail: W.installedTwice.detail(paths), severity: "info", fix: null });
+  }
+
+  // Two picks for one folder are one hand-disabled folder: one item, named for the first.
+  const byHand = new Set<string>();
+  for (const { skill, id } of disabledByHand(read.resolved.desired, read.cfg.disabled, read.installRecord)) {
+    if (byHand.has(id)) continue;
+    byHand.add(id);
+    info.push({ kind: "disabledByHand", key: `disabledByHand:${id}`, title: W.disabledByHand.title(skill.name), detail: W.disabledByHand.detail(choiceOf(read, skill.ref)), severity: "info", fix: changes({ kind: "disk", id, on: true }, W.disabledByHand.fix) });
   }
 
   // A chosen preset whose check names a commit its source isn't pinned at now (CI's check-pins keeps the shipped manifest clear of these).
@@ -102,8 +155,7 @@ export function health(read: StackRead, deps: HealthDeps): Health {
     checkedAt: new Date().toISOString(),
     attention: [...act, ...info],
     needs: needed,
-    // Slice 07c asks Claude; until then the plugin facts are not checked.
-    plugins: { state: "unavailable", reason: "Claude plugins aren't checked yet" },
+    plugins,
     checks: [
       // Neither file is required: these two say where things are, and are never a problem.
       { label: "Skills lockfile", ok: true, detail: existsSync(lock) ? tilde(home, lock) : `none yet (${tilde(home, lock)})` },
