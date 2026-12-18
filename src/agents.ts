@@ -7,10 +7,10 @@
 // agent (a key of RULE_FILES), or null where hashstack doesn't set one up yet.
 // Labels come from src/words.ts, which has one per id here.
 
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { RulesState } from "./contract.ts";
+import { locate } from "./needs.ts";
 import { WORDS, type AgentName } from "./words.ts";
 
 /** The rule file hashstack sets up for each agent that has one, relative to HOME: the one rule-path table (profiles and backups read it too). */
@@ -58,15 +58,6 @@ export function rulesState(name: RulesAgent, p: RulePaths): RulesState {
   if (!existsSync(f)) return "missing";
   const t = readFileSync(f, "utf8");
   return t.includes(importOf(p.core)) || t.includes(MARK_BEGIN) || checkoutSetUpIn(t, p.root) ? "setUp" : "notSetUp";
-}
-
-/** The program's path on PATH, or null. */
-export function locate(bin: string): string | null {
-  const r = spawnSync(process.platform === "win32" ? "where" : "which", [bin], { encoding: "utf8" });
-  if (r.status !== 0) return null;
-  const hits = r.stdout.split(/\r?\n/).filter(Boolean);
-  // `where` also lists npm's extensionless sh script, which Windows can't run.
-  return (process.platform === "win32" ? hits.find((h) => /\.(exe|cmd|bat)$/i.test(h)) : hits[0]) ?? null;
 }
 
 /** An agent's binary: on PATH, or where its official installer puts it (a fresh install isn't on this process's PATH yet). */

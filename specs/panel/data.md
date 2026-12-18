@@ -303,7 +303,7 @@ export function intend(cfg: StackConfig, read: StackRead, intents: Intent[]):
 `claude plugin list --json` once, probe PATH and run version probes through
 the `Runner`. It never fetches. Panel and gpui call it after first paint.
 Until 07c, `plugins` reads `{ state: "unavailable" }` (health doesn't
-start `claude` yet), and until 07b `needs` is empty (B07a-1).
+start `claude` yet).
 
 ```ts
 type Health = {
@@ -330,7 +330,7 @@ type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | 
 
 | Kind | Source | Fix |
 |---|---|---|
-| `needMissing` | `needs.ts` result `notFound` | docs link (secrets and env vars are never probed) |
+| `needMissing` | `needs.ts` result `notFound` for a source in use (a pick, a preset's `manual`, or a connected app) | docs link, or none without `docs` (secrets and env vars are never probed) |
 | `testedVersionMoved` | a chosen preset's `check.commits[source]` ≠ the source's `ref` | none; info only (curator fault, enforced in CI) |
 | `pluginConflict` | manifest `conflicts[].plugin` and Claude reports it enabled | `changes-apply` with one `plugin` intent, `on: false` ("Disable the plugin", as mockup C2) |
 | `unfinishedApply` | `stack apply --dry-run` has steps, other than only re-disabling `reenabled` rows (that is `reenabledByPlugin`) | `stack-apply` |
@@ -347,24 +347,39 @@ type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | 
 `Requirement` is the manifest's (below), owned by `src/manifest.ts`.
 
 ```ts
+needs(sources: Record<string, Source>, locate: (bin: string) => string | null, run: Runner, at: { path: string; home: string }): NeedResult[]
+
 type NeedResult = {
   source: string; label: string; docs: string | null;
   state: "met" | "notFound" | "cantCheck";
-  found?: { bin: string; path: string; version?: string };
-  why?: string;                         // cantCheck: "check this yourself" (by-hand, no check, or no PATH visible)
+  found?: { bin: string; path: string; version?: string };   // the first bin, when every bin was found (with the version its probe printed)
+  why?: string;                         // cantCheck: "check this yourself", or the desktop-PATH reason; notFound: the version found and the min
 };
 ```
 
+- Health checks every requirement of every source, manifest and connected
+  apps alike, so a category page can say what an unchosen choice needs;
+  only a source in use raises `needMissing` (B07b-1).
 - Every `bin` must be on PATH for `met`; a `version.min` compares the first
-  `x.y[.z]` the probe prints.
+  `x.y[.z]` the probe prints on stdout or stderr, numerically per part
+  (`3.9` < `3.10`). A probe that fails, times out (5 s) or prints no
+  version reads `cantCheck` (B07b-3). Each distinct probe runs once.
+- A probe runs only the program `locate()` found, with the manifest's
+  `args`; nothing else is started, not even `which` (B07b-2).
 - PATH lookup has one owner: `locate()` moves out of `src/cli.ts` with
   agent detection into `src/agents.ts` (07a), then into `src/needs.ts`
-  (07b), which `src/agents.ts` imports (D25, D33).
+  (07b), which `src/agents.ts` imports (D25, D33). It walks PATH itself;
+  on Windows it tries `.exe`, `.cmd`, `.bat` and `.com`, and a `python3`
+  that isn't found is looked for as `python` (B07b-4).
 - Env vars and secrets (a `WOKWI_CLI_TOKEN`, an API key) are never read;
-  their part of a requirement stays label and docs only.
-- A desktop-launched app may not see the shell PATH; there is no
-  login-shell lookup. Slice 05a3 decides how `cantCheck` is worded when
-  PATH looks like a desktop default.
+  their part of a requirement is its own `"by-hand"` requirement, label and
+  docs only. No environment variable but PATH is read.
+- The CLI adds no login-shell lookup of its own; it checks the PATH it is
+  given (the desktop apps may hand it their login shell's PATH, B05a3-1).
+  When a `bin` isn't found and no PATH entry is inside the home folder
+  (resolved, compared by path segment), the need reads `cantCheck` with the
+  desktop-PATH reason (B05a3-2); a found `bin` reads `met` whatever the
+  PATH.
 
 ## Manifest additions (`stack/manifest.json`, `stack/connectors.json`; owner `src/manifest.ts`)
 
@@ -389,6 +404,8 @@ type Requirement = { label: string; docs?: string; check?: { bin: string[]; vers
 - `requires[].check` is optional; without it the need reads `cantCheck`.
   `bin` names programs (no path separators); every one must be on PATH.
   `version` probes the first `bin` with `args`; `min` is `x[.y[.z]]`.
+  Each arg is a plain word or flag (`--version`, `-V`), nothing a shell
+  would read (B07b-2).
 
 ## Curated summaries: `stack/summaries.json`
 

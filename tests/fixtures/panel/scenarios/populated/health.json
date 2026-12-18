@@ -1,7 +1,61 @@
 {
   "checkedAt": "2026-01-01T00:00:00.000Z",
   "attention": [],
-  "needs": [],
+  "needs": [
+    {
+      "source": "astryx",
+      "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+      "docs": "https://github.com/meta/astryx",
+      "state": "notFound"
+    },
+    {
+      "source": "ui-ux-pro-max",
+      "label": "Python 3 on PATH",
+      "docs": "https://www.python.org/downloads/",
+      "state": "met",
+      "found": {
+        "bin": "python3",
+        "path": "~/.local/bin/python3"
+      }
+    },
+    {
+      "source": "stitch",
+      "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
+      "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
+      "state": "cantCheck",
+      "why": "check this yourself"
+    },
+    {
+      "source": "wokwi",
+      "label": "wokwi-cli 0.29 or newer",
+      "docs": "https://wokwi.com/dashboard/ci",
+      "state": "notFound",
+      "found": {
+        "bin": "wokwi-cli",
+        "path": "~/.local/bin/wokwi-cli",
+        "version": "0.28.0"
+      },
+      "why": "0.28.0 is installed; this needs 0.29 or newer."
+    },
+    {
+      "source": "wokwi",
+      "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+      "docs": "https://wokwi.com/dashboard/ci",
+      "state": "cantCheck",
+      "why": "check this yourself"
+    },
+    {
+      "source": "scrapling",
+      "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
+      "docs": "https://github.com/D4Vinci/Scrapling",
+      "state": "met",
+      "found": {
+        "bin": "python3",
+        "path": "~/.local/bin/python3",
+        "version": "3.12.3"
+      }
+    }
+  ],
   "plugins": {
     "state": "unavailable",
     "reason": "Claude plugins aren't checked yet"

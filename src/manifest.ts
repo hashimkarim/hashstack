@@ -53,8 +53,10 @@ export const REPO = /^[\w.-]+\/[\w.-]+$/;
 export const PLUGIN = /^[\w.-]+@[\w.-]+$/;
 /** A repo-relative path to a SKILL.md: no leading `/`, no `.` or `..` segment. */
 export const SKILL_PATH = /^(?!.*(^|\/)\.{1,2}(\/|$))([\w.@-]+\/)*skill\.md$/i;
-/** A program name `which` looks up: no path separators. */
+/** A program name looked up on PATH: no path separators. */
 const BIN = /^[A-Za-z0-9][\w.+-]{0,63}$/;
+/** A version probe's argument: a plain word or flag, nothing a shell would read (Windows runs probes through one). */
+const ARG = /^-{0,2}[A-Za-z0-9][\w.-]*$/;
 const VERSION = /^\d+(\.\d+){0,2}$/;
 /** The longest a preset's `about` or a curated summary may be. */
 const SENTENCE_MAX = 140;
@@ -127,7 +129,7 @@ function checker() {
     if (!isObj(c.version)) return err(`${path}.version`, "must be an object");
     only(c.version, `${path}.version`, ["args", "min"]);
     if (!Array.isArray(c.version.args) || !c.version.args.length) err(`${path}.version.args`, "must list the probe's arguments");
-    else c.version.args.forEach((a: unknown, i: number) => str(a, `${path}.version.args[${i}]`));
+    else c.version.args.forEach((a: unknown, i: number) => str(a, `${path}.version.args[${i}]`, ARG));
     str(c.version.min, `${path}.version.min`, VERSION);
   };
   /** One source, either kind; undefined when it isn't even an object. */

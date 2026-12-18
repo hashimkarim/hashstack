@@ -22,7 +22,50 @@
       "fix": null
     }
   ],
-  "needs": [],
+  "needs": [
+    {
+      "source": "astryx",
+      "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+      "docs": "https://github.com/meta/astryx",
+      "state": "cantCheck",
+      "why": "This app may not see your terminal's PATH; check this in a terminal"
+    },
+    {
+      "source": "ui-ux-pro-max",
+      "label": "Python 3 on PATH",
+      "docs": "https://www.python.org/downloads/",
+      "state": "cantCheck",
+      "why": "This app may not see your terminal's PATH; check this in a terminal"
+    },
+    {
+      "source": "stitch",
+      "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
+      "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
+      "state": "cantCheck",
+      "why": "check this yourself"
+    },
+    {
+      "source": "wokwi",
+      "label": "wokwi-cli 0.29 or newer",
+      "docs": "https://wokwi.com/dashboard/ci",
+      "state": "cantCheck",
+      "why": "This app may not see your terminal's PATH; check this in a terminal"
+    },
+    {
+      "source": "wokwi",
+      "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+      "docs": "https://wokwi.com/dashboard/ci",
+      "state": "cantCheck",
+      "why": "check this yourself"
+    },
+    {
+      "source": "scrapling",
+      "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
+      "docs": "https://github.com/D4Vinci/Scrapling",
+      "state": "cantCheck",
+      "why": "This app may not see your terminal's PATH; check this in a terminal"
+    }
+  ],
   "plugins": {
     "state": "unavailable",
     "reason": "Claude plugins aren't checked yet"

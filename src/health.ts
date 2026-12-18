@@ -2,20 +2,23 @@
  * Health: what needs you, each item with at most one fix, and the standing
  * checks (specs/panel/data.md, "Health"). Pure over one stack read plus ports,
  * so tests inject fakes. Asked after first paint, never by `status`. It never
- * fetches, and it doesn't start `claude`: Claude plugin facts are slice 07c's,
- * needs met 07b's.
+ * fetches, and it doesn't start `claude`: Claude plugin facts are slice 07c's.
+ * Needs come from src/needs.ts: PATH lookups and the manifest's version probes.
  */
 import { existsSync } from "node:fs";
-import { AGENTS, detectAgents, locate, rulesState, type RulesAgent } from "./agents.ts";
+import { AGENTS, detectAgents, rulesState, type RulesAgent } from "./agents.ts";
 import type { ActionId, Attention, Fix, Health } from "./contract.ts";
 import { idOf, tilde } from "./inventory.ts";
+import { allSources, splitRef } from "./manifest.ts";
+import { locate, needs, pathOf } from "./needs.ts";
+import { spawnRunner, type Runner } from "./run.ts";
 import { lockOf } from "./skills-cli.ts";
 import { notice } from "./stack-config.ts";
 import { planOf, type StackRead } from "./stack-state.ts";
 import { WORDS } from "./words.ts";
 
-/** The core file agents import, the personal rules file, and the PATH lookup agent detection uses. */
-export type HealthDeps = { core: string; personalRules: string; locate?: (bin: string) => string | null };
+/** The core file agents import, the personal rules file, the PATH lookup agent detection and needs use, and the Runner version probes go through. */
+export type HealthDeps = { core: string; personalRules: string; locate?: (bin: string) => string | null; run?: Runner };
 
 const W = WORDS.attention;
 const action = (id: ActionId, body: Record<string, unknown>, label: string): Fix => ({ action: id, body, label });
@@ -38,12 +41,23 @@ export function health(read: StackRead, deps: HealthDeps): Health {
   }
 
   // Each agent's rules, or null when it isn't on this computer.
-  const found = detectAgents(home, env, deps.locate ?? locate);
+  const path = pathOf(env);
+  const find = deps.locate ?? ((bin: string) => locate(bin, path));
+  const found = detectAgents(home, env, find);
   const agents = (Object.keys(AGENTS) as RulesAgent[]).map((name) => ({ name, rules: found[name] ? rulesState(name, { home, root, core: deps.core }) : null }));
   for (const { name, rules } of agents) {
     if (rules !== "notSetUp" && rules !== "missing") continue;
     const agent = WORDS.agent[name];
     act.push({ kind: "rulesNotSetUp", key: `rulesNotSetUp:${name}`, title: W.rulesNotSetUp.title(agent), detail: W.rulesNotSetUp.detail(agent), severity: "act", fix: action("rules-refresh", {}, W.rulesNotSetUp.fix) });
+  }
+
+  // Every source's needs; only a source in use (a pick, a preset's manual source, a connected app) raises an item.
+  const needed = needs(allSources(read.manifest, read.connectors), find, deps.run ?? spawnRunner, { path, home });
+  const inUse = new Set([...read.resolved.desired.map((d) => splitRef(d.ref).source), ...read.resolved.manual.map((m) => m.source)]);
+  for (const n of needed) {
+    if (n.state !== "notFound" || !inUse.has(n.source)) continue;
+    // A program too old already says so in `why` (the same words as the detail).
+    act.push({ kind: "needMissing", key: `needMissing:${n.source}:${n.label}`, title: W.needMissing.title(n.label), detail: n.why ?? W.needMissing.detail(), severity: "act", fix: n.docs ? { docs: n.docs, label: W.needMissing.fix } : null });
   }
 
   const old = notice(home);
@@ -86,7 +100,7 @@ export function health(read: StackRead, deps: HealthDeps): Health {
   return {
     checkedAt: new Date().toISOString(),
     attention: [...act, ...info],
-    needs: [],
+    needs: needed,
     // Slice 07c asks Claude; until then the plugin facts are not checked.
     plugins: { state: "unavailable", reason: "Claude plugins aren't checked yet" },
     checks: [

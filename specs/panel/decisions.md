@@ -1627,3 +1627,92 @@ generated fixtures.
   machine's PATH. `withoutOurs`/`hasOwnRules` (status's `rules.files`)
   stay in `cli.ts`: D33 didn't list them and only `state()` reads them.
 - **Slice:** 07a. **Verdict:** taken.
+
+### B07b-1. Health checks every source's needs; only a source in use raises `needMissing`
+- **Decision:** `Health.needs` holds every requirement of every source,
+  manifest and connected apps alike. A `notFound` raises a `needMissing`
+  item only when the source is in use: a pick (preset or own mix), a
+  preset's `manual` source, or a connected app. The item's fix is the
+  requirement's `docs` link, or none without one.
+- **Why:** the category page's needs line (W2, G2a) reads `Health.needs`
+  for choices not made yet; Home should not nag about tools for things
+  never chosen.
+- **Alternative:** check only sources in use (the category page would have
+  nothing to say before a choice), or raise every miss.
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07b-2. `locate()` walks PATH itself; a probe runs only the found program, with checked args
+- **Decision:** `locate(bin, path)` in `src/needs.ts` reads the PATH it is
+  given and checks each folder for an executable file (on Windows `.exe`,
+  `.cmd`, `.bat`, `.com`), instead of spawning `which` / `where`. A version
+  probe runs the path `locate()` found, with the manifest's `args`, through
+  the `Runner`. `requires[].check.version.args` must now match
+  `^-{0,2}[A-Za-z0-9][\w.-]*$` (`src/manifest.ts` `ARG`), since Windows runs
+  the Runner through a shell.
+- **Why:** the brief's rule that nothing but the named program runs; the
+  panel fixtures' PATH has no `which` on it, so the old lookup never found
+  anything there; and health checks PATH from its `Place`, not from this
+  process.
+- **Alternative:** keep `which` and add it to the fixtures' PATH (still
+  starts a second program per lookup, and reads only this process's PATH).
+- **Slice:** 07b. **Verdict:** taken. Agent detection now also finds the
+  fake `claude` on the fixtures' PATH; no golden changed because of it.
+
+### B07b-3. Probe timeout 5 s; a failed or unreadable probe is `cantCheck`
+- **Decision:** a probe gets 5 s. The version is the first `x.y[.z]` on
+  stdout, then stderr (Python 2 prints there), compared per part as
+  numbers. A probe that exits non-zero, times out or prints no version
+  reads `cantCheck` with "check this yourself", keeping `found`. `found`
+  is present whenever every `bin` was found; a version below `min` reads
+  `notFound` with `found.version` and a `why` naming the version and the
+  min (the `needMissing` detail). Each distinct probe runs once per
+  health.
+- **Why:** a program that is there but won't say its version isn't
+  "not installed"; saying so would be a guess.
+- **Alternative:** treat an unreadable probe as `notFound`, or as `met`.
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07b-4. On Windows, a `python3` that isn't found is looked for as `python`
+- **Decision:** `namesOf()` in `src/needs.ts` tries `python3`, then
+  `python`, on Windows only; `found.bin` names the one found. The
+  `Requirement` shape is unchanged.
+- **Why:** B05b1-4's caveat: python.org's Windows installer puts `python`
+  and `py` on PATH, not `python3`. The Microsoft Store's `python3` stub is
+  still found as `python3`; with a version probe it prints no version and
+  reads `cantCheck`, without one it reads `met` (unmeasured; Windows isn't
+  in the measured set).
+- **Alternative:** a list of names per bin in the manifest (more shape
+  for one case), or no widening.
+- **Slice:** 07b. **Verdict:** taken; revisit when Windows is measured.
+
+### B07b-5. Wokwi's token is its own `by-hand` requirement
+- **Decision:** the Wokwi source's one requirement ("wokwi-cli 0.29 or
+  newer, and a WOKWI_CLI_TOKEN set in your shell for build checks") is
+  split into "wokwi-cli 0.29 or newer" (the program check) and "A
+  WOKWI_CLI_TOKEN set in your shell, for build checks" (`"by-hand"`).
+- **Why:** "Needs <label>, which you have" from a real check would
+  otherwise claim the token was checked. Env vars are never read.
+- **Alternative:** keep one label and word `met` as "the program is
+  there" (the line would still read as covering the token).
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07b-6. Need words and the `needMissing` item
+- **Decision:** `WORDS.need` holds `met`, `notFound`, `cantCheck` and
+  `desktopPath` (static, so `words.rs` gets `need()`).
+  `WORDS.attention.needMissing` is "Needs <label>" / "It isn't
+  installed." or "<version> is installed; this needs <min> or newer." /
+  "How to install". `health` (text) prints a "needs:" section, one
+  "Needs <label>, <words>" line each, with a differing `why` in brackets.
+- **Slice:** 07b. **Verdict:** taken.
+
+### B07b-7. `populated` has fake need programs under `~/.local/bin`
+- **Decision:** the `populated` scenario puts fake `python3` (3.12.3),
+  `scrapling` and `wokwi-cli` (0.28.0) in `~/.local/bin` and adds it to
+  PATH, so its `health.json` shows met with and without a version,
+  notFound by absence and by version, and by-hand. The other scenarios'
+  PATH has nothing under home, so their misses read `cantCheck` with the
+  desktop-PATH reason.
+- **Why:** the paths sit under the scenario HOME, which the goldens write
+  as `~`; and a PATH entry under home is what makes a miss `notFound`
+  (B05a3-2).
+- **Slice:** 07b. **Verdict:** taken.

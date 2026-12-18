@@ -81,6 +81,18 @@ export const WORDS = {
     installedTwice: { title: (name: string) => `${name} is installed twice`, detail: (paths: string[]) => `Copies in ${paths.join(", ")}.` },
     testedVersionMoved: { title: (choice: string) => `${choice} wasn't tested at this version`, detail: (category: string, source: string) => `${category}'s ${source} is pinned at a commit this choice wasn't checked at.` },
     configNotice: { title: "Your saved choices read as empty", detail: (notice: string) => notice },
+    needMissing: {
+      title: (label: string) => `Needs ${label}`,
+      detail: (old?: { version: string; min: string }) => (old ? `${old.version} is installed; this needs ${old.min} or newer.` : "It isn't installed."),
+      fix: "How to install",
+    },
+  },
+  /** A requirement's state (`NeedResult.state`): "Needs <label>, <words>"; `desktopPath` is a `cantCheck` reason (words.md "Needs"). */
+  need: {
+    met: "which you have",
+    notFound: "which isn't installed",
+    cantCheck: "check this yourself",
+    desktopPath: "This app may not see your terminal's PATH; check this in a terminal",
   },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },

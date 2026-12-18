@@ -117,6 +117,7 @@ test("a check names at least one program or is by-hand", () => {
   rejects((m) => (req(m).check = { bin: ["/usr/bin/tool"] }), /requires\[0\]\.check\.bin\[0\]: doesn't match/);
   rejects((m) => (req(m).check.version.min = "newest"), /requires\[0\]\.check\.version\.min: doesn't match/);
   rejects((m) => (req(m).check.version.args = []), /requires\[0\]\.check\.version\.args: must list/);
+  rejects((m) => (req(m).check.version.args = ["--version", "&", "calc"]), /requires\[0\]\.check\.version\.args\[1\]: doesn't match/);
   rejects((m) => (req(m).check.env = "TOKEN"), /requires\[0\]\.check\.env: unknown key/);
 });
 

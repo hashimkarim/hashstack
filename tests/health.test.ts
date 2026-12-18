@@ -226,3 +226,41 @@ test("status stays Claude-free", () => {
   assert.equal(cli(p.home, ["plugin", "list", "--json"], env).status, 0);
   assert.ok(claudeCalls().length > 0);
 });
+
+test("a missing need of a choice in use is one item whose fix is its docs; an unchosen source raises none", () => {
+  const p = place();
+  // An entry under home on PATH: a miss is a real miss, not a desktop PATH.
+  const env = { ...p.env, PATH: join(p.home, ".local", "bin") };
+  delete env.Path;
+  const read = readState({ ...p, env }, choose({ design: { preset: "ui-ux-pro-max" } }));
+  const run = () => assert.fail("no version is probed");
+  const without = health(read, { core: CORE, personalRules: join(p.home, "none.md"), locate: () => null, run });
+  assert.deepEqual(of(without, "needMissing"), [{
+    kind: "needMissing", key: "needMissing:ui-ux-pro-max:Python 3 on PATH", title: "Needs Python 3 on PATH", detail: "It isn't installed.",
+    severity: "act", fix: { docs: "https://www.python.org/downloads/", label: "How to install" },
+  }]);
+  assert.equal(without.needs.find((n) => n.source === "astryx")?.state, "notFound", "every source is checked");
+
+  const withPython = health(read, { core: CORE, personalRules: join(p.home, "none.md"), locate: (bin) => (bin === "python3" ? "/opt/bin/python3" : null), run });
+  assert.deepEqual(of(withPython, "needMissing"), []);
+  assert.equal(withPython.needs.find((n) => n.source === "ui-ux-pro-max")?.state, "met");
+});
+
+test("health says a need is met with a fake python3 on PATH, and lists it in the attention list without one", () => {
+  const home = realpathSync(tempHome());
+  const bin = join(home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(home, ".config", "hashstack"), { recursive: true });
+  writeFileSync(join(home, ".config", "hashstack", "config.json"), JSON.stringify({ ...choose({ design: { preset: "ui-ux-pro-max" } }), version: 3 }));
+  const env = isolatedEnv(home, { only: bin });
+  const missing = cli(home, ["health"], env);
+  assert.equal(missing.status, 0, missing.stderr);
+  assert.match(missing.stdout, /! Needs Python 3 on PATH: It isn't installed\.\n\s+How to install: https:\/\/www\.python\.org\/downloads\/\n/);
+  assert.match(missing.stdout, /Needs Python 3 on PATH, which isn't installed\n/);
+
+  if (process.platform === "win32") writeFileSync(join(bin, "python3.cmd"), "@echo Python 3.12.3\r\n");
+  else writeFileSync(join(bin, "python3"), "#!/bin/sh\necho 'Python 3.12.3'\n", { mode: 0o755 });
+  const met = cli(home, ["health"], env).stdout;
+  assert.match(met, /ok {2}Needs Python 3 on PATH, which you have\n/);
+  assert.doesNotMatch(met.split("\nneeds:")[0], /Python/, "not in the attention list");
+});
