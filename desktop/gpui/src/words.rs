@@ -131,6 +131,16 @@ pub fn action(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn need(key: &str) -> Option<&'static str> {
+    match key {
+        "met" => Some("which you have"),
+        "notFound" => Some("which isn't installed"),
+        "cantCheck" => Some("check this yourself"),
+        "desktopPath" => Some("This app may not see your terminal's PATH; check this in a terminal"),
+        _ => None,
+    }
+}
+
 pub fn verb(key: &str) -> Option<&'static str> {
     match key {
         "enable" => Some("Enable"),

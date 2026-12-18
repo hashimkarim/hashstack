@@ -221,6 +221,22 @@ label, `<n>` a count; templates live in `src/words.ts` as functions, so
 | `installedTwice` | `<name>` is installed twice | Copies in `<paths>`. | – (info) |
 | `testedVersionMoved` | `<choice>` wasn't tested at this version | `<category>`'s `<source>` is pinned at a commit this choice wasn't checked at. | – (info) |
 | `configNotice` | Your saved choices read as empty | the notice from `stack-config.ts` | – (info) |
+| `needMissing` | Needs `<label>` | It isn't installed. / `<version>` is installed; this needs `<min>` or newer. | How to install (a docs link) |
+
+## Needs (`health --json` `needs`, slice 07b)
+
+A need reads "Needs `<label>`, `<state words>`", the state words from
+`WORDS.need` (B07b-6):
+
+| State | Words |
+|---|---|
+| `met` | which you have |
+| `notFound` | which isn't installed |
+| `cantCheck` | check this yourself |
+
+A `cantCheck` need's `why` is "check this yourself", or the desktop-PATH
+reason above. A `notFound` need whose program is too old has the
+`needMissing` detail as its `why`.
 
 ## Kept on purpose
 

@@ -833,7 +833,7 @@
             },
             "requires": [
               {
-                "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+                "label": "wokwi-cli 0.29 or newer",
                 "docs": "https://wokwi.com/dashboard/ci",
                 "check": {
                   "bin": [
@@ -846,6 +846,11 @@
                     "min": "0.29"
                   }
                 }
+              },
+              {
+                "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": "by-hand"
               }
             ],
             "tokens": null
@@ -880,7 +885,7 @@
             },
             "requires": [
               {
-                "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+                "label": "wokwi-cli 0.29 or newer",
                 "docs": "https://wokwi.com/dashboard/ci",
                 "check": {
                   "bin": [
@@ -893,6 +898,11 @@
                     "min": "0.29"
                   }
                 }
+              },
+              {
+                "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": "by-hand"
               }
             ],
             "tokens": null
@@ -1074,7 +1084,7 @@
             "credit": "wokwi/skills (MIT) — https://github.com/wokwi/skills",
             "requires": [
               {
-                "label": "wokwi-cli 0.29 or newer, and a WOKWI_CLI_TOKEN set in your shell for build checks",
+                "label": "wokwi-cli 0.29 or newer",
                 "docs": "https://wokwi.com/dashboard/ci",
                 "check": {
                   "bin": [
@@ -1087,6 +1097,11 @@
                     "min": "0.29"
                   }
                 }
+              },
+              {
+                "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
+                "docs": "https://wokwi.com/dashboard/ci",
+                "check": "by-hand"
               }
             ],
             "skills": [
