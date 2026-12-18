@@ -436,6 +436,7 @@ type SkillDescription = {
   readers: { agent: AgentName; label: string; confidence: "documented" | "probed" | "unconfirmed" }[];
   similar: Similar[];
   actions: ActionId[];                  // what the details view may offer
+  toggle: Intent[];                     // what its Enable or Disable adds to Unsaved changes (W4a)
 };
 type SkillText = {
   name: string; text: string;           // plain text; never rendered as HTML anywhere
@@ -444,6 +445,16 @@ type SkillText = {
 };
 // --json prints { description: SkillDescription, text: SkillText | { unavailable: string } }
 ```
+
+`toggle` is the CLI's answer to "what does Enable or Disable mean for this
+skill", so no client picks an intent kind or a category: for a skill on
+disk or disabled, the intents `enable|disable <id>` sends (`intentsFor` in
+`src/changes.ts`, its `on` the opposite of the current state); for a skill
+not installed, Enable (or Disable, when a category already chooses it) in
+the one released category whose sources hold it. Empty when there is no
+switch (a broken link, or no single category), and then `actions` leaves
+out `changes-apply`. Every intent in it has the same `on`, so the button
+says Enable or Disable from that.
 
 `src/describe.ts` also exports two sync functions, `own(…)` (a skill's own
 description: the frontmatter on disk, of the disabled copy or of the

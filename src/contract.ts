@@ -123,8 +123,10 @@ export type SkillDescription = {
   testedVersion: { repo: string; commit: string; checked: string | null } | null;
   readers: { agent: AgentName; label: string; confidence: Confidence }[];
   similar: Similar[];
-  /** What the details view may offer. */
+  /** What the details view may offer; `changes-apply` only when `toggle` holds a switch. */
   actions: ActionId[];
+  /** What its Enable or Disable adds to Unsaved changes, all with the same `on`; empty when it has no switch (src/changes.ts `toggleOf`). */
+  toggle: Intent[];
 };
 /** A SKILL.md as plain text, never rendered as HTML anywhere. `bytes` is the whole file's size; past 256 KB the text is cut and `truncated` set. */
 export type SkillText = { name: string; text: string; from: "disk" | "disabled" | "cache" | "fetched"; bytes: number; truncated: boolean };

@@ -11,6 +11,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { allSources, COMMIT, folderOf, offerOf, REPO, SKILL_NAME, SKILL_PATH, splitRef, summaryKey, type Manifest, type Offer, type SkillRef, type SkillsCliSource } from "./manifest.ts";
+import { toggleOf } from "./changes.ts";
 import type { ActionId, SkillDescription, SkillRow, SkillState, SkillText, Tokens } from "./contract.ts";
 import type { DisabledMeta } from "./disable.ts";
 import { DISABLED_ID, storedSkillMd } from "./disable.ts";
@@ -160,11 +161,14 @@ function actionsOf(f: Found): ActionId[] {
 export function describe(read: StackRead, idOrRef: string): SkillDescription {
   const f = find(read, idOrRef);
   const s = f.source;
+  const id = f.row?.id ?? f.stored?.disabledId ?? null;
+  const state = f.row?.state ?? (f.stored ? "disabled" : "notInstalled");
+  const toggle = toggleOf(read, { id, ref: f.ref, state });
   return {
     name: f.name,
     ref: f.ref,
-    id: f.row?.id ?? f.stored?.disabledId ?? null,
-    state: f.row?.state ?? (f.stored ? "disabled" : "notInstalled"),
+    id,
+    state,
     ...own(read, f),
     summary: summaryOf(read, f),
     tokens: tokensFor(read, f),
@@ -173,7 +177,8 @@ export function describe(read: StackRead, idOrRef: string): SkillDescription {
     testedVersion: s ? { repo: s.source.repo, commit: s.source.ref, checked: checkedAt(read.manifest, s.id, s.source.ref) } : null,
     readers: (f.row?.readers ?? []).map((r) => ({ ...r, label: WORDS.agent[r.agent] })),
     similar: [],
-    actions: actionsOf(f),
+    actions: actionsOf(f).filter((a) => a !== "changes-apply" || toggle.length > 0),
+    toggle,
   };
 }
 

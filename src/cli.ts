@@ -429,7 +429,7 @@ async function cmdSkillShow(idOrRef: string | undefined, json: boolean) {
     console.log(`${d.name}${d.ref ? `  (${d.ref})` : ""}  ${d.state === "notInstalled" ? WORDS.card.notInstalled : WORDS.state[d.state]}`);
     if (d.own) console.log(d.own);
     if (d.summary) console.log(`summary: ${d.summary}`);
-    if (d.tokens) console.log(`${d.tokens.exact ? "" : "about "}${d.tokens.value} tokens loaded into every session`);
+    if (d.tokens) console.log(`${WORDS.figure.tokens(d.tokens.value, d.tokens.exact)} loaded into every session`);
     if (d.testedVersion) console.log(`tested version: ${d.testedVersion.repo} at ${d.testedVersion.commit.slice(0, 12)}${d.testedVersion.checked ? `, checked ${d.testedVersion.checked}` : ""}`);
     if (d.licence) console.log(`licence: ${d.licence}`);
     console.log("");
@@ -1170,7 +1170,7 @@ function cmdCompare(rest: string[]) {
       const current = typeof cmp.current === "object" && cmp.current.preset === p.id;
       console.log(`${p.title}${p.recommended ? " (recommended)" : ""}${current ? "  [your choice]" : ""}`);
       console.log(`  skills    ${p.skills.map((x) => x.ref).join(", ") || "none"}${p.manual.length ? `  (+ by hand: ${p.manual.join(", ")})` : ""}`);
-      console.log(`  tokens    ${p.tokens ? `${p.tokens.exact ? "" : "about "}${p.tokens.value}` : "unknown until installed or listed"}`);
+      console.log(`  tokens    ${p.tokens ? WORDS.figure.tokens(p.tokens.value, p.tokens.exact) : "unknown until installed or listed"}`);
       if (p.requires.length) console.log(`  needs     ${p.requires.map((r) => r.label).join("; ")}`);
       if (p.skills.length) console.log(`  licence   ${[...new Set(p.skills.map((x) => x.licence))].join(", ")}`);
       if (p.check) console.log(`  checked   ${p.check.date} at ${Object.entries(p.check.commits).map(([sid, sha]) => `${sid}@${sha.slice(0, 7)}`).join(", ")}: ${p.check.note}`);

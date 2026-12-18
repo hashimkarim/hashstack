@@ -9,7 +9,7 @@
  * writes nothing.
  */
 import { folderOf, offerOf, PLUGIN, refOf, SKILL_NAME, splitRef, type SkillRef } from "./manifest.ts";
-import type { Changes, Choice, Intent, Kept } from "./contract.ts";
+import type { Changes, Choice, Intent, Kept, SkillRow } from "./contract.ts";
 import { picksOf, toggle } from "./selection.ts";
 import type { StackConfig } from "./stack-config.ts";
 import { checkPick, sourcesOf, type StackRead } from "./stack-state.ts";
@@ -193,11 +193,32 @@ export function intentsFor(read: StackRead, id: string, on: boolean): Intent[] {
   const entry = read.store.disabled.find((m) => m.disabledId === id);
   const ref = entry && !("plugin" in entry.key) && !("project" in entry.key) ? entry.managed : undefined;
   if (!ref || read.resolved.by[ref]) return [diskIntent];
-  const offering = Object.entries(manifest.categories).filter(([, c]) => !c.comingSoon && sourcesOf(c).has(splitRef(ref).source));
-  if (offering.length !== 1) return [diskIntent];
+  const category = offeredIn(read, ref);
+  if (!category) return [diskIntent];
   // Enabling it in its category also forgets a hand disable, which would otherwise win over the choice.
-  const skill: Intent = { kind: "skill", category: offering[0][0], ref, on };
+  const skill: Intent = { kind: "skill", category, ref, on };
   return cfg.disabled.some((k) => idOf(k) === id) ? [skill, diskIntent] : [skill];
+}
+
+/** The one released category whose sources hold `ref`, if exactly one does. */
+function offeredIn(read: StackRead, ref: SkillRef): string | undefined {
+  const offering = Object.entries(read.manifest.categories).filter(([, c]) => !c.comingSoon && sourcesOf(c).has(splitRef(ref).source));
+  return offering.length === 1 ? offering[0][0] : undefined;
+}
+
+/**
+ * What the details view's Enable or Disable adds (`SkillDescription.toggle`):
+ * for a skill on disk or disabled, what `enable|disable <id>` sends; for one
+ * not installed, a switch in the one category that offers it. Empty when
+ * there is no switch.
+ */
+export function toggleOf(read: StackRead, s: { id: string | null; ref: SkillRef | null; state: SkillRow["state"] | "notInstalled" }): Intent[] {
+  if (s.state === "missing") return [];
+  if (s.id) return intentsFor(read, s.id, s.state === "disabled");
+  const category = s.ref && offeredIn(read, s.ref);
+  if (!s.ref || !category) return [];
+  const chosen = picksOf(read.cfg.categories[category], read.manifest.categories[category]).includes(s.ref);
+  return [{ kind: "skill", category, ref: s.ref, on: !chosen }];
 }
 
 /** One plain label per intent, in order: the drawer and the CLI show these, so no client composes prose. */
