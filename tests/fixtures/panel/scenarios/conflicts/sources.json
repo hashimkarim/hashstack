@@ -1388,5 +1388,19 @@
         "curated": true
       }
     ]
+  },
+  {
+    "id": "ci-optimization",
+    "repo": "hashimkarim/ci-optimization",
+    "ref": "edfeda6c36515269fd81d3a815b84436b6b693d7",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "ci-optimization",
+        "dir": "ci-optimization",
+        "description": "",
+        "curated": true
+      }
+    ]
   }
 ]

@@ -1855,3 +1855,24 @@ generated fixtures.
   (doesn't reach every session).
 - **Slice:** live sync ([../live-sync.md](../live-sync.md)), outside the
   panel slices. **Verdict:** taken.
+
+### ST-1. Release & deploy ships with ci-optimization from its own public repo
+- **Decision:** the user's GitHub Actions audit skill is published as a
+  standalone public repo (`hashimkarim/ci-optimization`, MIT) and bundled
+  as an ordinary pinned `skills-cli` source. It is the recommended (and
+  only) preset of Release & deploy, which is no longer coming soon; the
+  category now covers CI and release work. No shipped category is coming
+  soon after this, so the tests that used `release` as the coming-soon
+  example now assert its live behaviour; the gpui model test keeps the
+  coming-soon label by flipping the flag on a copy.
+- **Why:** the user: "i want it to be a public skill and to be bundled with
+  hashstack"; "why not make it a standalone repo? then people who dont
+  want hashstack can find it easily".
+- **Alternative:** vendor the skill into hashstack (breaks install-never-fork
+  and hides it from people who don't use hashstack), or keep Release &
+  deploy coming soon and file the skill under Coding workflow.
+- **Lost coverage:** the CLI and server refusals for a coming-soon category
+  (`changes.ts`, `stack-state.ts`, `cli.ts` try, `ui.ts` compare) no longer
+  run end to end, since the CLI only reads the shipped manifest. The
+  manifest parser test still covers the `comingSoon` shape.
+- **Slice:** outside the panel slices. **Verdict:** taken.

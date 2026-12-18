@@ -417,7 +417,7 @@ test("unknown categories, presets and refs are refused before anything is saved"
   for (const [args, msg] of [
     [["stack", "set", "nope", "x"], /unknown category: nope/],
     [["stack", "set", "design", "nope"], /design has no preset nope\. Presets: frontend-design-unslop, /],
-    [["stack", "set", "release", "off"], /not released yet/],
+    [["stack", "set", "release", "nope"], /release has no preset nope\. Presets: ci-optimization, off$/m],
     [["stack", "enable", "design", "nope:x"], /nope:x isn't offered/],
     [["stack", "enable", "design"], /usage: hashstack stack enable design <source:skill>…$/m],
     [["stack", "frobnicate"], /usage: hashstack stack/],

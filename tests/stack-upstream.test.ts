@@ -174,7 +174,7 @@ test("compare gives each preset's skills, count, cost, needs, licence, check and
   assert.deepEqual(stitch.conflicts, []);
   assert.equal(cmp.listed[0].title, "Open Design app");
   assert.equal(cli(h, ["compare", "design", "nope"]).status, 1);
-  assert.equal(cli(h, ["compare", "release"]).status, 1, "coming soon has nothing to compare");
+  assert.equal(cli(h, ["compare", "release"]).status, 0, "release offers ci-optimization");
 });
 
 test("checkProjectDir refuses agents' and hashstack's folders, over-long paths and NUL, on the real path", () => {
@@ -247,7 +247,7 @@ test("try refuses bad folders, unknown picks and installing over a project's own
     [["try", "design", "stitch", "--project", "relative"], /absolute path/],
     [["try", "design", "stitch", "--project", join(h, ".claude")], /keep for themselves/],
     [["try", "design", "open-design:not-listed", "--project", project], /isn't in open-design's listing/],
-    [["try", "release", "x", "--project", project], /unknown category/],
+    [["try", "nope", "x", "--project", project], /unknown category/],
     [["try", "design", "stitch"], /usage/],
   ] as const) {
     const r = cli(h, [...args, "--yes"]);

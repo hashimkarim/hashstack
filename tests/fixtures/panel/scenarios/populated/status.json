@@ -1662,16 +1662,65 @@
       {
         "id": "release",
         "title": "Release & deploy",
-        "description": "Per-platform release toolkits (Linux channels, macOS notarization, Windows package managers, Android, web). Tracked for a future release.",
-        "question": "Do you publish apps or packages to app stores and package managers?",
-        "comingSoon": true,
+        "description": "CI and release work. Today it offers GitHub Actions optimization: faster, cheaper and safer workflows and runners.",
+        "question": "Do you run CI or ship releases with GitHub Actions?",
+        "comingSoon": false,
         "choice": "off",
         "mode": "off",
         "modeTitle": "Off",
         "picks": [],
         "manual": [],
-        "presets": [],
-        "sources": [],
+        "presets": [
+          {
+            "id": "ci-optimization",
+            "title": "ci-optimization",
+            "about": "Audits GitHub Actions workflows and runners for speed, cost and security, and changes nothing unless you ask.",
+            "recommended": true,
+            "picks": [
+              "ci-optimization:ci-optimization"
+            ],
+            "manual": [],
+            "check": {
+              "date": "2026-12-18",
+              "commits": {
+                "ci-optimization": "edfeda6c36515269fd81d3a815b84436b6b693d7"
+              },
+              "note": "Read-only audit of GitHub Actions workflows and runners for speed, cost and security; it edits workflows only when asked. Its measurements use the GitHub CLI (gh)."
+            },
+            "requires": [],
+            "tokens": null
+          }
+        ],
+        "sources": [
+          {
+            "id": "ci-optimization",
+            "kind": "skills-cli",
+            "repo": "hashimkarim/ci-optimization",
+            "ref": "edfeda6c36515269fd81d3a815b84436b6b693d7",
+            "licence": "MIT",
+            "credit": "ci-optimization (MIT) — https://github.com/hashimkarim/ci-optimization",
+            "requires": [],
+            "skills": [
+              {
+                "ref": "ci-optimization:ci-optimization",
+                "name": "ci-optimization",
+                "dir": "ci-optimization",
+                "licence": "MIT",
+                "credit": "ci-optimization (MIT) — https://github.com/hashimkarim/ci-optimization",
+                "state": "notInstalled",
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": []
+              }
+            ],
+            "listing": "notCached"
+          }
+        ],
         "listed": [],
         "pairs": []
       }

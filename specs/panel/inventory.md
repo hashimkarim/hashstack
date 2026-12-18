@@ -36,7 +36,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | List categories with their current mode (preset title, Custom or Off) | `stack [--json]`, `status` | Stack tab: one CategoryCard each; the tab count shows on/total | Stack section: one row each, with a mode label | `stack.categories[]`: mode, modeTitle |
 | Category title and description | `stack --json` | Card header | Row title and description | Manifest `categories.*.title/description` |
 | Category question ("Do you…?") | `init` prompt | Setup, Categories step only | – | `categories[].question`. **data exists but not shown** on Stack cards |
-| Coming-soon category (Release & deploy) | `stack` prints "coming soon"; `set` refuses | Card with a "Coming soon" badge and its description, no controls | Label "Coming soon", no button | `comingSoon` |
+| Coming-soon category (none ships today) | `stack` prints "coming soon"; `set` refuses | Card with a "Coming soon" badge and its description, no controls | Label "Coming soon", no button | `comingSoon` |
 | Choose a preset, or Off | `stack set <c> <preset\|off>` | Card: preset select, then Apply (CLI dry-run preview in a confirm), with Reset | Only the recommended preset on, or Off ("Turn on" / "Turn off") | `presets[]`: id, title, recommended |
 | Recommended preset marker | `init` uses it; `compare` prints "(recommended)" | Select option suffix and a "Recommended" badge | It decides what the switch turns on | `presets[].recommended` |
 | Tick or untick single skills (Custom) | `stack pick <c> <ref>… --add [<ref>… --drop]` | Card: a checkbox per skill, grouped by source. Ticking drafts Custom, then Apply | – (decision: gpui has no checklist) | `sources[].skills[]`: ref, name, dir, state. The server takes up to 64 refs per call |
@@ -224,7 +224,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 
 ## Shipped data, for reference
 
-**Categories** (`stack/manifest.json`). Every preset has a `check` dated 2026-12-15, with commits and a note.
+**Categories** (`stack/manifest.json`). Every preset has a `check` dated 2026-12-15 (ci-optimization: 2026-12-18), with commits and a note.
 
 | Category | Presets (pick count; * recommended) | Other |
 |---|---|---|
@@ -233,7 +233,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | Hardware / PCB | kicad-happy* (6); Wokwi simulation (4); kicad-happy + Wokwi + board debugger (10, plus the manual source embedded-debugger-mcp) | – |
 | Academic / thesis | thesis-skills* (7) | – |
 | Web scraping & data | Scrapling* (1) | – |
-| Release & deploy | none (coming soon) | Description only |
+| Release & deploy | ci-optimization* (1) | – |
 
 **Sources.** Offers carry only `name`, and optionally `licence` and `credit`. The manifest has **no per-skill description, token estimate, or per-skill review note**.
 
@@ -251,6 +251,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | embedded-debugger-mcp (manual) | MIT | – | – |
 | thesis-skills | MIT | 7 | – |
 | scrapling | BSD-3-Clause | 1 | Python 3.10+ with scrapling |
+| ci-optimization | MIT | 1 | – |
 
 **Conflicts.** There is exactly one. It is a plugin conflict between `anthropic-skills:frontend-design` and the Claude plugin `frontend-design@claude-plugins-official`, because Claude would load the skill twice. No two offered skills in one category share a folder.
 

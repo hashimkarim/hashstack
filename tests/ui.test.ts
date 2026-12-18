@@ -169,7 +169,7 @@ test("actions accept only known actions and manifest names", async () => {
     { action: "connector-on", name: "coding" }, // a category is not a connector
     { action: "profile-use", name: "nope" }, // not a saved profile
     { action: "stack-set", category: "nope", preset: "off" },
-    { action: "stack-set", category: "release", preset: "off" }, // coming soon
+    { action: "stack-set", category: "release", preset: "nope" },
     { action: "stack-set", category: "design", preset: "nope" },
     { action: "stack-set", category: "constructor", preset: "off" },
     { action: "changes-apply", intents: [{ kind: "skill", category: "design", ref: "nope:x", on: true }] },
