@@ -15,11 +15,11 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { catalog, type AgentSpec } from "./agents.ts";
-import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, NEVER_RESTORED, readStack, removeProfile, restore, restorePlan, RULE_FILES, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
+import { AGENTS, catalogFor, checkoutSetUpIn, detectAgents, importOf, locateAgent, MARK_BEGIN, MARK_END, RULE_FILES, rulesState, type RuleAgent, type RulePaths, type RulesAgent } from "./agents.ts";
+import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, NEVER_RESTORED, readStack, removeProfile, restore, restorePlan, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
-import type { AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesState, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
+import type { AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
 import { describe, text as skillText, TEXT_LIMIT } from "./describe.ts";
 import { fetcher } from "./fetch.ts";
 import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
@@ -39,6 +39,8 @@ import { installed as installedPlugins, update as updatePlugin } from "./plugins
 import { acquireLock } from "./lock.ts";
 import { disable, DISABLED_ID, disabledStore, enable, listSkillBackups, NOT_DISABLABLE, parseAddress, pluginDisableRefusal, readDisabledStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups } from "./disable.ts";
 import { WORDS } from "./words.ts";
+import { health } from "./health.ts";
+import { ACTIONS } from "./actions.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, parse as parseDeploy, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -56,40 +58,13 @@ const DEPLOY_PROFILES = join(DEPLOY_DIR, "profiles.json");
 const DEPLOY_DOC = join(DEPLOY_DIR, "DEPLOY.md");
 const BACKUP_DIR = join(CONFIG_DIR, "backups");
 const PROFILES_DIR = join(CONFIG_DIR, "profiles");
-const MARK_BEGIN = "<!-- hashstack:begin -->";
-const MARK_END = "<!-- hashstack:end -->";
-
-/** The agents whose rules hashstack sets up; each key is a catalog id. */
-const AGENTS: Record<Extract<AgentName, "claude" | "codex" | "gemini" | "cursor">, { home: string; bin: string; rules: string | null }> = {
-  claude: { home: join(HOME, ".claude"), bin: "claude", rules: join(HOME, ".claude", "CLAUDE.md") },
-  codex: { home: join(HOME, ".codex"), bin: "codex", rules: join(HOME, ".codex", "AGENTS.md") },
-  gemini: { home: join(HOME, ".gemini"), bin: "gemini", rules: join(HOME, ".gemini", "GEMINI.md") },
-  cursor: { home: join(HOME, ".cursor"), bin: "cursor-agent", rules: null }, // project-level rules only
-};
-const CATALOG = catalog(HOME, process.env.LOCALAPPDATA ?? join(HOME, "AppData", "Local"));
+const RULE_PATHS: RulePaths = { home: HOME, root: ROOT, core: CORE };
+const rulesOf = (name: RuleAgent) => join(HOME, RULE_FILES[name]);
+const CATALOG = catalogFor(HOME, process.env);
 
 // ---------------------------------------------------------------- helpers
 const read = (p: string) => readFileSync(p, "utf8");
 const connectors = () => loadConnectors(ROOT, loadManifest(ROOT));
-
-/** The program's path on PATH, or null. */
-function locate(bin: string): string | null {
-  const r = spawnSync(process.platform === "win32" ? "where" : "which", [bin], { encoding: "utf8" });
-  if (r.status !== 0) return null;
-  const hits = r.stdout.split(/\r?\n/).filter(Boolean);
-  // `where` also lists npm's extensionless sh script, which Windows can't run.
-  return (process.platform === "win32" ? hits.find((h) => /\.(exe|cmd|bat)$/i.test(h)) : hits[0]) ?? null;
-}
-const which = (bin: string) => locate(bin) !== null;
-
-/** An agent's binary: on PATH, or where its official installer puts it (a fresh install isn't on this process's PATH yet). */
-const locateAgent = (spec: AgentSpec): string | null =>
-  locate(spec.bin) ?? (process.platform === "win32" ? spec.paths?.windows : spec.paths?.unix)?.find((p) => existsSync(p)) ?? null;
-
-const detectAgents = (): Record<string, boolean> =>
-  Object.fromEntries(
-    Object.entries(AGENTS).map(([n, a]) => [n, existsSync(a.home) || which(a.bin) || Object.values(CATALOG).some((s) => s.rules === n && locateAgent(s) !== null)]),
-  );
 
 let rl: ReturnType<typeof createInterface> | null = null;
 async function confirm(prompt: string, assumeYes: boolean): Promise<boolean> {
@@ -158,19 +133,6 @@ function replaceBlock(existing: string, block: string): string {
   return existing.slice(0, start) + block + existing.slice(end + MARK_END.length).replace(/^\n/, "");
 }
 
-/** The hashstack checkout whose core these rules import, when this copy isn't it. */
-// A Claude Code import line. In imports a backslash escapes a space, so
-// Windows paths are written with forward slashes and spaces are escaped.
-const importOf = (path: string) => "@" + path.replaceAll("\\", "/").replaceAll(" ", "\\ ");
-
-function checkoutSetUpIn(rules: string): string | null {
-  for (const m of rules.matchAll(/^@(.+)\/core\/AGENTS\.md$/gm)) {
-    const root = m[1].replaceAll("\\ ", " ");
-    if (importOf(root) !== importOf(ROOT) && existsSync(join(root, ".git")) && existsSync(join(root, "src", "cli.ts"))) return resolve(root);
-  }
-  return null;
-}
-
 let backedUp = false;
 /** A backup before the first rule file hashstack ever writes; `force` makes a fresh one now. */
 function ensureBackup(force = false) {
@@ -194,18 +156,18 @@ type RulePlan = { owner: string | null; copyCore: boolean; lines: ({ ok: string 
  * (deploy add previews the pointer line it adds).
  */
 function rulePlan(all: boolean, overlay = overlayNow()): RulePlan {
-  const detected = { ...detectAgents(), ...(all ? { claude: true, codex: true, gemini: true } : {}) };
+  const detected = { ...detectAgents(HOME, process.env), ...(all ? { claude: true, codex: true, gemini: true } : {}) };
   // One owner per set of rule files. An installed copy (npm, the desktop app)
   // defers to a checkout whose rules are already set up, rather than adding its own
   // core beside it or refreshing blocks with an older core.
-  const claudeRules = AGENTS.claude.rules!;
-  const owner = CORE !== SHIPPED_CORE && existsSync(claudeRules) ? checkoutSetUpIn(read(claudeRules)) : null;
+  const claudeRules = rulesOf("claude");
+  const owner = CORE !== SHIPPED_CORE && existsSync(claudeRules) ? checkoutSetUpIn(read(claudeRules), ROOT) : null;
   const plan: RulePlan = { owner, copyCore: false, lines: [], cursor: detected.cursor };
   if (owner) return plan;
   plan.copyCore = CORE !== SHIPPED_CORE && (!existsSync(CORE) || read(CORE) !== read(SHIPPED_CORE));
 
   if (detected.claude) {
-    const f = AGENTS.claude.rules!;
+    const f = claudeRules;
     const existing = existsSync(f) ? read(f) : "";
     // A checkout takes over from an installed copy's core instead of importing both.
     const installedCore = importOf(join(CONFIG_DIR, "core", "AGENTS.md"));
@@ -218,7 +180,7 @@ function rulePlan(all: boolean, overlay = overlayNow()): RulePlan {
 
   for (const name of ["codex", "gemini"] as const) {
     if (!detected[name]) continue;
-    const f = AGENTS[name].rules!;
+    const f = rulesOf(name);
     const existing = existsSync(f) ? read(f) : "";
     const block = embeddedBlock(overlay);
     if (existing.includes(MARK_BEGIN)) {
@@ -317,21 +279,12 @@ function withoutOurs(text: string): string {
 }
 const hasOwnRules = (f: string) => existsSync(f) && withoutOurs(read(f)).trim() !== "";
 
-const rulesState = (name: keyof typeof AGENTS): RulesState => {
-  const f = AGENTS[name].rules;
-  if (!f) return "projectLevel";
-  if (!existsSync(f)) return "missing";
-  const t = read(f);
-  // An import of another hashstack checkout's core counts: that checkout owns the rules.
-  return t.includes(importOf(CORE)) || t.includes(MARK_BEGIN) || checkoutSetUpIn(t) ? "setUp" : "notSetUp";
-};
-
 /** Everything `status` knows, as data. The control panel and the gpui app read only this. */
 function state(): State {
   const cfg = loadStack(HOME);
-  const detected = detectAgents();
-  const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).map((name) => {
-    const rules = detected[name] ? rulesState(name) : null;
+  const detected = detectAgents(HOME, process.env);
+  const agents = (Object.keys(AGENTS) as RulesAgent[]).map((name) => {
+    const rules = detected[name] ? rulesState(name, RULE_PATHS) : null;
     // Rules need nothing when they are set up, or when the agent reads them per project.
     return { name, label: WORDS.agent[name], found: detected[name], rules, rulesLabel: rules && WORDS.rules[rules], rulesOk: rules && (rules === "setUp" || rules === "projectLevel") };
   });
@@ -386,10 +339,10 @@ function state(): State {
 // ---------------------------------------------------------------- commands
 function cmdStatus() {
   const cfg = loadStack(HOME);
-  const detected = detectAgents();
+  const detected = detectAgents(HOME, process.env);
   const r = stackRead(cfg);
   const p = planOf(r);
-  console.log("agents :", Object.keys(detected).filter((k) => detected[k]).join(", ") || "none detected");
+  console.log("agents :", Object.keys(detected).filter((k) => detected[k as RulesAgent]).join(", ") || "none detected");
   console.log("connected:", cfg.connected.join(", ") || "none");
   console.log("\ncategories:");
   for (const c of stackState(p).categories) console.log(`  ${c.id.padEnd(10)} ${modeLabel(c).padEnd(28)} ${c.title}`);
@@ -398,7 +351,7 @@ function cmdStatus() {
   const total = rows.reduce((s, r) => s + r.bytes, 0);
   console.log(`\nloaded into every session: ~${total} bytes (~${tokensOf(total)} tokens) of skill descriptions`);
   for (const r of rows.slice(0, 5)) console.log(`  ${String(r.bytes).padStart(6)}  ${r.name}`);
-  if (rows.length > 5) console.log(`  ...and ${rows.length - 5} more (hashstack health shows all)`);
+  if (rows.length > 5) console.log(`  ...and ${rows.length - 5} more (hashstack skills --sort tokens lists all)`);
 }
 
 const OWNERS: SkillRow["owner"]["kind"][] = ["category", "connector", "plugin", "notChosen", "yours"];
@@ -516,8 +469,8 @@ async function cmdConnector(rest: string[], assumeYes: boolean) {
 async function cmdInit(assumeYes: boolean) {
   console.log("hashstack init — a curated agent stack. Answer a few questions;");
   console.log("nothing installs without your confirmation.\n");
-  const detected = detectAgents();
-  console.log("agents :", Object.keys(detected).filter((k) => detected[k]).join(", ") || "none");
+  const detected = detectAgents(HOME, process.env);
+  console.log("agents :", Object.keys(detected).filter((k) => detected[k as RulesAgent]).join(", ") || "none");
   if (!Object.values(detected).some(Boolean)) {
     console.log("\nNo coding agent found. Install one first, e.g. Claude Code:");
     console.log("  https://claude.com/claude-code");
@@ -545,21 +498,20 @@ async function cmdInit(assumeYes: boolean) {
   console.log("`hashstack status` shows what loads into every session; keep it lean.");
 }
 
-function cmdHealth() {
-  console.log("health check (read-only):\n");
-  const detected = detectAgents();
-  for (const [name, spec] of Object.entries(AGENTS)) {
-    console.log(`  agent ${name.padEnd(7)} ${detected[name] ? "found" : "not found"}`);
-    if (detected[name] && spec.rules && existsSync(spec.rules)) {
-      const t = read(spec.rules);
-      const setUp = t.includes(importOf(CORE)) || t.includes(MARK_BEGIN);
-      console.log(`        rules   ${setUp ? "set up" : "NOT set up (run hashstack init)"}`);
-    }
+/** `health [--json]`: what needs you, each with its fix, then the checks (read-only; never fetches, and doesn't start `claude`). */
+function cmdHealth(json: boolean) {
+  const h = health(stackRead(), { core: CORE, personalRules: OVERLAY_RULES });
+  if (json) return console.log(JSON.stringify(h, null, 2));
+  console.log(h.attention.length ? "needs your attention:" : "nothing needs your attention");
+  for (const a of h.attention) {
+    console.log(`  ${a.severity === "act" ? "!" : "-"} ${a.title}: ${a.detail}`);
+    if (a.fix && "action" in a.fix) {
+      const args = ACTIONS[a.fix.action].args(a.fix.body);
+      if (Array.isArray(args)) console.log(`      ${a.fix.label}: hashstack ${args.filter((x) => x !== "--yes").join(" ")}`);
+    } else if (a.fix) console.log(`      ${a.fix.label}: ${a.fix.docs}`);
   }
-  const lock = lockOf(HOME, "global", process.env).path;
-  console.log(`  skills lockfile ${existsSync(lock) ? "present" : "absent"} (${lock})`);
-  console.log(`  personal rules  ${existsSync(OVERLAY_RULES) ? OVERLAY_RULES : "none (optional)"}`);
-  for (const r of tokenBill(skillRows())) console.log(`  ${String(r.bytes).padStart(6)}  ${r.name}`);
+  console.log("\nchecks:");
+  for (const c of h.checks) console.log(`  ${c.ok ? "ok" : "!!"}  ${c.label.padEnd(20)} ${c.detail}`);
 }
 
 /**
@@ -1459,7 +1411,7 @@ function signedIn(path: string, argv: string[]): Promise<boolean | null> {
 }
 
 async function agentsState() {
-  const detected = detectAgents();
+  const detected = detectAgents(HOME, process.env);
   return Promise.all(
     Object.entries(CATALOG).map(async ([id, s]) => {
       const path = locateAgent(s);
@@ -1475,7 +1427,7 @@ async function agentsState() {
         install,
         signedIn: path && s.auth ? await signedIn(path, s.auth) : null,
         signIn: s.signIn ?? null,
-        rules: s.rules && detected[s.rules] ? rulesState(s.rules) : null,
+        rules: s.rules && detected[s.rules] ? rulesState(s.rules, RULE_PATHS) : null,
       };
     }),
   );
@@ -1573,7 +1525,7 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   agents [--json]          coding agents: installed, signed in, rules set up
   agents install <a>       install claude, codex or agy with its official installer
   status [--json]          categories and what loads into every session (read-only)
-  health                   health check: agents, rules, skills lockfile (read-only)
+  health [--json]          what needs you, each with its fix, then checks: agents, rules, skills lockfile (read-only)
   skills [--json] [--search text] [--sort tokens|name] [--scope global|<folder>]
          [--agent a] [--owner o] [--state s] [--duplicates] [--updates]
                            every skill any agent can see (read-only): --search matches
@@ -1649,7 +1601,7 @@ async function main() {
       break;
     case "agents": await cmdAgents(rest, yes); break;
     case "status": rest.includes("--json") ? console.log(JSON.stringify(state(), null, 2)) : cmdStatus(); break;
-    case "health": cmdHealth(); break;
+    case "health": cmdHealth(rest.includes("--json")); break;
     case "skills": cmdSkills(rest); break;
     case "skill":
       if (rest[0] === "update" && rest.includes("--all")) await cmdSkillUpdateAll(mode);

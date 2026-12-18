@@ -3,7 +3,8 @@
  * one vocabulary (specs/panel/words.md). Change the table there first, then
  * here; `node scripts/words.ts` renders desktop/gpui/src/words.rs from this.
  *
- * Pure data, no imports: the panel's bundle and src/contract.ts read it.
+ * Pure data and pure functions of strings (the attention templates), no
+ * imports: the panel's bundle and src/contract.ts read it.
  */
 export const WORDS = {
   /** A skill on disk (`SkillRow.state`). */
@@ -63,6 +64,17 @@ export const WORDS = {
     "setup-done": "Finish setup?",
     "changes-apply": "Apply these changes?",
     "hashstack-update": "Update hashstack?",
+  },
+  /** Home's "Needs your attention" items (`Attention`), by kind: title and detail templates, and the fix's button label (words.md "Attention items"). */
+  attention: {
+    unfinishedApply: { title: "Apply didn't finish", detail: (steps: number) => `${steps} step${steps === 1 ? "" : "s"} left`, fix: "Finish it" },
+    rulesNotSetUp: { title: (agent: string) => `${agent} doesn't have your rules yet`, detail: (agent: string) => `${agent} sessions start without hashstack's rules.`, fix: "Set up rules" },
+    reenabledByPlugin: { title: (name: string) => `${name} was re-enabled by a plugin update`, detail: "You had disabled it; applying disables it again.", fix: "Disable again" },
+    updateAvailable: { title: (skills: number) => `${skills} skill${skills === 1 ? " has" : "s have"} an update`, detail: "Each moves to its tested version.", fix: "Update all" },
+    brokenLink: { title: (name: string) => `${name} is a broken link`, detail: (path: string) => `${path} points at a folder that isn't there.`, fix: "Remove" },
+    installedTwice: { title: (name: string) => `${name} is installed twice`, detail: (paths: string[]) => `Copies in ${paths.join(", ")}.` },
+    testedVersionMoved: { title: (choice: string) => `${choice} wasn't tested at this version`, detail: (category: string, source: string) => `${category}'s ${source} is pinned at a commit this choice wasn't checked at.` },
+    configNotice: { title: "Your saved choices read as empty", detail: (notice: string) => notice },
   },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },

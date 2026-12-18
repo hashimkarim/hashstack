@@ -1635,3 +1635,107 @@ generated fixtures.
 - **Why:** the e2e asserts what the page sent, including bodies the
   server refuses; reading it at start lets one test prove set and unset.
 - **Slice:** W1a. **Verdict:** taken.
+
+### B07a-1. In 07a, `plugins` reads unavailable and `needs` is empty
+- **Decision:** `health --json` has the full `Health` shape now, but
+  doesn't start `claude` (07c is the only slice that does), so `plugins`
+  is `{ state: "unavailable", reason: "Claude plugins aren't checked yet" }`,
+  and `needs` is `[]` until 07b. Named scaffolding: 07c replaces the
+  `plugins` stand-in, 07b fills `needs`. Health plans without the plugin
+  port, so a plugin step `stack apply` would plan isn't counted in
+  `unfinishedApply` until 07c passes the port.
+- **Why:** the JSON shape is fixed for W1b and gpui now; starting Claude
+  here would pull 07c forward.
+- **Alternative:** leave `plugins` and `needs` out until their slices
+  (changes the contract twice).
+- **Slice:** 07a. **Verdict:** taken; removed in 07c (plugins) and 07b
+  (needs).
+
+### B07a-2. `GET /api/health` is left to the web lane
+- **Decision:** 07a doesn't touch `src/ui.ts`; the route
+  (`GET /api/health` runs `health --json`, like `/api/agents`) is added
+  on `panel/web` (W1a or W1b), whose W1a owns `src/ui.ts` while 07a runs
+  in parallel.
+- **Why:** two branches editing `src/ui.ts` at once would conflict; the
+  route is four lines with no logic of its own.
+- **Alternative:** add it here and merge around W1a's rewrite.
+- **Slice:** 07a. **Verdict:** taken; W1b must add the route and a
+  `tests/ui.test.ts` case for it.
+
+### B07a-3. Attention order, severity and keys
+- **Decision:** `act` items first (`unfinishedApply`, then
+  `rulesNotSetUp` per agent in `AGENTS` order), then `info`
+  (`configNotice`, `reenabledByPlugin`, `updateAvailable`, `brokenLink`,
+  `installedTwice`, `testedVersionMoved`). Severity follows mockup C2's
+  marks: its bad and warn items are `act`, its info items `info`; a
+  broken link costs nothing and an update can wait, so both are `info`.
+  Keys: the kind, plus the agent, row id, skill name or
+  `category:preset:source` where one kind can have several items.
+  `configNotice` leads the info items because it explains why choices
+  look empty.
+- **Slice:** 07a (delegated). **Verdict:** taken.
+
+### B07a-4. A re-enabled skill is not also an unfinished apply
+- **Decision:** a `reenabled` row gives `stack apply` a disable step, so
+  `unfinishedApply` is skipped when every planned step is the re-disable
+  of a `reenabled` row; `reenabledByPlugin` carries that fix. Any other
+  step still raises `unfinishedApply`, counting every step.
+- **Why:** "Apply didn't finish" would be untrue there, and two items
+  with the same fix for one finding is noise.
+- **Alternative:** show both.
+- **Slice:** 07a. **Verdict:** taken.
+
+### B07a-5. `installedTwice` counts only copies an agent loads
+- **Decision:** one item per name with two or more `enabled` or
+  `reenabled` rows; a disabled copy beside a loaded one is not an item
+  (the populated scenario's disabled `release-notes`). Detail lists the
+  loaded copies' paths. Mockup C2's "Compare them" stays a permitted
+  difference (D39).
+- **Why:** a disabled copy isn't loaded, so nothing is loaded twice and
+  nothing needs you; `skills --duplicates` still lists every same-name
+  row.
+- **Alternative:** every row whose `installedTwice` is non-empty (D39's
+  wording), which flags a skill you already disabled.
+- **Slice:** 07a. **Verdict:** taken.
+
+### B07a-6. `testedVersionMoved` only for chosen presets; checks are informational
+- **Decision:** a preset's check commit that differs from its source's
+  pin is an item only when that preset is the category's choice now.
+  `checks[]`: the skills lockfile and personal rules lines are always
+  `ok` (neither file is required; `detail` says where, or "none yet"),
+  and each agent's line is `ok` unless it is found with rules
+  `notSetUp` or `missing`; its detail is the rules label or "Not
+  found". The token bill the old command printed is gone from `health`;
+  `status` now points at `skills --sort tokens` for the full list.
+- **Why:** a preset you didn't choose doesn't need you; a fresh machine
+  shouldn't show red lines for files it doesn't need.
+- **Slice:** 07a. **Verdict:** taken.
+
+### B07a-7. The `interrupted` scenario has 1 step left, not 2
+- **Decision:** `unfinishedApply`'s count is the number of steps
+  `stack apply --dry-run` plans; in the `interrupted` scenario that is
+  1 (the kill lands after the first install), so it reads "Apply didn't
+  finish: 1 step left". The slice's "2 steps left" was illustrative; the
+  test compares with the dry run instead of a fixed number.
+- **Slice:** 07a. **Verdict:** taken.
+
+### B07a-8. Attention templates are functions in `words.ts`; `words.rs` skips them
+- **Decision:** `WORDS.attention` holds each kind's title and detail as a
+  string or a template function, and the fix's label.
+  `scripts/words.ts` renders only groups whose values are strings or
+  records of strings, so `words.rs` is unchanged: the clients show the
+  CLI's finished text.
+- **Alternative:** placeholders in strings (`{n}`) filled by health.ts.
+- **Slice:** 07a. **Verdict:** taken.
+
+### B07a-9. Detection lives in `src/agents.ts`; the PATH lookup is a port
+- **Decision:** per D33, `RULE_FILES`, `AGENTS` (folder, program and
+  rule file relative to HOME, `rules` taken from `RULE_FILES`),
+  `rulesState`, `detectAgents`, `locate`, `locateAgent`, `importOf`,
+  `checkoutSetUpIn` and the markers move to `src/agents.ts`, taking
+  `{ home, root, core }` (`RulePaths`) and the environment as arguments.
+  `detectAgents` and `locateAgent` take the PATH lookup as an optional
+  argument, so `health` tests pass `() => null` instead of seeing the
+  machine's PATH. `withoutOurs`/`hasOwnRules` (status's `rules.files`)
+  stay in `cli.ts`: D33 didn't list them and only `state()` reads them.
+- **Slice:** 07a. **Verdict:** taken.
