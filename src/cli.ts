@@ -508,9 +508,9 @@ function cmdHealth(json: boolean) {
     if (a.fix && "action" in a.fix) {
       const spec = ACTIONS[a.fix.action];
       const args = spec.args(a.fix.body);
-      // A batch of changes reads its intents on stdin, so the line pipes them in.
+      // A batch of changes reads its intents on stdin, so the line pipes them in and keeps --yes: with stdin taken, it can't ask.
       const stdin = spec.input ? `echo '${spec.input(a.fix.body)}' | ` : "";
-      if (Array.isArray(args)) console.log(`      ${a.fix.label}: ${stdin}hashstack ${args.filter((x) => x !== "--yes").join(" ")}`);
+      if (Array.isArray(args)) console.log(`      ${a.fix.label}: ${stdin}hashstack ${args.filter((x) => spec.input || x !== "--yes").join(" ")}`);
     } else if (a.fix) console.log(`      ${a.fix.label}: ${a.fix.docs}`);
   }
   console.log("\nchecks:");

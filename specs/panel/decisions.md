@@ -1665,7 +1665,8 @@ generated fixtures.
   same fix as its `pluginConflict` item (one `plugin` intent, `on:
   false`), so 09 needn't fill it. A name with a plugin conflict gets no
   `installedTwice` item: the conflict already says it is loaded twice,
-  with a fix.
+  with a fix. Two picks for one hand-disabled folder are one
+  `disabledByHand` item, named for the first.
 - **Why:** a chosen skill that is disabled isn't loaded twice; one
   finding, one item (as B07a-4).
 - **Alternative:** leave `fix: null` for 09; show both items.
@@ -1685,9 +1686,11 @@ generated fixtures.
 
 ### B07c-5. Text `health` prints a batch fix with its stdin
 - **Decision:** a fix whose action reads stdin (`changes-apply`) prints
-  as `echo '<batch json>' | hashstack stack apply --changes -`.
-- **Why:** `hashstack stack apply --changes -` alone can't be run; the
-  pipe is the exact command the panel runs.
+  as `echo '<batch json>' | hashstack stack apply --changes - --yes`,
+  keeping `--yes` (other fixes print without it, so the command asks).
+- **Why:** `hashstack stack apply --changes -` alone can't be run, and
+  with stdin taken by the batch the command can't ask, so without
+  `--yes` it would refuse; the line is the panel's command.
 - **Alternative:** print the nearest single command (`plugin disable`,
   `enable`), which takes a different path than the panel's fix.
 - **Slice:** 07c. **Verdict:** taken.

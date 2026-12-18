@@ -345,7 +345,7 @@ export type NeedResult = {
   found?: { bin: string; path: string; version?: string };
   why?: string;
 };
-/** A warning with its one fix (slice 09 fills `fix`). */
+/** A warning with its one fix: a plugin conflict's is set by health (07c); 09 fills the others. */
 export type ConflictView = { kind: Warning["kind"]; refs: SkillRef[]; plugin?: string; why: string; label: string; fix: Fix | null };
 /** `health --json`: what needs you, after first paint (it may be slower than status). */
 export type Health = {

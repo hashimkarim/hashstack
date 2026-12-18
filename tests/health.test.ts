@@ -251,7 +251,6 @@ test("a plugin conflict appears only when Claude reports the plugin enabled", ()
   assert.deepEqual(items.map((a) => [a.key, a.severity, a.title]), [[`pluginConflict:${OFFICIAL}`, "act", "frontend-design is loaded twice in Claude"]]);
   assert.equal(items[0].detail, `The Claude plugin ${OFFICIAL} provides the same skill as your Design choice.`);
   assert.deepEqual(of(on, "installedTwice").map((a) => a.key), ["installedTwice:release-notes"], "the conflict is one item, not also installed twice");
-  assert.match(run(b, ["health"]).stdout, /! frontend-design is loaded twice in Claude: .*\n {6}Disable the plugin: echo '.*' \| hashstack stack apply --changes -\n/);
 
   // Claude says the plugin is off: nothing is loaded twice.
   const list = JSON.parse(readFileSync(fakeList(b.home), "utf8"));
@@ -275,6 +274,25 @@ test("a plugin conflict's fix is one plugin intent that disables the plugin", ()
   runFix(b, item.fix);
   assert.equal(JSON.parse(readFileSync(fakeList(b.home), "utf8")).find((p: { id: string }) => p.id === OFFICIAL).enabled, false);
   assert.deepEqual(of(healthOf(b), "pluginConflict"), []);
+});
+
+test("text health prints a plugin conflict's fix as a line that runs", () => {
+  const b = build("conflicts");
+  const line = run(b, ["health"]).stdout.match(/! frontend-design is loaded twice in Claude: .*\n {6}Disable the plugin: (echo '.*' \| hashstack stack apply --changes - --yes)\n/)?.[1];
+  assert.ok(line);
+  const r = spawnSync("/bin/sh", ["-c", line.replace("hashstack", `"${b.node}" "${CLI}"`)], { cwd: ROOT, encoding: "utf8", env: b.env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(JSON.parse(readFileSync(fakeList(b.home), "utf8")).find((p: { id: string }) => p.id === OFFICIAL).enabled, false);
+});
+
+test("a plugin conflict needs its skill loaded: a hand-disabled pick isn't loaded twice", () => {
+  const b = build("conflicts");
+  const id = (JSON.parse(run(b, ["skills", "--json"]).stdout) as SkillRow[]).find((r) => r.name === "frontend-design" && r.owner.kind === "category")!.id;
+  run(b, ["stack", "apply", "--changes", "-", "--yes"], { input: JSON.stringify({ version: 1, intents: [{ kind: "disk", id, on: false }] }) });
+  const h = healthOf(b);
+  assert.deepEqual(h.plugins.state === "ok" && h.plugins.conflicts, []);
+  assert.deepEqual(of(h, "pluginConflict"), []);
+  assert.deepEqual(of(h, "disabledByHand").map((a) => a.key), [`disabledByHand:${id}`], "two picks for that folder are one item");
 });
 
 test("claude is asked once per health run", () => {

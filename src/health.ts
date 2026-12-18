@@ -114,7 +114,11 @@ export function health(read: StackRead, deps: HealthDeps): Health {
     info.push({ kind: "installedTwice", key: `installedTwice:${name}`, title: W.installedTwice.title(name), detail: W.installedTwice.detail(paths), severity: "info", fix: null });
   }
 
+  // Two picks for one folder are one hand-disabled folder: one item, named for the first.
+  const byHand = new Set<string>();
   for (const { skill, id } of disabledByHand(read.resolved.desired, read.cfg.disabled, read.installRecord)) {
+    if (byHand.has(id)) continue;
+    byHand.add(id);
     info.push({ kind: "disabledByHand", key: `disabledByHand:${id}`, title: W.disabledByHand.title(skill.name), detail: W.disabledByHand.detail(choiceOf(read, skill.ref)), severity: "info", fix: changes({ kind: "disk", id, on: true }, W.disabledByHand.fix) });
   }
 
