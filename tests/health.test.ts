@@ -241,6 +241,10 @@ test("a missing need of a choice in use is one item whose fix is its docs; an un
   }]);
   assert.equal(without.needs.find((n) => n.source === "astryx")?.state, "notFound", "every source is checked");
 
+  // A requirement without docs has no fix to offer, so its item is info.
+  const noDocs = { ...read, manifest: { ...read.manifest, sources: { ...read.manifest.sources, "ui-ux-pro-max": { ...read.manifest.sources["ui-ux-pro-max"], requires: [{ label: "Python 3 on PATH", check: { bin: ["python3"] } }] } } } } as StackRead;
+  assert.deepEqual(of(health(noDocs, { core: CORE, personalRules: join(p.home, "none.md"), locate: () => null, run }), "needMissing").map((a) => [a.severity, a.fix]), [["info", null]]);
+
   const withPython = health(read, { core: CORE, personalRules: join(p.home, "none.md"), locate: (bin) => (bin === "python3" ? "/opt/bin/python3" : null), run });
   assert.deepEqual(of(withPython, "needMissing"), []);
   assert.equal(withPython.needs.find((n) => n.source === "ui-ux-pro-max")?.state, "met");

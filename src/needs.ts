@@ -117,7 +117,8 @@ export function needs(sources: Record<string, Source>, locate: (bin: string) => 
     const version = probe(first.path, v.args);
     if (version === null) return cantCheck(WORDS.need.cantCheck, first);
     const found = { ...first, version };
-    if (compareVersions(version, v.min) < 0) return { ...base, state: "notFound", found, why: WORDS.attention.needMissing.detail({ version, min: v.min }) };
+    // Too old: a terminal's PATH may find a newer copy a desktop PATH misses (B05a3-2).
+    if (compareVersions(version, v.min) < 0) return desktop ? cantCheck(WORDS.need.desktopPath, found) : { ...base, state: "notFound", found, why: WORDS.attention.needMissing.detail({ version, min: v.min }) };
     return { ...base, state: "met", found };
   };
 

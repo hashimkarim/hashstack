@@ -57,7 +57,8 @@ export function health(read: StackRead, deps: HealthDeps): Health {
   for (const n of needed) {
     if (n.state !== "notFound" || !inUse.has(n.source)) continue;
     // A program too old already says so in `why` (the same words as the detail).
-    act.push({ kind: "needMissing", key: `needMissing:${n.source}:${n.label}`, title: W.needMissing.title(n.label), detail: n.why ?? W.needMissing.detail(), severity: "act", fix: n.docs ? { docs: n.docs, label: W.needMissing.fix } : null });
+    // Without a docs link there is nothing to press, so it is info.
+    (n.docs ? act : info).push({ kind: "needMissing", key: `needMissing:${n.source}:${n.label}`, title: W.needMissing.title(n.label), detail: n.why ?? W.needMissing.detail(), severity: n.docs ? "act" : "info", fix: n.docs ? { docs: n.docs, label: W.needMissing.fix } : null });
   }
 
   const old = notice(home);

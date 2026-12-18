@@ -330,7 +330,7 @@ type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | 
 
 | Kind | Source | Fix |
 |---|---|---|
-| `needMissing` | `needs.ts` result `notFound` for a source in use (a pick, a preset's `manual`, or a connected app) | docs link, or none without `docs` (secrets and env vars are never probed) |
+| `needMissing` | `needs.ts` result `notFound` for a source in use (a pick, a preset's `manual`, or a connected app) | docs link; without `docs`, none and the item is info (secrets and env vars are never probed) |
 | `testedVersionMoved` | a chosen preset's `check.commits[source]` ≠ the source's `ref` | none; info only (curator fault, enforced in CI) |
 | `pluginConflict` | manifest `conflicts[].plugin` and Claude reports it enabled | `changes-apply` with one `plugin` intent, `on: false` ("Disable the plugin", as mockup C2) |
 | `unfinishedApply` | `stack apply --dry-run` has steps, other than only re-disabling `reenabled` rows (that is `reenabledByPlugin`) | `stack-apply` |
@@ -378,8 +378,8 @@ type NeedResult = {
   given (the desktop apps may hand it their login shell's PATH, B05a3-1).
   When a `bin` isn't found and no PATH entry is inside the home folder
   (resolved, compared by path segment), the need reads `cantCheck` with the
-  desktop-PATH reason (B05a3-2); a found `bin` reads `met` whatever the
-  PATH.
+  desktop-PATH reason (B05a3-2), and so does one found below `min`; a
+  found `bin` new enough reads `met` whatever the PATH.
 
 ## Manifest additions (`stack/manifest.json`, `stack/connectors.json`; owner `src/manifest.ts`)
 

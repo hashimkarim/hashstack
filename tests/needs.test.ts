@@ -106,8 +106,10 @@ test("the desktop-PATH wording from 05a3 is used when PATH is a desktop default"
   const python: Requirement = { label: "Python 3", check: { bin: ["python3"] } };
   const [miss] = needs(source([python]), on(), never, DESKTOP_PATH);
   assert.deepEqual([miss.state, miss.why], ["cantCheck", WORDS.need.desktopPath]);
-  // A found program is met whatever the PATH.
+  // A found program is met whatever the PATH; one too old may have a newer copy a terminal finds.
   assert.equal(needs(source([python]), on("python3"), never, DESKTOP_PATH)[0].state, "met");
+  const old = needs(source([{ label: "Python 3.10+", check: { bin: ["python3"], version: { args: ["--version"], min: "3.10" } } }]), on("python3"), runner("Python 3.9.18"), DESKTOP_PATH)[0];
+  assert.deepEqual([old.state, old.why, old.found?.version], ["cantCheck", WORDS.need.desktopPath, "3.9.18"]);
 
   assert.equal(looksLikeDesktopPath(DESKTOP_PATH.path, HOME), true);
   assert.equal(looksLikeDesktopPath("", HOME), true, "no PATH at all");

@@ -1633,7 +1633,8 @@ generated fixtures.
   manifest and connected apps alike. A `notFound` raises a `needMissing`
   item only when the source is in use: a pick (preset or own mix), a
   preset's `manual` source, or a connected app. The item's fix is the
-  requirement's `docs` link, or none without one.
+  requirement's `docs` link; without one the item has no fix and is
+  `info` (data.md: an act item has exactly one fix).
 - **Why:** the category page's needs line (W2, G2a) reads `Health.needs`
   for choices not made yet; Home should not nag about tools for things
   never chosen.
@@ -1665,8 +1666,10 @@ generated fixtures.
   reads `cantCheck` with "check this yourself", keeping `found`. `found`
   is present whenever every `bin` was found; a version below `min` reads
   `notFound` with `found.version` and a `why` naming the version and the
-  min (the `needMissing` detail). Each distinct probe runs once per
-  health.
+  min (the `needMissing` detail), unless PATH looks like a desktop
+  default: then it reads `cantCheck` with the desktop-PATH reason, since a
+  terminal may find a newer copy (B05a3-2). Each distinct probe runs once
+  per health.
 - **Why:** a program that is there but won't say its version isn't
   "not installed"; saying so would be a guess.
 - **Alternative:** treat an unreadable probe as `notFound`, or as `met`.
