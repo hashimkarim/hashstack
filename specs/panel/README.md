@@ -7,9 +7,29 @@ and step.
 
 ## Next Agent Prompt
 
-**Status (2026-12-17):** done: 00, 01, 02, 03a, 04, 05a1, 05a2, 05a3,
-05b1, 05b2 (summaries text waits for H3), 03b, 06, 08, G0. In flight:
-07a, W1a (web lane branch `panel/web`). Merged-slice notes:
+**Status (2026-12-18):** done on `main`: all CLI/functionality slices
+(00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
+waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `panel/web`: W1a
+done; W1b, W3, W4a drafted in worktrees. Merged-slice notes:
+
+- **07b:** `src/needs.ts` owns PATH lookup (`locate()` moved from
+  `agents.ts`) and version probes (5 s timeout, checked args); `health`
+  fills `needs` and raises `needMissing` (docs fix, or info without
+  docs) for sources in use; desktop-like PATH reads `cantCheck`.
+- **07c:** `health` asks `claude plugin list --json` once via the read's
+  plugin port, fills `plugins` (`conflicts`, `cost`, `reenabled`, or
+  `unavailable`), raises `pluginConflict` and `disabledByHand`;
+  `profileConfig` warns on uninstalled saved plugins (D11).
+- **09:** `similarPairs<T extends Comparable>` in `src/inventory.ts` is
+  the one similarity owner; `SkillRow.similar`, `CardSkill.similar` and
+  `SkillDescription.similar` share `Similar` (`{ ref, id, name }`,
+  computed over disk + cached listings via `similarFor` in
+  `src/describe.ts`). `CardSkill.installedTwice` lists every duplicate
+  row id for that skill's name. `Category.pairs` carries `label` and
+  per-ref `keep` fixes (`"Keep this one"`); `StackView.conflicts` is
+  `ConflictView[]` with `fix` (`status` still never starts `claude`, so
+  plugin conflicts come only from `health`). `stack` text prints
+  indicators under each category.
 
 - **03b:** rule-file restore never writes `~/.claude/settings.json`
   (`NEVER_RESTORED`; `BACKED_UP` unchanged); `backup-restore` previews
@@ -73,8 +93,9 @@ and step.
   same change. The Design page (`desktop/gpui/src/category.rs`) sends one
   batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
 
-**Your next pickup:** merge 07a; then 07b and 07c (after 07a), 09 (after
-07c). The web lane continues on `panel/web` from W1a. Demo HOME for any slice:
+**Your next pickup:** all CLI functionality slices (00–09) are done on
+`main`. Next: merge `main` into `panel/web` and continue the web lane
+(W1b, W2, W3, W4a onward). Demo HOME for any slice:
 `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
@@ -100,7 +121,8 @@ Warnings before you start:
   so does a change to `core/AGENTS.md` (its size is in `status`). 02's
   renames land in them; never hand-edit a golden.
 - **Firewalls** (below) bind every slice. The ones that bite: never call
-  `skills remove`; never write `~/.claude/settings.json`,
+  `skills remove`; never write `~/.claude/settings.json` (except `hook
+  install`/`hook uninstall`, [live-sync](../live-sync.md)),
   `installed_plugins.json` or marketplaces; managed skills never move past
   the manifest pin; tests use `isolatedEnv()`/`fakeBin()` and never touch
   the real HOME; CSP `style-src 'self'` never relaxed; SKILL.md is plain
@@ -124,10 +146,10 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [05b2](slices/05b2-curated-summaries.md) curated summaries (H3)
 - [x] [06](slices/06-describe-and-reader.md) describe and read any skill
 - [x] [07a](slices/07a-health-read.md) health read, local attention kinds
-- [ ] [07b](slices/07b-needs-met.md) needs met
-- [ ] [07c](slices/07c-plugin-facts.md) Claude plugin facts
+- [x] [07b](slices/07b-needs-met.md) needs met
+- [x] [07c](slices/07c-plugin-facts.md) Claude plugin facts
 - [x] [08](slices/08-cli-gap-commands.md) CLI gap commands
-- [ ] [09](slices/09-conflicts-on-cards.md) conflict indicators with fixes
+- [x] [09](slices/09-conflicts-on-cards.md) conflict indicators with fixes
 - [x] [G0](slices/G0-gpui-foundation.md) gpui foundation and budget spike (H2)
 - [ ] [W1a](slices/W1a-shell.md) new shell and e2e rewrite
 - [ ] [W1b](slices/W1b-home.md) Home (H4)
@@ -345,7 +367,10 @@ table), rows of the same kind in one test file.
 ## Firewalls
 
 - Never call `skills remove`. Never write `~/.claude/settings.json`,
-  `installed_plugins.json` or marketplaces; plugins switch only through
+  `installed_plugins.json` or marketplaces; the one exception is `hook
+  install`/`hook uninstall`, which append or remove only hashstack's own
+  hook entries (approved by the user: "can we just have it run hook
+  install? otherwise appending is allowed"; [live-sync](../live-sync.md)); plugins switch only through
   `claude plugin`. Managed skills never move past the manifest pin.
 - Tests use `isolatedEnv()`/`fakeBin()` and never touch the real HOME; no
   test reaches the network (`tests/fetch.test.ts` guard from 06).

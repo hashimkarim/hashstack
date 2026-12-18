@@ -1,0 +1,28 @@
+
+███████╗██╗  ██╗██╗██╗     ██╗     ███████╗
+██╔════╝██║ ██╔╝██║██║     ██║     ██╔════╝
+███████╗█████╔╝ ██║██║     ██║     ███████╗
+╚════██║██╔═██╗ ██║██║     ██║     ╚════██║
+███████║██║  ██╗██║███████╗███████╗███████║
+╚══════╝╚═╝  ╚═╝╚═╝╚══════╝╚══════╝╚══════╝
+
+┌   skills 
+│
+│  Tip: use the --yes (-y) and --global (-g) flags to install without prompts.
+[?25l│
+◇  Source: https://github.com/hashimkarim/ci-optimization.git @ edfeda6c36515269fd81d3a815b84436b6b693d7
+[?25h[?25l│
+◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◇  Repository cloned
+[?25h[?25l│
+[1G[J◇  Found 1 skill
+[?25h
+│
+◇  Available Skills
+│
+│    ci-optimization
+│
+│      Audit, speed up, cut the cost of, and harden GitHub Actions workflows and runners. Use for slow or queued CI, high billed minutes, artifact storage quota errors ("Artifact storage quota has been hit"), cache misses, slow Docker or BuildKit builds, test sharding, matrix or path filtering, concurrency, choosing or migrating runners (GitHub-hosted, self-hosted, ARC, ARM, Blacksmith and similar managed runners), and self-hosted runner or workflow security (ephemeral runners, Docker-in-Docker, fork PRs, pull_request_target, SHA pinning). Not for other CI platforms (GitLab CI, Jenkins, CircleCI) or for debugging failing application tests.
+
+│
+└  Use --skill <name> to install specific skills
+

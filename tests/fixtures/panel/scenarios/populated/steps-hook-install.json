@@ -1,0 +1,18 @@
+{
+  "action": "hook-install",
+  "title": "Tell running agent sessions when your skills change?",
+  "steps": [
+    {
+      "kind": "write",
+      "text": "Create ~/.claude/settings.json with hashstack's live-sync hooks (UserPromptSubmit, PostToolUse)",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [
+    "Not found here, so left out: Codex, Gemini, Antigravity"
+  ],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

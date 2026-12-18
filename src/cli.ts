@@ -5,14 +5,14 @@
  * Zero dependencies; runs directly on Node >= 22.20 (native type stripping; the pinned skills CLI needs 22.20).
  * Commands: init, status, skills, skill update, stack, sources, compare, try,
  * connector, deploy, health, update, rules, secrets, disable, enable, remove,
- * restore, plugin, projects, profile, backup. Words: specs/panel/words.md.
+ * restore, plugin, projects, profile, backup, hook. Words: specs/panel/words.md.
  * Nothing is changed without confirmation; status, skills, compare, health,
  * profile show, rules show and update --check are read-only.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { AGENTS, catalogFor, checkoutSetUpIn, detectAgents, importOf, locateAgent, MARK_BEGIN, MARK_END, RULE_FILES, rulesState, type RuleAgent, type RulePaths, type RulesAgent } from "./agents.ts";
@@ -26,7 +26,7 @@ import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
 import { COMMIT, offerOf, refOf, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
-import { configDir } from "./store.ts";
+import { configDir, stampId } from "./store.ts";
 import { checkProjectDir, load as loadStack, save as saveStack, type StackConfig } from "./stack-config.ts";
 import { keyLabel, planInto, recordKey } from "./plan.ts";
 import { say, step, stepsOf, stepText, toSteps } from "./steps.ts";
@@ -36,11 +36,15 @@ import { checkPick, compareState, removeRefusal, listedRow, manualChanges, owner
 import { spawnRunner } from "./run.ts";
 import { checkForUpdate } from "./update-check.ts";
 import { installed as installedPlugins, update as updatePlugin } from "./plugins.ts";
-import { acquireLock } from "./lock.ts";
+import { acquireLock, lockTaken } from "./lock.ts";
 import { disable, DISABLED_ID, disabledStore, enable, listSkillBackups, NOT_DISABLABLE, parseAddress, pluginDisableRefusal, readDisabledStore, remove, restore as restoreSkill, SKILL_BACKUP_ID, skillBackups } from "./disable.ts";
 import { WORDS } from "./words.ts";
 import { health } from "./health.ts";
 import { ACTIONS } from "./actions.ts";
+import { stampLive } from "./live.ts";
+import { HARNESSES, isHarness, main as runHook, type Harness } from "./hashstack-hook.ts";
+import { found as foundHarnesses, hookChanges, hookCommand, MARK as HOOK_MARK, TARGETS as HOOK_TARGETS, writeChanges } from "./hook-install.ts";
+import { locate } from "./needs.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, parse as parseDeploy, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,6 +65,9 @@ const PROFILES_DIR = join(CONFIG_DIR, "profiles");
 const RULE_PATHS: RulePaths = { home: HOME, root: ROOT, core: CORE };
 const rulesOf = (name: RuleAgent) => join(HOME, RULE_FILES[name]);
 const CATALOG = catalogFor(HOME, process.env);
+/** The hook agents run (src/hashstack-hook.ts), beside this file: dist/hashstack-hook.js in a build. */
+const HOOK_FILE = join(dirname(fileURLToPath(import.meta.url)), `hashstack-hook${extname(fileURLToPath(import.meta.url))}`);
+const HOOK_BACKUPS = join(CONFIG_DIR, "hook-backups");
 
 // ---------------------------------------------------------------- helpers
 const read = (p: string) => readFileSync(p, "utf8");
@@ -205,6 +212,9 @@ function ruleSteps(p: RulePlan, freshBackup: boolean): Step[] {
 }
 const ruleNotices = (p: RulePlan) => (p.owner ? [OWNED_ELSEWHERE(p.owner)] : p.cursor ? [CURSOR_NOTE] : []);
 
+/** Whether this run may have changed rule text outside the writer lock: live.json is stamped then too. */
+let rulesWritten = false;
+
 async function setUpRules(assumeYes: boolean, all = false, freshBackup = false) {
   if (freshBackup) ensureBackup(true);
   const plan = rulePlan(all);
@@ -212,6 +222,7 @@ async function setUpRules(assumeYes: boolean, all = false, freshBackup = false) 
   if (plan.copyCore) {
     mkdirSync(dirname(CORE), { recursive: true });
     writeFileSync(CORE, read(SHIPPED_CORE));
+    rulesWritten = true;
     console.log(`copied  core to ${CORE}`);
   }
   for (const l of plan.lines) {
@@ -220,6 +231,7 @@ async function setUpRules(assumeYes: boolean, all = false, freshBackup = false) 
       ensureBackup();
       mkdirSync(dirname(l.file), { recursive: true });
       writeFileSync(l.file, l.text);
+      rulesWritten = true;
       console.log(l.done);
     }
   }
@@ -498,17 +510,26 @@ async function cmdInit(assumeYes: boolean) {
   console.log("`hashstack status` shows what loads into every session; keep it lean.");
 }
 
-/** `health [--json]`: what needs you, each with its fix, then the checks (read-only; never fetches, and doesn't start `claude`). */
+/** `health [--json]`: what needs you, each with its fix, then needs and the checks (read-only; never fetches; asks `claude plugin list` once). */
 function cmdHealth(json: boolean) {
-  const h = health(stackRead(), { core: CORE, personalRules: OVERLAY_RULES });
+  const h = health(stackRead(loadStack(HOME), claudePlugins), { core: CORE, personalRules: OVERLAY_RULES });
   if (json) return console.log(JSON.stringify(h, null, 2));
   console.log(h.attention.length ? "needs your attention:" : "nothing needs your attention");
   for (const a of h.attention) {
     console.log(`  ${a.severity === "act" ? "!" : "-"} ${a.title}: ${a.detail}`);
     if (a.fix && "action" in a.fix) {
-      const args = ACTIONS[a.fix.action].args(a.fix.body);
-      if (Array.isArray(args)) console.log(`      ${a.fix.label}: hashstack ${args.filter((x) => x !== "--yes").join(" ")}`);
+      const spec = ACTIONS[a.fix.action];
+      const args = spec.args(a.fix.body);
+      // A batch of changes reads its intents on stdin, so the line pipes them in and keeps --yes: with stdin taken, it can't ask.
+      const stdin = spec.input ? `echo '${spec.input(a.fix.body)}' | ` : "";
+      if (Array.isArray(args)) console.log(`      ${a.fix.label}: ${stdin}hashstack ${args.filter((x) => spec.input || x !== "--yes").join(" ")}`);
     } else if (a.fix) console.log(`      ${a.fix.label}: ${a.fix.docs}`);
+  }
+  if (h.needs.length) console.log("\nneeds:");
+  for (const n of h.needs) {
+    const words = WORDS.need[n.state];
+    const why = n.why && n.why !== words ? ` (${n.why})` : "";
+    console.log(`  ${n.state === "met" ? "ok" : n.state === "notFound" ? "!!" : "? "}  Needs ${n.label}, ${words}${why}`);
   }
   console.log("\nchecks:");
   for (const c of h.checks) console.log(`  ${c.ok ? "ok" : "!!"}  ${c.label.padEnd(20)} ${c.detail}`);
@@ -525,6 +546,7 @@ async function cmdUpdate(rest: string[], mode: Mode) {
   const assumeYes = mode.assumeYes;
   if (existsSync(join(ROOT, ".git")) && (await confirm(`git pull hashstack at ${ROOT}?`, assumeYes))) {
     spawnSync("git", ["-C", ROOT, "pull", "--ff-only"], { stdio: "inherit" });
+    rulesWritten = true; // a clone's agents import its core in place
   }
   await setUpRules(assumeYes); // refresh embedded core and personal-rules blocks
   // Installs stay at the manifest's pinned refs: versions move only when the
@@ -970,9 +992,22 @@ const modeLabel = (c: ReturnType<typeof stackState>["categories"][number]) => (c
 
 function cmdStackShow(json: boolean) {
   const p = stackPlan(loadStack(HOME), { plugins: claudePlugins });
-  if (json) return console.log(JSON.stringify(stackState(p), null, 2));
-  for (const c of stackState(p).categories) {
+  const view = stackState(p);
+  if (json) return console.log(JSON.stringify(view, null, 2));
+  for (const c of view.categories) {
     console.log(`  ${c.id.padEnd(10)} ${modeLabel(c)}${c.mode === "ownMix" ? `: ${c.picks.join(", ")}` : ""}${c.manual.length ? `  (+ by hand: ${c.manual.join(", ")})` : ""}`);
+    const skills = c.sources.flatMap((s) => (s.kind === "skills-cli" ? s.skills : []));
+    const refs = new Set([...c.picks, ...skills.map((sk) => sk.ref)]);
+    const conflicts = view.conflicts.filter((w) => w.refs.some((r) => refs.has(r)));
+    for (const w of conflicts) console.log(`    ! ${w.label}: ${w.refs.join(" + ")}${w.fix ? ` (${w.fix.label})` : ""}`);
+    for (const pair of c.pairs) {
+      if (conflicts.some((w) => pair.refs.every((r) => w.refs.includes(r)))) continue;
+      console.log(`    - ${pair.label}: ${pair.refs.join(" + ")}`);
+    }
+    for (const sk of skills) {
+      if (sk.installedTwice.length) console.log(`    - ${sk.ref}: Installed twice`);
+      if (sk.similar.length) console.log(`    - ${sk.ref}: Similar to ${sk.similar.map((s) => s.name).join(", ")}`);
+    }
   }
   console.log("");
   printSteps(toSteps("stack-apply", p), MATCHES);
@@ -1511,7 +1546,71 @@ async function deploy(args: string[], assumeYes: boolean) {
   if (await confirm(`Add one line to your personal rules so agents know where deploy targets live?`, assumeYes)) {
     mkdirSync(OVERLAY, { recursive: true });
     writeFileSync(OVERLAY_RULES, withPointer(overlay));
+    rulesWritten = true;
     await setUpRules(assumeYes);
+  }
+}
+
+// ---------------------------------------------------------------- live sync (specs/live-sync.md)
+const CODEX_TRUST = "Codex runs a new hook only after you trust it: open /hooks in Codex and trust hashstack's.";
+
+/** What `hook install` (or `uninstall`) would write now. Install covers the agents found here; uninstall every agent's file. */
+function hookPlan(install: boolean) {
+  const node = locate("node") ?? process.execPath;
+  const harnesses = install ? foundHarnesses(HOME, process.env) : [...HARNESSES];
+  const changes = hookChanges(HOME, harnesses, install ? { install: true, command: (h) => hookCommand(HOOK_FILE, h, node) } : { install: false });
+  const shown = (p: string) => tilde(HOME, p);
+  const events = (h: Harness) => HOOK_TARGETS[h].events.map((e) => e.event);
+  const writes = changes.filter((c) => c.after !== null);
+  const kept = writes.filter((c) => c.before !== null).length;
+  const steps = [
+    ...(kept ? [say.hookBackup(kept, shown(HOOK_BACKUPS))] : []),
+    ...writes.map((c) => (!install ? say.hookRemove(shown(c.path)) : c.before === null ? say.hookCreate(shown(c.path), events(c.harness)) : c.before.includes(HOOK_MARK) ? say.hookUpdate(shown(c.path)) : say.hookAdd(shown(c.path), events(c.harness)))),
+  ];
+  const missing = HARNESSES.filter((h) => !harnesses.includes(h));
+  const notices = install ? [...(missing.length ? [`Not found here, so left out: ${missing.map((h) => WORDS.agent[h]).join(", ")}`] : []), ...(writes.some((c) => c.harness === "codex") ? [CODEX_TRUST] : [])] : [];
+  return { changes, steps: stepsOf(install ? "hook-install" : "hook-uninstall", steps, { warnings: changes.flatMap((c) => (c.refused ? [`${shown(c.path)} left alone: ${c.refused}`] : [])), notices }) };
+}
+
+/** `hook install|uninstall`, or `hook <agent>`: what the agent's hook runs (src/hashstack-hook.ts). */
+async function cmdHook(rest: string[], mode: Mode) {
+  const sub = rest[0];
+  if (isHarness(sub)) return runHook(sub);
+  if (sub !== "install" && sub !== "uninstall") {
+    console.error(`usage: hashstack hook install|uninstall [--dry-run [--json]] [--yes]   (agents run hashstack hook ${HARNESSES.join("|")})`);
+    process.exitCode = 1;
+    return;
+  }
+  const install = sub === "install";
+  const { steps } = hookPlan(install);
+  if (dryRun(steps, mode)) return;
+  printSteps(steps);
+  if (!steps.nothingToDo && !(await confirm(install ? "Add hashstack's hooks to these files?" : "Remove hashstack's hooks from these files?", mode.assumeYes))) return;
+  // Under the lock: planned again on the files as they are now. Taking it also stamps live.json, the baseline sessions compare against.
+  const release = acquireLock(HOME, `hook ${sub}`);
+  try {
+    const { changes } = hookPlan(install);
+    const written = changes.filter((c) => c.after !== null);
+    const backupDir = join(HOOK_BACKUPS, stampId(HOOK_BACKUPS));
+    writeChanges(HOME, changes, backupDir);
+    if (written.some((c) => c.before !== null)) console.log(`backup  ${backupDir}`);
+    for (const c of written) console.log(`${install ? "added  " : "removed"} ${c.path}`);
+    if (install && written.some((c) => c.harness === "codex")) console.log(`note    ${CODEX_TRUST}`);
+  } finally {
+    release();
+  }
+}
+
+/** live.json, stamped under the writer lock; skipped when another hashstack holds it, since that one stamps when it finishes. */
+function stamp() {
+  let release: () => void;
+  try { release = acquireLock(HOME, "stamp live.json"); } catch { return; }
+  try {
+    stampLive(PLACE, [CORE, OVERLAY_RULES, ...(Object.keys(RULE_FILES) as RuleAgent[]).map(rulesOf)]);
+  } catch (err) {
+    console.error(`couldn't update ${join(CONFIG_DIR, "live.json")}: ${(err as Error).message}`);
+  } finally {
+    release();
   }
 }
 
@@ -1525,7 +1624,8 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   agents [--json]          coding agents: installed, signed in, rules set up
   agents install <a>       install claude, codex or agy with its official installer
   status [--json]          categories and what loads into every session (read-only)
-  health [--json]          what needs you, each with its fix, then checks: agents, rules, skills lockfile (read-only)
+  health [--json]          what needs you, each with its fix, then needs and checks: agents, rules, skills lockfile,
+                           Claude plugin conflicts and costs (read-only; asks claude plugin list once)
   skills [--json] [--search text] [--sort tokens|name] [--scope global|<folder>]
          [--agent a] [--owner o] [--state s] [--duplicates] [--updates]
                            every skill any agent can see (read-only): --search matches
@@ -1572,6 +1672,8 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   profile show <name> [--json]
                            what a profile holds, before you switch to it (read-only)
   profile split            your rule files become one profile, hashstack's rules another
+  hook install|uninstall   tell running agent sessions when your skills change (hook entries
+                           in each agent's settings, backed up first); agents run hook <agent>
   ui [--port N] [--no-open] local control panel in your browser
     [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
   secrets                  where secrets go`;
@@ -1585,6 +1687,16 @@ async function main() {
     console.error(`usage: hashstack ${cmd} <${what}>`);
     process.exitCode = 1;
   };
+  try {
+    await command(cmd, rest, yes, mode, arg, need);
+  } finally {
+    // Every write that changes skills, config or profiles takes the writer lock; rule files are the one write outside it.
+    if (!mode.dryRun && (lockTaken() || rulesWritten)) stamp();
+  }
+  rl?.close();
+}
+
+async function command(cmd: string | undefined, rest: string[], yes: boolean, mode: Mode, arg: string | undefined, need: (what: string) => void) {
   switch (cmd) {
     case "init":
       if (rest.includes("--done")) {
@@ -1657,11 +1769,11 @@ async function main() {
     case "try": await cmdTry(rest, mode); break;
     case "deploy": await deploy(rest, yes); break;
     case "connector": await cmdConnector(rest, yes); break;
+    case "hook": await cmdHook(rest, mode); break;
     default:
       console.log(USAGE);
       if (cmd) process.exitCode = 1;
   }
-  rl?.close();
 }
 
 main();

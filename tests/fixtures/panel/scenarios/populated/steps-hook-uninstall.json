@@ -1,0 +1,10 @@
+{
+  "action": "hook-uninstall",
+  "title": "Stop telling running agent sessions when your skills change?",
+  "steps": [],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": true
+}

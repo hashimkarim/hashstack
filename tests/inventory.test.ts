@@ -9,7 +9,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { CLI, FIXTURES, ROOT, isolatedEnv, tempHome } from "./helpers.ts";
 import type { SkillRow } from "../src/contract.ts";
-import { idOf, scan, tokenBill, type PluginRecord } from "../src/inventory.ts";
+import { idOf, scan, similarPairs, tokenBill, type PluginRecord } from "../src/inventory.ts";
+import { describe as describeSkill } from "../src/describe.ts";
+import { EMPTY } from "../src/stack-config.ts";
+import { planOf, readState, stackState } from "../src/stack-state.ts";
 
 function skill(folder: string, name: string, description: string, eol = "\n") {
   mkdirSync(folder, { recursive: true });
@@ -186,7 +189,43 @@ test("near-duplicates flag only the paraphrased pair in the fixture set", () => 
   const flagged = rows.filter((r) => r.similar.length).map((r) => r.name).sort();
   assert.deepEqual(flagged, ["lint-prose", "prose-sweep"]);
   const lint = named(rows, "lint-prose")[0];
-  assert.deepEqual(lint.similar, [{ id: named(rows, "prose-sweep")[0].id, score: 0.56 }]);
+  assert.deepEqual(lint.similar, [{ ref: null, id: named(rows, "prose-sweep")[0].id, name: "prose-sweep" }]);
+});
+
+test("similar works over listing descriptions before install", () => {
+  const listings = [
+    { name: "alpha-lint", description: "Check markdown prose for passive voice, filler words, and awkward phrasing before publishing." },
+    { name: "beta-sweep", description: "Check markdown prose for passive voice, filler words, and awkward phrasing before release." },
+    { name: "unrelated", description: "Manage Docker containers and compose networks on a remote host." },
+  ];
+  const pairs = similarPairs(listings);
+  assert.equal(pairs.length, 1);
+  assert.deepEqual([pairs[0][0].name, pairs[0][1].name], ["alpha-lint", "beta-sweep"]);
+
+  // End-to-end before install: a cached listing's description matches a skill already on disk on CardSkill and SkillDescription.
+  const home = tempHome();
+  const cachedDir = join(home, ".cache", "hashstack", "upstream");
+  mkdirSync(cachedDir, { recursive: true });
+  const pin = "c82f95bc9d46711013adb11f692bcd915f559ce0";
+  const desc = "Create distinctive production-grade frontend interfaces with bold typography and layout craft.";
+  writeFileSync(join(cachedDir, `anthropics__skills@${pin}.json`), JSON.stringify([{ name: "frontend-design", description: desc }]));
+  skill(join(home, ".claude", "skills", "my-ui-craft"), "my-ui-craft", "Create distinctive production-grade frontend interfaces with bold typography and layout polish.");
+  const read = readState({ home, root: ROOT, env: isolatedEnv(home) }, EMPTY);
+  const design = stackState(planOf(read)).categories.find((c) => c.id === "design")!;
+  const fd = design.sources.find((s) => s.id === "anthropic-skills" && s.kind === "skills-cli");
+  assert.ok(fd && fd.kind === "skills-cli");
+  const card = fd.skills.find((s) => s.name === "frontend-design")!;
+  assert.equal(card.state, "notInstalled");
+  assert.deepEqual(card.similar, [{ ref: null, id: idOf({ root: "claude", name: "my-ui-craft" }), name: "my-ui-craft" }]);
+  assert.deepEqual(describeSkill(read, "anthropic-skills:frontend-design").similar, card.similar);
+});
+
+test("the same function judges disk rows", () => {
+  const rows = scan(tempHome("near"));
+  const direct = similarPairs(rows).map(([a, b]) => [a.id, b.id]);
+  const fromScan = rows.flatMap((r) => r.similar.map((s) => [r.id, s.id])).filter(([a, b]) => a! < b!);
+  assert.equal(direct.length, 1);
+  assert.deepEqual(direct.map(([a, b]) => (a < b ? [a, b] : [b, a])), fromScan);
 });
 
 test("status token totals for the existing fixtures are unchanged", () => {

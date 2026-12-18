@@ -36,7 +36,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | List categories with their current mode (preset title, Custom or Off) | `stack [--json]`, `status` | Stack tab: one CategoryCard each; the tab count shows on/total | Stack section: one row each, with a mode label | `stack.categories[]`: mode, modeTitle |
 | Category title and description | `stack --json` | Card header | Row title and description | Manifest `categories.*.title/description` |
 | Category question ("Do you…?") | `init` prompt | Setup, Categories step only | – | `categories[].question`. **data exists but not shown** on Stack cards |
-| Coming-soon category (Release & deploy) | `stack` prints "coming soon"; `set` refuses | Card with a "Coming soon" badge and its description, no controls | Label "Coming soon", no button | `comingSoon` |
+| Coming-soon category (none ships today) | `stack` prints "coming soon"; `set` refuses | Card with a "Coming soon" badge and its description, no controls | Label "Coming soon", no button | `comingSoon` |
 | Choose a preset, or Off | `stack set <c> <preset\|off>` | Card: preset select, then Apply (CLI dry-run preview in a confirm), with Reset | Only the recommended preset on, or Off ("Turn on" / "Turn off") | `presets[]`: id, title, recommended |
 | Recommended preset marker | `init` uses it; `compare` prints "(recommended)" | Select option suffix and a "Recommended" badge | It decides what the switch turns on | `presets[].recommended` |
 | Tick or untick single skills (Custom) | `stack pick <c> <ref>… --add [<ref>… --drop]` | Card: a checkbox per skill, grouped by source. Ticking drafts Custom, then Apply | – (decision: gpui has no checklist) | `sources[].skills[]`: ref, name, dir, state. The server takes up to 64 refs per call |
@@ -224,16 +224,17 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 
 ## Shipped data, for reference
 
-**Categories** (`stack/manifest.json`). Every preset has a `check` dated 2026-12-15, with commits and a note.
+**Categories** (`stack/manifest.json`). Every preset has a `check` dated 2026-12-15 (ci-optimization, thesis-skills and convert-pdfs-to-markdown: 2026-12-18), with commits and a note.
 
 | Category | Presets (pick count; * recommended) | Other |
 |---|---|---|
 | Design | frontend-design + unslop* (2); Open Design (standalone subset) (2); Astryx (1); UI UX Pro Max (1); Stitch (6) | One "Listed" entry: Open Design app |
 | Coding workflow | dzhng/skills workflow* (11) | – |
 | Hardware / PCB | kicad-happy* (6); Wokwi simulation (4); kicad-happy + Wokwi + board debugger (10, plus the manual source embedded-debugger-mcp) | – |
-| Academic / thesis | thesis-skills* (7) | – |
+| Academic / thesis | thesis-skills* (6) | – |
+| Documents | convert-pdfs-to-markdown* (1) | – |
 | Web scraping & data | Scrapling* (1) | – |
-| Release & deploy | none (coming soon) | Description only |
+| Release & deploy | ci-optimization* (1) | – |
 
 **Sources.** Offers carry only `name`, and optionally `licence` and `credit`. The manifest has **no per-skill description, token estimate, or per-skill review note**.
 
@@ -242,15 +243,17 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | anthropic-skills | Apache-2.0 (per skill) | 1 | – |
 | unslop | CC-BY-4.0 | 1 | – |
 | open-design | Apache-2.0 | 3 | – |
-| astryx | MIT | 1 | The Astryx CLI |
+| astryx | MIT | 1 | The Astryx CLI (hashstack installs it: [../requirement-installs.md](../requirement-installs.md)) |
 | ui-ux-pro-max | MIT | 4 | Python 3 on PATH |
 | stitch | Apache-2.0 | 6 | Stitch MCP server and API key |
 | dzhng-skills | MIT | 11 | – |
 | kicad-happy | MIT | 11 | – |
 | wokwi | MIT | 4 | wokwi-cli 0.29+ and WOKWI_CLI_TOKEN |
 | embedded-debugger-mcp (manual) | MIT | – | – |
-| thesis-skills | MIT | 7 | – |
-| scrapling | BSD-3-Clause | 1 | Python 3.10+ with scrapling |
+| thesis-skills | MIT | 6 | – |
+| convert-pdfs-to-markdown | MIT | 1 | Python 3.10+; uv, for uvx |
+| scrapling | BSD-3-Clause | 1 | Python 3.10 or newer; the Scrapling CLI (hashstack installs it: [../requirement-installs.md](../requirement-installs.md)) |
+| ci-optimization | MIT | 1 | – |
 
 **Conflicts.** There is exactly one. It is a plugin conflict between `anthropic-skills:frontend-design` and the Claude plugin `frontend-design@claude-plugins-official`, because Claude would load the skill twice. No two offered skills in one category share a folder.
 

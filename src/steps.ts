@@ -12,6 +12,8 @@ import { WORDS } from "./words.ts";
 const TITLES: Record<ActionId, string> = WORDS.action;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const step = (kind: StepKind, text: string, destructive = false): Step => ({ kind, text, destructive });
+/** A plan step's kind: installing a program is an install like a skill's. */
+const kindOf = (op: Op): StepKind => (op.op === "tool" ? "install" : op.op);
 
 /** A plan step's line. `origin` names a disabled entry by where it came from. */
 export function stepText(op: Op, origin: (disabledId: string) => string | undefined = () => undefined): string {
@@ -21,6 +23,13 @@ export function stepText(op: Op, origin: (disabledId: string) => string | undefi
     case "swap": return `Switch skills at ${origin(op.disabledId) ?? op.disabledId}: disable ${op.out}, bring back its disabled partner`;
     case "install": return `Install ${op.names.join(", ")} from ${op.repo}@${op.ref.slice(0, 12)}${op.scope === "global" ? "" : ` into ${op.scope.project}`}`;
     case "plugin": return `${op.enabled ? "Enable" : "Disable"} the Claude plugin ${op.id}`;
+    case "tool": {
+      const { label, install, check } = op.requirement;
+      const how = "npm" in install ? `npm (${install.npm}@${install.version})` : `uv (${install.uv}==${install.version})`;
+      const then = "then" in install ? (install.then ?? []).map((args) => `, then run ${check.bin[0]} ${args.join(" ")}`).join("") : "";
+      // Labels read "The Astryx CLI"; mid-sentence that is "the Astryx CLI".
+      return `Install ${label.replace(/^The /, "the ")} with ${how}${then}`;
+    }
     case "manual": return `Set up by hand: ${op.source}: ${op.note}`;
   }
 }
@@ -43,7 +52,7 @@ export function toSteps(
   before: Step[] = [],
   more: Pick<More, "kept" | "intents"> = {},
 ): Steps {
-  return stepsOf(action, [...before, ...p.ops.map((op) => step(op.op, stepText(op, p.origin)))], {
+  return stepsOf(action, [...before, ...p.ops.map((op) => step(kindOf(op), stepText(op, p.origin)))], {
     warnings: [...(p.resolved?.warnings ?? []).map((w) => `${w.refs.join(" + ")}: ${w.why}`), ...p.warnings],
     notices: p.notices,
     ...more,
@@ -78,10 +87,15 @@ export const say = {
   profileNew: (name: string, empty: boolean) => step("write", `Create the profile ${name}${empty ? ", empty" : " from your rule files and stack"}`),
   profileRemove: (name: string) => step("remove", `Remove the saved profile ${name}`, true),
   profileUse: (name: string) => step("write", `Switch the rule files to the profile ${name}`),
+  hookBackup: (files: number, dir: string) => step("backup", `Back up ${plural(files, "agent settings file")} to ${dir}`),
+  hookAdd: (file: string, events: string[]) => step("write", `Add hashstack's live-sync hooks (${events.join(", ")}) to ${file}`),
+  hookCreate: (file: string, events: string[]) => step("write", `Create ${file} with hashstack's live-sync hooks (${events.join(", ")})`),
+  hookUpdate: (file: string) => step("write", `Bring hashstack's live-sync hooks in ${file} up to date`),
+  hookRemove: (file: string) => step("remove", `Remove hashstack's live-sync hooks from ${file}`),
   backupPut: (path: string) => step("restore", `Put back ${path} from the backup`, true),
   backupRemove: (path: string) => step("remove", `Remove ${path}: it didn't exist when the backup was made`, true),
   /** Steps.excluded's line for a path a backup holds but restore leaves alone (profiles.ts NEVER_RESTORED). */
-  neverRestored: (path: string) => `${path} is backed up but never restored: hashstack doesn't write Claude's settings`,
+  neverRestored: (path: string) => `${path} is backed up but never restored: restore never writes Claude's settings`,
   profileSplit: (mine: string, ours: string) => [
     step("write", `Save your rule files and stack as the profile ${mine}`),
     step("write", `Create the profile ${ours} and switch to it`),

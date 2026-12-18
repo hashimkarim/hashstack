@@ -111,7 +111,7 @@ Run `hashstack` with no command for every flag.
 |---|---|
 | `init` | Detect agents, set up hashstack's rules, ask what you work on, set matching categories to their recommended presets |
 | `status` | Agents, each category's choice, what's loaded into every session (read-only) |
-| `health` | What needs you, each with the one command that fixes it, then the checks: agents, rules, skills lockfile (read-only) |
+| `health` | What needs you, each with the one command that fixes it, then what your choices need (programs on PATH) and the checks: agents, rules, skills lockfile, Claude plugin conflicts and costs (read-only) |
 | `skills` | Every skill any agent can see: who reads it, who owns it, what it costs, whether it's installed twice ([below](#the-skill-list)) |
 | `skill update` | Update one skill, or with `--all` every one hashstack installed ([below](#updating-skills)) |
 | `projects` | The project folders whose skills are listed too; `add` or `remove` one |
@@ -129,6 +129,7 @@ Run `hashstack` with no command for every flag.
 | `profile` | Save, show and switch whole setups ([below](#backups-and-profiles)) |
 | `ui` | A local control panel in your browser ([below](#the-control-panel)) |
 | `agents` | Coding agents: installed, signed in, rules set up; install one with its official installer |
+| `hook install`, `hook uninstall` | Tell running agent sessions when your skills change ([below](#running-sessions-hear-about-changes)) |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
 
 ### The skill list
@@ -190,6 +191,12 @@ Every category starts off.
   to remove a skill.
 - **Two skills that install into the same folder can't both be on.** The
   plan warns, and the panel unticks one when you tick the other.
+- **A command-line tool a skill needs is installed too**, as one more
+  step, when hashstack knows its package (the Astryx CLI through npm, the
+  Scrapling CLI through uv) and that package manager is on your PATH. It
+  installs as you, never with sudo, and never uninstalls. Anything else a
+  skill needs (Python, an account, a token) stays a "set this up yourself"
+  item in `health`, with a link.
 - **hashstack only touches the skills it installed.** A skill that is already
   on disk but wasn't installed by hashstack is shown as "installed
   outside hashstack" and left alone; `stack manage <id>` hands it to hashstack, and
@@ -242,7 +249,9 @@ caches. `hashstack backup` makes one any time, `backup list` lists them, and
 `hashstack restore <id>` puts one back, backing up the current files first. A restore puts back what
 was backed up and removes rule files that didn't exist then; skills and
 commands added since stay. It never writes `~/.claude/settings.json`: the
-backup keeps a copy you can put back by hand.
+backup keeps a copy you can put back by hand. The only command that writes
+that file is `hook install` (and `hook uninstall`), which adds or removes
+hashstack's own hook entries and nothing else.
 
 If your rule files already hold your own rules, the setup asks how to
 combine them with hashstack's. **Merge** puts the core at the top and keeps
@@ -336,6 +345,20 @@ every one of them after one question.
   plugin update`. Skills of that plugin you disabled stay disabled.
 
 An update replaces the skill's folder, so edits you made to it are lost.
+
+### Running sessions hear about changes
+
+`hashstack hook install` lets Claude Code, Codex, Gemini and Antigravity
+sessions that are already running find out when you change your skills,
+rules or profile, on their next model turn. Each agent gets one short note
+naming the skills now on (with their paths) and now off. Until something
+changes, the hook adds nothing. It covers only the agents it finds. It backs
+up each settings file first to `~/.config/hashstack/hook-backups`, then
+appends hashstack's own entries, leaving every other key and hook as it was.
+`--dry-run` previews it, a second run changes nothing, and `hook uninstall`
+removes exactly those entries. Codex asks you to trust new hooks: open
+`/hooks` in Codex once after installing. How it works:
+[specs/live-sync.md](specs/live-sync.md).
 
 ### Skills inside Claude plugins
 
@@ -514,8 +537,9 @@ Each category's recommended preset is listed first.
 | coding | dzhng/skills workflow (recommended) | [dzhng/skills](https://github.com/dzhng/skills) | MIT |
 | hardware | kicad-happy (recommended), Wokwi simulation, kicad-happy + Wokwi + board debugger | [aklofas/kicad-happy](https://github.com/aklofas/kicad-happy), [wokwi/skills](https://github.com/wokwi/skills), [embedded-debugger-mcp](https://github.com/Adancurusul/embedded-debugger-mcp) (by hand) | MIT |
 | academic | thesis-skills (recommended) | [thesis-skills](https://github.com/hashimkarim/thesis-skills) | MIT |
+| documents | convert-pdfs-to-markdown (recommended) | [convert-pdfs-to-markdown](https://github.com/hashimkarim/convert-pdfs-to-markdown) | MIT |
 | scraping | Scrapling (recommended) | [Scrapling](https://github.com/D4Vinci/Scrapling) | BSD-3-Clause |
-| release | coming soon | | |
+| release | ci-optimization (recommended) | [ci-optimization](https://github.com/hashimkarim/ci-optimization) | MIT |
 
 A licence or credit set on a single offer overrides its source's; the panel
 and `status --json` show each skill's own.

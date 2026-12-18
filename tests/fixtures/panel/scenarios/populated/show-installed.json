@@ -45,7 +45,13 @@
         "label": "Cursor"
       }
     ],
-    "similar": [],
+    "similar": [
+      {
+        "ref": "dzhng-skills:review",
+        "id": "4c8b9643209b",
+        "name": "review"
+      }
+    ],
     "actions": [
       "changes-apply",
       "skill-remove"

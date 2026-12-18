@@ -1,0 +1,20 @@
+
+│
+●   claude-code_2-1-351_agent  Agent detected — installing non-interactively
+[?25l│
+◇  Source: https://github.com/hashimkarim/convert-pdfs-to-markdown.git @ 0fd28fa5a5895b4e86a34e5bc32702e3e692f85f
+[?25h[?25l│
+◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◇  Repository cloned
+[?25h[?25l│
+[1G[J◇  Found 1 skill
+[?25h
+│
+◇  Available Skills
+│
+│    convert-pdfs-to-markdown
+│
+│      Convert scholarly or technical PDFs into local Markdown reading copies with extracted images and traceable sources, or diagnose and repair poor PDF extraction.
+
+│
+└  Use --skill <name> to install specific skills
+
