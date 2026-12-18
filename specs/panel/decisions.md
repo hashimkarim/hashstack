@@ -1876,3 +1876,22 @@ generated fixtures.
   run end to end, since the CLI only reads the shipped manifest. The
   manifest parser test still covers the `comingSoon` shape.
 - **Slice:** outside the panel slices. **Verdict:** taken.
+
+### ST-2. Documents ships with convert-pdfs-to-markdown from its own public repo
+- **Decision:** the PDF converter moved out of thesis-skills into a
+  standalone public repo (`hashimkarim/convert-pdfs-to-markdown`, MIT),
+  bundled as an ordinary pinned `skills-cli` source. A new Documents
+  category, after Academic, offers it as its recommended preset.
+  thesis-skills is repinned to the commit that drops the converter, and
+  its preset no longer picks it, so one skill lives in one category. The
+  source needs Python 3.10+ and uv (for `uvx`) as two separate
+  requirements, because a version probe reads only the first program.
+- **Why:** the user: "the markdown conversion skill i feel like should
+  maybe be its own thing cus i truly believe its SO MUCH better than the
+  microsoft one". It is useful beyond theses, and nobody looking for a
+  PDF converter finds it inside a thesis bundle. The name
+  `pdf-to-markdown` was taken by the user's fork of another project, so
+  the repo is named after the skill, as ci-optimization is.
+- **Alternative:** keep the converter in thesis-skills and file thesis-skills
+  under Documents too, or leave both copies.
+- **Slice:** outside the panel slices. **Verdict:** taken.

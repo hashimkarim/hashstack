@@ -233,7 +233,11 @@ test("a missing need of a choice in use is one item whose fix is its docs; an un
   const env = { ...p.env, PATH: join(p.home, ".local", "bin") };
   delete env.Path;
   const read = readState({ ...p, env }, choose({ design: { preset: "ui-ux-pro-max" } }));
-  const run = () => assert.fail("no version is probed");
+  // Only convert-pdfs-to-markdown probes a lone python3 (its 3.10 minimum); nothing else is probed.
+  const run = (cmd: string, args: string[]) => {
+    assert.deepEqual([cmd.replaceAll('"', ""), args], ["/opt/bin/python3", ["--version"]], "only python3's version is probed");
+    return { code: 0, stdout: "Python 3.12.0\n", stderr: "" };
+  };
   const without = health(read, { core: CORE, personalRules: join(p.home, "none.md"), locate: () => null, run });
   assert.deepEqual(of(without, "needMissing"), [{
     kind: "needMissing", key: "needMissing:ui-ux-pro-max:Python 3 on PATH", title: "Needs Python 3 on PATH", detail: "It isn't installed.",

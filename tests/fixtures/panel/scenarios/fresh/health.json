@@ -51,6 +51,20 @@
       "why": "check this yourself"
     },
     {
+      "source": "convert-pdfs-to-markdown",
+      "label": "Python 3.10 or newer",
+      "docs": "https://www.python.org/downloads/",
+      "state": "cantCheck",
+      "why": "This app may not see your terminal's PATH; check this in a terminal"
+    },
+    {
+      "source": "convert-pdfs-to-markdown",
+      "label": "uv, for uvx",
+      "docs": "https://docs.astral.sh/uv/getting-started/installation/",
+      "state": "cantCheck",
+      "why": "This app may not see your terminal's PATH; check this in a terminal"
+    },
+    {
       "source": "scrapling",
       "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
       "docs": "https://github.com/D4Vinci/Scrapling",

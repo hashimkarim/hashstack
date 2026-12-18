@@ -224,14 +224,15 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 
 ## Shipped data, for reference
 
-**Categories** (`stack/manifest.json`). Every preset has a `check` dated 2026-12-15 (ci-optimization: 2026-12-18), with commits and a note.
+**Categories** (`stack/manifest.json`). Every preset has a `check` dated 2026-12-15 (ci-optimization, thesis-skills and convert-pdfs-to-markdown: 2026-12-18), with commits and a note.
 
 | Category | Presets (pick count; * recommended) | Other |
 |---|---|---|
 | Design | frontend-design + unslop* (2); Open Design (standalone subset) (2); Astryx (1); UI UX Pro Max (1); Stitch (6) | One "Listed" entry: Open Design app |
 | Coding workflow | dzhng/skills workflow* (11) | – |
 | Hardware / PCB | kicad-happy* (6); Wokwi simulation (4); kicad-happy + Wokwi + board debugger (10, plus the manual source embedded-debugger-mcp) | – |
-| Academic / thesis | thesis-skills* (7) | – |
+| Academic / thesis | thesis-skills* (6) | – |
+| Documents | convert-pdfs-to-markdown* (1) | – |
 | Web scraping & data | Scrapling* (1) | – |
 | Release & deploy | ci-optimization* (1) | – |
 
@@ -249,7 +250,8 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | kicad-happy | MIT | 11 | – |
 | wokwi | MIT | 4 | wokwi-cli 0.29+ and WOKWI_CLI_TOKEN |
 | embedded-debugger-mcp (manual) | MIT | – | – |
-| thesis-skills | MIT | 7 | – |
+| thesis-skills | MIT | 6 | – |
+| convert-pdfs-to-markdown | MIT | 1 | Python 3.10+; uv, for uvx |
 | scrapling | BSD-3-Clause | 1 | Python 3.10+ with scrapling |
 | ci-optimization | MIT | 1 | – |
 

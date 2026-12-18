@@ -1396,7 +1396,7 @@
       {
         "id": "academic",
         "title": "Academic / thesis",
-        "description": "Thesis writing, literature review, research design, citations, LaTeX, presentations, PDF conversion.",
+        "description": "Thesis writing, literature review, research design, citations, LaTeX and presentations.",
         "question": "Are you writing a thesis, paper, or doing academic research?",
         "comingSoon": false,
         "choice": "off",
@@ -1416,16 +1416,15 @@
               "thesis-skills:thesis-literature-review",
               "thesis-skills:thesis-citations",
               "thesis-skills:thesis-latex",
-              "thesis-skills:thesis-presentation",
-              "thesis-skills:convert-pdfs-to-markdown"
+              "thesis-skills:thesis-presentation"
             ],
             "manual": [],
             "check": {
-              "date": "2026-12-15",
+              "date": "2026-12-18",
               "commits": {
-                "thesis-skills": "03007f9e349b8c27bd0d211fe665cc9bd0e38494"
+                "thesis-skills": "101ea8fa0fff242a91fe25213f9324c0b0466f28"
               },
-              "note": "Thesis writing from research design to presentation. PDF conversion needs Python 3.10+ and uvx."
+              "note": "Thesis writing from research design to the final presentation. PDF conversion moved to the Documents category."
             },
             "requires": [],
             "tokens": null
@@ -1436,7 +1435,7 @@
             "id": "thesis-skills",
             "kind": "skills-cli",
             "repo": "hashimkarim/thesis-skills",
-            "ref": "03007f9e349b8c27bd0d211fe665cc9bd0e38494",
+            "ref": "101ea8fa0fff242a91fe25213f9324c0b0466f28",
             "licence": "MIT",
             "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
             "requires": [],
@@ -1536,13 +1535,112 @@
                 "updateAvailable": null,
                 "similar": [],
                 "installedTwice": []
+              }
+            ],
+            "listing": "notCached"
+          }
+        ],
+        "listed": [],
+        "pairs": []
+      },
+      {
+        "id": "documents",
+        "title": "Documents",
+        "description": "Turning PDFs into Markdown your agent can read: papers, reports, manuals and scans, with tables, equations and figures kept.",
+        "question": "Do you work with PDFs your agent needs to read?",
+        "comingSoon": false,
+        "choice": "off",
+        "mode": "off",
+        "modeTitle": "Off",
+        "picks": [],
+        "manual": [],
+        "presets": [
+          {
+            "id": "convert-pdfs-to-markdown",
+            "title": "convert-pdfs-to-markdown",
+            "about": "Converts PDFs to Markdown locally with Marker: OCR for scans, LaTeX equations, tables and extracted figures.",
+            "recommended": true,
+            "picks": [
+              "convert-pdfs-to-markdown:convert-pdfs-to-markdown"
+            ],
+            "manual": [],
+            "check": {
+              "date": "2026-12-18",
+              "commits": {
+                "convert-pdfs-to-markdown": "0fd28fa5a5895b4e86a34e5bc32702e3e692f85f"
+              },
+              "note": "Local Marker 1.10.1 pipeline with OCR, equations, tables and images, plus a checksum record per file. Needs Python 3.10+ and uv; the first run downloads models."
+            },
+            "requires": [
+              {
+                "label": "Python 3.10 or newer",
+                "docs": "https://www.python.org/downloads/",
+                "check": {
+                  "bin": [
+                    "python3"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "3.10"
+                  }
+                }
               },
               {
-                "ref": "thesis-skills:convert-pdfs-to-markdown",
+                "label": "uv, for uvx",
+                "docs": "https://docs.astral.sh/uv/getting-started/installation/",
+                "check": {
+                  "bin": [
+                    "uvx"
+                  ]
+                }
+              }
+            ],
+            "tokens": null
+          }
+        ],
+        "sources": [
+          {
+            "id": "convert-pdfs-to-markdown",
+            "kind": "skills-cli",
+            "repo": "hashimkarim/convert-pdfs-to-markdown",
+            "ref": "0fd28fa5a5895b4e86a34e5bc32702e3e692f85f",
+            "licence": "MIT",
+            "credit": "hashimkarim/convert-pdfs-to-markdown (MIT) — https://github.com/hashimkarim/convert-pdfs-to-markdown",
+            "requires": [
+              {
+                "label": "Python 3.10 or newer",
+                "docs": "https://www.python.org/downloads/",
+                "check": {
+                  "bin": [
+                    "python3"
+                  ],
+                  "version": {
+                    "args": [
+                      "--version"
+                    ],
+                    "min": "3.10"
+                  }
+                }
+              },
+              {
+                "label": "uv, for uvx",
+                "docs": "https://docs.astral.sh/uv/getting-started/installation/",
+                "check": {
+                  "bin": [
+                    "uvx"
+                  ]
+                }
+              }
+            ],
+            "skills": [
+              {
+                "ref": "convert-pdfs-to-markdown:convert-pdfs-to-markdown",
                 "name": "convert-pdfs-to-markdown",
                 "dir": "convert-pdfs-to-markdown",
                 "licence": "MIT",
-                "credit": "hashimkarim/thesis-skills (MIT) — https://github.com/hashimkarim/thesis-skills",
+                "credit": "hashimkarim/convert-pdfs-to-markdown (MIT) — https://github.com/hashimkarim/convert-pdfs-to-markdown",
                 "state": "notInstalled",
                 "curated": true,
                 "id": null,
