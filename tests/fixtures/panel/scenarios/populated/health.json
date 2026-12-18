@@ -4,7 +4,7 @@
   "needs": [
     {
       "source": "astryx",
-      "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+      "label": "The Astryx CLI",
       "docs": "https://github.com/meta/astryx",
       "state": "notFound"
     },
@@ -63,13 +63,23 @@
     },
     {
       "source": "scrapling",
-      "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
-      "docs": "https://github.com/D4Vinci/Scrapling",
+      "label": "Python 3.10 or newer",
+      "docs": "https://www.python.org/downloads/",
       "state": "met",
       "found": {
         "bin": "python3",
         "path": "~/.local/bin/python3",
         "version": "3.12.3"
+      }
+    },
+    {
+      "source": "scrapling",
+      "label": "The Scrapling CLI",
+      "docs": "https://github.com/D4Vinci/Scrapling",
+      "state": "met",
+      "found": {
+        "bin": "scrapling",
+        "path": "~/.local/bin/scrapling"
       }
     }
   ],

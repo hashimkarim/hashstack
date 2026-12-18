@@ -232,6 +232,25 @@ pub struct Requirement {
     pub docs: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<NeedCheck>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<Install>,
+}
+
+/// How the CLI installs a requirement's program: a package at an exact
+/// version, through npm or uv. Shown only; the CLI plans and runs it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Install {
+    Npm {
+        npm: String,
+        version: String,
+    },
+    Uv {
+        uv: String,
+        version: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        then: Option<Vec<Vec<String>>>,
+    },
 }
 
 /// How a requirement is checked: programs on PATH (with an optional

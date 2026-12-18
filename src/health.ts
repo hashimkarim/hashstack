@@ -11,13 +11,13 @@ import { AGENTS, detectAgents, rulesState, type RulesAgent } from "./agents.ts";
 import type { ActionId, Attention, ConflictView, Fix, Health, Intent } from "./contract.ts";
 import { findRef } from "./describe.ts";
 import { idOf, tilde, tokenBill, tokensOf } from "./inventory.ts";
-import { allSources, splitRef, type SkillRef } from "./manifest.ts";
+import { allSources, isInstallable, managerOf, splitRef, type SkillRef } from "./manifest.ts";
 import { locate, needs, pathOf } from "./needs.ts";
 import { disabledByHand, live } from "./plan.ts";
 import { spawnRunner, type Runner } from "./run.ts";
 import { lockOf } from "./skills-cli.ts";
 import { notice } from "./stack-config.ts";
-import { planOf, type StackRead } from "./stack-state.ts";
+import { planOf, sourcesInUse, type StackRead } from "./stack-state.ts";
 import { WORDS } from "./words.ts";
 
 /** The core file agents import, the personal rules file, the PATH lookup agent detection and needs use, and the Runner version probes go through. */
@@ -73,10 +73,16 @@ export function health(read: StackRead, deps: HealthDeps): Health {
     act.push({ kind: "pluginConflict", key: `pluginConflict:${c.plugin}`, title: W.pluginConflict.title(names.join(", ")), detail: W.pluginConflict.detail(c.plugin!, choiceOf(read, c.refs[0])), severity: "act", fix: c.fix });
   }
 
+  // The PATH lookup and Runner agent detection, needs and install steps share.
+  const path = pathOf(env);
+  const find = deps.locate ?? ((bin: string) => locate(bin, path));
+  const run = deps.run ?? spawnRunner;
+
   // An apply that stopped part way: the plan has steps. A plugin update that
   // brought back a disabled skill also gives the plan a step, but that is
-  // reenabledByPlugin's item, not an unfinished apply.
-  const { ops } = planOf(read);
+  // reenabledByPlugin's item, not an unfinished apply; a program to install
+  // is its needMissing item's.
+  const ops = planOf(read, [], { locate: find, run }).ops.filter((o) => o.op !== "tool");
   const reenabled = rows.filter((r) => r.state === "reenabled");
   const back = new Set(reenabled.map((r) => r.id));
   if (ops.length && !ops.every((o) => o.op === "disable" && back.has(idOf(o.key)))) {
@@ -84,8 +90,6 @@ export function health(read: StackRead, deps: HealthDeps): Health {
   }
 
   // Each agent's rules, or null when it isn't on this computer.
-  const path = pathOf(env);
-  const find = deps.locate ?? ((bin: string) => locate(bin, path));
   const found = detectAgents(home, env, find);
   const agents = (Object.keys(AGENTS) as RulesAgent[]).map((name) => ({ name, rules: found[name] ? rulesState(name, { home, root, core: deps.core }) : null }));
   for (const { name, rules } of agents) {
@@ -95,13 +99,23 @@ export function health(read: StackRead, deps: HealthDeps): Health {
   }
 
   // Every source's needs; only a source in use (a pick, a preset's manual source, a connected app) raises an item.
-  const needed = needs(allSources(read.manifest, read.connectors), find, deps.run ?? spawnRunner, { path, home });
-  const inUse = new Set([...read.resolved.desired.map((d) => splitRef(d.ref).source), ...read.resolved.manual.map((m) => m.source)]);
+  const sources = allSources(read.manifest, read.connectors);
+  const needed = needs(sources, find, run, { path, home });
+  const inUse = sourcesInUse(read);
   for (const n of needed) {
     if (n.state !== "notFound" || !inUse.has(n.source)) continue;
     // A program too old already says so in `why` (the same words as the detail).
+    const detail = n.why ?? W.needMissing.detail();
+    // A recipe whose package manager is on PATH: apply installs it (planOf's tool step).
+    const r = sources[n.source].requires?.find((x) => x.label === n.label);
+    const manager = r && isInstallable(r) ? managerOf(r.install) : undefined;
+    if (manager && find(manager)) {
+      act.push({ kind: "needMissing", key: `needMissing:${n.source}:${n.label}`, title: W.needMissing.title(n.label), detail, severity: "act", fix: action("stack-apply", {}, W.needMissing.install) });
+      continue;
+    }
     // Without a docs link there is nothing to press, so it is info.
-    (n.docs ? act : info).push({ kind: "needMissing", key: `needMissing:${n.source}:${n.label}`, title: W.needMissing.title(n.label), detail: n.why ?? W.needMissing.detail(), severity: n.docs ? "act" : "info", fix: n.docs ? { docs: n.docs, label: W.needMissing.fix } : null });
+    const why = manager ? `${detail} ${W.needMissing.needsManager(manager)}` : detail;
+    (n.docs ? act : info).push({ kind: "needMissing", key: `needMissing:${n.source}:${n.label}`, title: W.needMissing.title(n.label), detail: why, severity: n.docs ? "act" : "info", fix: n.docs ? { docs: n.docs, label: W.needMissing.fix } : null });
   }
 
   const old = notice(home);

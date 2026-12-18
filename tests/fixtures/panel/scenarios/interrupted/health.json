@@ -29,7 +29,7 @@
   "needs": [
     {
       "source": "astryx",
-      "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+      "label": "The Astryx CLI",
       "docs": "https://github.com/meta/astryx",
       "state": "cantCheck",
       "why": "This app may not see your terminal's PATH; check this in a terminal"
@@ -78,7 +78,14 @@
     },
     {
       "source": "scrapling",
-      "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
+      "label": "Python 3.10 or newer",
+      "docs": "https://www.python.org/downloads/",
+      "state": "cantCheck",
+      "why": "This app may not see your terminal's PATH; check this in a terminal"
+    },
+    {
+      "source": "scrapling",
+      "label": "The Scrapling CLI",
       "docs": "https://github.com/D4Vinci/Scrapling",
       "state": "cantCheck",
       "why": "This app may not see your terminal's PATH; check this in a terminal"

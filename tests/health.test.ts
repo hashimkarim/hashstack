@@ -233,7 +233,7 @@ test("a missing need of a choice in use is one item whose fix is its docs; an un
   const env = { ...p.env, PATH: join(p.home, ".local", "bin") };
   delete env.Path;
   const read = readState({ ...p, env }, choose({ design: { preset: "ui-ux-pro-max" } }));
-  // Only convert-pdfs-to-markdown probes a lone python3 (its 3.10 minimum); nothing else is probed.
+  // Only a lone python3 is probed (convert-pdfs-to-markdown's and Scrapling's 3.10 minimum, one probe for both); nothing else is.
   const run = (cmd: string, args: string[]) => {
     assert.deepEqual([cmd.replaceAll('"', ""), args], ["/opt/bin/python3", ["--version"]], "only python3's version is probed");
     return { code: 0, stdout: "Python 3.12.0\n", stderr: "" };

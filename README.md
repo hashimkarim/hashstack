@@ -191,6 +191,12 @@ Every category starts off.
   to remove a skill.
 - **Two skills that install into the same folder can't both be on.** The
   plan warns, and the panel unticks one when you tick the other.
+- **A command-line tool a skill needs is installed too**, as one more
+  step, when hashstack knows its package (the Astryx CLI through npm, the
+  Scrapling CLI through uv) and that package manager is on your PATH. It
+  installs as you, never with sudo, and never uninstalls. Anything else a
+  skill needs (Python, an account, a token) stays a "set this up yourself"
+  item in `health`, with a link.
 - **hashstack only touches the skills it installed.** A skill that is already
   on disk but wasn't installed by hashstack is shown as "installed
   outside hashstack" and left alone; `stack manage <id>` hands it to hashstack, and

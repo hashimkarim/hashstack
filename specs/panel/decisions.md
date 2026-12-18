@@ -1895,3 +1895,53 @@ generated fixtures.
 - **Alternative:** keep the converter in thesis-skills and file thesis-skills
   under Documents too, or leave both copies.
 - **Slice:** outside the panel slices. **Verdict:** taken.
+
+### RI-1. hashstack installs a requirement's program, through npm or uv only
+- **Decision:** a requirement may carry an `install` recipe, and `stack
+  apply` installs its program as one more previewed step
+  ([../requirement-installs.md](../requirement-installs.md)). Only two
+  package managers, each with a shipped consumer: npm (the Astryx CLI) and
+  uv (the Scrapling CLI). Everything else (Python, uv itself, wokwi-cli,
+  tokens, MCP servers) keeps its docs link.
+- **Why:** the user wants choosing Astryx or Scrapling to leave a working
+  tool, not a "set this up yourself" item.
+- **Alternative:** pipx and cargo too (no consumer yet); system package
+  managers (need elevation).
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
+### RI-2. Install steps come from a need's state at plan time
+- **Decision:** `src/stack-state.ts` plans an install step for each
+  requirement of a source in use whose need reads `notFound` and whose
+  package manager is on PATH; `plan()` stays pure and is handed the steps.
+  Never on `cantCheck`. Health's `needMissing` item gets the `stack-apply`
+  fix ("Install it") in that case, and a planned install step alone is not
+  an unfinished apply (its `needMissing` item says it).
+- **Why:** applying again retries a failed install, and stops once the
+  program is found; a desktop PATH that can't see your tools must not
+  reinstall them on every apply. One item per finding.
+- **Alternative:** record installs and replay them (repeats a successful
+  install; misses one made by hand).
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
+### RI-3. Programs are never uninstalled
+- **Decision:** leaving a choice doesn't remove a program hashstack
+  installed; nothing about installs is recorded.
+- **Why:** other things may use the program.
+- **Alternative:** record and remove them with the choice (risks removing
+  something the user relies on).
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
+### RI-4. The one exception to B07b-2, and to the requirement checker's key list
+- **Decision:** "a need starts nothing but the found program's version
+  probe" (B07b-2) and "a requirement holds only `label`, `docs` and
+  `check`" both still hold, except for an `install` recipe the user
+  confirmed in a preview. The recipe is data (package, exact version,
+  plain-word follow-up arguments), each field matched whole in
+  `src/manifest.ts`, and needs `check: { bin }`; no sudo, no shell string,
+  no secret.
+- **Why:** installing is the feature; the checks keep a manifest typo or a
+  shell metacharacter from ever reaching the package manager, which starts
+  through a shell on Windows.
+- **Alternative:** a command string per requirement (unreviewable, shell
+  injection on Windows).
+- **Slice:** outside the panel slices. **Verdict:** taken.

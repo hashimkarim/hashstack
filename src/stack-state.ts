@@ -6,12 +6,12 @@
  * runs a step. A command builds one read (`readState`) and derives from it;
  * a command that writes reads again afterwards. Shapes: specs/done/stack/data.md.
  */
-import { allSources, folderOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
+import { allSources, folderOf, isInstallable, managerOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest, loadSummaries } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
 import { NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
-import type { CardSkill, CardSource, Compared, ConflictView, Fix, Intent, Layer, ListedRow, SkillRow, SourceListing, StackView, Warning } from "./contract.ts";
+import type { CardSkill, CardSource, Compared, ConflictView, Fix, Intent, Layer, ListedRow, Op, SkillRow, SourceListing, StackView, Warning } from "./contract.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
 import { inPlace, disabledStatus, pluginDisableRefusal, readDisabledStore } from "./disable.ts";
 import { plan, type Want } from "./plan.ts";
@@ -19,7 +19,8 @@ import { toSteps } from "./steps.ts";
 import { lockOf, lockSources } from "./skills-cli.ts";
 import { cached, cachedAvailable, inListing, isPickable } from "./upstream.ts";
 import { cardState, findRef, listingOf, own, similarFor, sumTokens, summaryOf, tokensFor } from "./describe.ts";
-import type { Runner } from "./run.ts";
+import { locate, needs, pathOf } from "./needs.ts";
+import { spawnRunner, type Runner } from "./run.ts";
 import { WORDS } from "./words.ts";
 
 /** Where hashstack runs: the user's home, the package root (for `stack/`), and the environment. */
@@ -153,12 +154,41 @@ export function listedRow(home: string, row: SkillRow, records: PluginRecord[]):
 
 // ---------------------------------------------------------------- the plan and the category cards
 
-/** The desired stack against the disk. `manual`: what to print for manual sources whose selection changed. */
-export function planOf(read: StackRead, manual: Want["manual"] = []) {
+/** How the needs check looks: a PATH lookup and the Runner version probes go through. By default the read's PATH and spawnRunner; tests pass fakes. */
+export type NeedPorts = { locate?: (bin: string) => string | null; run?: Runner };
+
+/** The sources in use: a pick's, a chosen preset's manual source, a connected app's. Only these raise a missing need or get a program installed. */
+export const sourcesInUse = (read: Pick<StackRead, "resolved" | "cfg" | "connectors">): Set<string> => new Set([
+  ...read.resolved.desired.map((d) => splitRef(d.ref).source),
+  ...read.resolved.manual.map((m) => m.source),
+  ...read.cfg.connected.filter((id) => Object.hasOwn(read.connectors, id)),
+]);
+
+/**
+ * The install steps apply would run now (specs/requirement-installs.md):
+ * one per requirement of a source in use that has a recipe whose package
+ * manager is on PATH and whose need reads `notFound`. Never on `cantCheck`.
+ * Only those requirements are checked, so a read starts no other probe.
+ */
+export function toolOps(read: StackRead, ports: NeedPorts = {}): Extract<Op, { op: "tool" }>[] {
+  const { home, env } = read.place;
+  const path = pathOf(env);
+  const find = ports.locate ?? ((bin: string) => locate(bin, path));
+  const sources = allSources(read.manifest, read.connectors);
+  return [...sourcesInUse(read)].flatMap((source) => (sources[source]?.requires ?? []).flatMap((requirement) => {
+    if (!isInstallable(requirement) || !find(managerOf(requirement.install))) return [];
+    const [need] = needs({ [source]: { ...sources[source], requires: [requirement] } }, find, ports.run ?? spawnRunner, { path, home });
+    return need.state === "notFound" ? [{ op: "tool" as const, source, requirement }] : [];
+  }));
+}
+
+/** The desired stack against the disk. `manual`: what to print for manual sources whose selection changed. `ports`: how the needs check behind install steps looks. */
+export function planOf(read: StackRead, manual: Want["manual"] = [], ports: NeedPorts = {}) {
   const { place, cfg, manifest, connectors, installRecord, resolved, store, projects, records } = read;
   const rows = read.rows();
   const entries = store.disabled.map((m) => ({ disabledId: m.disabledId, key: m.key, managed: m.managed, status: disabledStatus(place.home, m, place.env) }));
-  const { ops, warnings } = plan({ skills: resolved.desired, disabled: cfg.disabled, released: cfg.releasing, plugins: cfg.plugins, manual }, rows, entries, installRecord, records);
+  const tools = toolOps(read, ports);
+  const { ops, warnings } = plan({ skills: resolved.desired, disabled: cfg.disabled, released: cfg.releasing, plugins: cfg.plugins, manual, tools }, rows, entries, installRecord, records);
   const origins = new Map(store.disabled.map((m) => [m.disabledId, m.origin]));
   const old = configNotice(place.home);
   const notices = [...(old ? [old] : []), ...store.broken, ...projects.notices, ...resolved.ignored];

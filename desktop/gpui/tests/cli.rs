@@ -21,7 +21,7 @@ fn reads_state_and_runs_commands_through_the_real_cli() {
     let academic = cli.state().unwrap().categories.into_iter().find(|c| c.name == "academic").unwrap();
     assert!(academic.on);
     assert_eq!(academic.mode, "thesis-skills");
-    assert!(academic.skills.len() == 7 && academic.skills.iter().all(|(_, installed)| *installed), "{:?}", academic.skills);
+    assert!(academic.skills.len() == 6 && academic.skills.iter().all(|(_, installed)| *installed), "{:?}", academic.skills);
     let off = cli.run(&["stack".into(), "set".into(), "academic".into(), "off".into(), "--yes".into()], None);
     assert_eq!(off.code, 0, "{}", off.output);
     assert!(off.output.contains("\nDisable "), "turning it off disables: {}", off.output);

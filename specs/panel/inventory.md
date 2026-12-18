@@ -243,7 +243,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | anthropic-skills | Apache-2.0 (per skill) | 1 | – |
 | unslop | CC-BY-4.0 | 1 | – |
 | open-design | Apache-2.0 | 3 | – |
-| astryx | MIT | 1 | The Astryx CLI |
+| astryx | MIT | 1 | The Astryx CLI (hashstack installs it: [../requirement-installs.md](../requirement-installs.md)) |
 | ui-ux-pro-max | MIT | 4 | Python 3 on PATH |
 | stitch | Apache-2.0 | 6 | Stitch MCP server and API key |
 | dzhng-skills | MIT | 11 | – |
@@ -252,7 +252,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | embedded-debugger-mcp (manual) | MIT | – | – |
 | thesis-skills | MIT | 6 | – |
 | convert-pdfs-to-markdown | MIT | 1 | Python 3.10+; uv, for uvx |
-| scrapling | BSD-3-Clause | 1 | Python 3.10+ with scrapling |
+| scrapling | BSD-3-Clause | 1 | Python 3.10 or newer; the Scrapling CLI (hashstack installs it: [../requirement-installs.md](../requirement-installs.md)) |
 | ci-optimization | MIT | 1 | – |
 
 **Conflicts.** There is exactly one. It is a plugin conflict between `anthropic-skills:frontend-design` and the Claude plugin `frontend-design@claude-plugins-official`, because Claude would load the skill twice. No two offered skills in one category share a folder.

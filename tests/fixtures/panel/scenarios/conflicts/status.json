@@ -200,12 +200,16 @@
             },
             "requires": [
               {
-                "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+                "label": "The Astryx CLI",
                 "docs": "https://github.com/meta/astryx",
                 "check": {
                   "bin": [
                     "astryx"
                   ]
+                },
+                "install": {
+                  "npm": "@astryxdesign/cli",
+                  "version": "0.7.29"
                 }
               }
             ],
@@ -412,12 +416,16 @@
             "credit": "Astryx (MIT) — https://github.com/meta/astryx",
             "requires": [
               {
-                "label": "The Astryx CLI: npm i -g @astryxdesign/cli",
+                "label": "The Astryx CLI",
                 "docs": "https://github.com/meta/astryx",
                 "check": {
                   "bin": [
                     "astryx"
                   ]
+                },
+                "install": {
+                  "npm": "@astryxdesign/cli",
+                  "version": "0.7.29"
                 }
               }
             ],
@@ -1707,12 +1715,11 @@
             },
             "requires": [
               {
-                "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
-                "docs": "https://github.com/D4Vinci/Scrapling",
+                "label": "Python 3.10 or newer",
+                "docs": "https://www.python.org/downloads/",
                 "check": {
                   "bin": [
-                    "python3",
-                    "scrapling"
+                    "python3"
                   ],
                   "version": {
                     "args": [
@@ -1720,6 +1727,24 @@
                     ],
                     "min": "3.10"
                   }
+                }
+              },
+              {
+                "label": "The Scrapling CLI",
+                "docs": "https://github.com/D4Vinci/Scrapling",
+                "check": {
+                  "bin": [
+                    "scrapling"
+                  ]
+                },
+                "install": {
+                  "uv": "scrapling[all]",
+                  "version": "0.5.4",
+                  "then": [
+                    [
+                      "install"
+                    ]
+                  ]
                 }
               }
             ],
@@ -1736,12 +1761,11 @@
             "credit": "D4Vinci/Scrapling (BSD-3-Clause) — https://github.com/D4Vinci/Scrapling",
             "requires": [
               {
-                "label": "Python 3.10+ with the scrapling package: pip install \"scrapling[all]>=0.5.4\"",
-                "docs": "https://github.com/D4Vinci/Scrapling",
+                "label": "Python 3.10 or newer",
+                "docs": "https://www.python.org/downloads/",
                 "check": {
                   "bin": [
-                    "python3",
-                    "scrapling"
+                    "python3"
                   ],
                   "version": {
                     "args": [
@@ -1749,6 +1773,24 @@
                     ],
                     "min": "3.10"
                   }
+                }
+              },
+              {
+                "label": "The Scrapling CLI",
+                "docs": "https://github.com/D4Vinci/Scrapling",
+                "check": {
+                  "bin": [
+                    "scrapling"
+                  ]
+                },
+                "install": {
+                  "uv": "scrapling[all]",
+                  "version": "0.5.4",
+                  "then": [
+                    [
+                      "install"
+                    ]
+                  ]
                 }
               }
             ],

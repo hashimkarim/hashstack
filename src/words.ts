@@ -89,6 +89,10 @@ export const WORDS = {
       title: (label: string) => `Needs ${label}`,
       detail: (old?: { version: string; min: string }) => (old ? `${old.version} is installed; this needs ${old.min} or newer.` : "It isn't installed."),
       fix: "How to install",
+      /** The fix when apply can install it (a recipe whose package manager is on PATH). */
+      install: "Install it",
+      /** Added to the detail when it has a recipe but its package manager isn't on PATH. */
+      needsManager: (manager: string) => `Installing it needs ${manager} on your PATH.`,
     },
     pluginConflict: { title: (name: string) => `${name} is loaded twice in Claude`, detail: (plugin: string, choice: string) => `The Claude plugin ${plugin} provides the same skill as your ${choice} choice.`, fix: "Disable the plugin" },
     disabledByHand: { title: (name: string) => `${name} is disabled by hand`, detail: (choice: string) => `${choice} still includes it.`, fix: "Enable" },
@@ -99,6 +103,13 @@ export const WORDS = {
     notFound: "which isn't installed",
     cantCheck: "check this yourself",
     desktopPath: "This app may not see your terminal's PATH; check this in a terminal",
+  },
+  /** Why an install step failed (src/apply.ts; words.md "Install steps"). */
+  tool: {
+    noManager: (manager: string) => `${manager} isn't on your PATH`,
+    failed: (command: string, code: number, tail: string) => `${command} exited with code ${code}${tail ? `: ${tail}` : ""}`,
+    npmAccess: "npm can't write to its global folder (EACCES). Point npm's prefix at a folder you own (https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally); hashstack never uses sudo",
+    notOnPath: (bin: string, docs: string | undefined) => `installed, but ${bin} isn't on your PATH: npm's global bin folder or uv's tool folder may be missing from it${docs ? ` (${docs})` : ""}`,
   },
   /** `health --json` text outside the attention items: why there are no Claude plugin facts (`plugins.reason`). */
   health: { pluginsUnavailable: "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH" },

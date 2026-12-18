@@ -8,10 +8,10 @@
  * Types only, imported only from src/manifest.ts and src/words.ts (pure), so nothing from
  * Node reaches the panel's build (tests/contract.test.ts).
  */
-import type { Check, Listing, Requirement, SkillRef } from "./manifest.ts";
+import type { Check, Install, Installable, Listing, Requirement, SkillRef } from "./manifest.ts";
 import type { AgentName } from "./words.ts";
 
-export type { AgentName, Check, Listing, Requirement, SkillRef };
+export type { AgentName, Check, Install, Installable, Listing, Requirement, SkillRef };
 
 // ---------------------------------------------------------------- selection
 
@@ -142,6 +142,8 @@ export type Op =
   /** `refs[i]` is the SkillRef of `names[i]`, so the install record is keyed without the manifest. */
   | { op: "install"; repo: string; ref: string; names: string[]; refs: SkillRef[]; scope: Scope }
   | { op: "plugin"; id: string; enabled: boolean }
+  /** A program a source in use needs, installed by its recipe (specs/requirement-installs.md). Shown as an `install` step. */
+  | { op: "tool"; source: string; requirement: Installable }
   | { op: "manual"; source: string; note: string };
 /** Every action the panel and gpui may ask the server to run (src/actions.ts). The last six are the old panel's per-switch actions, removed with it in W1a. */
 export type ActionId =

@@ -188,6 +188,10 @@ update` is new in 03a, B03a3) and the per-switch commands the old panel
 still sends; the human printout of a dry run lists the same `Step.text`,
 numbered. `title` is `WORDS.action[action]`, a fixed string per action.
 
+A requirement's install step (`Op { op: "tool" }`,
+[../requirement-installs.md](../requirement-installs.md)) is a `Step` of
+kind `install`, like a skill's: no new `StepKind`.
+
 `plan.ts` keeps `Op`. `steps.ts` owns step text: `stepText(op, origin)`
 (moved from `plan.ts`, merged with `plan.ts`'s verb-adding `describe`, so
 the name no longer collides with `src/describe.ts`) and the `Step`s for
@@ -339,10 +343,10 @@ type Fix = { action: ActionId; body: Record<string, unknown>; label: string } | 
 
 | Kind | Source | Fix |
 |---|---|---|
-| `needMissing` | `needs.ts` result `notFound` for a source in use (a pick, a preset's `manual`, or a connected app) | docs link; without `docs`, none and the item is info (secrets and env vars are never probed) |
+| `needMissing` | `needs.ts` result `notFound` for a source in use (a pick, a preset's `manual`, or a connected app) | `stack-apply` ("Install it") when the requirement has an `install` recipe whose package manager is on PATH ([../requirement-installs.md](../requirement-installs.md)); else the docs link, the detail naming the missing package manager when there is a recipe; without `docs`, none and the item is info (secrets and env vars are never probed) |
 | `testedVersionMoved` | a chosen preset's `check.commits[source]` ≠ the source's `ref` | none; info only (curator fault, enforced in CI) |
 | `pluginConflict` | manifest `conflicts[].plugin` and Claude reports it enabled | `changes-apply` with one `plugin` intent, `on: false` ("Disable the plugin", as mockup C2) |
-| `unfinishedApply` | `stack apply --dry-run` has steps, other than only re-disabling `reenabled` rows (that is `reenabledByPlugin`) | `stack-apply` |
+| `unfinishedApply` | `stack apply --dry-run` has steps, other than only re-disabling `reenabled` rows (that is `reenabledByPlugin`); install steps for programs don't count (each is its `needMissing` item) | `stack-apply` |
 | `rulesNotSetUp` | an installed agent with rules `notSetUp` or `missing` | `rules-refresh` |
 | `reenabledByPlugin` | row state `reenabled` | `stack-apply` |
 | `updateAvailable` | global rows with `updateAvailable`; one item for all of them (B08-5) | `skill-update-all` |
@@ -374,7 +378,10 @@ type NeedResult = {
   (`3.9` < `3.10`). A probe that fails, times out (5 s) or prints no
   version reads `cantCheck` (B07b-3). Each distinct probe runs once.
 - A probe runs only the program `locate()` found, with the manifest's
-  `args`; nothing else is started, not even `which` (B07b-2).
+  `args`; nothing else is started, not even `which` (B07b-2). The one
+  exception is an install step the user confirmed in a preview: a
+  requirement's `install` recipe, run by `stack apply`
+  ([../requirement-installs.md](../requirement-installs.md), RI-4).
 - PATH lookup has one owner: `locate()` moves out of `src/cli.ts` with
   agent detection into `src/agents.ts` (07a), then into `src/needs.ts`
   (07b), which `src/agents.ts` imports (D25, D33). It walks PATH itself;
@@ -398,7 +405,8 @@ type NeedResult = {
 ```ts
 type Offer = { name: string; licence?: string; credit?: string; path: string };   // path: the skill's SKILL.md at the pin, repo-relative: a lockfile skillPath verbatim
 type Preset = { title: string; about: string; recommended?: boolean; picks: SkillRef[]; manual?: string[]; check?: Check };
-type Requirement = { label: string; docs?: string; check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand" };
+type Requirement = { label: string; docs?: string; check?: { bin: string[]; version?: { args: string[]; min: string } } | "by-hand"; install?: Install };
+type Install = { npm: string; version: string } | { uv: string; version: string; then?: string[][] };   // specs/requirement-installs.md
 ```
 
 - `path` matches `^([\w.@-]+/)*SKILL.md$` (any case), has no `.` or
@@ -415,6 +423,10 @@ type Requirement = { label: string; docs?: string; check?: { bin: string[]; vers
   `version` probes the first `bin` with `args`; `min` is `x[.y[.z]]`.
   Each arg is a plain word or flag (`--version`, `-V`), nothing a shell
   would read (B07b-2).
+- `requires[].install` is the recipe `stack apply` may run for a program
+  check: an npm or PyPI package at an exact `x.y.z`, each field checked
+  whole, and only with `check: { bin }`. Shape, rules and when a step is
+  planned: [../requirement-installs.md](../requirement-installs.md).
 
 ## Curated summaries: `stack/summaries.json`
 

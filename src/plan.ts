@@ -26,11 +26,13 @@ export type Want = {
   plugins: Record<string, boolean>;
   /** Steps to print for manual sources whose selection changed. */
   manual: { source: string; note: string }[];
+  /** Programs to install, worked out by the caller from the needs check (stack-state.ts `toolOps`), so plan() stays pure. */
+  tools?: Extract<Op, { op: "tool" }>[];
 };
 /** An entry in the disabled store, with where it stands (disable.ts disabledStatus). */
 export type DisabledEntry = { disabledId: string; key: DisableKey; managed?: SkillRef; status: DisabledStatus };
 
-const ORDER: Op["op"][] = ["enable", "disable", "swap", "install", "plugin", "manual"];
+const ORDER: Op["op"][] = ["enable", "disable", "swap", "install", "plugin", "tool", "manual"];
 /** A disable key as a line shows it: `<root>:<folder>`, with its project or plugin first. */
 export const keyLabel = (key: DisableKey) => ("plugin" in key ? `${key.plugin} ${key.skill}` : "project" in key ? `${key.project} ${key.root}:${key.name}` : `${key.root}:${key.name}`);
 /** A folder in a scope's skills-CLI root, as a disable key. */
@@ -152,6 +154,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
     }
   }
 
+  ops.push(...(want.tools ?? []));
   for (const m of want.manual) ops.push({ op: "manual", ...m });
   ops.sort((a, b) => ORDER.indexOf(a.op) - ORDER.indexOf(b.op));
   return { ops, warnings: [...warnings] };
