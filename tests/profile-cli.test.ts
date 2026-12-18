@@ -208,7 +208,7 @@ test("a switch whose release of a hand disable can't run yet finishes it later: 
   }
 });
 
-// A rule-file backup holds ~/.claude/settings.json, but restore never writes it: hashstack doesn't write Claude's settings (D10).
+// A rule-file backup holds ~/.claude/settings.json, and restore never writes it (D10).
 const SETTINGS = (h: string) => join(h, ".claude", "settings.json");
 const backupNow = (h: string) => {
   ok(cli(h, ["backup"]));
@@ -246,7 +246,7 @@ test("the restore preview lists the exclusion", () => {
   writeFileSync(join(h, ".codex", "AGENTS.md"), "new since the backup\n");
   const shown = JSON.parse(ok(cli(h, ["restore", id, "--dry-run", "--json"])));
   assert.equal(shown.action, "backup-restore");
-  assert.deepEqual(shown.excluded, ["~/.claude/settings.json is backed up but never restored: hashstack doesn't write Claude's settings"]);
+  assert.deepEqual(shown.excluded, ["~/.claude/settings.json is backed up but never restored: restore never writes Claude's settings"]);
   assert.deepEqual(shown.steps.map((s: { kind: string; text: string }) => [s.kind, s.text]), [
     ["backup", "Back up 3 rule and settings files to ~/.config/hashstack/backups"],
     ["restore", "Put back ~/.claude/CLAUDE.md from the backup"],

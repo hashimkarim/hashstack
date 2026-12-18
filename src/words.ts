@@ -66,6 +66,8 @@ export const WORDS = {
     "setup-done": "Finish setup?",
     "changes-apply": "Apply these changes?",
     "hashstack-update": "Update hashstack?",
+    "hook-install": "Tell running agent sessions when your skills change?",
+    "hook-uninstall": "Stop telling running agent sessions when your skills change?",
     "stack-set": "Apply this choice?",
     "connector-on": "Turn on this connected app?",
     "connector-off": "Turn off this connected app?",

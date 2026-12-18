@@ -127,6 +127,8 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
   }),
   "setup-done": command(() => ["init", "--done"], { yes: false }),
   "hashstack-update": command(() => ["update"]),
+  "hook-install": command(() => ["hook", "install"]),
+  "hook-uninstall": command(() => ["hook", "uninstall"]),
   // A batch of intents on stdin: its shape here (changesOf), what each means by the CLI's `intend`, whose refusal is the preview's answer.
   "changes-apply": command((b) => {
     const { error } = batchOf(b);

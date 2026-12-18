@@ -78,10 +78,15 @@ export const say = {
   profileNew: (name: string, empty: boolean) => step("write", `Create the profile ${name}${empty ? ", empty" : " from your rule files and stack"}`),
   profileRemove: (name: string) => step("remove", `Remove the saved profile ${name}`, true),
   profileUse: (name: string) => step("write", `Switch the rule files to the profile ${name}`),
+  hookBackup: (files: number, dir: string) => step("backup", `Back up ${plural(files, "agent settings file")} to ${dir}`),
+  hookAdd: (file: string, events: string[]) => step("write", `Add hashstack's live-sync hooks (${events.join(", ")}) to ${file}`),
+  hookCreate: (file: string, events: string[]) => step("write", `Create ${file} with hashstack's live-sync hooks (${events.join(", ")})`),
+  hookUpdate: (file: string) => step("write", `Bring hashstack's live-sync hooks in ${file} up to date`),
+  hookRemove: (file: string) => step("remove", `Remove hashstack's live-sync hooks from ${file}`),
   backupPut: (path: string) => step("restore", `Put back ${path} from the backup`, true),
   backupRemove: (path: string) => step("remove", `Remove ${path}: it didn't exist when the backup was made`, true),
   /** Steps.excluded's line for a path a backup holds but restore leaves alone (profiles.ts NEVER_RESTORED). */
-  neverRestored: (path: string) => `${path} is backed up but never restored: hashstack doesn't write Claude's settings`,
+  neverRestored: (path: string) => `${path} is backed up but never restored: restore never writes Claude's settings`,
   profileSplit: (mine: string, ours: string) => [
     step("write", `Save your rule files and stack as the profile ${mine}`),
     step("write", `Create the profile ${ours} and switch to it`),

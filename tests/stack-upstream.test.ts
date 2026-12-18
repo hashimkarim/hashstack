@@ -205,7 +205,8 @@ test("try installs into one project only: HOME and a sibling project stay byte-i
   mkdirSync(join(sibling, ".agents", "skills", "mine"), { recursive: true });
   writeFileSync(join(sibling, ".agents", "skills", "mine", "SKILL.md"), "---\nname: mine\ndescription: a sibling's skill\n---\n");
   const config = json(configPath(h));
-  const own = [".config/hashstack/config.json", ".config/hashstack/installed.json"];
+  // live.json too: every write stamps it, and it lists project skills (specs/live-sync.md).
+  const own = [".config/hashstack/config.json", ".config/hashstack/installed.json", ".config/hashstack/live.json"];
   const [homeBefore, siblingBefore] = [snapshot(h, own), snapshot(sibling)];
 
   const preview = JSON.parse(ok(cli(h, ["try", "design", "stitch", "--project", project, "--dry-run", "--json"])));

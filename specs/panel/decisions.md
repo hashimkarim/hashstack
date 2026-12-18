@@ -1840,3 +1840,18 @@ generated fixtures.
 - **Alternative:** leave `pairs` without `keep` fixes, or compute intents in
   the clients.
 - **Slice:** 09. **Verdict:** taken.
+
+### LS-1. `hook install` / `hook uninstall` may write `~/.claude/settings.json`
+- **Decision:** the "never write `~/.claude/settings.json`" firewall gets
+  one exception: `hashstack hook install` and `hook uninstall` append or
+  remove hashstack's own live-sync hook entries there, backing the file up
+  first and leaving every other key and hook byte for byte. Restore still
+  never writes it; `BACKED_UP` is unchanged.
+- **Why:** running sessions can only hear about skill changes through
+  Claude Code's hooks, which live in that file. The user approved it: "can
+  we just have it run hook install? otherwise appending is allowed".
+- **Alternative:** print the entries for the user to paste by hand (the
+  user asked for `hook install` to do it), or a project-level settings file
+  (doesn't reach every session).
+- **Slice:** live sync ([../live-sync.md](../live-sync.md)), outside the
+  panel slices. **Verdict:** taken.

@@ -121,7 +121,8 @@ Warnings before you start:
   so does a change to `core/AGENTS.md` (its size is in `status`). 02's
   renames land in them; never hand-edit a golden.
 - **Firewalls** (below) bind every slice. The ones that bite: never call
-  `skills remove`; never write `~/.claude/settings.json`,
+  `skills remove`; never write `~/.claude/settings.json` (except `hook
+  install`/`hook uninstall`, [live-sync](../live-sync.md)),
   `installed_plugins.json` or marketplaces; managed skills never move past
   the manifest pin; tests use `isolatedEnv()`/`fakeBin()` and never touch
   the real HOME; CSP `style-src 'self'` never relaxed; SKILL.md is plain
@@ -366,7 +367,10 @@ table), rows of the same kind in one test file.
 ## Firewalls
 
 - Never call `skills remove`. Never write `~/.claude/settings.json`,
-  `installed_plugins.json` or marketplaces; plugins switch only through
+  `installed_plugins.json` or marketplaces; the one exception is `hook
+  install`/`hook uninstall`, which append or remove only hashstack's own
+  hook entries (approved by the user: "can we just have it run hook
+  install? otherwise appending is allowed"; [live-sync](../live-sync.md)); plugins switch only through
   `claude plugin`. Managed skills never move past the manifest pin.
 - Tests use `isolatedEnv()`/`fakeBin()` and never touch the real HOME; no
   test reaches the network (`tests/fetch.test.ts` guard from 06).

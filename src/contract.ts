@@ -148,7 +148,7 @@ export type ActionId =
   | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "stack-manage" | "plugin-update"
   | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
-  | "changes-apply" | "skill-update-all" | "hashstack-update"
+  | "changes-apply" | "skill-update-all" | "hashstack-update" | "hook-install" | "hook-uninstall"
   | "stack-set" | "connector-on" | "connector-off" | "skill-disable" | "skill-enable" | "plugin-set";
 export type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 /** One step, its whole line in `text`, verb included ("Disable agents:frontend-design"). */

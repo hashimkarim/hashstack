@@ -205,7 +205,7 @@ type ActionId =
   | "stack-manage" | "plugin-update" | "rules-refresh" | "rules-setup" | "rules-profiles"
   | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install"
-  | "setup-done" | "hashstack-update";
+  | "setup-done" | "hashstack-update" | "hook-install" | "hook-uninstall";
 
 type ActionSpec = {
   args(body: Record<string, unknown>): string[] | { error: string };      // the CLI args; the body's shape checked
@@ -228,7 +228,8 @@ per-switch ids, each with its preview: `stack-set`, `connector-on`, `connector-o
 
 `03a` creates `ACTIONS` for the actions that exist then; 03b adds
 `backup-restore`, 04 adds `changes-apply`, and 08 adds `projects-remove`, `skill-update-all` and
-`hashstack-update`, each with its preview in the same change.
+`hashstack-update`, each with its preview in the same change. Live sync
+adds `hook-install` and `hook-uninstall` ([../live-sync.md](../live-sync.md)).
 
 Category choices, skill switches, connectors and plugin switches are not
 separate actions: they are intents sent through `changes-apply`. `src/ui.ts` `planAction` is replaced by a lookup in `ACTIONS`. The server

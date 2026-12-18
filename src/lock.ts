@@ -11,6 +11,10 @@ import { configDir } from "./store.ts";
 export const lockPath = (home: string) => join(configDir(home), "writer.lock");
 type Holder = { pid: number; command: string; startedAt: string };
 
+let taken = false;
+/** Whether this process took the writer lock at some point: it may have changed skills, config or profiles (src/live.ts stamps then). */
+export const lockTaken = () => taken;
+
 const alive = (pid: number) => {
   try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
 };
@@ -38,6 +42,7 @@ export function acquireLock(home: string, command: string): () => void {
   const me: Holder = { pid: process.pid, command, startedAt: new Date().toISOString() };
   writeSync(fd, JSON.stringify(me) + "\n");
   closeSync(fd);
+  taken = true;
   return () => {
     try { if (JSON.parse(readFileSync(path, "utf8")).pid === me.pid) unlinkSync(path); } catch {}
   };

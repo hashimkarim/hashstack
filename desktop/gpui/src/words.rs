@@ -121,6 +121,8 @@ pub fn action(key: &str) -> Option<&'static str> {
         "setup-done" => Some("Finish setup?"),
         "changes-apply" => Some("Apply these changes?"),
         "hashstack-update" => Some("Update hashstack?"),
+        "hook-install" => Some("Tell running agent sessions when your skills change?"),
+        "hook-uninstall" => Some("Stop telling running agent sessions when your skills change?"),
         "stack-set" => Some("Apply this choice?"),
         "connector-on" => Some("Turn on this connected app?"),
         "connector-off" => Some("Turn off this connected app?"),

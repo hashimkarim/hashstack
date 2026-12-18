@@ -225,6 +225,8 @@ export const ACTION_BODIES: Record<ActionId, (b: Built) => Body> = {
   "agent-install": () => ({ name: "codex" }),
   "setup-done": () => ({}),
   "hashstack-update": () => ({}),
+  "hook-install": () => ({}),
+  "hook-uninstall": () => ({}),
   "changes-apply": () => ({ intents: [{ kind: "choose", category: "academic", to: "off" }, { kind: "connector", id: "themespace", on: true }] }),
   "stack-set": () => ({ category: "design", preset: "off" }),
   "connector-on": () => ({ name: "themespace" }),

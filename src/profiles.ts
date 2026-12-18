@@ -23,7 +23,7 @@ const BACKED_UP = [
   ".codex/AGENTS.md", ".codex/config.toml", ".codex/prompts", ".codex/skills",
   ".gemini/GEMINI.md", ".gemini/AGENTS.md", ".gemini/settings.json", ".gemini/commands",
 ];
-/** Backed up, so a person can copy it back by hand, but never put back: hashstack doesn't write Claude's settings (D10). */
+/** Backed up, so a person can copy it back by hand, but never put back: restore never writes Claude's settings (D10). */
 export const NEVER_RESTORED = [".claude/settings.json"];
 
 export const PROFILE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;

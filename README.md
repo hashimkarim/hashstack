@@ -129,6 +129,7 @@ Run `hashstack` with no command for every flag.
 | `profile` | Save, show and switch whole setups ([below](#backups-and-profiles)) |
 | `ui` | A local control panel in your browser ([below](#the-control-panel)) |
 | `agents` | Coding agents: installed, signed in, rules set up; install one with its official installer |
+| `hook install`, `hook uninstall` | Tell running agent sessions when your skills change ([below](#running-sessions-hear-about-changes)) |
 | `secrets` | Where secrets go (hint: not in an AI chat) |
 
 ### The skill list
@@ -242,7 +243,9 @@ caches. `hashstack backup` makes one any time, `backup list` lists them, and
 `hashstack restore <id>` puts one back, backing up the current files first. A restore puts back what
 was backed up and removes rule files that didn't exist then; skills and
 commands added since stay. It never writes `~/.claude/settings.json`: the
-backup keeps a copy you can put back by hand.
+backup keeps a copy you can put back by hand. The only command that writes
+that file is `hook install` (and `hook uninstall`), which adds or removes
+hashstack's own hook entries and nothing else.
 
 If your rule files already hold your own rules, the setup asks how to
 combine them with hashstack's. **Merge** puts the core at the top and keeps
@@ -336,6 +339,20 @@ every one of them after one question.
   plugin update`. Skills of that plugin you disabled stay disabled.
 
 An update replaces the skill's folder, so edits you made to it are lost.
+
+### Running sessions hear about changes
+
+`hashstack hook install` lets Claude Code, Codex, Gemini and Antigravity
+sessions that are already running find out when you change your skills,
+rules or profile, on their next model turn. Each agent gets one short note
+naming the skills now on (with their paths) and now off. Until something
+changes, the hook adds nothing. It covers only the agents it finds. It backs
+up each settings file first to `~/.config/hashstack/hook-backups`, then
+appends hashstack's own entries, leaving every other key and hook as it was.
+`--dry-run` previews it, a second run changes nothing, and `hook uninstall`
+removes exactly those entries. Codex asks you to trust new hooks: open
+`/hooks` in Codex once after installing. How it works:
+[specs/live-sync.md](specs/live-sync.md).
 
 ### Skills inside Claude plugins
 
