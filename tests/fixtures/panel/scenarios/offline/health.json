@@ -28,8 +28,10 @@
   ],
   "needs": [],
   "plugins": {
-    "state": "unavailable",
-    "reason": "Claude plugins aren't checked yet"
+    "state": "ok",
+    "conflicts": [],
+    "cost": [],
+    "reenabled": []
   },
   "checks": [
     {

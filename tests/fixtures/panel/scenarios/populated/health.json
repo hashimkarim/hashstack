@@ -3,8 +3,23 @@
   "attention": [],
   "needs": [],
   "plugins": {
-    "state": "unavailable",
-    "reason": "Claude plugins aren't checked yet"
+    "state": "ok",
+    "conflicts": [],
+    "cost": [
+      {
+        "plugin": "fixture-plugin@fixture-mkt",
+        "skills": 1,
+        "bytes": 44,
+        "tokens": 11
+      },
+      {
+        "plugin": "inline-plugin@fixture-mkt",
+        "skills": 1,
+        "bytes": 44,
+        "tokens": 11
+      }
+    ],
+    "reenabled": []
   },
   "checks": [
     {

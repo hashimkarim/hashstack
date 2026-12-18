@@ -42,6 +42,15 @@ export const slotKey = (rec: InstallRecordView[string] | undefined, name: string
 /** A row an agent reads now: not disabled, not a broken link. */
 export const live = (row: SkillRow | undefined): row is SkillRow => row !== undefined && row.state !== "disabled" && row.state !== "missing";
 
+/** Chosen skills whose folder is also disabled by hand (config `disabled`): they stay disabled, and health says so (D39). `id` is the folder's row id. */
+export function disabledByHand(skills: Desired[], disabled: DisableKey[], record: InstallRecordView): { skill: Desired; id: string }[] {
+  const byHand = new Set(disabled.map(idOf));
+  return skills.flatMap((skill) => {
+    const id = idOf(slotKey(record[skill.ref], skill.name));
+    return byHand.has(id) ? [{ skill, id }] : [];
+  });
+}
+
 /**
  * `plugins`: Claude's installed plugins, or undefined when they weren't
  * asked for; then no plugin steps are planned.
@@ -55,7 +64,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
   const both = (p: DisabledEntry) => warnings.add(`${keyLabel(p.key)} is in place and disabled, and the two copies differ (disabled id ${p.disabledId}). Compare them, remove the one you don't want, then apply again.`);
   const installs = new Map<string, InstallOp>();
   const claimed = new Set<string>();
-  const disabledByHand = new Set(want.disabled.map(idOf));
+  const byHand = new Set(disabledByHand(want.skills, want.disabled, record).map((h) => h.skill.ref));
   // Managed skills nobody selects, by folder id: this plan disables them, so they don't block a pick for the same folder.
   const leaving = new Map<string, SkillRef[]>();
   for (const [ref, rec] of Object.entries(record)) if (!want.skills.some((d) => d.ref === ref)) leaving.set(idOf(recordKey(rec)), [...(leaving.get(idOf(recordKey(rec))) ?? []), ref]);
@@ -82,7 +91,7 @@ export function plan(want: Want, rows: SkillRow[], disabled: DisabledEntry[], re
     claimed.add(dir);
     const id = idOf(slotKey(rec, d.name));
     if (swapping.has(id)) continue;
-    if (disabledByHand.has(id)) { warnings.add(`${d.ref} is selected, and also disabled outside categories; it stays disabled.`); continue; }
+    if (byHand.has(d.ref)) { warnings.add(`${d.ref} is selected, and also disabled outside categories; it stays disabled.`); continue; }
     const p = entries.get(id);
     if (rec) wanted.add(id);
     if (p && rec && (!p.managed || p.managed === d.ref)) {

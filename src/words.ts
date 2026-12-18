@@ -81,7 +81,11 @@ export const WORDS = {
     installedTwice: { title: (name: string) => `${name} is installed twice`, detail: (paths: string[]) => `Copies in ${paths.join(", ")}.` },
     testedVersionMoved: { title: (choice: string) => `${choice} wasn't tested at this version`, detail: (category: string, source: string) => `${category}'s ${source} is pinned at a commit this choice wasn't checked at.` },
     configNotice: { title: "Your saved choices read as empty", detail: (notice: string) => notice },
+    pluginConflict: { title: (name: string) => `${name} is loaded twice in Claude`, detail: (plugin: string, choice: string) => `The Claude plugin ${plugin} provides the same skill as your ${choice} choice.`, fix: "Disable the plugin" },
+    disabledByHand: { title: (name: string) => `${name} is disabled by hand`, detail: (choice: string) => `${choice} still includes it.`, fix: "Enable" },
   },
+  /** `health --json` text outside the attention items: why there are no Claude plugin facts (`plugins.reason`). */
+  health: { pluginsUnavailable: "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH" },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */

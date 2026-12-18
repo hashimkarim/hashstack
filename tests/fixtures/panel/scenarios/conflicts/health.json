@@ -2,6 +2,26 @@
   "checkedAt": "2026-01-01T00:00:00.000Z",
   "attention": [
     {
+      "kind": "pluginConflict",
+      "key": "pluginConflict:frontend-design@claude-plugins-official",
+      "title": "frontend-design is loaded twice in Claude",
+      "detail": "The Claude plugin frontend-design@claude-plugins-official provides the same skill as your Design choice.",
+      "severity": "act",
+      "fix": {
+        "action": "changes-apply",
+        "body": {
+          "intents": [
+            {
+              "kind": "plugin",
+              "id": "frontend-design@claude-plugins-official",
+              "on": false
+            }
+          ]
+        },
+        "label": "Disable the plugin"
+      }
+    },
+    {
       "kind": "rulesNotSetUp",
       "key": "rulesNotSetUp:claude",
       "title": "Claude Code doesn't have your rules yet",
@@ -24,8 +44,52 @@
   ],
   "needs": [],
   "plugins": {
-    "state": "unavailable",
-    "reason": "Claude plugins aren't checked yet"
+    "state": "ok",
+    "conflicts": [
+      {
+        "kind": "plugin",
+        "refs": [
+          "anthropic-skills:frontend-design"
+        ],
+        "plugin": "frontend-design@claude-plugins-official",
+        "why": "The Claude plugin provides the same skill, so Claude would load it twice.",
+        "label": "Conflicts with a Claude plugin",
+        "fix": {
+          "action": "changes-apply",
+          "body": {
+            "intents": [
+              {
+                "kind": "plugin",
+                "id": "frontend-design@claude-plugins-official",
+                "on": false
+              }
+            ]
+          },
+          "label": "Disable the plugin"
+        }
+      }
+    ],
+    "cost": [
+      {
+        "plugin": "fixture-plugin@fixture-mkt",
+        "skills": 1,
+        "bytes": 44,
+        "tokens": 11
+      },
+      {
+        "plugin": "inline-plugin@fixture-mkt",
+        "skills": 1,
+        "bytes": 44,
+        "tokens": 11
+      },
+      {
+        "plugin": "frontend-design@claude-plugins-official",
+        "skills": 1,
+        "bytes": 73,
+        "tokens": 18
+      }
+    ],
+    "reenabled": []
   },
   "checks": [
     {

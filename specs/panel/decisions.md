@@ -1627,3 +1627,75 @@ generated fixtures.
   machine's PATH. `withoutOurs`/`hasOwnRules` (status's `rules.files`)
   stay in `cli.ts`: D33 didn't list them and only `state()` reads them.
 - **Slice:** 07a. **Verdict:** taken.
+
+### B07c-1. When health's plugin facts are unavailable
+- **Decision:** `plugins` is `unavailable` when any record the port
+  returns has `enabled: "unknown"` (`claude` didn't answer, so the
+  records came from `installed_plugins.json`), or when the read wasn't
+  made with the port. With no `installed_plugins.json` Claude has no
+  plugins: `claude` isn't started and `plugins` is `ok` with empty lists.
+  Reason: "`claude plugin list` didn't answer, so plugin conflicts and
+  plugin skill costs aren't known; they need `claude` on your PATH"
+  (`WORDS.health.pluginsUnavailable`, a static group, so `words.rs`
+  carries it too).
+- **Why:** `plugins.ts` already folds a failed `claude` into
+  `enabled: "unknown"`; a second failure signal on the port would be a
+  parallel path. An empty machine has nothing unknown about its plugins.
+- **Alternative:** `unavailable` whenever `claude` isn't on PATH, even
+  with no plugins installed.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-2. `cost` bills enabled plugins on their own rows; `reenabled` holds row ids
+- **Decision:** one `cost` row per plugin Claude reports enabled, in
+  Claude's order: `tokenBill` over that plugin's own loaded rows, so a
+  skill sharing a name with one outside the plugin is still billed to the
+  plugin (Claude loads both). A disabled plugin has no row. `reenabled`
+  holds the ids of plugin skill rows in state `reenabled`, the ids the
+  `reenabledByPlugin:<id>` keys use.
+- **Why:** `tokenBill` over all rows dedups by folder name, which drops
+  exactly the conflicting copy; the ruler (D5) counts what loads.
+- **Alternative:** cost for disabled plugins too (what enabling would
+  add), which W4c may want; it would need its own field.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-3. A plugin conflict needs a loaded skill, fills `ConflictView.fix`, and hides installed-twice
+- **Decision:** `conflicts` are the selection resolver's `plugin`
+  warnings narrowed to refs whose skill is loaded (`findRef` row is
+  live), not a second loop over `manifest.conflicts`. Each carries the
+  same fix as its `pluginConflict` item (one `plugin` intent, `on:
+  false`), so 09 needn't fill it. A name with a plugin conflict gets no
+  `installedTwice` item: the conflict already says it is loaded twice,
+  with a fix.
+- **Why:** a chosen skill that is disabled isn't loaded twice; one
+  finding, one item (as B07a-4).
+- **Alternative:** leave `fix: null` for 09; show both items.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-4. Attention wording and order follow mockup C2
+- **Decision:** `pluginConflict`: "`<name>` is loaded twice in Claude" /
+  "The Claude plugin `<plugin>` provides the same skill as your
+  `<choice>` choice." / "Disable the plugin", first among the act items.
+  `disabledByHand`: "`<name>` is disabled by hand" / "`<choice>` still
+  includes it." / "Enable", info, after `installedTwice` (data.md's
+  table order). `<choice>` is the first category bringing the ref, else
+  its connector.
+- **Why:** the slice says "as mockup C2"; its "loaded twice: the skill and
+  the Claude plugin" line was illustrative.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-5. Text `health` prints a batch fix with its stdin
+- **Decision:** a fix whose action reads stdin (`changes-apply`) prints
+  as `echo '<batch json>' | hashstack stack apply --changes -`.
+- **Why:** `hashstack stack apply --changes -` alone can't be run; the
+  pipe is the exact command the panel runs.
+- **Alternative:** print the nearest single command (`plugin disable`,
+  `enable`), which takes a different path than the panel's fix.
+- **Slice:** 07c. **Verdict:** taken.
+
+### B07c-6. One chosen-but-disabled predicate; D11's warning text
+- **Decision:** `disabledByHand()` in `src/plan.ts` lists chosen skills
+  whose slot id (`idOf(slotKey(...))`) is in config `disabled`; `plan()`
+  and health both use it. D11's warning: "`<id>` is saved in this profile
+  but isn't installed in Claude, so it is skipped"; the profile test that
+  asserted the old silent skip now asserts the warning.
+- **Slice:** 07c. **Verdict:** taken.
