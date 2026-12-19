@@ -13,12 +13,15 @@ use crate::confirm;
 use crate::deploy::DeployPage;
 use crate::details;
 use crate::drawer;
+use crate::health::HealthPage;
 use crate::home::Home;
 use crate::model::{Category, Status};
 use crate::page::on_off;
 use crate::panel::{HOME, Panel};
 use crate::profiles::ProfilesPage;
+use crate::setup::SetupPage;
 use crate::unsaved::{category_switch, turn_category};
+use crate::updates::UpdatesPage;
 use crate::words;
 
 // gpui takes one family name, with no generic "monospace", and falls back to
@@ -64,9 +67,12 @@ pub(crate) fn turn(id: SharedString, c: &Category, panel: &Entity<Panel>, cx: &A
 fn page(panel: Entity<Panel>, route: &str, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyView> {
     Some(match route {
         HOME => cx.new(|cx| Home::new(panel, cx)).into(),
+        "setup" => cx.new(|cx| SetupPage::new(panel, cx)).into(),
         "agents" => cx.new(|cx| AgentsPage::new(panel, cx)).into(),
         "profiles" => cx.new(|cx| ProfilesPage::new(panel, window, cx)).into(),
         "deploy" => cx.new(|cx| DeployPage::new(panel, cx)).into(),
+        "updates" => cx.new(|cx| UpdatesPage::new(panel, cx)).into(),
+        "health" => cx.new(|cx| HealthPage::new(panel, cx)).into(),
         _ => {
             let category = route.strip_prefix("cat-")?;
             cx.new(|cx| CategoryPage::new(panel, category, cx)).into()

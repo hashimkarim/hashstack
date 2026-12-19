@@ -8,6 +8,7 @@ use std::process::Stdio;
 
 use serde::de::DeserializeOwned;
 
+use crate::actions::saved_target;
 use crate::model::{Health, Status, Steps};
 use crate::node::{self, Node};
 
@@ -96,7 +97,13 @@ impl Cli {
         if !out.status.success() {
             return Err(CliError(String::from_utf8_lossy(&out.stderr).trim_end().to_owned()));
         }
-        serde_json::from_slice(&out.stdout).map_err(|e| CliError(format!("hashstack {} printed something unreadable: {e}", args.join(" "))))
+        serde_json::from_slice(&out.stdout).map_err(|e| {
+            CliError(match saved_target(args) {
+                // Neither its fields nor what the parser quotes of the answer, which repeats them.
+                Some(name) => format!("hashstack deploy add {name} printed something unreadable"),
+                None => format!("hashstack {} printed something unreadable: {e}", args.join(" ")),
+            })
+        })
     }
 
     /// The steps an action would take, with nothing written: the action's

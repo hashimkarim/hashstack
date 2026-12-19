@@ -3035,10 +3035,11 @@ generated fixtures.
   these pages have it. The goldens stay as they are.
 - **Slice:** G4a. **Verdict:** taken.
 
-### BG4b-1. `--yes` goes to every command, also the ones that never ask
-- **Decision:** `Panel::act` still ends each run with `--yes`. The web's
-  server leaves it out for `backup`, `profile save|new|remove` and `deploy
-  remove`; the CLI ignores it there. `tests/cli.rs` names these.
+### BG4b-1. `--yes` goes only to the commands that ask
+- **Decision:** `Command::confirmed_args` leaves it out where `src/actions.ts`
+  says `yes: false`: `backup`, `profile save|new|remove`, `deploy remove` and
+  `init --done`. `tests/cli.rs` compares what runs with the web panel's server
+  for every action, without exemptions.
 - **Slice:** G4b. **Verdict:** taken.
 
 ### BG4b-2. A backup's time is written as the web writes it
@@ -3066,3 +3067,35 @@ generated fixtures.
   which isn't among the generated words. The CLI stores only the four known
   kinds, so neither shows today.
 - **Slice:** G4c. **Verdict:** taken.
+
+### BG4e-1. The update check is the page's own read, made up in tests
+- **Decision:** `update --check --json` runs only from its button and its
+  answer goes with the page (BW6e-2). Tests and shots answer it, and
+  `update --yes`, themselves: the real ones ask a remote and pull.
+- **Slice:** G4e. **Verdict:** taken.
+
+### BG4e-2. Two of Health check's marks are drawn, not icons
+- **Decision:** the app ships the default icons of its UI kit, which lack
+  the web's circled minus and question mark; both are drawn as a small
+  circle with a sign in it.
+- **Alternative:** ship the whole icon catalog for two marks.
+- **Slice:** G4e. **Verdict:** taken.
+
+### BG4d-1. Setup opens once, by the first status
+- **Decision:** the first status read opens Setup when `setup.done` is false
+  and no page was opened by then. Later reads never move the window, so the
+  first write, which turns `setup.done` true, leaves Setup on its step. This
+  ends the second half of BG1-4.
+- **Slice:** G4d. **Verdict:** taken.
+
+### BG4d-2. Several actions, one question
+- **Decision:** `Panel::act_all` previews each action, shows all the steps
+  under the first one's title, and runs them in order until one fails, as the
+  web's `act` does. The output shown is the last one that ran. `act` is the
+  same with one action.
+- **Slice:** G4d. **Verdict:** taken.
+
+### BG4d-3. The step is the window's, the open choices are the page's
+- **Decision:** `Panel` keeps the step while you look at another page; which
+  category's other choices are open goes with the page, as on the web.
+- **Slice:** G4d. **Verdict:** taken.

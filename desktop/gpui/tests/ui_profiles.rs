@@ -68,7 +68,7 @@ fn profile_use_previews_before_it_runs(cx: &mut TestAppContext) {
     assert_eq!(recorder.args()[before..], ["profile remove work --dry-run --json"]);
     assert_eq!(ui.label(cx, "confirm-body").as_deref(), words::profiles("removeNote"));
     ui.confirm(cx);
-    assert!(recorder.args().contains(&"profile remove work --yes".to_string()));
+    assert!(recorder.args().contains(&"profile remove work".to_string()));
     assert_eq!(ui.label(cx, "profile-work"), None);
     assert_eq!(ui.label(cx, "unsaved-count").as_deref(), Some("1"), "the unsaved change stays");
     done(iso);
@@ -125,7 +125,7 @@ fn the_setup_is_saved_under_a_name(cx: &mut TestAppContext) {
     ui.click(cx, "profile-active");
     ui.click(cx, "form-ok");
     ui.confirm(cx);
-    assert!(recorder.args().contains(&"profile new copy --yes".to_string()), "{:?}", recorder.args());
+    assert!(recorder.args().contains(&"profile new copy".to_string()), "{:?}", recorder.args());
     assert_eq!(ui.label(cx, "form-ok"), None, "a yes closes the form");
     assert_eq!(ui.label(cx, "profile-copy").as_deref(), Some("copy"), "kept, not in use");
 
@@ -134,7 +134,7 @@ fn the_setup_is_saved_under_a_name(cx: &mut TestAppContext) {
     ui.input(cx, "mine");
     ui.click(cx, "form-ok");
     ui.confirm(cx);
-    assert!(recorder.args().contains(&"profile save mine --yes".to_string()));
+    assert!(recorder.args().contains(&"profile save mine".to_string()));
     assert_eq!(ui.label(cx, "profile-mine"), Some(format!("mine {}", words::profiles("inUse").unwrap())));
     done(iso);
 }

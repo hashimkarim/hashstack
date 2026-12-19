@@ -94,6 +94,8 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         ("deploy-remove", json!({ "name": "web" })),
         ("skill-update-all", json!({})),
         ("skill-update", json!({ "id": "abcdefabcdef" })),
+        ("hashstack-update", json!({})),
+        ("setup-done", json!({})),
         ("stack-manage", json!({ "id": "abcdefabcdef" })),
         ("skill-remove", json!({ "id": "abcdefabcdef" })),
         ("changes-apply", json!({ "intents": [{ "kind": "plugin", "id": "a@b", "on": false }, { "kind": "disk", "id": "abcdefabcdef", "on": true }] })),
@@ -114,9 +116,7 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         let ours = Command::of(id, body.as_object().unwrap()).unwrap_or_else(|| panic!("{id} has no command"));
         let with = |more: &[&str]| json!(ours.args.iter().map(String::as_str).chain(more.iter().copied()).collect::<Vec<_>>());
         let input: Value = ours.input.as_deref().map_or(Value::Null, |x| serde_json::from_str(x).unwrap());
-        // This app always answers yes; these commands never ask, and ignore it.
-        let asks = !["backup", "profile-save", "profile-new", "profile-remove", "deploy-remove"].contains(id);
-        assert_eq!(json!({ "run": with(if asks { &["--yes"] } else { &[] }), "preview": with(&["--dry-run", "--json"]), "input": input }), theirs, "{id}");
+        assert_eq!(json!({ "run": ours.confirmed_args(), "preview": with(&["--dry-run", "--json"]), "input": input }), theirs, "{id}");
     }
     assert_eq!(Command::of("hook-install", &Default::default()), None, "an action this app doesn't send");
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();

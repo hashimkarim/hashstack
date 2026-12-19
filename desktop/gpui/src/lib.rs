@@ -9,6 +9,7 @@ pub mod deploy;
 pub mod details;
 pub mod dialog;
 pub mod drawer;
+pub mod health;
 pub mod home;
 pub mod model;
 #[path = "../../common/node.rs"]
@@ -17,8 +18,10 @@ pub mod page;
 pub mod panel;
 pub mod profiles;
 pub mod projects;
+pub mod setup;
 pub mod skill_row;
 pub mod theme;
 pub mod ui;
 pub mod unsaved;
+pub mod updates;
 pub mod words;

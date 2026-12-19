@@ -732,6 +732,18 @@ pub struct ComparedSkill {
     pub tokens: Option<Tokens>,
 }
 
+// ---------------------------------------------------------------- update --check --json
+
+/// Whether a newer hashstack exists: `install` is "clone" or "package", `latest` is None, with `why`, when the check couldn't run.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UpdateCheck {
+    pub install: String,
+    pub have: String,
+    pub latest: Option<String>,
+    pub newer: bool,
+    pub why: Option<String>,
+}
+
 // ---------------------------------------------------------------- skills show --json
 
 /// `skills show <id|ref> --json`: a skill's description and its SKILL.md text.

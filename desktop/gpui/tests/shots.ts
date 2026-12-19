@@ -6,7 +6,7 @@
 //
 //   node desktop/gpui/tests/shots.ts
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -68,7 +68,31 @@ for (const scenario of ["populated", "conflicts"] as const) {
   const skills = (JSON.parse(await ask(b, ["skills", "--json"])) as { name: string; id: string; state: string }[]).filter((x) => ["write-spec", "review", "release-notes"].includes(x.name));
   for (const skill of [...skills.map((x) => x.id), "open-design:design-brief", "open-design:frontend-design"]) await say(["skills", "show", skill, "--json"]);
   if (BATCH[scenario]) await say(["stack", "apply", "--changes", "-", "--dry-run", "--json"], JSON.stringify({ version: 1, intents: BATCH[scenario] }));
+  if (scenario === "populated") {
+    // Updates: three skills recorded at an older commit. The check is made up, since the real one asks a remote.
+    const record = join(b.home, ".config", "hashstack", "installed.json");
+    const installed = JSON.parse(readFileSync(record, "utf8")) as { skills: Record<string, { ref: string }> };
+    for (const skill of ["anthropic-skills:frontend-design", "unslop:unslop", "dzhng-skills:write-spec"]) installed.skills[skill].ref = "0123456789abcdef0123456789abcdef01234567";
+    writeFileSync(record, JSON.stringify(installed));
+    await say(["skills", "--scope", "global", "--json"]);
+    await say(["agents", "--json"]);
+    said["update --check --json"] = JSON.stringify({ install: "clone", have: "a".repeat(40), latest: "b".repeat(40), newer: true, why: null });
+  }
   all[scenario] = said;
+}
+{
+  // Setup: what a machine with only Claude Code says, and the one question its last step asks.
+  const b = build("fresh");
+  const said: Record<string, string> = (all.fresh = {});
+  const say = async (args: string[], input?: string) => (said[args.join(" ")] = normalise(await ask(b, args, input), b.home));
+  for (const read of ["status", "health", "agents"]) await say([read, "--json"]);
+  const intents: Intent[] = [
+    { kind: "choose", category: "design", to: { preset: "frontend-design-unslop" } },
+    { kind: "choose", category: "scraping", to: { preset: "scrapling" } },
+    { kind: "connector", id: "themespace", on: true },
+  ];
+  await say(["stack", "apply", "--changes", "-", "--dry-run", "--json"], JSON.stringify({ version: 1, intents }));
+  await say(["init", "--done", "--dry-run", "--json"]);
 }
 // ---- G4a to G4c: a set-up machine with more agents and personal rules, as the web's own shots of these pages have it.
 {

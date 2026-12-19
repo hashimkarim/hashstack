@@ -19,7 +19,7 @@ pub fn scroll(id: impl Into<ElementId>, children: impl IntoIterator<Item = AnyEl
 }
 
 /// A page's title and what it is for, with the page's one action beside them.
-pub fn title(title: impl Into<SharedString>, lede: impl Into<SharedString>, action: Option<AnyElement>, cx: &App) -> Div {
+pub fn title(title: impl Into<SharedString>, lede: impl IntoElement, action: Option<AnyElement>, cx: &App) -> Div {
     let title = title.into();
     div()
         .flex()
@@ -31,7 +31,7 @@ pub fn title(title: impl Into<SharedString>, lede: impl Into<SharedString>, acti
                 .flex_1()
                 .min_w_0()
                 .child(div().id("page-title").role(Role::Heading).aria_label(title.clone()).text_2xl().line_height(px(30.)).font_weight(FontWeight::SEMIBOLD).child(title).test_support())
-                .child(div().mt_1().max_w(px(640.)).text_color(cx.theme().muted_foreground).child(lede.into())),
+                .child(div().mt_1().max_w(px(640.)).text_color(cx.theme().muted_foreground).child(lede)),
         )
         .children(action.map(|a| div().flex_none().child(a)))
 }
@@ -119,6 +119,20 @@ pub fn plain_text(id: impl Into<SharedString>, text: &str, window: &Window, cx: 
         .child(SelectableText::new(SharedString::from(format!("{id}-lines")), text.strip_suffix('\n').unwrap_or(text).to_owned()))
         .test_support()
         .into_any_element()
+}
+
+/// Text that wraps as one, its `true` parts in the monospace font: a version, a path, a command.
+pub fn with_code(parts: &[(&str, bool)]) -> StyledText {
+    let (mut text, mut code) = (String::new(), Vec::new());
+    for (part, mono) in parts {
+        let from = text.len();
+        text.push_str(part);
+        if *mono {
+            code.push(from..text.len());
+        }
+    }
+    // A font applies to whole runs: the empty highlight makes each part one.
+    StyledText::new(text).with_highlights(code.clone().into_iter().map(|at| (at, HighlightStyle::default()))).with_font_family_overrides(code.into_iter().map(|at| (at, MONO.into())))
 }
 
 /// Why something couldn't be read or previewed.

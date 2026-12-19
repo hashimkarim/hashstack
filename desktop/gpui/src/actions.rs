@@ -43,6 +43,8 @@ impl Command {
             "deploy-remove" => plain(&["deploy", "remove", text("name")?]),
             "skill-update-all" => plain(&["skill", "update", "--all"]),
             "skill-update" => plain(&["skill", "update", body.get("id")?.as_str()?]),
+            "hashstack-update" => plain(&["update"]),
+            "setup-done" => plain(&["init", "--done"]),
             "stack-manage" => plain(&["stack", "manage", body.get("id")?.as_str()?]),
             "skill-remove" => plain(&["remove", body.get("id")?.as_str()?]),
             "changes-apply" => serde_json::from_value(body.get("intents")?.clone()).ok().map(Self::changes),
@@ -78,11 +80,18 @@ impl Command {
         Some(Self { args, input: None })
     }
 
+    /// What running it takes after a yes: `--yes`, unless the command never asks (`yes: false` in src/actions.ts).
+    pub fn confirmed_args(&self) -> Vec<String> {
+        let words: Vec<&str> = self.args.iter().map(String::as_str).collect();
+        let never_asks = matches!(words[..], ["backup"] | ["profile", "save" | "new" | "remove", ..] | ["deploy", "remove", _] | ["init", "--done"]);
+        self.args.iter().cloned().chain((!never_asks).then(|| "--yes".into())).collect()
+    }
+
     /// The command line the window shows: a saved target's fields aren't echoed.
     pub fn shown(&self) -> String {
-        match self.args.as_slice() {
-            [deploy, add, name, ..] if deploy == "deploy" && add == "add" => format!("hashstack deploy add {name}"),
-            args => format!("hashstack {} --yes", args.join(" ")),
+        match saved_target(&self.args) {
+            Some(name) => format!("hashstack deploy add {name}"),
+            None => format!("hashstack {}", self.confirmed_args().join(" ")),
         }
     }
 
@@ -92,5 +101,13 @@ impl Command {
             [cmd, id] if cmd == "remove" => Some(id),
             _ => None,
         }
+    }
+}
+
+/// The deploy target these arguments save, if that is what they do: its fields are never shown.
+pub fn saved_target(args: &[String]) -> Option<&str> {
+    match args {
+        [deploy, add, name, ..] if deploy == "deploy" && add == "add" => Some(name),
+        _ => None,
     }
 }

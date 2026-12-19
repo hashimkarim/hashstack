@@ -53,7 +53,8 @@ G3a. Merged-slice notes:
     `shows_health` lists. `act(command, Ask, cx)` is the only way to write:
     it previews, asks, runs on a yes, then rereads. `Ask::new(button)`, then
     `.empty(line)`, `.confirmed(|cx|)`, `.ended(|Refused(why) or Ran(code),
-    cx|)`. It takes one command; Setup sends several (G4d).
+    cx|)`. It takes one command;
+    `act_all` takes several, asked about once and run in order until one fails.
   - `panel::Read<T>` is a page's own `--json` read: in the panel's observer,
     `if self.x.due(panel) { Read::ask(self, |v| &mut v.x, &p, &["skills"],
     cx) }`; then `x.value` and `x.error`. See `compare.rs`.
@@ -101,6 +102,13 @@ G3a. Merged-slice notes:
 
 - **G4c:** `deploy.rs`; `check` there is the web form's `check`, message for message, so a pasted secret is refused before any command is built.
   New and shared: `Command::shown` (the command line the output names: a saved target's fields aren't in it), `dialog::frame_with`.
+
+- **G4e:** `page::with_code(&[(text, mono)])` is text with monospace parts.
+  Tests of Updates, Health check and Setup: `tests/ui_upkeep.rs`.
+
+- **G4d:** `setup.rs`; its app switch is `app_on` and `turn_app` there, for Connected apps (G3c) to take over.
+  New and shared: `Panel::act_all`, `apply_unsaved_then`, `Command::confirmed_args` (no `--yes` for the commands that never ask).
+  A test over an unset-up HOME starts on Setup, which reads `agents --json`.
 
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
@@ -274,8 +282,8 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
 - [x] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles and backups, projects, Try
 - [x] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
-- [ ] [G4d](slices/G4d-setup.md) gpui first-run setup
-- [ ] [G4e](slices/G4e-updates.md) gpui updates and health
+- [x] [G4d](slices/G4d-setup.md) gpui first-run setup
+- [x] [G4e](slices/G4e-updates.md) gpui updates and health
 - [ ] [G5](slices/G5-search-palette.md) gpui search palette (Ctrl K)
 - [ ] [10](slices/10-parity-gate.md) cross-surface parity gate, H5, close-spec
 
@@ -490,7 +498,7 @@ table), rows of the same kind in one test file.
 - `node --test "tests/*.test.ts"` on Node 22.20, 24 and 26 (CI `test` job).
 - Panel freshness: the committed `src/ui/` matches a fresh `web/` build
   (CI `panel` job).
-- gpui: `cargo test --locked --lib --test model --test cli --test ui` in
+- gpui: `cargo test --locked --lib --test model --test cli --test ui --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep` in
   `desktop/gpui`; Tauri: `cargo test --locked` and
   `xvfb-run -a node test/e2e.ts` in `desktop/tauri` (CI `desktop` job).
 - From 01: golden freshness (`HASHSTACK_UPDATE_GOLDEN=1`, then no diff).
