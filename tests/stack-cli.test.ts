@@ -315,6 +315,11 @@ test("a skill already on disk is present, not managed: never installed over or d
   const refused = cli(h, ["stack", "manage", "agents:nothing-here", "--yes"]);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /no skill folder/);
+  mkdirSync(AGENTS(h, "by-hand"), { recursive: true });
+  writeFileSync(join(AGENTS(h, "by-hand"), "SKILL.md"), "---\nname: by-hand\ndescription: Copied here by hand.\n---\n");
+  const unknown = cli(h, ["stack", "manage", "agents:by-hand", "--yes"]);
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /the skills lockfile doesn't say which commit ~\/\.agents\/skills\/by-hand came from/);
 });
 
 test("a disabled skill that comes back is disabled again when identical, and shown with its disabled copy when not", () => {

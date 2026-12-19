@@ -22,6 +22,14 @@
     "similar": [],
     "actions": [
       "changes-apply"
+    ],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "anthropic-skills:frontend-design",
+        "on": false
+      }
     ]
   },
   "text": {

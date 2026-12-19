@@ -675,6 +675,8 @@ pub struct SkillDescription {
     pub readers: Vec<ShownReader>,
     pub similar: Vec<Similar>,
     pub actions: Vec<String>,
+    /// What its Enable or Disable adds to Unsaved changes; empty when it has no switch.
+    pub toggle: Vec<Intent>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

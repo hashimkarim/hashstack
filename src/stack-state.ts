@@ -6,7 +6,8 @@
  * runs a step. A command builds one read (`readState`) and derives from it;
  * a command that writes reads again afterwards. Shapes: specs/done/stack/data.md.
  */
-import { allSources, folderOf, isInstallable, managerOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
+import { join } from "node:path";
+import { allSources, COMMIT, folderOf, isInstallable, managerOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest, loadSummaries } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
@@ -16,7 +17,7 @@ import { managed, type InstalledSkill } from "./install-record.ts";
 import { inPlace, disabledStatus, pluginDisableRefusal, readDisabledStore } from "./disable.ts";
 import { plan, type Want } from "./plan.ts";
 import { toSteps } from "./steps.ts";
-import { lockOf, lockSources } from "./skills-cli.ts";
+import { findLockEntry, lockOf, lockSources, skillsRoot } from "./skills-cli.ts";
 import { cached, cachedAvailable, inListing, isPickable } from "./upstream.ts";
 import { cardState, findRef, listingOf, own, similarFor, sumTokens, summaryOf, tokensFor } from "./describe.ts";
 import { locate, needs, pathOf } from "./needs.ts";
@@ -75,6 +76,17 @@ export function checkPick(home: string, manifest: Manifest, ref: string) {
   if (!offerOf(manifest.sources, ref)) throw new Error(`${ref} isn't offered (refs look like anthropic-skills:frontend-design)`);
   const { source } = splitRef(ref);
   if (!isPickable(home, manifest, ref)) throw new Error(`${ref} isn't offered, and isn't in ${source}'s listing at its pin (\`hashstack sources ${source} --all\` fetches it)`);
+}
+
+/** The manifest offer the global skills lockfile says the folder `dir` was installed from, and at which commit: what `stack manage` records. Throws, saying why, when it names none. */
+export function offerInLock(place: Place, manifest: Manifest, dir: string): { ref: SkillRef; repo: string; commit: string } {
+  const hit = findLockEntry(lockOf(place.home, "global", place.env), dir);
+  const entry = hit?.entry as { source?: string; ref?: string; commit?: string } | undefined;
+  const commit = [entry?.commit, entry?.ref].find((c) => typeof c === "string" && COMMIT.test(c));
+  if (!hit || !commit) throw new Error(`the skills lockfile doesn't say which commit ${tilde(place.home, join(skillsRoot(place.home, "global"), dir))} came from, so hashstack can't manage it`);
+  const refs = Object.entries(manifest.sources).flatMap(([sid, s]) => (s.kind === "skills-cli" && s.repo === entry?.source && s.offer.some((o) => o.name === hit.name) ? [refOf(sid, hit.name)] : []));
+  if (refs.length !== 1) throw new Error(`${hit.name} from ${entry?.source} isn't a skill the manifest offers`);
+  return { ref: refs[0], repo: entry!.source!, commit };
 }
 
 /** The install record as a scan sees it: of two picks that share a folder, only the one in place owns it. */

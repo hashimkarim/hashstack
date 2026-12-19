@@ -11,6 +11,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { allSources, COMMIT, folderOf, offerOf, refOf, REPO, SKILL_NAME, SKILL_PATH, splitRef, summaryKey, type Manifest, type Offer, type SkillRef, type SkillsCliSource } from "./manifest.ts";
+import { toggleOf } from "./changes.ts";
 import type { ActionId, Similar, SkillDescription, SkillRow, SkillState, SkillText, Tokens } from "./contract.ts";
 import type { DisabledMeta } from "./disable.ts";
 import { DISABLED_ID, storedSkillMd } from "./disable.ts";
@@ -19,7 +20,7 @@ import { frontmatter, idOf, similarPairs, tokensOf } from "./inventory.ts";
 import { live, slotKey } from "./plan.ts";
 import { picksOf } from "./selection.ts";
 import type { Listed } from "./skills-cli.ts";
-import type { StackRead } from "./stack-state.ts";
+import { offerInLock, type StackRead } from "./stack-state.ts";
 import { writeJson, writeText } from "./store.ts";
 import { cached } from "./upstream.ts";
 import { WORDS } from "./words.ts";
@@ -147,14 +148,20 @@ function checkedAt(manifest: Manifest, sourceId: string, pin: string): string | 
   return dates.sort().at(-1) ?? null;
 }
 
+/** Whether `stack manage` would take this row: your own skill, where its lockfile entry names an offer and a commit. */
+function manageable(read: StackRead, r: SkillRow): boolean {
+  if (!r.tracked) return false;
+  try { return Boolean(offerInLock(read.place, read.manifest, r.dir)); } catch { return false; }
+}
+
 /** What the details view may offer; each action's dry run still refuses what doesn't apply. */
-function actionsOf(f: Found): ActionId[] {
+function actionsOf(read: StackRead, f: Found): ActionId[] {
   const r = f.row;
   if (f.stored || r?.state === "disabled") return ["changes-apply", "skill-remove"];
   if (!r) return f.ref ? ["changes-apply"] : [];
   if (r.state === "missing") return ["skill-remove"];
   const plugin = r.owner.kind === "plugin";
-  return ["changes-apply", ...(plugin ? [] : (["skill-remove"] as const)), ...(plugin || r.updateAvailable || r.tracked ? (["skill-update"] as const) : [])];
+  return ["changes-apply", ...(plugin ? [] : (["skill-remove"] as const)), ...(plugin || r.updateAvailable || r.tracked ? (["skill-update"] as const) : []), ...(manageable(read, r) ? (["stack-manage"] as const) : [])];
 }
 
 type SimilarEntry = { ref: SkillRef | null; id: string | null; name: string; description: string };
@@ -223,11 +230,14 @@ export function similarFor(read: StackRead, f: Found): Similar[] {
 export function describe(read: StackRead, idOrRef: string): SkillDescription {
   const f = find(read, idOrRef);
   const s = f.source;
+  const id = f.row?.id ?? f.stored?.disabledId ?? null;
+  const state = f.row?.state ?? (f.stored ? "disabled" : "notInstalled");
+  const toggle = toggleOf(read, { id, ref: f.ref, state });
   return {
     name: f.name,
     ref: f.ref,
-    id: f.row?.id ?? f.stored?.disabledId ?? null,
-    state: f.row?.state ?? (f.stored ? "disabled" : "notInstalled"),
+    id,
+    state,
     ...own(read, f),
     summary: summaryOf(read, f),
     tokens: tokensFor(read, f),
@@ -236,7 +246,8 @@ export function describe(read: StackRead, idOrRef: string): SkillDescription {
     testedVersion: s ? { repo: s.source.repo, commit: s.source.ref, checked: checkedAt(read.manifest, s.id, s.source.ref) } : null,
     readers: (f.row?.readers ?? []).map((r) => ({ ...r, label: WORDS.agent[r.agent] })),
     similar: similarFor(read, f),
-    actions: actionsOf(f),
+    actions: actionsOf(read, f).filter((a) => a !== "changes-apply" || toggle.length > 0),
+    toggle,
   };
 }
 

@@ -23,7 +23,7 @@ import type { AgentName, BackupListed, DisableKey, Intent, PluginListed, Profile
 import { describe, text as skillText, TEXT_LIMIT } from "./describe.ts";
 import { fetcher } from "./fetch.ts";
 import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
-import { COMMIT, offerOf, refOf, type SkillRef } from "./manifest.ts";
+import { offerOf, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
 import { configDir, stampId } from "./store.ts";
@@ -32,7 +32,7 @@ import { keyLabel, planInto, recordKey } from "./plan.ts";
 import { say, step, stepsOf, stepText, toSteps } from "./steps.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, managedIn, record, type InstalledSkill } from "./install-record.ts";
-import { checkPick, compareState, removeRefusal, listedRow, manualChanges, ownersRecord, disableRefusal, pinsOf, planOf, readState, sourceListings, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
+import { checkPick, compareState, removeRefusal, listedRow, manualChanges, offerInLock, ownersRecord, disableRefusal, pinsOf, planOf, readState, sourceListings, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
 import { spawnRunner } from "./run.ts";
 import { checkForUpdate } from "./update-check.ts";
 import { installed as installedPlugins, update as updatePlugin } from "./plugins.ts";
@@ -441,7 +441,7 @@ async function cmdSkillShow(idOrRef: string | undefined, json: boolean) {
     console.log(`${d.name}${d.ref ? `  (${d.ref})` : ""}  ${d.state === "notInstalled" ? WORDS.card.notInstalled : WORDS.state[d.state]}`);
     if (d.own) console.log(d.own);
     if (d.summary) console.log(`summary: ${d.summary}`);
-    if (d.tokens) console.log(`${d.tokens.exact ? "" : "about "}${d.tokens.value} tokens loaded into every session`);
+    if (d.tokens) console.log(`${WORDS.figure.tokens(d.tokens.value, d.tokens.exact)} loaded into every session`);
     if (d.testedVersion) console.log(`tested version: ${d.testedVersion.repo} at ${d.testedVersion.commit.slice(0, 12)}${d.testedVersion.checked ? `, checked ${d.testedVersion.checked}` : ""}`);
     if (d.licence) console.log(`licence: ${d.licence}`);
     console.log("");
@@ -1116,22 +1116,16 @@ async function cmdStackManage(id: string | undefined, mode: Mode) {
     if (dryRun(stepsOf("stack-manage", [], { notices: [`${tilde(HOME, path)} is already managed as ${owner[0]}`] }), mode)) return;
     return console.log(`ok      ${tilde(HOME, path)} is already managed as ${owner[0]}`);
   }
-  const hit = findLockEntry(lockOf(HOME, "global", process.env), key.name);
-  const entry = hit?.entry as { source?: string; ref?: string; commit?: string } | undefined;
-  const commit = [entry?.commit, entry?.ref].find((c) => typeof c === "string" && COMMIT.test(c));
-  if (!hit || !commit) throw new Error(`the skills lockfile doesn't say which commit ${tilde(HOME, path)} came from, so hashstack can't manage it`);
-  const manifest = loadManifest(ROOT);
-  const refs = Object.entries(manifest.sources).flatMap(([sid, s]) => (s.kind === "skills-cli" && s.repo === entry?.source && s.offer.some((o) => o.name === hit.name) ? [refOf(sid, hit.name)] : []));
-  if (refs.length !== 1) throw new Error(`${hit.name} from ${entry?.source} isn't a skill the manifest offers`);
-  if (dryRun(stepsOf("stack-manage", [say.manage(tilde(HOME, path), refs[0])]), mode)) return;
-  if (!(await confirm(`Let hashstack look after ${tilde(HOME, path)} as ${refs[0]}? When no category chooses it, apply disables it.`, mode.assumeYes))) return;
+  const { ref, repo, commit } = offerInLock(PLACE, loadManifest(ROOT), key.name);
+  if (dryRun(stepsOf("stack-manage", [say.manage(tilde(HOME, path), ref)]), mode)) return;
+  if (!(await confirm(`Let hashstack look after ${tilde(HOME, path)} as ${ref}? When no category chooses it, apply disables it.`, mode.assumeYes))) return;
   const release = acquireLock(HOME, `stack manage ${id}`);
   try {
-    record(HOME, refs[0], { repo: entry!.source!, ref: commit, dir: key.name, scope: "global", installedAt: new Date().toISOString() });
+    record(HOME, ref, { repo, ref: commit, dir: key.name, scope: "global", installedAt: new Date().toISOString() });
   } finally {
     release();
   }
-  console.log(`managed ${tilde(HOME, path)} as ${refs[0]}`);
+  console.log(`managed ${tilde(HOME, path)} as ${ref}`);
 }
 
 const STACK_USAGE = "usage: hashstack stack [--json] | set <category> <preset|off> | enable <category> <skill>… | disable <category> <skill>… | apply [--changes <file|->] | manage <id>   [--dry-run [--json]] [--yes]";

@@ -164,6 +164,36 @@ export const WORDS = {
   batch: {
     kept: (kept: string, dropped: string, why: string) => `${kept} will be on and ${dropped} off. ${why}`,
   },
+  /** The skill details view: its fact labels, the one sentence about disabling (said here and nowhere else), and its buttons. */
+  details: {
+    status: "Status",
+    source: "Comes from",
+    licence: "Licence",
+    testedVersion: "Tested version",
+    tokens: "Loaded into every session",
+    onceEnabled: "once enabled",
+    readers: "Read by",
+    summary: "hashstack's summary",
+    notConfirmed: "not confirmed",
+    disabledNote: "A disabled skill is kept on disk where no agent reads it, so enabling it again is instant and works offline.",
+    update: "Update",
+    manage: "Let hashstack look after it",
+    remove: "Remove",
+    added: "In Unsaved changes",
+    reading: "Reading its SKILL.md",
+    unreadable: "Nothing to show",
+    gone: "This skill isn't there any more.",
+    close: "Close",
+  },
+  /** The details view's heading over a SKILL.md, by where the text was read (`SkillText.from`). */
+  skillmd: { disk: "SKILL.md, as installed", disabled: "SKILL.md, from the disabled copy", cache: "SKILL.md, at the tested version", fetched: "SKILL.md, at the tested version" },
+  /** Figures the CLI and the clients write the same way. */
+  figure: {
+    /** A `Tokens` value: "about" when it is an estimate. */
+    tokens: (value: number, exact: boolean) => `${exact ? "" : "about "}${value.toLocaleString("en")} tokens`,
+    testedVersion: (commit: string, checked: string | null) => `${commit.slice(0, 7)}${checked ? `, checked ${checked}` : ""}`,
+    truncated: (bytes: number) => `Cut here: the whole file is ${bytes.toLocaleString("en")} bytes.`,
+  },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */
   secret: {
     env: { label: "Env variable", long: "environment variable", placeholder: "DEPLOY_TOKEN" },

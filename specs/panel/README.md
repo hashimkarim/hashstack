@@ -7,10 +7,28 @@ and step.
 
 ## Next Agent Prompt
 
-**Status (2026-12-18):** done on `main`: all CLI/functionality slices
+**Status (2026-12-19):** done on `main`: all CLI/functionality slices
 (00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
 waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `panel/web`: W1a
-done; W1b, W3, W4a drafted in worktrees. Merged-slice notes:
+W1b, W3 and W4a done. Merged-slice notes:
+
+- **W1b:** `web/src/components/home.tsx` renders Home from `status` and
+  `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
+  every status read; W6e reuses it). The ruler adds `health.plugins.cost`
+  (BW1b-2; G1 must match). Data-driven widths use the safelisted
+  `grow-0`..`grow-500` classes, never inline styles. Category colours
+  follow manifest order (BW1b-4).
+- **W3:** `components/drawer.tsx` applies the unsaved intents as one
+  `changes-apply`; `confirm-steps.tsx` is the numbered dialog for every
+  confirm. **W2 must** replace the e2e's `window.unsaved.add` with clicks,
+  then delete `desktop/tauri/test/seeded-panel.ts`, its import and
+  `SEEDED`: CI's desktop job fails until then (no `npm ci` in `web/`).
+- **W4a:** `components/details.tsx` opens over any page by
+  `#<page>/<id or ref>` (BW4a-1); link with a plain `<a href>`. A page adds
+  exactly the intents in `SkillDescription.toggle`, keys in the same
+  order, or the button won't read "In Unsaved changes" (BW4a-2). Restore
+  belongs to W4b. `WORDS.figure.tokens` is the "about N tokens" template;
+  W2 moves `compare` onto it.
 
 - **07b:** `src/needs.ts` owns PATH lookup (`locate()` moved from
   `agents.ts`) and version probes (5 s timeout, checked args); `health`
@@ -93,9 +111,8 @@ done; W1b, W3, W4a drafted in worktrees. Merged-slice notes:
   same change. The Design page (`desktop/gpui/src/category.rs`) sends one
   batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
 
-**Your next pickup:** all CLI functionality slices (00–09) are done on
-`main`. Next: merge `main` into `panel/web` and continue the web lane
-(W1b, W2, W3, W4a onward). Demo HOME for any slice:
+**Your next pickup:** on `panel/web`: W2, W4b, W6a and W6e; then W4c, W5,
+W6b, W6c, W6d. Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
 `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
@@ -151,11 +168,11 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [08](slices/08-cli-gap-commands.md) CLI gap commands
 - [x] [09](slices/09-conflicts-on-cards.md) conflict indicators with fixes
 - [x] [G0](slices/G0-gpui-foundation.md) gpui foundation and budget spike (H2)
-- [ ] [W1a](slices/W1a-shell.md) new shell and e2e rewrite
-- [ ] [W1b](slices/W1b-home.md) Home (H4)
+- [x] [W1a](slices/W1a-shell.md) new shell and e2e rewrite
+- [x] [W1b](slices/W1b-home.md) Home (H4)
 - [ ] [W2](slices/W2-category-page.md) category page (H4)
-- [ ] [W3](slices/W3-drawer-and-apply.md) unsaved-changes drawer and Apply
-- [ ] [W4a](slices/W4a-details-view.md) skill details view
+- [x] [W3](slices/W3-drawer-and-apply.md) unsaved-changes drawer and Apply
+- [x] [W4a](slices/W4a-details-view.md) skill details view
 - [ ] [W4b](slices/W4b-all-skills.md) All skills
 - [ ] [W4c](slices/W4c-plugins-and-connected-apps.md) Claude plugins and Connected apps
 - [ ] [W5](slices/W5-search-palette.md) search palette (Ctrl K)

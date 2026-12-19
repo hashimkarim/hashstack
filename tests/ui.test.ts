@@ -4,8 +4,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { idOf } from "../src/inventory.ts";
 import { WORDS } from "../src/words.ts";
-import { CLI, isolatedEnv, tempHome } from "./helpers.ts";
+import { CLI, isolatedEnv, ROOT, tempHome } from "./helpers.ts";
 
 // The server's CLI children inherit this process's environment: give it a
 // throwaway HOME with the XDG and agent-home variables cleared, so no test can
@@ -87,6 +88,25 @@ test("a SKILL.md with HTML is served as JSON text, never as HTML", async () => {
   const shown = JSON.parse(r.body);
   assert.equal(shown.text.text, html, "the markup is a JSON string, byte for byte");
   assert.equal(shown.text.from, "disk");
+});
+
+test("/api/skill returns JSON text for an id and for a ref", async () => {
+  const md = (name: string) => `---\nname: ${name}\ndescription: Shown by ${name}.\n---\n\n<b>as text</b>\n`;
+  mkdirSync(join(HOME, ".claude", "skills", "shown-by-id"), { recursive: true });
+  writeFileSync(join(HOME, ".claude", "skills", "shown-by-id", "SKILL.md"), md("shown-by-id"));
+  const pin = (JSON.parse(readFileSync(join(ROOT, "stack", "manifest.json"), "utf8")) as { sources: Record<string, { ref: string }> }).sources["anthropic-skills"].ref;
+  const cache = join(HOME, ".cache", "hashstack", "skill-md", `anthropics__skills@${pin}`);
+  mkdirSync(cache, { recursive: true });
+  writeFileSync(join(cache, "frontend-design.md"), md("frontend-design"));
+
+  const id = idOf({ root: "claude", name: "shown-by-id" });
+  for (const [q, name, from] of [[`id=${id}`, "shown-by-id", "disk"], ["ref=anthropic-skills:frontend-design", "frontend-design", "cache"]]) {
+    const r = await call(`/api/skill?${q}`);
+    assert.deepEqual([r.status, r.headers["content-type"]], [200, "application/json"], q);
+    const { description, text } = JSON.parse(r.body);
+    assert.deepEqual([description.name, description.own], [name, `Shown by ${name}.`]);
+    assert.deepEqual(text, { name, text: md(name), from, bytes: Buffer.byteLength(md(name)), truncated: false });
+  }
 });
 
 test("a request with another Host is refused (DNS rebinding)", async () => {

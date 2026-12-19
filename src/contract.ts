@@ -34,6 +34,8 @@ export type Intent =
   | { kind: "plugin"; id: string; on: boolean }
   /** A hand disable by row id; `on: true` releases it. */
   | { kind: "disk"; id: string; on: boolean };
+/** One skill's switch: in a category, or a hand disable. */
+export type SkillSwitch = Extract<Intent, { kind: "skill" | "disk" }>;
 /** What `stack apply --changes <file|->` reads: at most 500 intents. */
 export type Changes = { version: 1; intents: Intent[] };
 /** A same-folder pair an Enable resolved: `kept` is on, `dropped` was switched off. */
@@ -123,8 +125,10 @@ export type SkillDescription = {
   testedVersion: { repo: string; commit: string; checked: string | null } | null;
   readers: { agent: AgentName; label: string; confidence: Confidence }[];
   similar: Similar[];
-  /** What the details view may offer. */
+  /** What the details view may offer; `changes-apply` only when `toggle` holds a switch. */
   actions: ActionId[];
+  /** What its Enable or Disable adds to Unsaved changes, all with the same `on`; empty when it has no switch (src/changes.ts `toggleOf`). */
+  toggle: SkillSwitch[];
 };
 /** A SKILL.md as plain text, never rendered as HTML anywhere. `bytes` is the whole file's size; past 256 KB the text is cut and `truncated` set. */
 export type SkillText = { name: string; text: string; from: "disk" | "disabled" | "cache" | "fetched"; bytes: number; truncated: boolean };

@@ -94,6 +94,10 @@ it stays only for categories and connected apps.
 | – (Home ruler) | tokens, In every agent, Added after them, What isn't counted, MCP servers and anything else in your rule files aren't counted. | the ruler's figure, the two rule layers' notes and the fold under it (mockup C2); a plugin `unavailable` reason is shown as the CLI wrote it |
 | – (Home states) | Checking…, Nothing needs you., Couldn't check, N more, No agents found., Coming later, Profile | while health hasn't answered, an empty attention list, a failed health read, the folded items, no agent found, a category not released yet (its tile), the active profile |
 | – (new need reason) | This app may not see your terminal's PATH; check this in a terminal | a need's `cantCheck` reason when a `bin` isn't found and PATH looks like a desktop default: no entry under the home folder (B05a3-2, research.md R9) |
+| – (details view facts) | Status, Comes from, Licence, Tested version, Loaded into every session, Read by, hashstack's summary | the skill details view's fact labels, `WORDS.details` (W4a); a token figure of a skill that isn't enabled is followed by ", once enabled"; a reader the CLI marks `unconfirmed` is followed by "(not confirmed)" |
+| token figure | `<n>` tokens / about `<n>` tokens | one template, `WORDS.figure.tokens`, for `skills show` and the clients; "about" when the figure is an estimate (`Tokens.exact` false) |
+| – (details view text heading) | SKILL.md, as installed / SKILL.md, from the disabled copy / SKILL.md, at the tested version | by `SkillText.from`, `WORDS.skillmd`; a cut text says "Cut here: the whole file is `<n>` bytes." |
+| – (details view buttons) | Enable / Disable, Update, Let hashstack look after it, Remove, Close; "In Unsaved changes" once its switch is there; "Reading its SKILL.md" while it loads; "Nothing to show" and "This skill isn't there any more." when its link is stale | Enable / Disable add to Unsaved changes; the rest ask first, with the steps |
 
 Cut, not renamed (no data source; see decisions D20 to D23): "You've edited
 it", plugin "Update available", "N of M steps done".

@@ -19,6 +19,13 @@
     "actions": [
       "changes-apply",
       "skill-remove"
+    ],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "29c104deca02",
+        "on": true
+      }
     ]
   },
   "text": {

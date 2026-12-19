@@ -7,6 +7,7 @@ import { CircleAlert, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActivitySheet } from "@/components/activity"
 import { ConfirmDialog } from "@/components/confirm-steps"
+import { SkillDetails } from "@/components/details"
 import { UnsavedDrawer } from "@/components/drawer"
 import { Home } from "@/components/home"
 import { PanelProvider, useStatus } from "@/lib/panel"
@@ -22,7 +23,7 @@ const UPKEEP: PageId[] = ["updates", "health", "setup"]
 
 // ---------------------------------------------------------------- routes
 
-/** A route is the URL fragment: `#skills`, or `#cat-<category>` for a category's page. Anything else is Home. */
+/** A route is the URL fragment: `#skills`, or `#cat-<category>` for a category's page. Anything else is Home. `/<id or ref>` after it opens that skill's details over the page. */
 const subscribe = (l: () => void) => {
   window.addEventListener("hashchange", l)
   return () => window.removeEventListener("hashchange", l)
@@ -149,7 +150,7 @@ function Rail({ s, current }: { s: State; current: string }) {
 
 function Panel() {
   const { status: s, error } = useStatus()
-  const route = useRoute()
+  const [route, skill] = useRoute().split("/")
   const [drawer, setDrawer] = useState(false)
   const fatal = error && (
     <p id="fatal" role="alert" className="m-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -177,6 +178,7 @@ function Panel() {
         )}
       </main>
       <UnsavedDrawer open={drawer} onOpenChange={setDrawer} />
+      <SkillDetails skill={skill} close={() => (location.hash = page.route)} />
     </div>
   )
 }
