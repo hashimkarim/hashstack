@@ -108,6 +108,12 @@ mod shots {
             ("drawer-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design", DRAWER)),
             ("confirm-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design", APPLY)),
             ("confirm-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design", APPLY)),
+            ("details-installed-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-coding/b430a2e6beb6", &[])),
+            ("details-installed-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-coding/b430a2e6beb6", &[])),
+            ("details-disabled-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-coding/29c104deca02", &[])),
+            ("details-disabled-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-coding/29c104deca02", &[])),
+            ("details-uninstalled-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &["skill-toggle"])),
+            ("details-uninstalled-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &["skill-toggle"])),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();

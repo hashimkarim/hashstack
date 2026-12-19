@@ -10,7 +10,8 @@ and step.
 **Status (2026-12-19):** done on `main`: all CLI/functionality slices
 (00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
 waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `main` too: every
-web slice (W1a to W6e). On `panel/gpui`: G1. Merged-slice notes:
+web slice (W1a to W6e). On `panel/gpui`: G1, G2a, G2b,
+G3a. Merged-slice notes:
 
 - **W2:** `components/category.tsx` asks one question and lists presets,
   Pick my own and Off, then skills by source, one switch each, including a
@@ -42,27 +43,49 @@ web slice (W1a to W6e). On `panel/gpui`: G1. Merged-slice notes:
 - **Tauri e2e without Xvfb:** run it on a fresh `Xvnc :<n>`; on a covered
   live window the close animations never end.
 
-- **G1:** what G2a to G5 build on, all in `desktop/gpui/src`:
-  - `panel.rs`: one `Panel` entity, the twin of `lib/panel.tsx`: `status()`,
-    `health()`, `route()`, `go(route)`, `unsaved`, and `act(command, ask,
-    cx)`, the only way to write. It previews, opens the confirm, runs with
-    `--yes` on a yes, then rereads. A press while `acting()` is ignored.
-    `Ask` is the button's label, the line for "no steps", and `ended`
-    (`Refused(why)`, or `Ran(code)`; nothing on Cancel). Health is asked
-    only while Home is open: G2a needs `Health.needs`, so let `check` run
-    for `cat-` routes too.
-  - `unsaved.rs`: `Unsaved` holds `Intent`s: `intents()`, `add`,
-    `forget(id)`. No undo or replace yet: G2a adds what its choices need
-    (as `lib/unsaved.ts` does). The top bar's count reads it; call
-    `cx.notify()` on the panel after a change. `Command::changes(intents)`
-    is the batch to pass to `act`; G2b sends it and opens from the count.
-  - `confirm.rs`: opens by itself for any pending `act`; nothing to call.
-  - `ui.rs`: `Page` has a variant per built page; add yours there and in
-    `Shell::open`. An unbuilt page shows `WORDS.window.notBuilt`.
-  - `category.rs` is still the G0 page on that shell: its draft is its own,
-    isn't in the count and goes when you leave the page. G2a replaces it.
+- **G1, G2a, G2b, G3a:** what G3b to G5 build on, all in `desktop/gpui/src`
+  (`&p` is `&Entity<Panel>`):
+  - **A page** is its own file and one line in `page()` in `ui.rs`, by its
+    route. An unbuilt one shows `WORDS.window.notBuilt`.
+  - `panel.rs`, the twin of `lib/panel.tsx`: `status()`, `health()`,
+    `acting()`, `go("<page>" or "<page>/<id or ref>")`,
+    `open_details(id or ref, cx)`. Health is asked on the pages
+    `shows_health` lists. `act(command, Ask, cx)` is the only way to write:
+    it previews, asks, runs on a yes, then rereads. `Ask::new(button)`, then
+    `.empty(line)`, `.confirmed(|cx|)`, `.ended(|Refused(why) or Ran(code),
+    cx|)`. It takes one command; Setup sends several (G4d).
+  - `panel::Read<T>` is a page's own `--json` read: in the panel's observer,
+    `if self.x.due(panel) { Read::ask(self, |v| &mut v.x, &p, &["skills"],
+    cx) }`; then `x.value` and `x.error`. See `compare.rs`.
+  - `unsaved.rs`, the twin of `lib/category.ts` and `lib/unsaved.ts`: pure
+    functions over `Status` and the intents, used as
+    `panel.edit(|status, list| new_list, cx)`. `skill_switch(status, id,
+    &toggle, list)` gives `{ on, unsaved }` and `flip_skill(..)` presses it,
+    for a switch away from its category's page. `is_unsaved`, `added` and
+    `undone` take any intents.
+  - `page.rs`: `scroll(id, children)`, `title(title, lede, action, cx)`,
+    `heading(text)`, `card(cx)`, `list([Row { id, name, lead, sub, action,
+    below }], cx)`, `problem(id, text, cx)`, `web_link(id, label, url, cx)`,
+    `fold(id, label, open, cx, press)`, `on_off(id, label, on, &p, cx,
+    press)`.
+  - `skill_row.rs`: `skill_row(i, SkillRow { skill, name, text, on, unsaved,
+    notes, press }, &p, cx)`; its name opens the details. `Note::new(text)`,
+    `Note::warn(text, fix)`, `changes_of(&fix)`.
+  - `dialog.rs`: `show(&view, width, cancel, enter, window, cx)` and
+    `frame(title, body, buttons, window, cx)`. A form implements
+    `Form { ready, submit }`, renders `form(self, title, note, error, fields,
+    window, cx)` with `field(label, note, control, cx)`, and opens with
+    `show_form(&form, window, cx)`; its `Ask` is `.confirmed(closing(window))`.
+    `AddFolder` in `tests/ui.rs` is one.
+  - `confirm.rs` opens by itself for any pending `act`.
+  - Labels: `words::<group>(key)`. A template needs a line in `TEMPLATES` in
+    `scripts/words.ts`, which writes its function and its test.
   - `actions.rs` names the command of each action a fix can carry; a test
     holds it to `src/actions.ts`.
+  - An element a test finds ends with `.test_support()`; two with one id
+    fail it. The drawer slides in on `cx.executor()`'s clock.
+  - Shots: add a line to `tests/screenshots.rs`; a read the goldens lack
+    goes in `tests/shots.ts`.
   - Tests: `common::record(&iso, canned)` logs every CLI call and answers
     from goldens or the real CLI; `cx.executor().tick()` steps one task.
   - `node tests/panel-fixture.ts <scenario>` deletes its HOME when it
@@ -160,10 +183,9 @@ web slice (W1a to W6e). On `panel/gpui`: G1. Merged-slice notes:
 - **G0 (R10):** gpui reads every golden through typed structs in
   `desktop/gpui/src/model.rs`; `parses_every_golden` fails on a golden
   with no type, so a slice that adds goldens updates `model.rs` in the
-  same change. The Design page (`desktop/gpui/src/category.rs`) sends one
-  batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
+  same change. H2 ratio waits for W2 (BG0h).
 
-**Your next pickup:** G2a, on `panel/gpui` (the web lane is on `main`; G1 is built there, its two visual-gate skills and the human's look still open). Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
+**Your next pickup:** G3b to G4e, on `panel/gpui` (the web lane is on `main`; G1 to G3a are built there, their two visual-gate skills, H4 and the human's look still open). Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
 `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
@@ -233,9 +255,9 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [W6d](slices/W6d-setup.md) first-run setup
 - [x] [W6e](slices/W6e-updates.md) Updates and Health check pages
 - [x] [G1](slices/G1-home.md) gpui Home
-- [ ] [G2a](slices/G2a-category-page.md) gpui category page (H4)
-- [ ] [G2b](slices/G2b-drawer.md) gpui drawer
-- [ ] [G3a](slices/G3a-details-view.md) gpui details view
+- [x] [G2a](slices/G2a-category-page.md) gpui category page (H4)
+- [x] [G2b](slices/G2b-drawer.md) gpui drawer
+- [x] [G3a](slices/G3a-details-view.md) gpui details view
 - [ ] [G3b](slices/G3b-all-skills.md) gpui All skills
 - [ ] [G3c](slices/G3c-plugins-and-connected-apps.md) gpui plugins and Connected apps
 - [ ] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules

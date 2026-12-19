@@ -9,6 +9,7 @@ use gpui_kit::{
 
 use crate::category::{CategoryPage, with};
 use crate::confirm;
+use crate::details;
 use crate::drawer;
 use crate::home::Home;
 use crate::model::{Category, Status};
@@ -72,7 +73,8 @@ pub struct Shell {
     page: Option<AnyView>,
     /// The route `page` was opened for.
     route: SharedString,
-    /// Whether the drawer and the confirm for the panel's pending action are open.
+    /// The skill whose details are open, and whether the drawer and the confirm for the panel's pending action are.
+    skill: Option<SharedString>,
     drawer: bool,
     asking: bool,
     /// Follows the system's light or dark, until the theme button picks one.
@@ -83,7 +85,7 @@ impl Shell {
     pub fn new(panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&panel, window, Self::panel_changed).detach();
         let route = panel.read(cx).route().clone();
-        Self { page: page(panel.clone(), &route, window, cx), panel, route, drawer: false, asking: false, system: None }
+        Self { page: page(panel.clone(), &route, window, cx), panel, route, skill: None, drawer: false, asking: false, system: None }
     }
 
     pub fn follow_system_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -92,13 +94,22 @@ impl Shell {
     }
 
     /// Opens and closes what the panel says is open. The confirm is always the
-    /// newest dialog.
+    /// newest dialog: it opens over the details and closes itself first.
     fn panel_changed(&mut self, panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) {
         let p = panel.read(cx);
-        let (route, drawer, pending) = (p.route().clone(), p.drawer(), p.pending().is_some());
+        let (route, skill, drawer, pending) = (p.route().clone(), p.skill().cloned(), p.drawer(), p.pending().is_some());
         if route != self.route {
             self.page = page(panel.clone(), &route, window, cx);
             self.route = route;
+        }
+        if skill != self.skill {
+            if self.skill.is_some() {
+                window.close_dialog(cx);
+            }
+            if let Some(skill) = &skill {
+                details::open(&panel, skill.clone(), window, cx);
+            }
+            self.skill = skill;
         }
         if drawer != self.drawer {
             self.drawer = drawer;

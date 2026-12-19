@@ -3006,3 +3006,16 @@ generated fixtures.
   `Shell` opens and closes them to match, since gpui-component keeps dialogs
   per window. A yes closes the drawer, so the output shows.
 - **Slice:** G2b. **Verdict:** taken.
+
+### BG3a-1. SKILL.md in a text view that parses nothing
+- **Decision:** `SelectableText`, in the monospace font: no Markdown, no
+  links, no colours. Its last line break isn't drawn.
+- **Slice:** G3a. **Verdict:** taken.
+
+### BG3a-2. Details open over any page by a route
+- **Decision:** `Panel::open_details(id or ref)`, or the route
+  `<page>/<id or ref>`, as the web's hash does. They read the skill again
+  after every action. Their Enable and Disable go to Unsaved changes;
+  Update, Manage and Remove ask at once, over the details, and a yes closes
+  both. Cancel closes the steps alone.
+- **Slice:** G3a. **Verdict:** taken.

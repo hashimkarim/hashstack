@@ -460,10 +460,11 @@ package so the CLI keeps zero dependencies.
 - **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
   over the same CLI commands, with no server or browser. Home shows what
   every session loads and what needs you, each with its fix, and each
-  category has its page of choices and skills. Every change shows its steps
-  first. The other pages are still being built; until then use
-  `hashstack ui` for connected apps, plugins, profiles, deploy targets and
-  single skills outside a category.
+  category has its page of choices and skills. Your changes wait in one list
+  until you apply them, and every change shows its steps first. The other
+  pages are still being built; until then use `hashstack ui` for connected
+  apps, plugins, profiles, deploy targets and single skills outside a
+  category.
 
 **Installers.** The release workflow builds both apps from a version tag:
 the Tauri app as `hashstack-app` (Linux `.deb`, `.rpm`, AppImage; Windows

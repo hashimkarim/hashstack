@@ -4,6 +4,7 @@ pub mod category;
 pub mod cli;
 pub mod compare;
 pub mod confirm;
+pub mod details;
 pub mod dialog;
 pub mod drawer;
 pub mod home;

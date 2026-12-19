@@ -5,8 +5,8 @@ mod common;
 use common::{Call, Isolated, Recorder};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Point, Render, SharedString, TestAppContext, Window,
-    WindowBounds, WindowOptions, div, px, size,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _, PlatformInput, Point, Render, SharedString, TestAppContext, Window,
+    WindowBounds, WindowOptions, div, point, px, size,
 };
 use hashstack_desktop::actions::Command;
 use hashstack_desktop::cli::Cli;
@@ -768,6 +768,122 @@ fn a_failed_apply_keeps_the_changes(cx: &mut TestAppContext) {
     unsafe { std::env::remove_var("HASHSTACK_FAKE_FAIL_REPO") };
     assert_ne!(ui.panel.read_with(cx, |p, _| p.output().unwrap().code), Some(0));
     assert_eq!(ui.unsaved(cx), both);
+    done(iso);
+}
+
+const OWN: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/show-own.json");
+const INSTALLED: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/show-installed.json");
+const REMOVE: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/steps-skill-remove.json");
+
+#[gpui_kit::test]
+fn skill_text_is_plain_text(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-skill-text");
+    let hostile = "---\nname: write-spec\n---\n# Not a heading\n\n```` ```\n<script>alert(1)</script>\n[a link](https://example.com) **bold** &amp;\n\n- one\n![](https://example.com/x.png)\n";
+    let mut shown: Value = serde_json::from_str(INSTALLED).unwrap();
+    shown["text"]["text"] = hostile.into();
+    shown["text"]["truncated"] = true.into();
+    shown["text"]["bytes"] = 300_000.into();
+    let recorder = common::record(
+        &iso,
+        &[("status --json", cached(STATUS)), ("health --json", health(json!([]))), ("skills show b430a2e6beb6 --json", shown.to_string())],
+    );
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.click(cx, "nav-cat-coding");
+    ui.click(cx, "skill-b430a2e6beb6");
+    assert_eq!(ui.label(cx, "skill-name").as_deref(), words::details("reading"));
+    ui.settle(cx);
+    assert_eq!(recorder.args().last().unwrap(), "skills show b430a2e6beb6 --json");
+    assert_eq!(ui.label(cx, "skill-name").as_deref(), Some("write-spec"));
+    assert_eq!(ui.label(cx, "skill-text").as_deref(), Some(hostile), "every character as it is written");
+    assert_eq!(ui.label(cx, "skill-text-title").as_deref(), words::skillmd("disk"));
+    assert_eq!(ui.label(cx, "skill-truncated"), Some(words::figure_truncated(300_000)));
+    assert_eq!(ui.label(cx, "fact-tokens").as_deref(), Some("21 tokens"), "counted in its SKILL.md, not estimated");
+    // A press anywhere in the text opens nothing.
+    let bounds = cx.update_window(ui.window, |_, w, _| w.find("skill-text").bounds()).unwrap();
+    for y in 0..(bounds.size.height / px(20.)) as usize {
+        let position = bounds.origin + point(px(40.), px(26. + 20. * y as f32));
+        cx.update_window(ui.window, |_, w, cx| {
+            w.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }), cx);
+            w.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position, modifiers: Modifiers::default(), click_count: 1 }), cx);
+        })
+        .unwrap();
+    }
+    assert_eq!(cx.opened_url(), None);
+    // Escape closes them and leaves the page under them.
+    cx.simulate_keystrokes(ui.window, "escape");
+    ui.settle(cx);
+    assert_eq!((ui.label(cx, "skill-name"), ui.route(cx).as_str()), (None, "cat-coding"));
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn an_uninstalled_skill_shows_an_estimate(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-estimate");
+    common::record(&iso, &[]);
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.click(cx, "nav-cat-design");
+    ui.settle(cx);
+    ui.click(cx, "skill-open-design:design-brief");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "fact-status").as_deref(), words::card("notInstalled"));
+    let tokens = ui.label(cx, "fact-tokens").expect("the listing has its description");
+    assert!(tokens.starts_with("about ") && tokens.ends_with(words::details("onceEnabled").unwrap()), "{tokens}");
+    assert!(ui.label(cx, "skill-unavailable").is_some_and(|t| !t.is_empty()), "GitHub can't be reached, and it says so");
+    assert_eq!(ui.label(cx, "skill-text"), None);
+    assert_eq!(ui.label(cx, "skill-remove"), None, "nothing to remove");
+    // Its Enable is the category page's switch.
+    ui.click(cx, "skill-toggle");
+    assert_eq!(ui.unsaved(cx), json!([{ "kind": "skill", "category": "design", "ref": "open-design:design-brief", "on": true }]));
+    assert_eq!(ui.label(cx, "skill-toggle").as_deref(), words::details("added"));
+    ui.click(cx, "skill-toggle");
+    assert_eq!(ui.unsaved(cx).as_array().unwrap().len(), 1, "added once");
+    ui.click(cx, "skill-close");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "skill-name"), None);
+    assert!(ui.on(cx, "toggle-open-design:design-brief"));
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn remove_previews_before_it_runs(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-remove");
+    let recorder = common::record(
+        &iso,
+        &[
+            ("status --json", cached(STATUS)),
+            ("health --json", health(json!([]))),
+            ("skills show 47002f201d83 --json", OWN.into()),
+            ("remove 47002f201d83 --dry-run --json", REMOVE.replace("sql-review", "release-notes")),
+            ("remove 47002f201d83 --yes", "Removed.\n".into()),
+        ],
+    );
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.panel.update(cx, |p, cx| p.go("home/47002f201d83", cx));
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "skill-name").as_deref(), Some("release-notes"));
+    let before = recorder.args().len();
+    ui.click(cx, "skill-remove");
+    ui.settle(cx);
+    assert_eq!(recorder.args()[before..], ["remove 47002f201d83 --dry-run --json"], "Remove only previews");
+    assert_eq!(ui.label(cx, "confirm-ok").as_deref(), words::details("remove"));
+    // Escape answers the steps alone.
+    cx.simulate_keystrokes(ui.window, "escape");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "confirm-ok"), None);
+    assert!(ui.label(cx, "skill-name").is_some(), "the details stay");
+    assert_eq!(recorder.args().len(), before + 1);
+    // A yes closes them too, so the output shows.
+    ui.click(cx, "skill-remove");
+    ui.settle(cx);
+    ui.click(cx, "confirm-ok");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "skill-name"), None);
+    let dry = "remove 47002f201d83 --dry-run --json";
+    assert_eq!(recorder.args()[before..before + 3], [dry, dry, "remove 47002f201d83 --yes"]);
+    assert_eq!(ui.panel.read_with(cx, |p, _| p.output().unwrap().code), Some(0));
     done(iso);
 }
 
