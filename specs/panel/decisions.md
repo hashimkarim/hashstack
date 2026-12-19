@@ -3160,3 +3160,23 @@ generated fixtures.
   fields. The parser's own message is left out there too, since it quotes
   what was printed.
 - **Slice:** merge of G3b to G4e. **Verdict:** taken.
+
+### BG5-1. The palette is a list of our own in our dialog
+- **Decision:** not gpui-component's `Command`: its Escape empties the search
+  before it closes, and it marks the highlighted row in the theme's accent,
+  which hardly shows on the dark popover. Ours closes at once and marks the
+  row as the web does. The field's own up and down move the highlight, which
+  stays on its line when the CLI's rows come in above it.
+- **Slice:** G5. **Verdict:** taken.
+
+### BG5-2. Ctrl K is heard before whatever has the focus
+- **Decision:** the window takes it first, so it works from any field and
+  with nothing focused. Cmd K on macOS, Ctrl K elsewhere, not both as on the
+  web. It leaves an open dialog or drawer alone (BW5-4).
+- **Slice:** G5. **Verdict:** taken.
+
+### BG5-3. A refused action says why above the page
+- **Decision:** the palette is closed by the time the CLI refuses a preview,
+  and the page under it didn't ask. The reason shows over that page until
+  another page or the palette opens.
+- **Slice:** G5. **Verdict:** taken.

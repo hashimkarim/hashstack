@@ -68,6 +68,7 @@ for (const scenario of ["populated", "conflicts"] as const) {
   await say(["compare", "design", "--json"]);
   await say(["skills", "--sort", "tokens", "--json"]);
   await say(["plugin", "list", "--json"]);
+  await say(["skills", "--search", "design", "--sort", "name", "--json"]);
   const skills = (JSON.parse(await ask(b, ["skills", "--json"])) as { name: string; id: string; state: string }[]).filter((x) => ["write-spec", "review", "release-notes"].includes(x.name));
   for (const skill of [...skills.map((x) => x.id), "open-design:design-brief", "open-design:frontend-design"]) await say(["skills", "show", skill, "--json"]);
   if (BATCH[scenario]) await say(["stack", "apply", "--changes", "-", "--dry-run", "--json"], JSON.stringify({ version: 1, intents: BATCH[scenario] }));

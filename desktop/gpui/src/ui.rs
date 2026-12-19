@@ -18,7 +18,8 @@ use crate::drawer;
 use crate::health::HealthPage;
 use crate::home::Home;
 use crate::model::{Category, Status};
-use crate::page::on_off;
+use crate::page::{on_off, problem};
+use crate::palette;
 use crate::panel::{HOME, Panel};
 use crate::plugins::Plugins;
 use crate::profiles::ProfilesPage;
@@ -37,8 +38,11 @@ pub(crate) const MONO: &str = "Menlo";
 pub(crate) const MONO: &str = "Adwaita Mono";
 
 /// The rail's last two groups, as the web panel lists them.
-const COMPUTER: [&str; 5] = ["skills", "plugins", "connectors", "profiles", "deploy"];
-const UPKEEP: [&str; 3] = ["updates", "health", "setup"];
+pub(crate) const COMPUTER: [&str; 5] = ["skills", "plugins", "connectors", "profiles", "deploy"];
+pub(crate) const UPKEEP: [&str; 3] = ["updates", "health", "setup"];
+
+/// The key that opens the search palette, as this system writes it.
+const PALETTE_KEY: &str = if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" };
 
 /// A label of the generated `words`: a key that isn't there is a mistake here, not something to show.
 pub(crate) fn word(label: Option<&'static str>) -> &'static str {
@@ -95,6 +99,10 @@ pub struct Shell {
     skill: Option<SharedString>,
     drawer: bool,
     asking: bool,
+    palette: bool,
+    /// Why the steps of an action picked in the palette couldn't be read.
+    refused: Option<String>,
+    _palette_key: Subscription,
     /// Follows the system's light or dark, until the theme button picks one.
     system: Option<Subscription>,
 }
@@ -103,7 +111,15 @@ impl Shell {
     pub fn new(panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&panel, window, Self::panel_changed).detach();
         let route = panel.read(cx).route().clone();
-        Self { page: page(panel.clone(), &route, window, cx), panel, route, skill: None, drawer: false, asking: false, system: None }
+        let (shell, here) = (cx.weak_entity(), window.window_handle());
+        // Heard before whatever has the focus, so a text field doesn't take it.
+        let _palette_key = cx.intercept_keystrokes(move |event, window, cx| {
+            if event.keystroke.key == "k" && event.keystroke.modifiers == Modifiers::secondary_key(cx) && window.window_handle() == here {
+                let _ = shell.update(cx, |shell, cx| shell.palette_key(window, cx));
+                cx.stop_propagation();
+            }
+        });
+        Self { page: page(panel.clone(), &route, window, cx), panel, route, skill: None, drawer: false, asking: false, palette: false, refused: None, _palette_key, system: None }
     }
 
     pub fn follow_system_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -111,12 +127,34 @@ impl Shell {
         self.system = Some(cx.observe_window_appearance(window, |_, window, cx| Theme::sync_system_appearance(Some(window), cx)));
     }
 
+    /// Closes the palette, or opens it unless something else is open over the page.
+    fn palette_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let covered = self.asking || (!self.palette && (window.has_active_dialog(cx) || window.has_active_sheet(cx)));
+        if !covered {
+            self.panel.update(cx, |p, cx| p.set_palette(!p.palette(), cx));
+        }
+    }
+
+    pub(crate) fn refused(&mut self) -> &mut Option<String> {
+        &mut self.refused
+    }
+
     /// Opens and closes what the panel says is open. The confirm is always the
     /// newest dialog: it opens over the details and closes itself first.
     fn panel_changed(&mut self, panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) {
         let p = panel.read(cx);
-        let (route, skill, drawer, pending) = (p.route().clone(), p.skill().cloned(), p.drawer(), p.pending().is_some());
+        let (route, skill, drawer, palette, pending) = (p.route().clone(), p.skill().cloned(), p.drawer(), p.palette(), p.pending().is_some());
+        if palette != self.palette {
+            self.palette = palette;
+            if palette {
+                self.refused = None;
+                palette::open(&panel, cx.weak_entity(), window, cx);
+            } else {
+                window.close_dialog(cx);
+            }
+        }
         if route != self.route {
+            self.refused = None;
             self.page = page(panel.clone(), &route, window, cx);
             self.route = route;
         }
@@ -169,9 +207,17 @@ impl Shell {
             .bg(theme.sidebar)
             .border_b_1()
             .border_color(theme.border)
-            .child(div().flex().items_end().gap_0p5().child(bar(8., 1.)).child(bar(14., 0.75)).child(bar(11., 0.5)))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("hashstack"))
-            .child(div().flex_1())
+            .child(
+                div()
+                    .w(px(192.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(div().flex().items_end().gap_0p5().child(bar(8., 1.)).child(bar(14., 0.75)).child(bar(11., 0.5)))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("hashstack")),
+            )
+            .child(div().flex_1().min_w_0().child(self.search_box(cx)))
             .child(
                 Button::new("unsaved")
                     .outline()
@@ -191,6 +237,39 @@ impl Shell {
                         Theme::change(if dark { ThemeMode::Light } else { ThemeMode::Dark }, None, cx);
                     })),
             )
+    }
+
+    /// What opens the palette: it looks like the field it brings.
+    fn search_box(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (theme, panel) = (cx.theme(), self.panel.clone());
+        let (text, edge, ring) = (theme.foreground, theme.input, theme.ring);
+        let label = word(words::ui("search"));
+        div()
+            .id("search")
+            .role(Role::Button)
+            .aria_label(label)
+            .aria_keyshortcuts(if cfg!(target_os = "macos") { "Meta+K" } else { "Control+K" })
+            .tab_index(0)
+            .cursor_pointer()
+            .max_w(px(520.))
+            .h(px(34.))
+            .px_2p5()
+            .flex()
+            .items_center()
+            .gap_2p5()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .text_sm()
+            .text_color(theme.muted_foreground)
+            .hover(move |d| d.border_color(edge).text_color(text))
+            .focus_visible(move |d| d.border_color(ring))
+            .on_click(move |_, _, cx| panel.update(cx, |p, cx| p.set_palette(true, cx)))
+            .child(Icon::new(IconName::Search).small())
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .child(div().flex_none().text_xs().child(PALETTE_KEY))
+            .test_support()
     }
 
     fn rail(&self, s: &Status, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -367,6 +446,7 @@ impl Render for Shell {
                     .flex()
                     .flex_col()
                     .children(error)
+                    .children(self.refused.clone().map(|why| div().flex_none().px_4().child(problem("palette-refused", why, cx))))
                     .child(div().flex_1().min_h_0().child(self.page.clone())),
             ),
         };

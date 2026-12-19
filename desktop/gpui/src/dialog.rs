@@ -5,6 +5,7 @@
 
 use gpui_kit::{
     component::{ActiveTheme, Disableable, WindowExt as _, button::*, dialog::DialogEntrance},
+    prelude::FluentBuilder as _,
     *,
 };
 
@@ -22,14 +23,30 @@ pub fn show<V: Render>(
     window: &mut Window,
     cx: &mut App,
 ) {
+    show_at(view, width, None, cancel, enter, window, cx);
+}
+
+/// `show`, with its top this far down the window instead of centred, so it stays put while its height changes.
+pub fn show_at<V: Render>(
+    view: &Entity<V>,
+    width: Pixels,
+    top: Option<f32>,
+    cancel: impl Fn(&mut Window, &mut App) -> bool + Clone + 'static,
+    enter: impl Fn(&mut Window, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let view = view.clone();
-    window.open_dialog(cx, move |dialog, _, cx| {
+    window.open_dialog(cx, move |dialog, window, cx| {
         let (cancel, enter) = (cancel.clone(), enter.clone());
         dialog
             .w(width)
             .p_0()
             .bg(cx.theme().popover)
-            .centered()
+            .map(|d| match top {
+                Some(top) => d.margin_top(window.viewport_size().height * top),
+                None => d.centered(),
+            })
             .close_button(false)
             .entrance(DialogEntrance::None)
             .child(view.clone())

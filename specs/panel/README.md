@@ -10,8 +10,8 @@ and step.
 **Status (2026-12-19):** done on `main`: all CLI/functionality slices
 (00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
 waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `main` too: every
-web slice (W1a to W6e). On `panel/gpui`: G1, G2a, G2b,
-G3a, G3b, G3c. Merged-slice notes:
+web slice (W1a to W6e). On `panel/gpui`: every
+gpui slice (G1 to G5). Merged-slice notes:
 
 - **W2:** `components/category.tsx` asks one question and lists presets,
   Pick my own and Off, then skills by source, one switch each, including a
@@ -115,6 +115,9 @@ G3a, G3b, G3c. Merged-slice notes:
   wait for the CLI; `key`, `input`, `confirm`, `label`, `ids`, `steps`.
 - **G3c:** `plugins.rs` and `connected_apps.rs`. Setup's app switch is
   `unsaved::app_on` and `turn_app`.
+- **G5:** `palette.rs`, open when `Panel::palette()` is; `Shell` hears the key.
+  New and shared: `dialog::show_at` (a top instead of centred),
+  `tests/shots.ts` asks `skills --search design`.
 
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
@@ -290,7 +293,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
 - [x] [G4d](slices/G4d-setup.md) gpui first-run setup
 - [x] [G4e](slices/G4e-updates.md) gpui updates and health
-- [ ] [G5](slices/G5-search-palette.md) gpui search palette (Ctrl K)
+- [x] [G5](slices/G5-search-palette.md) gpui search palette (Ctrl K)
 - [ ] [10](slices/10-parity-gate.md) cross-surface parity gate, H5, close-spec
 
 **Before you end your pass, update this section:** the status line and
@@ -504,7 +507,7 @@ table), rows of the same kind in one test file.
 - `node --test "tests/*.test.ts"` on Node 22.20, 24 and 26 (CI `test` job).
 - Panel freshness: the committed `src/ui/` matches a fresh `web/` build
   (CI `panel` job).
-- gpui: `cargo test --locked --lib --test model --test cli --test ui --test ui_skills --test ui_plugins --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep` in
+- gpui: `cargo test --locked --lib --test model --test cli --test ui --test ui_skills --test ui_plugins --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep --test ui_palette` in
   `desktop/gpui`; Tauri: `cargo test --locked` and
   `xvfb-run -a node test/e2e.ts` in `desktop/tauri` (CI `desktop` job).
 - From 01: golden freshness (`HASHSTACK_UPDATE_GOLDEN=1`, then no diff).

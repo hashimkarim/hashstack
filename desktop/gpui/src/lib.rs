@@ -17,6 +17,7 @@ pub mod model;
 #[path = "../../common/node.rs"]
 pub mod node;
 pub mod page;
+pub mod palette;
 pub mod panel;
 pub mod plugins;
 pub mod profiles;

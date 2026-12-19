@@ -28,7 +28,7 @@ use crate::unsaved::{SkillSwitch, flip_skill, skill_switch};
 use crate::words;
 
 /// How long typing rests before the search is asked: each ask runs the CLI.
-const REST: Duration = Duration::from_millis(250);
+pub(crate) const REST: Duration = Duration::from_millis(250);
 /// What Show filters by, in the order `src/words.ts` labels them.
 const STATES: [&str; 4] = ["enabled", "disabled", "reenabled", "missing"];
 

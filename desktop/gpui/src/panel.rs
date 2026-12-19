@@ -207,6 +207,8 @@ pub struct Panel {
     skill: Option<SharedString>,
     /// Whether the Unsaved-changes drawer is open.
     drawer: bool,
+    /// Whether the search palette is open.
+    palette: bool,
     pub unsaved: Unsaved,
     status: Option<Status>,
     error: Option<String>,
@@ -239,6 +241,7 @@ impl Panel {
             setup_step: 0,
             skill: None,
             drawer: false,
+            palette: false,
             unsaved: Unsaved::default(),
             status: None,
             error: None,
@@ -313,6 +316,10 @@ impl Panel {
         self.drawer
     }
 
+    pub fn palette(&self) -> bool {
+        self.palette
+    }
+
     /// What `sources <id> --all --json` said, if `list_sources` asked for it.
     pub fn listing(&self, source: &str) -> Listing<'_> {
         match self.listings.get(source) {
@@ -359,6 +366,12 @@ impl Panel {
     /// Opens or closes the Unsaved-changes drawer; with nothing unsaved it stays closed.
     pub fn set_drawer(&mut self, open: bool, cx: &mut Context<Self>) {
         self.drawer = open && !self.unsaved.intents().is_empty();
+        cx.notify();
+    }
+
+    /// Opens or closes the search palette; there is nothing to find before the status is read.
+    pub fn set_palette(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.palette = open && self.status.is_some();
         cx.notify();
     }
 

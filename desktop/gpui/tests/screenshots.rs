@@ -193,6 +193,11 @@ mod shots {
             ("connected-apps-1400-dark", "populated", Dark, (1400., 1128.), Then::Go("connectors", &[])),
             ("connected-apps-1400-light", "populated", Light, (1400., 1128.), Then::Go("connectors", &[])),
             ("connected-apps-unsaved-1400-dark", "populated", Dark, (1400., 1128.), Then::Go("connectors", &["app-switch-android-agent-lab", "app-switch-themespace"])),
+            // ---- G5: the search palette
+            ("palette-open-1400-dark", "populated", Dark, (1400., 900.), Then::Go("home", &["search"])),
+            ("palette-open-1400-light", "populated", Light, (1400., 900.), Then::Go("home", &["search"])),
+            ("palette-design-1400-dark", "populated", Dark, (1400., 900.), Then::Go("home", &["^secondary-k", "=design"])),
+            ("palette-design-1400-light", "populated", Light, (1400., 900.), Then::Go("home", &["^secondary-k", "=design"])),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();

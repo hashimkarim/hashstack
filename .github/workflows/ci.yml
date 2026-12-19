@@ -93,4 +93,4 @@ jobs:
           xvfb-run -a node test/e2e.ts
       - name: gpui app tests (the screenshot harness needs a GPU and is left out)
         working-directory: desktop/gpui
-        run: cargo test --locked --lib --test model --test cli --test ui --test ui_skills --test ui_plugins --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep
+        run: cargo test --locked --lib --test model --test cli --test ui --test ui_skills --test ui_plugins --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep --test ui_palette
