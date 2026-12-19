@@ -2057,3 +2057,66 @@ generated fixtures.
 - **Alternative:** a command string per requirement (unreviewable, shell
   injection on Windows).
 - **Slice:** outside the panel slices. **Verdict:** taken.
+
+### BW4a-1. The details view opens by route: `#<page>/<id or ref>`
+- **Decision:** the part of the fragment after `/` is a row id (on disk or
+  disabled) or a ref (otherwise): `#cat-design/open-design:design-brief`,
+  `#skills/<id>`. `App.tsx` splits the route and mounts `SkillDetails`
+  over the page; closing goes back to `#<page>`. W2 and W4b link to it
+  with a plain `<a href>`. Ids and refs hold no character that needs
+  encoding. Until those pages exist, the e2e opens it by the route.
+- **Why:** the pages that will link to it aren't built; a route keeps the
+  page behind, works with Back and reload, and needs no scaffolding.
+- **Alternative:** a `#skill-<ref>` route (the page behind becomes Home),
+  or a context each page calls.
+- **Slice:** W4a. **Verdict:** taken.
+
+### BW4a-2. `SkillDescription.toggle`: the CLI says what Enable or Disable adds
+- **Decision:** `toggle` holds the `skill` or `disk` intents the button
+  adds. It is empty, and `changes-apply` leaves `actions`, when there is
+  no switch or `intend` would refuse it. A skill not installed has one
+  only when exactly one released category offers it; with more, its
+  category page has the switch. The button reads "In Unsaved changes"
+  and is disabled once its intents are there (compared as JSON, so a page
+  adds them with the same keys in the same order); W3's drawer cancels.
+- **Why:** choosing an intent kind and a category is a rule, and the CLI
+  owns rules. One refused intent refuses the whole batch at Apply.
+- **Alternative:** the panel derives the intent, or adds one that Apply
+  refuses later.
+- **Slice:** W4a. **Verdict:** taken.
+
+### BW4a-3. "Let hashstack look after it" where it applies; Restore not here
+- **Decision:** `actions` holds `stack-manage` only when `stack manage`
+  would take the skill: `offerInLock` in `src/stack-state.ts` is the one
+  check, moved out of the command. `skill-restore` is never in it: a
+  removed skill has no id or row to describe, so Restore belongs to
+  W4b's list of removed skills.
+- **Alternative:** offer it on every skill added by you and let its dry
+  run refuse it.
+- **Slice:** W4a. **Verdict:** taken.
+
+### BW4a-4. Layout: C2's order, one scroll, unknown facts left out
+- **Decision:** C2's order and sizes (860 px; description, curated summary
+  labelled, facts, the sentence about disabling, actions, the text in the
+  mono token at 12.5 px / 1.6). The facts and the text share one scroll
+  with Close always in view, where C2 nests a second scroll. A fact the
+  CLI doesn't know has no row; "Comes from" is the repo. A token figure of
+  a skill that isn't enabled says ", once enabled". The sentence about
+  disabling shows for an installed or disabled skill that has a switch.
+  An immediate action closes the details once confirmed, so its output
+  shows.
+- **Why:** nested scrolls trap the wheel and leave little text at 400 px.
+  The output panel sits under a dialog's overlay.
+- **Critique points kept as they are:** Enable on a skill not installed
+  (the binding vocabulary; its step says Install), the disabling sentence
+  on an enabled skill (words.md), Remove without a warning colour (as C2;
+  its confirm marks the step), no Retry when the text can't be read
+  (reopening retries), and no source row for a skill added by you.
+- **Slice:** W4a. **Verdict:** taken.
+
+### BW4a-5. "about" and the text rarely show together
+- **Decision:** nothing to build. Reading a SKILL.md caches it, which makes
+  the figure exact (B06-4, B06-6), so "about" shows when only the listing
+  is known, as when GitHub can't be reached. The shots show both states;
+  the uninstalled one has its SKILL.md in the demo's cache.
+- **Slice:** W4a. **Verdict:** taken.

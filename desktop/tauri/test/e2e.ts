@@ -1,7 +1,7 @@
 /**
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
  * (WebDriver; Linux and Windows only): the panel loads with mockup C2's rail
- * and its routes, one change applies through the CLI (the fake skills CLI,
+ * and its routes, a skill's details open over a page, one change applies through the CLI (the fake skills CLI,
  * no network) and the server's request log shows what the page sent, the
  * window refuses to leave the local panel, the page can't reach Tauri, and
  * quitting stops the server. Writes screenshots to $SHOTS when set. Each
@@ -17,11 +17,12 @@
  */
 import { strict as assert } from "node:assert";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Intent } from "../../../src/contract.ts";
+import { idOf } from "../../../src/inventory.ts";
 import { WORDS } from "../../../src/words.ts";
 import { fakeBin, isolatedEnv, ROOT } from "../../../tests/helpers.ts";
 
@@ -29,6 +30,11 @@ const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = process.env.HASHSTACK_APP ?? join(APP, "target", "debug", process.platform === "win32" ? "hashstack-app.exe" : "hashstack-app");
 const HOME = mkdtempSync(join(tmpdir(), "hs-tauri-"));
 const DRIVER = "http://127.0.0.1:4444";
+
+// A skill of your own whose SKILL.md holds HTML, for the details view.
+const NOTES = join(HOME, ".claude", "skills", "e2e-notes", "SKILL.md");
+mkdirSync(dirname(NOTES), { recursive: true });
+writeFileSync(NOTES, "---\nname: e2e-notes\ndescription: A skill of your own, for the e2e.\n---\n\n<b>Shown as text.</b>\n");
 
 let session = "";
 // The app finds Node through HASHSTACK_NODE; the CLI runs npx from beside that Node, so the fake wins.
@@ -120,6 +126,34 @@ try {
   assert.deepEqual(sent(), [{ path: "/api/preview", body }, { path: "/api/action", body }]);
   assert.ok(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).connected.includes("themespace"));
   assert.ok(!existsSync(LOG), "a connector set up by hand ran the skills CLI");
+
+  // A skill's details open over the page by its route, and its SKILL.md is text: no markup in it becomes an element.
+  const until = async (what: string, js: string) => {
+    for (let i = 0; !(await run(`return Boolean(${js})`)); i++) {
+      if (i > 100) throw new Error(`never: ${what}`);
+      await sleep(100);
+    }
+  };
+  const id = idOf({ root: "claude", name: "e2e-notes" });
+  await run(`location.hash = "#skills/${id}"`);
+  await until("the details' SKILL.md", `document.querySelector("#skill-details #skill-text")`);
+  assert.equal(await text(`//pre[@id="skill-text"]`), readFileSync(NOTES, "utf8"));
+  assert.equal(await run(`return document.querySelector("#skill-text").childElementCount`), 0, "SKILL.md was rendered as HTML");
+  assert.equal(await text(`//h1[@id="page-title"]`), WORDS.page.skills, "the page stays behind the details");
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-details.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+
+  // Disable adds to Unsaved changes and sends nothing; Remove asks first, over the details, then runs.
+  await click(`//button[@id="skill-toggle"]`);
+  await until("the switch in Unsaved changes", `document.querySelector("#unsaved-count").textContent === "1" && document.querySelector("#skill-toggle").textContent === ${JSON.stringify(WORDS.details.added)}`);
+  assert.equal(sent().length, 2, "a switch was sent before Apply");
+  await click(`//button[@id="skill-remove"]`);
+  await until("the confirm", `document.querySelector("#confirm #steps li")`);
+  await click(`//button[@id="confirm-ok"]`);
+  await until("the removal", `document.querySelector("#activity-title")?.textContent === "Finished"`);
+  assert.deepEqual(sent().slice(2), ["/api/preview", "/api/action"].map((path) => ({ path, body: { action: "skill-remove", id } })));
+  assert.ok(!existsSync(NOTES), "Remove left the skill in place");
+  assert.equal(await run(`return document.querySelector("#skill-details") === null && location.hash`), "#skills", "the details close so the output shows");
+  await click(`//button[@id="activity-close"]`);
 
   // The narrow layout, drawn by the system web view: the rail becomes one scrolling row.
   assert.deepEqual(await run(`return window.__csp`), [], "the page tried to apply styles its CSP refuses");

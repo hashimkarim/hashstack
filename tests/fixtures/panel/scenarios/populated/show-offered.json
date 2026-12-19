@@ -19,6 +19,14 @@
     "similar": [],
     "actions": [
       "changes-apply"
+    ],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "open-design:design-brief",
+        "on": true
+      }
     ]
   },
   "text": {

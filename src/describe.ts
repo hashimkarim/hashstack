@@ -20,7 +20,7 @@ import { frontmatter, idOf, similarPairs, tokensOf } from "./inventory.ts";
 import { live, slotKey } from "./plan.ts";
 import { picksOf } from "./selection.ts";
 import type { Listed } from "./skills-cli.ts";
-import type { StackRead } from "./stack-state.ts";
+import { offerInLock, type StackRead } from "./stack-state.ts";
 import { writeJson, writeText } from "./store.ts";
 import { cached } from "./upstream.ts";
 import { WORDS } from "./words.ts";
@@ -148,14 +148,20 @@ function checkedAt(manifest: Manifest, sourceId: string, pin: string): string | 
   return dates.sort().at(-1) ?? null;
 }
 
+/** Whether `stack manage` would take this row: your own skill, where its lockfile entry names an offer and a commit. */
+function manageable(read: StackRead, r: SkillRow): boolean {
+  if (!r.tracked) return false;
+  try { return Boolean(offerInLock(read.place, read.manifest, r.dir)); } catch { return false; }
+}
+
 /** What the details view may offer; each action's dry run still refuses what doesn't apply. */
-function actionsOf(f: Found): ActionId[] {
+function actionsOf(read: StackRead, f: Found): ActionId[] {
   const r = f.row;
   if (f.stored || r?.state === "disabled") return ["changes-apply", "skill-remove"];
   if (!r) return f.ref ? ["changes-apply"] : [];
   if (r.state === "missing") return ["skill-remove"];
   const plugin = r.owner.kind === "plugin";
-  return ["changes-apply", ...(plugin ? [] : (["skill-remove"] as const)), ...(plugin || r.updateAvailable || r.tracked ? (["skill-update"] as const) : [])];
+  return ["changes-apply", ...(plugin ? [] : (["skill-remove"] as const)), ...(plugin || r.updateAvailable || r.tracked ? (["skill-update"] as const) : []), ...(manageable(read, r) ? (["stack-manage"] as const) : [])];
 }
 
 type SimilarEntry = { ref: SkillRef | null; id: string | null; name: string; description: string };
@@ -240,7 +246,7 @@ export function describe(read: StackRead, idOrRef: string): SkillDescription {
     testedVersion: s ? { repo: s.source.repo, commit: s.source.ref, checked: checkedAt(read.manifest, s.id, s.source.ref) } : null,
     readers: (f.row?.readers ?? []).map((r) => ({ ...r, label: WORDS.agent[r.agent] })),
     similar: similarFor(read, f),
-    actions: actionsOf(f).filter((a) => a !== "changes-apply" || toggle.length > 0),
+    actions: actionsOf(read, f).filter((a) => a !== "changes-apply" || toggle.length > 0),
     toggle,
   };
 }

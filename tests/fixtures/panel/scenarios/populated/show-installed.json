@@ -55,6 +55,14 @@
     "actions": [
       "changes-apply",
       "skill-remove"
+    ],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "coding",
+        "ref": "dzhng-skills:write-spec",
+        "on": false
+      }
     ]
   },
   "text": {

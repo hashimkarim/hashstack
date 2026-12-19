@@ -145,6 +145,45 @@ test("a summary for another commit is not shown", () => {
   assert.equal(describe({ ...read, summaries: { [`${ANTHROPIC.repo}@${ANTHROPIC.sha}`]: { "frontend-design": "Current words." } } }, FRONTEND).summary, "Current words.");
 });
 
+test("toggle holds the switch Enable or Disable adds, and is empty when the batch would refuse it", () => {
+  const p = place();
+  const on = { categories: { design: { ownMix: [FRONTEND] } } };
+  const cfg = (c: object) => ({ ...readState(p).cfg, ...c });
+  const d = (c: object, id: string) => { const { toggle, actions } = describe(readState(p, cfg(c)), id); return { toggle, offered: actions.includes("changes-apply") }; };
+  // Not installed: a switch in the one category that offers it, off again once chosen.
+  assert.deepEqual(d({}, FRONTEND), { toggle: [{ kind: "skill", category: "design", ref: FRONTEND, on: true }], offered: true });
+  assert.deepEqual(d(on, FRONTEND), { toggle: [{ kind: "skill", category: "design", ref: FRONTEND, on: false }], offered: true });
+
+  // Your own skill: a hand disable, then its release.
+  writeSkill(join(p.home, ".claude", "skills", "mine"), "mine", "My own skill.");
+  const id = idOf({ root: "claude", name: "mine" });
+  assert.deepEqual(d({}, id), { toggle: [{ kind: "disk", id, on: false }], offered: true });
+  disable(p.home, { root: "claude", name: "mine" }, p.env);
+  assert.deepEqual(d({}, id), { toggle: [{ kind: "disk", id, on: true }], offered: true });
+
+  // A plugin skill whose plugin Claude can't say is on: `intend` refuses its disk intent.
+  const read = readState(p);
+  const row = { ...read.rows().find((r) => r.id === id)!, id: "0123456789ab", state: "enabled" as const, owner: { kind: "plugin" as const, plugin: "gone@nowhere" } };
+  const plugin = describe({ ...read, rows: () => [row] }, "0123456789ab");
+  assert.deepEqual([plugin.toggle, plugin.actions.includes("changes-apply")], [[], false]);
+});
+
+test("Let hashstack look after it is offered only where stack manage would take the skill", () => {
+  const p = place();
+  const dir = join(p.home, ".agents", "skills", "frontend-design");
+  writeSkill(dir, "frontend-design", "Installed with the skills CLI.");
+  const id = idOf({ root: "agents", name: "frontend-design" });
+  const lock = (entry: object) => writeFileSync(join(p.home, ".agents", ".skill-lock.json"), JSON.stringify({ version: 3, skills: { "frontend-design": { source: ANTHROPIC.repo, sourceType: "github", sourceUrl: `https://github.com/${ANTHROPIC.repo}.git`, skillPath: "skills/frontend-design/SKILL.md", installedAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", ...entry } } }));
+  const offered = () => describe(readState(p), id).actions.includes("stack-manage");
+  assert.equal(offered(), false, "no lockfile entry");
+  lock({});
+  assert.equal(offered(), false, "an entry with no commit");
+  lock({ ref: ANTHROPIC.sha });
+  assert.equal(offered(), true);
+  lock({ ref: ANTHROPIC.sha, source: "someone/else" });
+  assert.equal(offered(), false, "a repo the manifest doesn't offer");
+});
+
 test("an unknown id or ref is refused", () => {
   const read = readState(place());
   assert.throws(() => describe(read, "0123456789ab"), /no skill with id 0123456789ab/);

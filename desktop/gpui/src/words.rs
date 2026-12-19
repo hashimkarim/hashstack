@@ -205,6 +205,40 @@ pub fn ui(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn details(key: &str) -> Option<&'static str> {
+    match key {
+        "status" => Some("Status"),
+        "source" => Some("Comes from"),
+        "licence" => Some("Licence"),
+        "testedVersion" => Some("Tested version"),
+        "tokens" => Some("Loaded into every session"),
+        "onceEnabled" => Some("once enabled"),
+        "readers" => Some("Read by"),
+        "summary" => Some("hashstack's summary"),
+        "notConfirmed" => Some("not confirmed"),
+        "disabledNote" => Some("A disabled skill is kept on disk where no agent reads it, so enabling it again is instant and works offline."),
+        "update" => Some("Update"),
+        "manage" => Some("Let hashstack look after it"),
+        "remove" => Some("Remove"),
+        "added" => Some("In Unsaved changes"),
+        "reading" => Some("Reading its SKILL.md"),
+        "unreadable" => Some("Nothing to show"),
+        "gone" => Some("This skill isn't there any more."),
+        "close" => Some("Close"),
+        _ => None,
+    }
+}
+
+pub fn skillText(key: &str) -> Option<&'static str> {
+    match key {
+        "disk" => Some("SKILL.md, as installed"),
+        "disabled" => Some("SKILL.md, from the disabled copy"),
+        "cache" => Some("SKILL.md, at the tested version"),
+        "fetched" => Some("SKILL.md, at the tested version"),
+        _ => None,
+    }
+}
+
 pub fn secret_label(key: &str) -> Option<&'static str> {
     match key {
         "env" => Some("Env variable"),
