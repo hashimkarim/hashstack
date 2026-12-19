@@ -14,7 +14,9 @@
  * newer hashstack only on a press and updates a skill, Health check lists
  * its checks, a plugin's and an app's switch reach the drawer, a deploy
  * target saves after its steps and a pasted token never leaves the page,
- * Setup opens again and applies a category, the window refuses to leave the local
+ * Setup opens again and applies a category, Profiles and backups saves, uses
+ * and removes a profile, restores a backup without Claude's settings and
+ * tries two skills in one project, the window refuses to leave the local
  * panel, the page can't reach Tauri, and quitting stops the server. Writes
  * screenshots to $SHOTS when set. Each page's own steps arrive with its
  * slice.
@@ -641,6 +643,166 @@ try {
     await click(`//button[@id="activity-close"]`);
     await click(`//li[@data-target="e2e-site"]//button[text()="${WORDS.agents.read}"]`);
     await until("the target never read as agents read it", async () => (await text(`//pre[@id="target-text-e2e-site"]`)).includes("- secret API_TOKEN: env:E2E_API_TOKEN"));
+  }
+
+  {
+    // Profiles and backups: what a profile holds, a save and a switch, a backup put back, and Try in one project.
+    const is = (what: string, js: string) => until(`Profiles and backups: ${what}`, () => run(`return Boolean(${js})`));
+    const rows = (sel: string) => run(`return [...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => x.textContent)`) as Promise<string[]>;
+    const type = async (id: string, value: string) => wd("POST", `${s}/element/${await find(`//input[@id="${id}"]`)}/value`, { text: value });
+    // The sticky top bar would cover what WebDriver scrolls to the top.
+    const press = async (sel: string) => {
+      await run(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: "center" }); return true`);
+      const el = Object.values(await wd("POST", `${s}/element`, { using: "css selector", value: sel }))[0];
+      await wd("POST", `${s}/element/${el}/click`, {});
+    };
+    const asks = (what: string) => is(`${what} asks`, `document.querySelector("#confirm #steps li")`);
+    const runs = async (what: string) => {
+      await press("#confirm-ok");
+      await is(`${what} runs`, `/^(Finished|Stopped)/.test(document.querySelector("#activity-title")?.textContent)`);
+      assert.equal(await text(`//*[@id="activity-title"]`), "Finished", await text(`//*[@id="activity-log"]`));
+      await press("#activity-close");
+    };
+    const both = (from: number, body: object) => assert.deepEqual(sent().slice(from), ["/api/preview", "/api/action"].map((path) => ({ path, body })));
+
+    // A switch waits for the unsaved changes: neither lost nor mixed into the other profile.
+    await click(`//a[@id="nav-skills"]`);
+    const own = `#skills-table[aria-busy="false"] tr[data-id="${idOf({ root: "claude", name: "e2e-own" })}"] button[role="switch"]`;
+    await is("your own skill", `document.querySelector('${own}')`);
+    await press(own);
+    await is("the unsaved switch", `document.querySelector('${own}').getAttribute("aria-checked") === "false"`);
+    await click(`//a[@id="nav-profiles"]`);
+    await is("Use and Save wait", `document.querySelector("#profiles-unsaved") && document.querySelector('[data-profile="minimal"] button').disabled && document.querySelector("#profile-save-open").disabled`);
+    await click(`//button[@id="unsaved"]`);
+    await is("the drawer", `document.querySelector("#drawer-changes li")`);
+    await click(`//*[@id="drawer"]//button[text()="${WORDS.ui.cancelAll}"]`);
+    await is("Use comes back", `!document.querySelector("#drawer") && !document.querySelector("#profiles-unsaved") && !document.querySelector('[data-profile="minimal"] button').disabled`);
+
+    // Save under a name, kept only, then used from now on; the profile says what it holds.
+    const save = async (name: string, use: boolean) => {
+      const from = sent().length;
+      await press("#profile-save-open");
+      await is("the save dialog", `document.querySelector("#profile-name")`);
+      await type("profile-name", name);
+      if (!use) await press("#profile-active");
+      await press("#profile-save-ok");
+      await asks("Save");
+      await runs("Save");
+      both(from, { action: use ? "profile-save" : "profile-new", name });
+      await is(`${name} is listed`, `document.querySelector('[data-profile="${name}"] dl')`);
+    };
+    await save("e2e-kept", false);
+    await save("e2e-work", true);
+    assert.equal(await run(`return document.querySelector("#profiles-list li").dataset.profile`), "e2e-work", "the profile in use comes first");
+    const held = (await rows('[data-profile="e2e-work"] dl'))[0];
+    for (const x of ["Academic / thesis: thesis-skills", "~/.claude/CLAUDE.md"]) assert.ok(held.includes(x), held);
+    let from = sent().length;
+    await press('[data-profile="e2e-kept"] button');
+    await asks("Use");
+    assert.equal((await rows("#steps li"))[0], "1Save your current setup as the profile e2e-work");
+    await runs("Use");
+    both(from, { action: "profile-use", name: "e2e-kept" });
+    await is("the switched profile", `document.querySelector("#profiles-list li").dataset.profile === "e2e-kept"`);
+    from = sent().length;
+    await press('[data-profile="e2e-work"] button:last-child');
+    await asks("Remove");
+    assert.ok((await text(`//*[@id="confirm-body"]`)).includes(WORDS.profiles.removeNote));
+    await runs("Remove");
+    both(from, { action: "profile-remove", name: "e2e-work" });
+    await is("the removed profile left", `!document.querySelector('[data-profile="e2e-work"]')`);
+
+    // Restoring a backup shows the settings.json exclusion, in view, before it runs; the file stays as it is.
+    const settings = join(HOME, ".claude", "settings.json");
+    const rules = join(HOME, ".claude", "CLAUDE.md");
+    const ruled = readFileSync(rules, "utf8");
+    writeFileSync(settings, '{ "model": "before" }\n');
+    await press("#backup");
+    await asks("Back up now");
+    await runs("Back up now");
+    const id = (JSON.parse(cli(["backup", "list", "--json"]).stdout) as { id: string }[]).at(-1)!.id;
+    await is("the new backup", `document.querySelector('#backups [data-backup]')?.dataset.backup === "${id}"`);
+    writeFileSync(settings, '{ "model": "after" }\n');
+    writeFileSync(rules, "changed since\n");
+    from = sent().length;
+    await press(`[data-backup="${id}"] button`);
+    await asks("Restore");
+    assert.match((await rows("#steps-excluded li")).join(), /^~\/\.claude\/settings\.json is backed up but never restored/);
+    assert.ok(await run(`const box = document.querySelector("#confirm-body").getBoundingClientRect(), x = document.querySelector("#steps-excluded").getBoundingClientRect(); return x.height > 0 && x.top >= box.top && x.bottom <= box.bottom`), "the exclusion is out of sight");
+    assert.equal(sent().length, from + 1, "the restore ran before it was confirmed");
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-restore.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+    await runs("Restore");
+    both(from, { action: "backup-restore", backup: id });
+    assert.equal(readFileSync(rules, "utf8"), ruled, "the backup's rule file didn't come back");
+    assert.equal(readFileSync(settings, "utf8"), '{ "model": "after" }\n', "restore wrote Claude's settings");
+
+    // Try in one project with two single skills sends their refs, and installs into that folder only.
+    const project = join(HOME, "work", "e2e-demo");
+    mkdirSync(project, { recursive: true });
+    await type("project-dir", "~/work/e2e-demo");
+    from = sent().length;
+    await press("#project-add");
+    await asks("Add folder");
+    await runs("Add folder");
+    both(from, { action: "projects-add", dir: project });
+    await is("the listed folder", `document.querySelector("#projects-list [data-project] button")`);
+    await press("#projects-list [data-project] button");
+    await is("the Try dialog", `document.querySelector("#try-category")`);
+    await click(`//select[@id="try-category"]/option[@value="coding"]`);
+    await click(`//select[@id="try-choice"]/option[@value=""]`);
+    await is("the single skills", `document.querySelector("#try-skills [data-ref]") && document.querySelector("#try-ok").disabled`);
+    const picks = ["dzhng-skills:write-spec", "dzhng-skills:review"];
+    for (const ref of picks) await press(`#try-skills [data-ref="${ref}"]`);
+    from = sent().length;
+    await press("#try-ok");
+    await asks("Try");
+    await runs("Try");
+    both(from, { action: "try", category: "coding", picks, project });
+    for (const name of ["write-spec", "review"]) {
+      assert.ok(existsSync(join(project, ".agents", "skills", name, "SKILL.md")), `${name} isn't in the project`);
+      assert.ok(!existsSync(join(HOME, ".agents", "skills", name)), `${name} was installed globally`);
+    }
+    from = sent().length;
+    await press("#projects-list [data-project] button:last-child");
+    await asks("Remove a folder");
+    await runs("Remove a folder");
+    both(from, { action: "projects-remove", dir: project });
+    await is("no folder listed", `!document.querySelector("#projects-list [data-project]")`);
+  }
+
+  {
+    // Ctrl K opens the palette and finds a skill: the CLI's search for one on disk, the status for one only offered.
+    const is = (what: string, js: string) => until(`the palette: ${what}`, () => run(`return Boolean(${js})`));
+    const keys = (value: string[]) => wd("POST", `${s}/actions`, { actions: [{ type: "key", id: "keyboard", actions: [...value.map((v) => ({ type: "keyDown", value: v })), ...value.toReversed().map((v) => ({ type: "keyUp", value: v }))] }] });
+    const CTRL = "\uE009", ENTER = "\uE007", ESC = "\uE00C";
+    const type = async (value: string) => wd("POST", `${s}/element/${await find(`//*[@id="palette"]//input`)}/value`, { text: value });
+    const selected = `document.querySelector('#palette [cmdk-item][data-selected="true"]')?.textContent`;
+    const before = sent().length;
+    await keys([CTRL, "k"]);
+    await is("it opens", `document.activeElement?.matches("#palette input")`);
+    await type("e2e-own");
+    await is("your own skill", `${selected}?.startsWith("e2e-own")`);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-palette.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+    await keys([ENTER]);
+    await is("its details", `!document.querySelector("#palette") && location.hash === "#skills/${idOf({ root: "claude", name: "e2e-own" })}" && document.querySelector("#skill-facts")`);
+    await keys([CTRL, "k"]);
+    await sleep(300);
+    assert.equal(await run(`return document.querySelector("#palette")`), null, "the palette opened over the details");
+    await keys([ESC]);
+    await is("the details closed", `!document.querySelector("#skill-details")`);
+
+    await click(`//button[@id="search"]`);
+    await is("the search button opens it", `document.querySelector("#palette input")`);
+    await type("scrapling");
+    await is("a skill only offered", `document.querySelector('#palette [data-value^="scrapling:"]')?.textContent.includes(${JSON.stringify(WORDS.card.notInstalled)})`);
+    await run(`const i = document.querySelector("#palette input"); i.select(); return true`);
+    await type("back up");
+    await is("the action", `${selected} === ${JSON.stringify(WORDS.profiles.backUp)}`);
+    assert.equal(sent().length, before, "searching sent an action");
+    await keys([ENTER]);
+    await is("the action asks", `!document.querySelector("#palette") && document.querySelector("#confirm #steps li")`);
+    assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "backup" } }]);
+    await keys([ESC]);
+    await is("cancelled", `!document.querySelector("#confirm")`);
   }
 
   // The narrow layout, drawn by the system web view: the rail becomes one scrolling row.

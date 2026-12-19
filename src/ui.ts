@@ -7,7 +7,8 @@
  * /api/preview) succeeded for the same body in this session, so every write
  * shows its steps first (src/actions.ts lists the actions). State comes only from `hashstack status --json`,
  * `agents --json`, `health --json`, `skills --json` (with its search, sort, state and scope flags), `plugin list --json`,
- * `skills show <id> --json`, `rules show core|personal --json`, `deploy show <name> --json` and, when a person asks, `update --check --json`.
+ * `skills show <id> --json`, `rules show core|personal --json`, `deploy show <name> --json`, `profile show <name> --json`,
+ * `backup list --json` and, when a person asks, `update --check --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
@@ -25,6 +26,7 @@ import { actionOf } from "./actions.ts";
 import { NAME as DEPLOY_NAME } from "./deploy.ts";
 import { DISABLED_ID } from "./disable.ts";
 import { MANIFEST_ID, SKILL_NAME, splitRef } from "./manifest.ts";
+import { PROFILE_NAME } from "./profiles.ts";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
@@ -188,6 +190,17 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         if (which !== "core" && which !== "personal") return send(res, 400, "unknown rules\n");
         const { stdout, code } = await runCli(["rules", "show", which, "--json"]);
         return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, "couldn't read the rules\n");
+      }
+      if (req.method === "GET" && path === "/api/profile") {
+        // What a saved profile or a shipped example holds: names and choices, never a rule file's text.
+        const name = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("name");
+        if (name === null || !PROFILE_NAME.test(name)) return send(res, 400, "unknown profile\n");
+        const { stdout, code } = await runCli(["profile", "show", name, "--json"]);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 404, "couldn't read that profile\n");
+      }
+      if (req.method === "GET" && path === "/api/backups") {
+        const { stdout, code } = await runCli(["backup", "list", "--json"]);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, "couldn't list backups\n");
       }
       if (req.method === "GET" && path === "/api/agents") {
         const { out, code } = await runCli(["agents", "--json"]);

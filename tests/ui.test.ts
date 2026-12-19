@@ -552,27 +552,33 @@ test("/api/skills with sort, state and scope returns what skills --json with the
   }
 });
 
-test("Check for updates is the only call that reaches update --check", async () => {
-  // A server of its own, whose git is the fake: its log says what the CLI asked git, and no remote is reached.
+/** A server of its own in its own HOME, whose npx, claude and git are the fakes: a test of what it installs or asks reaches no network. */
+async function serveWithFakes(extra: NodeJS.ProcessEnv = {}) {
   const home = tempHome();
   const bin = fakeBin(["npx", "claude", "git"]);
   const log = join(home, "fake.log");
-  const [have, latest] = ["a".repeat(40), "b".repeat(40)];
   const child = spawn(bin.node, [CLI, "ui", "--no-open", "--exit-with-stdin"], {
-    env: { ...isolatedEnv(home, { prepend: bin.dir }), HASHSTACK_FAKE_LOG: log, HASHSTACK_FAKE_GIT_HEAD: have, HASHSTACK_FAKE_GIT_REMOTE: latest },
+    env: { ...isolatedEnv(home, { prepend: bin.dir }), HASHSTACK_FAKE_LOG: log, ...extra },
     stdio: ["pipe", "pipe", "inherit"],
   });
-  try {
-    const [, origin, token] = await new Promise<RegExpExecArray>((resolve, reject) => {
-      let out = "";
-      child.stdout.setEncoding("utf8").on("data", (c: string) => {
-        const m = /(http:\/\/127\.0\.0\.1:\d+)\/#t=(\S+)/.exec((out += c));
-        if (m) resolve(m);
-      });
-      child.on("exit", (code) => reject(new Error(`the server exited with ${code}`)));
+  const [, origin, token] = await new Promise<RegExpExecArray>((resolve, reject) => {
+    let out = "";
+    child.stdout.setEncoding("utf8").on("data", (c: string) => {
+      const m = /(http:\/\/127\.0\.0\.1:\d+)\/#t=(\S+)/.exec((out += c));
+      if (m) resolve(m);
     });
-    const ask = (path: string, body?: unknown) =>
-      fetch(origin + path, { headers: { "x-hashstack-token": token, "content-type": "application/json" }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+    child.on("exit", (code) => reject(new Error(`the server exited with ${code}`)));
+  });
+  const ask = (path: string, body?: unknown) =>
+    fetch(origin + path, { headers: { "x-hashstack-token": token, "content-type": "application/json" }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+  return { home, log, origin, ask, stop: () => child.kill() };
+}
+
+test("Check for updates is the only call that reaches update --check", async () => {
+  // Its log says what the CLI asked git; no remote is reached.
+  const [have, latest] = ["a".repeat(40), "b".repeat(40)];
+  const { log, origin, ask, stop } = await serveWithFakes({ HASHSTACK_FAKE_GIT_HEAD: have, HASHSTACK_FAKE_GIT_REMOTE: latest });
+  try {
     const gitCalls = (): string[][] => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).argv).filter((a: string[]) => a[0] === "git") : []);
 
     // Everything the panel reads by itself, and both updates' previews.
@@ -586,8 +592,57 @@ test("Check for updates is the only call that reaches update --check", async () 
     assert.ok(gitCalls().some((a) => a.join(" ") === "git ls-remote origin HEAD"), JSON.stringify(gitCalls()));
     assert.equal((await fetch(`${origin}/api/update-check`)).status, 403, "no token, no check");
   } finally {
-    child.kill();
+    stop();
   }
+});
+
+test("/api/profile and /api/backups are profile show and backup list, and refuse any other name", async () => {
+  const r = await call("/api/profile?name=minimal");
+  assert.deepEqual([r.status, r.headers["content-type"]], [200, "application/json"]);
+  assert.deepEqual(JSON.parse(r.body), await cliJson("profile", "show", "minimal", "--json"));
+  for (const q of ["", "?name=", "?name=--json", "?name=../x", "?name=Bad%20Name"]) assert.equal((await call(`/api/profile${q}`)).status, 400, q);
+  assert.equal((await call("/api/profile?name=nope")).status, 404);
+  const backups = await call("/api/backups");
+  assert.equal(backups.status, 200);
+  assert.deepEqual(JSON.parse(backups.body), await cliJson("backup", "list", "--json"));
+  for (const path of ["/api/profile?name=minimal", "/api/backups"]) assert.equal((await call(path, { token: null })).status, 403, path);
+});
+
+test("try with single refs previews then runs", async () => {
+  const { home, log, ask, stop } = await serveWithFakes();
+  try {
+    const project = join(home, "work", "demo");
+    mkdirSync(project, { recursive: true });
+    // As the page sends it: two refs from one category, no preset.
+    const body = { action: "try", category: "coding", picks: ["dzhng-skills:write-spec", "dzhng-skills:review"], project };
+    assert.equal((await ask("/api/action", body)).status, 409, "it ran without a preview");
+    const preview = await ask("/api/preview", body);
+    const shown = (await preview.json()) as Steps;
+    assert.equal(preview.status, 200);
+    assert.equal(shown.steps.length, 1);
+    assert.ok(shown.steps[0].text.startsWith("Install write-spec, review from ") && shown.steps[0].text.endsWith(` into ${project}`), shown.steps[0].text);
+    assert.ok(!existsSync(log), "the preview ran a program");
+    const run = await (await ask("/api/action", body)).text();
+    assert.equal(JSON.parse(run.trim().split("\n").at(-1)!).exit, 0, run);
+    for (const name of ["write-spec", "review"]) assert.ok(existsSync(join(project, ".agents", "skills", name, "SKILL.md")), `${name} isn't in the project`);
+    assert.ok(!existsSync(join(home, ".agents", "skills")), "a global skill was installed");
+  } finally {
+    stop();
+  }
+});
+
+test("projects-remove previews then runs", async () => {
+  const dir = join(HOME, "work", "leaving");
+  mkdirSync(dir, { recursive: true });
+  const add = await act({ action: "projects-add", dir });
+  assert.equal(JSON.parse(add.body.trim().split("\n").at(-1)!).exit, 0, add.body);
+  assert.ok(config().projects.includes(dir));
+  const body = { action: "projects-remove", dir };
+  assert.equal((await call("/api/action", { method: "POST", body })).status, 409, "it ran without a preview");
+  const run = await act(body);
+  assert.equal(JSON.parse(run.body.trim().split("\n").at(-1)!).exit, 0, run.body);
+  assert.ok(!config().projects.includes(dir));
+  assert.ok(existsSync(dir), "the folder itself stays");
 });
 
 // ---------------------------------------------------------------- /api/health and Home's fixes (W1b, B07a-2)

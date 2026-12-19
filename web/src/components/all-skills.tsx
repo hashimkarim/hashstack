@@ -21,8 +21,8 @@ const REST_MS = 250
 
 type Query = { search: string; state: string; scope: string; sort: string }
 
-/** The rows for `query`, asked again after each status read. While `busy`, `rows` is an earlier answer. */
-function useRows(query: Query) {
+/** The rows for `query`, asked again after each status read. While `busy`, `rows` is an earlier answer. The palette asks through it too. */
+export function useRows(query: Query) {
   const { status } = useStatus()
   const [search, setSearch] = useState(query.search)
   useEffect(() => {

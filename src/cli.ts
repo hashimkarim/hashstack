@@ -16,7 +16,7 @@ import { dirname, extname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { AGENTS, catalogFor, checkoutSetUpIn, detectAgents, importOf, locateAgent, MARK_BEGIN, MARK_END, RULE_FILES, rulesState, type RuleAgent, type RulePaths, type RulesAgent } from "./agents.ts";
-import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, NEVER_RESTORED, readStack, removeProfile, restore, restorePlan, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
+import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, NEVER_RESTORED, outgoingName, readStack, removeProfile, restore, restorePlan, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
 import type { AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
@@ -1270,7 +1270,7 @@ async function cmdTry(rest: string[], mode: Mode) {
 const backupStep = (fresh: boolean): Step[] => (fresh || !backups(BACKUP_DIR).length ? [say.backup(backedUpFiles(HOME).length, tilde(HOME, BACKUP_DIR))] : []);
 
 async function cmdProfileSplit(mode: Mode) {
-  const mine = profiles(PROFILES_DIR).active ?? freeName(PROFILES_DIR, "my-setup");
+  const mine = outgoingName(PROFILES_DIR);
   const ours = freeName(PROFILES_DIR, "hashstack");
   const rules = say.setUpRules(Object.values(RULE_FILES).map((rel) => `~/${rel}`));
   if (dryRun(stepsOf("rules-profiles", [...backupStep(true), ...say.profileSplit(mine, ours), rules]), mode)) return;
@@ -1292,7 +1292,7 @@ async function cmdProfileSplit(mode: Mode) {
 
 async function splitProfiles() {
   ensureBackup(true);
-  const mine = profiles(PROFILES_DIR).active ?? freeName(PROFILES_DIR, "my-setup");
+  const mine = outgoingName(PROFILES_DIR);
   const stack = snapshotNow();
   saveProfile(HOME, PROFILES_DIR, mine, stack);
   const ours = freeName(PROFILES_DIR, "hashstack");
@@ -1338,7 +1338,13 @@ async function cmdProfileUse(name: string, mode: Mode) {
   const target = prof && profileConfig(before, prof, loadManifest(ROOT), claudePlugins.installed());
   const planFor = (was: StackConfig, t: NonNullable<typeof target>) => stackPlan(t.next, { plugins: claudePlugins, before: was });
   const p = target && planFor(before, target);
-  const v = toSteps("profile-use", p ?? { ops: [], warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] }, [...backupStep(false), say.profileUse(name)]);
+  const keptAs = outgoingName(PROFILES_DIR);
+  const v = toSteps("profile-use", p ?? { ops: [], warnings: [], notices: ["this profile holds rule files only; your skills stay as they are"] }, [
+    ...backupStep(false),
+    say.profileKeep(keptAs, keptAs === name),
+    say.profileUse(name),
+    ...(shipped ? [say.setUpRules(Object.values(RULE_FILES).map((rel) => `~/${rel}`))] : []),
+  ]);
   const shown = { ...v, warnings: [...(target?.warnings ?? []), ...v.warnings], notices: [...(target?.notices ?? []), ...v.notices] };
   if (dryRun(shown, mode)) return;
   printSteps(shown);
@@ -1413,7 +1419,7 @@ async function cmdProfile(rest: string[], mode: Mode) {
     const empty = rest.includes("--empty");
     if (sub === "new") checkNew(PROFILES_DIR, name);
     if (sub === "remove") checkRemove(PROFILES_DIR, name);
-    const preview = sub === "save" ? say.profileSave(name) : sub === "new" ? say.profileNew(name, empty) : say.profileRemove(name);
+    const preview = sub === "save" ? say.profileSave(name, existsSync(join(PROFILES_DIR, name)) && profiles(PROFILES_DIR).active !== name) : sub === "new" ? say.profileNew(name, empty) : say.profileRemove(name);
     if (dryRun(stepsOf(`profile-${sub}`, [preview]), mode)) return;
     const release = acquireLock(HOME, `profile ${sub} ${name}`);
     try {

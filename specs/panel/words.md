@@ -61,6 +61,7 @@ it stays only for categories and connected apps.
 | Custom (mode) | Your own mix | the radio choice is "Pick my own" |
 | draft, drafts | Unsaved changes | the button is "Apply changes"; the drawer says "Nothing is written until you apply." |
 | – | Home | the first page, and the link back to it |
+| – | Continue | a form's button, when it opens the steps (`WORDS.ui.continue`, W6b) |
 | – | Cancel | drops a change before it is applied; "Cancel all" drops every one |
 | no step to take | This saves your choices; no skill is installed, enabled or disabled. | the confirm of an Apply whose changes need no step |
 | – | Keep this one | per-skill fix on a same-folder pair (`pairs[].keep[ref].label`) |
@@ -88,7 +89,8 @@ it stays only for categories and connected apps.
 | – (the rail's pages) | Home, Agents and rules, All skills, Claude plugins, Connected apps, Profiles and backups, Deploy targets, Updates, Health check, Setup | one label per page route, `WORDS.page` (W1a); a category's page is its title |
 | – (rail group) | Categories | mockup C2's rail heading |
 | – (a category not released yet, in the rail) | Later | |
-| – (top bar) | Search skills, actions and settings | the search button; W5 opens the palette from it |
+| – (top bar) | Search skills, actions and settings | the search button and the palette's field; Ctrl K opens it |
+| – (search palette) | Pages, Categories, Actions, Skills; Searching skills…; Nothing matches.; Type to search, then choose with the arrow keys and Enter. | `WORDS.palette` (W5); an action's row is its own page's button: Refresh rules, Back up now |
 | – (top bar) | Switch to light theme / Switch to dark theme | the theme button |
 | – (Home) | Needs your attention, Agents, All agents, Categories | Home's headings and the link to Agents and rules, `WORDS.home` (W1b); "Categories" is `WORDS.rail.categories` |
 | – (Home ruler) | tokens, In every agent, Added after them, What isn't counted, MCP servers and anything else in your rule files aren't counted. | the ruler's figure, the two rule layers' notes and the fold under it (mockup C2); a plugin `unavailable` reason is shown as the CLI wrote it |
@@ -106,6 +108,8 @@ it stays only for categories and connected apps.
 | – (details view buttons) | Enable / Disable, Update, Let hashstack look after it, Remove, Close; "In Unsaved changes" once its switch is there; "Reading its SKILL.md" while it loads; "Nothing to show" and "This skill isn't there any more." when its link is stale | Enable / Disable add to Unsaved changes; the rest ask first, with the steps |
 | – (Agents and rules) | The rules, Read / Hide, Refresh rules, Set up rules, Make profiles, Install, Install guide, More agents you can install, Set up their rules before you install them, Keep your own rules apart | the page's headings, rows and buttons, `WORDS.agents` (W6a), which also holds its lede and the rows' notes; an agent's one status is its rules label, and "hashstack has no rules file for it" when it has none |
 | – (sign-in) | Signed in. / Signed out: run `<command>` to sign in. / Its program isn't on your PATH. | from `agents --json`; nothing is said when the agent can't tell |
+| – (Profiles and backups) | Save current setup, Use this profile from now on, In use, Use, Remove, What it holds, Every category off, Rule files only. Using it leaves your skills as they are., Backups of your rule and settings files, Back up now, Restore | the page's buttons, marks and headings, `WORDS.profiles` (W6b), which also holds its lede, the notes over each action's steps and the line shown while there are unsaved changes |
+| – (project folders) | Project folders, Add folder, Remove from list, Try skills, Try in one project, Try in this project, Category, Choice, Skills | `WORDS.projects` (W6b), on the same page; "Pick my own" is the choice for single skills |
 | – (Updates) | Skills, Update, Update all skills, Check for updates, A newer version is available., You have the newest version., Every skill is at its tested version., Reading your skills… | the page's headings, states and buttons, `WORDS.updates` (W6e); a skill's row says which version it has and which was tested |
 | – (Health check) | What skills and apps need, Checks, Check again, For `<source>`, OK / Needs a look | the page's headings, button, whom a need is for, and the check marks' names, `WORDS.health` (W6e); a need's words are in "Needs" |
 | – (first-run setup) | Your agents, Rules, What you work on, Connected apps, Ready; Continue, Back, Skip this step, Skip setup, Finish; Other choices / Hide choices; None | the five steps and their buttons, `WORDS.setup` (W6d), which also holds each step's text; a category's row is the manifest's own question, and the last step's button is "Apply changes" while something is unsaved |

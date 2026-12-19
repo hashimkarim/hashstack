@@ -3,8 +3,18 @@
   "title": "Switch profiles?",
   "steps": [
     {
+      "kind": "backup",
+      "text": "Save your current setup as the profile work",
+      "destructive": false
+    },
+    {
       "kind": "write",
       "text": "Switch the rule files to the profile minimal",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "Set up hashstack's rules in ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md",
       "destructive": false
     },
     {

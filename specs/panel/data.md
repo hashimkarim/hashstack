@@ -568,6 +568,10 @@ type UpdateCheck = { install: "clone" | "package"; have: string; latest: string 
   app's, and so does `sources <id>`; `sources` without an id lists the
   categories' only (W4c).
 - `GET /api/deploy?name=<target>` answers `deploy show <name> --json` (W6c).
+- `GET /api/profile?name=` answers `profile show <name> --json` (the name
+  checked against the profile-name pattern; 404 when it can't be read) and
+  `GET /api/backups` answers `backup list --json` (W6b). Project folders
+  need no route: `status` has `projects` and `projectsDisplay`.
 - `GET /api/update-check` answers `update --check --json`. It is the one
   route that reaches a remote, so the panel asks it only when a person
   presses "Check for updates" (D22).

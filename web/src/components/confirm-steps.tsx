@@ -42,7 +42,7 @@ function Wrapped({ text }: { text: string }) {
   )
 }
 
-/** The previews' steps, numbered in the order they run, then what the CLI warned, noted, kept and left out. */
+/** What the CLI leaves alone, the previews' steps, numbered in the order they run, then what it warned, noted and kept. */
 export function ConfirmSteps({ previews, empty }: { previews: Steps[]; empty?: string }) {
   const steps = previews.flatMap((p) => p.steps)
   const notes = [
@@ -52,6 +52,14 @@ export function ConfirmSteps({ previews, empty }: { previews: Steps[]; empty?: s
   const excluded = [...new Set(previews.flatMap((p) => p.excluded))]
   return (
     <>
+      {/* Above the steps, so a long list of them can't push it out of sight. */}
+      {excluded.length > 0 && (
+        <ul id="steps-excluded" className="flex flex-col gap-1 text-left text-foreground wrap-anywhere">
+          {excluded.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      )}
       {steps.length === 0 && empty && <p>{empty}</p>}
       {steps.length > 0 && (
         <ol id="steps" className="text-left text-foreground">
@@ -80,13 +88,6 @@ export function ConfirmSteps({ previews, empty }: { previews: Steps[]; empty?: s
           </span>
         </p>
       ))}
-      {excluded.length > 0 && (
-        <ul id="steps-excluded" className="flex flex-col gap-1 text-left">
-          {excluded.map((x) => (
-            <li key={x}>{x}</li>
-          ))}
-        </ul>
-      )}
     </>
   )
 }
@@ -110,7 +111,8 @@ export function ConfirmDialog() {
           <AlertDialogHeader className="place-items-stretch text-left">
             <AlertDialogTitle id="confirm-title">{pending?.title}</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div id="confirm-body" className="flex max-h-[65svh] flex-col gap-2 overflow-y-auto text-sm text-muted-foreground [&_pre]:font-mono [&_code]:font-mono">
+              {/* The last line fades while there is more to scroll to; at the end only the padding does. */}
+              <div id="confirm-body" className="flex max-h-[65svh] flex-col gap-2 overflow-y-auto mask-b-from-[calc(100%-1.25rem)] pb-5 text-sm text-muted-foreground [&_pre]:font-mono [&_code]:font-mono">
                 {typeof pending?.body === "string" ? <p>{pending.body}</p> : pending?.body}
                 {pending?.steps && <ConfirmSteps previews={pending.steps} empty={pending.empty} />}
               </div>

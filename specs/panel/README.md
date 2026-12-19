@@ -20,12 +20,28 @@ W1b, W2, W3, W4a, W4b, W6a and W6e done. Merged-slice notes:
   listing (BW2f).
 - **W4b:** `skills --json` rows carry `toggle`, `ownerLabel`, `stateLabel`
   and `indicators` (G3b reads those). `isUnsaved` and `unsaved.undo` in
-  `lib/unsaved.ts` are the shared switch helpers. `/api/skills` still
-  answers `{ skills, plugins }`; W4c decides the split.
+  `lib/unsaved.ts` are the shared switch helpers.
 - **W6a, W6e:** list pages reuse `components/page.tsx` and
   `useRead(path)` (`lib/panel.tsx`). `/api/update-check` is called only on
   a press. Live sync has no control yet: no JSON field says whether its
   hooks are on (BW6a-1).
+
+- **W4c, W6c:** Claude plugins reads `/api/plugins`; `/api/skills` answers
+  `{ skills }`. A locked switch's reason is `disableRefused`, from
+  `switchOf` in `src/changes.ts`. `useAppSwitch` in `connected-apps.tsx`
+  is a connected app's one switch. `sources <id>` and `/api/upstream` take
+  a connected app's source too. Deploy targets reads `/api/deploy?name=`;
+  secrets are references only.
+- **W6b:** `components/profiles.tsx` and `components/projects.tsx` share
+  `#profiles`; `components/form-dialog.tsx` is a form that opens its steps
+  over itself. `confirm-steps.tsx` lists `excluded` above the steps.
+  `copy()` in `src/profiles.ts` replaces a link at the destination (BW6b-9).
+- **W6d:** `components/setup.tsx` is `#setup`. App opens it when the URL
+  names no page and `setup.done` is false, then pins the hash.
+- **W5:** `components/palette.tsx`; only its "not installed" skills and
+  titles are matched in the client (BW5-1, BW5-3).
+- **Tauri e2e without Xvfb:** run it on a fresh `Xvnc :<n>`; on a covered
+  live window the close animations never end.
 
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
@@ -79,7 +95,6 @@ W1b, W2, W3, W4a, W4b, W6a and W6e done. Merged-slice notes:
   `skill update --all`, `update --check|--dry-run`, `projects --json`,
   `profile show`, `backup list --json`, `deploy show --json`,
   `rules show`, `skills --search|--sort|--scope`, `status.personalRules`).
-  `/api/skills` still answers `{ skills, plugins }` until W1a (B08-1).
   07a counts only global rows for `updateAvailable`; W6e offers
   `hashstack-update` only when `update --check` says `install: "clone"`;
   W6a builds `/api/rules` on `rules show`.
@@ -123,7 +138,7 @@ W1b, W2, W3, W4a, W4b, W6a and W6e done. Merged-slice notes:
   same change. The Design page (`desktop/gpui/src/category.rs`) sends one
   batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
 
-**Your next pickup:** on `panel/web`: W4c, W6b, W6c, W6d, W5. Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
+**Your next pickup:** every web slice is built on `panel/web`: the whole-lane review, then the human's "push to main" (D30), then G1 to G5. Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
 `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
@@ -185,12 +200,12 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [W3](slices/W3-drawer-and-apply.md) unsaved-changes drawer and Apply
 - [x] [W4a](slices/W4a-details-view.md) skill details view
 - [x] [W4b](slices/W4b-all-skills.md) All skills
-- [ ] [W4c](slices/W4c-plugins-and-connected-apps.md) Claude plugins and Connected apps
-- [ ] [W5](slices/W5-search-palette.md) search palette (Ctrl K)
+- [x] [W4c](slices/W4c-plugins-and-connected-apps.md) Claude plugins and Connected apps
+- [x] [W5](slices/W5-search-palette.md) search palette (Ctrl K)
 - [x] [W6a](slices/W6a-agents-and-rules.md) agents and rules
-- [ ] [W6b](slices/W6b-profiles-and-projects.md) profiles and backups, projects, Try
-- [ ] [W6c](slices/W6c-deploy-targets.md) deploy targets
-- [ ] [W6d](slices/W6d-setup.md) first-run setup
+- [x] [W6b](slices/W6b-profiles-and-projects.md) profiles and backups, projects, Try
+- [x] [W6c](slices/W6c-deploy-targets.md) deploy targets
+- [x] [W6d](slices/W6d-setup.md) first-run setup
 - [x] [W6e](slices/W6e-updates.md) Updates and Health check pages
 - [ ] [G1](slices/G1-home.md) gpui Home
 - [ ] [G2a](slices/G2a-category-page.md) gpui category page (H4)

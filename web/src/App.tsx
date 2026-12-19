@@ -16,8 +16,10 @@ import { SkillDetails } from "@/components/details"
 import { UnsavedDrawer } from "@/components/drawer"
 import { HealthPage } from "@/components/health"
 import { Home } from "@/components/home"
+import { Palette, usePaletteKey } from "@/components/palette"
 import { SetupPage } from "@/components/setup"
 import { PluginsPage } from "@/components/plugins"
+import { ProfilesPage } from "@/components/profiles"
 import { UpdatesPage } from "@/components/updates"
 import { PanelProvider, useStatus } from "@/lib/panel"
 import { setTheme, useTheme } from "@/lib/theme"
@@ -51,7 +53,7 @@ function pageOf(route: string, s: State): Page {
 
 // ---------------------------------------------------------------- frame
 
-function TopBar({ openDrawer }: { openDrawer: () => void }) {
+function TopBar({ openDrawer, openPalette }: { openDrawer: () => void; openPalette: () => void }) {
   const theme = useTheme()
   const count = useUnsaved().length
   const next = theme === "dark" ? "light" : "dark"
@@ -65,15 +67,18 @@ function TopBar({ openDrawer }: { openDrawer: () => void }) {
         </span>
         hashstack
       </a>
-      {/* The palette (W5) opens from here. */}
       <button
         id="search"
         type="button"
-        disabled
-        className="flex h-[34px] max-w-[520px] flex-1 items-center gap-2.5 rounded-lg border border-border bg-background px-2.5 text-left text-sm text-muted-foreground disabled:cursor-default max-[760px]:order-3 max-[760px]:max-w-none max-[760px]:basis-full"
+        aria-keyshortcuts="Control+K Meta+K"
+        onClick={openPalette}
+        className="flex h-[34px] max-w-[520px] flex-1 items-center gap-2.5 rounded-lg border border-border bg-background px-2.5 text-left text-sm text-muted-foreground hover:border-input hover:text-foreground max-[760px]:order-3 max-[760px]:max-w-none max-[760px]:basis-full"
       >
         <Search className="size-4 shrink-0" />
         <span className="truncate">{WORDS.ui.search}</span>
+        <kbd aria-hidden="true" className="ml-auto shrink-0 font-sans text-xs max-[760px]:hidden">
+          {navigator.platform.startsWith("Mac") ? "⌘K" : "Ctrl K"}
+        </kbd>
       </button>
       <div className="ml-auto flex items-center gap-2">
         {/* The Unsaved-changes drawer opens from here; with nothing unsaved it stays quiet. */}
@@ -161,6 +166,8 @@ function Panel() {
   const { status: s, error } = useStatus()
   const [hash, skill] = useRoute().split("/")
   const [drawer, setDrawer] = useState(false)
+  const [palette, setPalette] = useState(false)
+  usePaletteKey(palette, setPalette)
   // The first run opens Setup, and pins it in the URL: `setup.done` turns true at setup's first write, and must not close it.
   const firstRun = hash === "" && s?.setup.done === false
   useEffect(() => {
@@ -178,11 +185,10 @@ function Panel() {
   const category = s.stack.categories.find((c) => `cat-${c.id}` === page.route)
   return (
     <div className="grid min-h-svh grid-cols-[224px_minmax(0,1fr)] text-[14.5px] leading-[1.55] grid-rows-[56px_1fr] max-[760px]:grid-cols-[minmax(0,1fr)] max-[760px]:grid-rows-[auto_auto_1fr]">
-      <TopBar openDrawer={() => setDrawer(true)} />
+      <TopBar openDrawer={() => setDrawer(true)} openPalette={() => setPalette(true)} />
       <Rail s={s} current={page.route} />
       <main className="min-w-0 px-10 pt-9 pb-24 max-[760px]:px-4 max-[760px]:pt-6 max-[760px]:pb-[72px]">
         {fatal}
-        {/* Each page lands with its own slice (W2 to W6e); until then its route shows its title. */}
         {page.route === "home" ? (
           <Home s={s} />
         ) : category ? (
@@ -197,20 +203,17 @@ function Panel() {
           <DeployPage s={s} />
         ) : page.route === "agents" ? (
           <AgentsPage s={s} />
+        ) : page.route === "profiles" ? (
+          <ProfilesPage s={s} />
         ) : page.route === "updates" ? (
           <UpdatesPage s={s} />
         ) : page.route === "health" ? (
           <HealthPage />
-        ) : page.route === "setup" ? (
-          <SetupPage s={s} />
         ) : (
-          <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
-            <h1 id="page-title" className="text-2xl leading-tight font-semibold">
-              {page.title}
-            </h1>
-          </section>
+          <SetupPage s={s} />
         )}
       </main>
+      <Palette s={s} open={palette} onOpenChange={setPalette} />
       <UnsavedDrawer open={drawer} onOpenChange={setDrawer} />
       <SkillDetails skill={skill} close={() => (location.hash = page.route)} />
     </div>

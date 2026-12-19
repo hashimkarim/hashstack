@@ -9,7 +9,7 @@
 // sign-in tokens (.claude/.credentials.json, .codex/auth.json,
 // .gemini/oauth_creds.json), chat history or caches.
 
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseJson, stampId, writeJson } from "./store.ts";
 import { stackFields, type SavedChoice, type StackConfig, type StackFields } from "./stack-config.ts";
@@ -30,7 +30,20 @@ export const PROFILE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const BACKUP_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 
 type BackupManifest = { id: string; created: string; present: string[]; absent: string[] };
+/**
+ * Clears what cpSync won't copy over: a link where `from` has anything, and
+ * anything where `from` has a link (Claude's skills folder is mostly links).
+ * A link is removed, never followed; what only `to` has stays.
+ */
+function makeWay(from: string, to: string) {
+  const now = lstatSync(to, { throwIfNoEntry: false });
+  if (!now) return;
+  const then = lstatSync(from);
+  if (then.isDirectory() && now.isDirectory()) for (const name of readdirSync(from)) makeWay(join(from, name), join(to, name));
+  else if (!(then.isFile() && now.isFile())) rmSync(to, { recursive: true });
+}
 const copy = (from: string, to: string) => {
+  makeWay(from, to);
   mkdirSync(dirname(to), { recursive: true });
   cpSync(from, to, { recursive: true, force: true, verbatimSymlinks: true });
 };
@@ -59,7 +72,7 @@ export function backups(dir: string): BackupManifest[] {
 /**
  * What putting a backup back does: the paths it copies back and the rule
  * files it removes (absent at backup time, files now), relative to HOME.
- * Folders are copied over, never emptied; NEVER_RESTORED is left alone.
+ * Folders are copied over: what only the live one has stays; NEVER_RESTORED is left alone.
  */
 export function restorePlan(home: string, dir: string, id: string): { put: string[]; removed: string[] } {
   if (!BACKUP_ID.test(id) || !existsSync(join(dir, id, "manifest.json"))) throw new Error(`no backup ${id}`);
@@ -207,6 +220,9 @@ export function freeName(dir: string, base: string): string {
   return name;
 }
 
+/** The profile a switch saves the current setup into: the active one, else a new "my-setup". */
+export const outgoingName = (dir: string): string => profiles(dir).active ?? freeName(dir, "my-setup");
+
 /**
  * Switches the live rule files to a profile, saving the current ones and
  * `outgoing` (the stack choices now) into the active profile first. Using the
@@ -217,8 +233,7 @@ export function freeName(dir: string, base: string): string {
 export function useProfile(home: string, dir: string, name: string, outgoing: StackProfile): string {
   checkName(name);
   if (!existsSync(join(dir, name))) throw new Error(`no profile ${name}`);
-  const { active } = profiles(dir);
-  const savedAs = active ?? freeName(dir, "my-setup");
+  const savedAs = outgoingName(dir);
   snapshot(home, dir, savedAs);
   if (savedAs !== name) writeStack(dir, savedAs, outgoing);
   for (const rel of Object.values(RULE_FILES)) {
