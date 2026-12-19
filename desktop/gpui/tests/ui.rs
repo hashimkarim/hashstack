@@ -195,7 +195,7 @@ fn the_rail_opens_every_page(cx: &mut TestAppContext) {
     for route in rail.iter().rev() {
         ui.click(cx, &format!("nav-{route}"));
         assert_eq!(ui.route(cx), *route);
-        let built = route == "home" || categories.contains(route);
+        let built = ["home", "agents"].contains(&route.as_str()) || categories.contains(route);
         // A page a later slice builds says so in one line.
         assert_eq!(ui.label(cx, "not-built").as_deref(), (!built).then(|| words::window("notBuilt").unwrap()), "{route}");
     }
@@ -206,7 +206,8 @@ fn the_rail_opens_every_page(cx: &mut TestAppContext) {
     ui.click(cx, "legend-plugins");
     assert_eq!(ui.route(cx), "plugins", "a part of the ruler opens its page");
     ui.settle(cx);
-    assert_eq!(recorder.args(), ["status --json", "health --json"], "opening pages asks for nothing again");
+    let shared: Vec<String> = recorder.args().into_iter().filter(|a| ["status --json", "health --json"].contains(&a.as_str())).collect();
+    assert_eq!(shared, ["status --json", "health --json"], "opening pages asks for neither again");
     done(iso);
 }
 

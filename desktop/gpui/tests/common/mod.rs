@@ -4,6 +4,8 @@
 //! the real `claude`. The CLI starts npx from beside its own Node, so the fake only wins beside a copy of Node: that copy is what
 //! HASHSTACK_NODE points at, as tests/helpers.ts' fakeBin() does for Node.
 #![allow(dead_code)]
+pub mod window;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -133,4 +135,9 @@ impl Recorder {
     pub fn args(&self) -> Vec<String> {
         self.calls().into_iter().map(|c| c.args).collect()
     }
+}
+
+/// Ends a test: its throwaway folder goes.
+pub fn done(iso: Isolated) {
+    std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }

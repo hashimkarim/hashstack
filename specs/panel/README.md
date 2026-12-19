@@ -91,6 +91,10 @@ G3a. Merged-slice notes:
   - `node tests/panel-fixture.ts <scenario>` deletes its HOME when it
     exits, so a demo HOME needs `--serve` running beside the app.
 
+- **G4a:** `agents.rs`; Setup (G4d) calls `agents_list`, `more_agents`, `absent`, `rules_status`, `has_own_rules` and `own_rules`, and keeps the `["agents"]` read itself.
+  New and shared: `page::block`, `page::plain_text`, `Command::send(action, body)`, `Ask::refused_in(view, |v| &mut v.refused)`;
+  for tests `common::window::open(cx, route)` with `click`, `confirm`, `steps` and `labels`.
+
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
   every status read; W6e reuses it). The ruler adds `health.plugins.cost`
@@ -260,7 +264,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [G3a](slices/G3a-details-view.md) gpui details view
 - [ ] [G3b](slices/G3b-all-skills.md) gpui All skills
 - [ ] [G3c](slices/G3c-plugins-and-connected-apps.md) gpui plugins and Connected apps
-- [ ] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
+- [x] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
 - [ ] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles and backups, projects, Try
 - [ ] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
 - [ ] [G4d](slices/G4d-setup.md) gpui first-run setup

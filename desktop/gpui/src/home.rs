@@ -398,7 +398,7 @@ fn heading(text: &'static str) -> Div {
 }
 
 /// An agent's mark: the lettered tile the web panel shows when a logo can't load, since this app fetches nothing.
-fn mark(agent: &str) -> Div {
+pub(crate) fn mark(agent: &str) -> Div {
     let (letters, color): (&str, u32) = match agent {
         "claude" => ("Cl", 0xd97757),
         "codex" => ("Cx", 0x10a37f),

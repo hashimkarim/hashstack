@@ -3019,3 +3019,18 @@ generated fixtures.
   Update, Manage and Remove ask at once, over the details, and a yes closes
   both. Cancel closes the steps alone.
 - **Slice:** G3a. **Verdict:** taken.
+
+### BG4a-1. Setup's agent pieces are plain functions
+- **Decision:** `agents_list`, `more_agents`, `rules_status` and `own_rules`
+  in `agents.rs` take what the CLI said, the panel and what a press does. The
+  page that shows them keeps the `agents --json` read and the fold, so Setup
+  can use them without the Agents page.
+- **Alternative:** one view entity both pages embed; its Install would then
+  need to know which page shows the refusal.
+- **Slice:** G4a. **Verdict:** taken.
+
+### BG4a-2. The list pages' shots have their own demo computer
+- **Decision:** `tests/shots.ts` answers for `populated-more`: the populated
+  scenario with two more agents and personal rules, as the web's shots of
+  these pages have it. The goldens stay as they are.
+- **Slice:** G4a. **Verdict:** taken.
