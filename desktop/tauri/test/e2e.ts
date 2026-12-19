@@ -2,7 +2,8 @@
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
  * (WebDriver; Linux and Windows only): the panel loads with mockup C2's rail
  * and its routes, one change applies through the CLI (the fake skills CLI,
- * no network) and the server's request log shows what the page sent, the
+ * no network) and the server's request log shows what the page sent, Home
+ * lists what needs you and runs a fix only after its steps were shown, the
  * window refuses to leave the local panel, the page can't reach Tauri, and
  * quitting stops the server. Writes screenshots to $SHOTS when set. Each
  * page's own steps arrive with its slice.
@@ -16,14 +17,15 @@
  * Linux the WebKitWebDriver binary (Fedora ships it with webkit2gtk4.1).
  */
 import { strict as assert } from "node:assert";
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Intent } from "../../../src/contract.ts";
+import type { Attention, Intent } from "../../../src/contract.ts";
+import { lockPath } from "../../../src/lock.ts";
 import { WORDS } from "../../../src/words.ts";
-import { fakeBin, isolatedEnv, ROOT } from "../../../tests/helpers.ts";
+import { CLI, fakeBin, isolatedEnv, ROOT } from "../../../tests/helpers.ts";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = process.env.HASHSTACK_APP ?? join(APP, "target", "debug", process.platform === "win32" ? "hashstack-app.exe" : "hashstack-app");
@@ -33,10 +35,12 @@ const DRIVER = "http://127.0.0.1:4444";
 let session = "";
 // The app finds Node through HASHSTACK_NODE; the CLI runs npx from beside that Node, so the fake wins.
 const fakes = fakeBin(["npx"]);
+// A PATH entry under home, as a shell's has: without one, a missing program reads "check this yourself".
+const USER_BIN = join(HOME, ".local", "bin");
 const LOG = join(HOME, "fake.log");
 // The server appends each preview and action body the page sends here (D41).
 const REQUESTS = join(HOME, "requests.log");
-const env = { ...isolatedEnv(HOME, { prepend: fakes.dir }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS };
+const env = { ...isolatedEnv(HOME, { prepend: [fakes.dir, USER_BIN].join(delimiter) }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS };
 /** What the page sent, in order: `{ path, body }` per preview or action. */
 const sent = (): { path: string; body: Record<string, unknown> }[] => readFileSync(REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l));
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
@@ -120,6 +124,54 @@ try {
   assert.deepEqual(sent(), [{ path: "/api/preview", body }, { path: "/api/action", body }]);
   assert.ok(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).connected.includes("themespace"));
   assert.ok(!existsSync(LOG), "a connector set up by hand ran the skills CLI");
+
+  assert.deepEqual(await run(`return window.__csp`), [], "the page tried to apply styles its CSP refuses");
+
+  // Home: three agents without rules, a wokwi-cli older than Wokwi needs, and an apply killed after
+  // its first install are five act items, one more than Home shows at once.
+  for (const dir of [USER_BIN, ...[".claude", ".codex", ".gemini"].map((d) => join(HOME, d))]) mkdirSync(dir, { recursive: true });
+  if (process.platform === "win32") writeFileSync(join(USER_BIN, "wokwi-cli.cmd"), "@echo off\r\necho wokwi-cli 0.28.0\r\n");
+  else writeFileSync(join(USER_BIN, "wokwi-cli"), "#!/bin/sh\necho wokwi-cli 0.28.0\n", { mode: 0o755 });
+  const cli = (args: string[], more: NodeJS.ProcessEnv = {}) => spawnSync(fakes.node, [CLI, ...args], { cwd: ROOT, env: { ...env, ...more }, encoding: "utf8" });
+  const wokwi = cli(["stack", "set", "hardware", "wokwi", "--yes"]);
+  assert.equal(wokwi.status, 0, wokwi.stdout + wokwi.stderr);
+  cli(["stack", "set", "design", "frontend-design-unslop", "--yes"], { HASHSTACK_FAKE_KILL_PARENT: "1" });
+  rmSync(lockPath(HOME)); // the killed apply's
+  const { attention } = JSON.parse(cli(["health", "--json"]).stdout) as { attention: Attention[] };
+  const act = attention.filter((a) => a.severity === "act").map((a) => a.key);
+  assert.ok(act.length > 4 && act.includes("unfinishedApply"), `act items: ${act.join(", ")}`);
+
+  // Only the first four act items show; the rest fold under N more.
+  const keys = (list: string): Promise<string[]> => run(`return [...document.querySelectorAll(${JSON.stringify(list + " li")})].map((li) => li.dataset.key)`);
+  const until = async (what: string, ok: () => Promise<boolean>) => {
+    for (let i = 0; !(await ok()); i++) {
+      if (i > 150) throw new Error(`${what}: ${await text(`//main`)}`);
+      await sleep(200);
+    }
+  };
+  const checked = () => run(`return document.querySelector("#attention")?.getAttribute("aria-busy") === "false"`);
+  await run(`window.__old = true; location.hash = "home"; location.reload(); return true`);
+  await until("Home never showed what needs you", async () => (await run(`return !window.__old`)) && (await checked()));
+  // The reload started a new document: record its CSP refusals too.
+  await run(`window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(e.violatedDirective + " " + e.blockedURI)); return true`);
+  const shown = act.slice(0, 4);
+  assert.deepEqual(await keys("#attention-list"), shown);
+  assert.deepEqual(await keys("#attention-more"), attention.map((a) => a.key).filter((k) => !shown.includes(k)));
+  assert.equal(await text(`//details[@id="attention-more"]/summary`), `${attention.length - 4} ${WORDS.home.more}`);
+  assert.equal(await run(`return document.querySelector("#attention-more").open`), false, "the rest isn't folded");
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-home.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+
+  // Home lists an unfinished apply and its fix previews: the steps show, and nothing runs until OK.
+  const before = sent().length;
+  await click(`//li[@data-key="unfinishedApply"]//button`);
+  await until("the fix never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
+  const steps = JSON.parse(cli(["stack", "apply", "--dry-run", "--json"]).stdout) as { title: string; steps: { text: string }[] };
+  assert.equal(await text(`//*[@id="confirm-title"]`), steps.title);
+  assert.deepEqual(await run(`return [...document.querySelectorAll("#confirm #steps li")].map((li) => li.textContent)`), steps.steps.map((x) => x.text));
+  assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "stack-apply" } }]);
+  await click(`//*[@id="confirm-ok"]`);
+  await until("the fixed item never left the list", async () => (await checked()) && !(await keys("#attention")).includes("unfinishedApply"));
+  assert.deepEqual(sent().slice(before).map((x) => x.path), ["/api/preview", "/api/action"]);
 
   // The narrow layout, drawn by the system web view: the rail becomes one scrolling row.
   assert.deepEqual(await run(`return window.__csp`), [], "the page tried to apply styles its CSP refuses");

@@ -104,7 +104,7 @@ type CategoryView = {
 };
 
 type Layer = { kind: "core" | "overlay" | "category" | "connector" | "own"; name?: string; label: string; bytes: number; tokens: number; skills: number | null };
-// tokens from tokensOf() in src/inventory.ts (01); replaces web tokens() and gpui model::tokens. The ruler's total is the sum of layers[].tokens.
+// tokens from tokensOf() in src/inventory.ts (01); replaces web tokens() and gpui model::tokens. The ruler's total is the sum of layers[].tokens, plus health's plugins.cost[].tokens once it answers (D5).
 
 type CardSource = {                   // existing fields unchanged, plus:
   listing: "cached" | "notCached" | null;   // skills-cli sources: whether the listing at the pin is in the cache (06); null for a manual source

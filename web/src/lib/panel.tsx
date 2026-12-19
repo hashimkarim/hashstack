@@ -5,7 +5,7 @@
 // in run order (components/confirm-steps.tsx).
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, previewAction, streamAction, stripAnsi, TOKEN } from "@/lib/hashstack"
-import type { State, Steps } from "../../../src/contract.ts"
+import type { Health, State, Steps } from "../../../src/contract.ts"
 
 export type Activity = { title: string; command: string; log: string; status: "running" | "ok" | "failed" }
 export type ConfirmRequest = {
@@ -58,6 +58,34 @@ export const usePanel = () => useContext(Ctx)!
 export function useStatus(): { status: State | null; error: string | null; reload: () => Promise<State | null> } {
   const { state, error, reload } = usePanel()
   return { status: state, error, reload }
+}
+
+/** The last health answer and the status it was asked after, kept across pages. */
+let checked: { after: State; health: Health } | null = null
+/**
+ * `health --json`, asked after first paint and again after each status read
+ * (it may start `claude`, so status never waits for it). `health` is the last
+ * answer, null until there is one; while `checking` a newer one is on its way.
+ */
+export function useHealth(): { health: Health | null; checking: boolean; error: string | null } {
+  const { state } = usePanel()
+  const [last, setLast] = useState(checked)
+  const [failed, setFailed] = useState<{ after: State; message: string } | null>(null)
+  useEffect(() => {
+    if (!state || checked?.after === state) return
+    let stale = false
+    api("/api/health")
+      .then((r) => r.json() as Promise<Health>)
+      .then(
+        (health) => !stale && setLast((checked = { after: state, health })),
+        (err: Error) => !stale && setFailed({ after: state, message: err.message }),
+      )
+    return () => {
+      stale = true
+    }
+  }, [state])
+  const error = failed && failed.after === state ? failed.message : null
+  return { health: last?.health ?? null, checking: !error && last?.after !== state, error }
 }
 
 export function PanelProvider({ children }: { children: ReactNode }) {

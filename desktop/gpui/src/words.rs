@@ -193,6 +193,7 @@ pub fn rail(key: &str) -> Option<&'static str> {
 
 pub fn home(key: &str) -> Option<&'static str> {
     match key {
+        "loaded" => Some("Loaded into every session"),
         "attention" => Some("Needs your attention"),
         "agents" => Some("Agents"),
         "allAgents" => Some("All agents"),

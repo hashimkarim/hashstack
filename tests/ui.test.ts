@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -443,8 +443,9 @@ test("/api/health is the CLI's health --json", async () => {
 });
 
 test("Home's fix runs only after its preview", async () => {
-  // Claude's folder without a rules file: its rules aren't set up, and the item's fix sets them up.
+  // Claude's folder without a rules file (an earlier test may have set it up): its rules aren't set up, and the item's fix sets them up.
   mkdirSync(join(HOME, ".claude"), { recursive: true });
+  rmSync(join(HOME, ".claude", "CLAUDE.md"), { force: true });
   const item = (await health()).attention.find((a) => a.key === "rulesNotSetUp:claude");
   assert.ok(item?.fix && "action" in item.fix, "Claude's rules item carries an action fix");
   // The page sends the fix as an action body: its action and its body, nothing else.

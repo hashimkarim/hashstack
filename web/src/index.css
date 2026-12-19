@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* The widths of Home's ruler segments (components/home.tsx): sizes from data, as classes. */
+@source inline("grow-{0..500}");
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -57,7 +60,8 @@
 :root {
     /* Graphite, carried over from the old panel. Blue is the one "on" colour:
        switches, the primary button, selection. Layer colours (core, categories,
-       connectors, yours) never stand for state. */
+       connectors, yours) never stand for state; chart-1 to chart-5 are the
+       categories after the first (components/home.tsx). */
     --background: #fafafa;
     --foreground: #171717;
     --card: #ffffff;
@@ -89,6 +93,11 @@
     --category: #b4479b;
     --connector: #0d9488;
     --own: #a3a3a3;
+    --chart-1: #b08f12;
+    --chart-2: #c46530;
+    --chart-3: #5b8a2c;
+    --chart-4: #1f7fb5;
+    --chart-5: #8a6a55;
     --ok: #15803d;
     --warn: #b45309;
 }
@@ -124,6 +133,11 @@
     --category: #e07cc8;
     --connector: #2dd4bf;
     --own: #5c5c62;
+    --chart-1: #d9c56f;
+    --chart-2: #e59f76;
+    --chart-3: #94bd6c;
+    --chart-4: #6cb8e6;
+    --chart-5: #b89a86;
     --ok: #4cc38a;
     --warn: #e0a84a;
 }

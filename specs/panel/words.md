@@ -69,7 +69,7 @@ it stays only for categories and connected apps.
 | same-folder pair | These two can't both be on | |
 | near-duplicate | Similar to X | |
 | duplicate | Installed twice | |
-| token bill, context bill | Loaded into every session | |
+| token bill, context bill | Loaded into every session | Home's title, over the ruler (`WORDS.home.loaded`) |
 | preset | choice | in the UI only; specs and code keep "preset" |
 | wire, wired, rewire | Set up rules / Rules set up / Refresh rules | |
 | core rules | hashstack's rules | |

@@ -128,6 +128,7 @@ export const WORDS = {
   rail: { categories: "Categories", computer: "On this computer", upkeep: "Upkeep", later: "Later" },
   /** Home (W1b): headings, the ruler's words and the attention list's states (words.md "UI labels"). */
   home: {
+    loaded: "Loaded into every session",
     attention: "Needs your attention",
     agents: "Agents",
     allAgents: "All agents",

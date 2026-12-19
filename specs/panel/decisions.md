@@ -2057,3 +2057,78 @@ generated fixtures.
 - **Alternative:** a command string per requirement (unreviewable, shell
   injection on Windows).
 - **Slice:** outside the panel slices. **Verdict:** taken.
+
+### BW1b-1. `useHealth()` sits beside `useStatus()`; `GET /api/health` is `health --json`
+- **Decision:** `lib/panel.tsx` asks `/api/health` after first paint and
+  again after each status read, only while a page that needs it is open,
+  and keeps the last answer across pages. While a newer answer is on its
+  way the old list stays, with its fix buttons disabled. The route is
+  B07a-2's.
+- **Why:** health may start `claude`; a fixed item must leave the list
+  once its action ends; W6e's Health check page reads the same hook.
+- **Alternative:** poll, or ask on every page.
+- **Slice:** W1b. **Verdict:** taken.
+
+### BW1b-2. The ruler's figure includes Claude plugins once health answers
+- **Decision:** the total is the layers' tokens plus
+  `health.plugins.cost[].tokens` (one "Claude plugins" segment, D5); data.md
+  says so. Until health answers it is the layers alone, so it can grow
+  once. When plugin facts are `unavailable`, the CLI's reason shows under
+  "What isn't counted". G1 does the same.
+- **Why:** a segment in the strip that the figure left out would not add up.
+- **Alternative:** the figure from `status` only, the plugin segment after it.
+- **Slice:** W1b. **Verdict:** taken.
+
+### BW1b-3. Segment widths are `grow-<n>` classes in 500 steps; the scale follows the figure
+- **Decision:** Tailwind's `@source inline("grow-{0..500}")` generates the
+  classes (about 12 KB of `app.css`); each segment's edges are rounded on
+  the scale, and the gap sits inside the segment, so the marker stays on
+  the scale. The scale ends at the first of 1k, 2k, 4k, 6k, 8k, 10k... the
+  figure leaves 5% free under.
+- **Why:** no inline styles; C2's fixed 4k scale would leave small setups
+  as a sliver.
+- **Alternative:** SVG rectangles sized by attributes.
+- **Slice:** W1b (delegated). **Verdict:** taken.
+
+### BW1b-4. Category colours: `category`, then `chart-1` to `chart-5`
+- **Decision:** the theme's unset shadcn `--chart-1..5` get values
+  (C2's coding, hardware and scraping colours, plus a blue and a brown);
+  a category's colour follows its place in the manifest, the same on its
+  tile and in the ruler; the seventh repeats the first. Core, personal
+  rules (core at half strength), connected apps and your own skills keep their
+  layer tokens; plugins use the muted foreground.
+- **Why:** shades of one colour, the old panel's way, read as confusable
+  pairs in the unprimed critique; C2 gives each category a colour.
+- **Alternative:** the old shades.
+- **Slice:** W1b (delegated). **Verdict:** taken.
+
+### BW1b-5. What Home leaves out of mockup C2
+- **Decision:** one warning mark and one outline button for every `act`
+  item (C2 has red and amber, and filled buttons for red); no "Set up" in
+  the agents list; no dots on tiles; no "checked a minute ago"; no
+  "3 updates are waiting" line. Only found agents are listed; "All
+  agents" opens the rest.
+- **Why:** `Attention` has two severities and no category, and the client
+  doesn't derive more from `kind`; the rules fix and the updates are
+  already attention items, each with its one fix.
+- **Alternative:** add a third severity or a `category` to `Attention`.
+- **Slice:** W1b. **Verdict:** taken; permitted differences against C2.
+
+### BW1b-6. The fold holds everything after the first four `act` items; a refused fix says so there
+- **Decision:** with no `act` item Home says "Nothing needs you." and
+  still folds the info items under "N more". A fix whose preview is
+  refused shows the CLI's message under the list, not in the panel's
+  error line. The confirm's OK button carries the fix's label.
+- **Slice:** W1b. **Verdict:** taken.
+
+### BW1b-7. H4 for Home is decided on evidence
+- **Decision:** accepted on the comparison with mockup C2's render and the
+  unprimed critique. The first critique found the marker off the scale,
+  confusable colours and uneven tiles; all three are fixed. Its second look
+  found the plugin segment lost beside the marker at 400 px, fixed with a
+  greyer segment and a thinner gap. Left as they are: the confirm's long warnings (the CLI's text, W1a's component), the
+  last tile alone in its row (seven categories), and a category that is on
+  with nothing of its own installed showing no tokens (it has no layer).
+- **Why:** no preview-shots skill is installed and nobody was watching, so
+  the shots were not opened for the user; the human may still veto.
+- **Slice:** W1b. **Verdict:** taken.

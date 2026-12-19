@@ -7,6 +7,7 @@ import { CircleAlert, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActivitySheet } from "@/components/activity"
 import { ConfirmDialog } from "@/components/confirm-steps"
+import { Home } from "@/components/home"
 import { PanelProvider, useStatus } from "@/lib/panel"
 import { setTheme, useTheme } from "@/lib/theme"
 import { useUnsaved } from "@/lib/unsaved"
@@ -162,12 +163,16 @@ function Panel() {
       <Rail s={s} current={page.route} />
       <main className="min-w-0 px-10 pt-9 pb-24 max-[760px]:px-4 max-[760px]:pt-6 max-[760px]:pb-[72px]">
         {fatal}
-        {/* Each page lands with its own slice (W1b to W6e); until then its route shows its title. */}
-        <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
-          <h1 id="page-title" className="text-2xl leading-tight font-semibold">
-            {page.title}
-          </h1>
-        </section>
+        {/* Each page lands with its own slice (W2 to W6e); until then its route shows its title. */}
+        {page.route === "home" ? (
+          <Home s={s} />
+        ) : (
+          <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
+            <h1 id="page-title" className="text-2xl leading-tight font-semibold">
+              {page.title}
+            </h1>
+          </section>
+        )}
       </main>
     </div>
   )
