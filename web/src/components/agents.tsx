@@ -42,25 +42,25 @@ function AgentRow({ s, name, label, rules, agent, install }: { s: State; name: s
       lead={<Logo id={logoId(name)} size="sm" />}
       name={label}
       sub={
-        <>
+        <span className="flex flex-wrap items-baseline gap-x-3">
           <span
             data-status
             className={cn(
-              "mr-1.5 inline-flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current",
+              "flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current",
               rules?.rulesOk === false ? "text-warn" : rules?.rules === "setUp" ? "text-ok" : undefined,
             )}
           >
             {rules?.rulesLabel ?? (agent?.rules ? WORDS.rules[agent.rules] : W.noRulesFile)}
           </span>
-          {path && <code className="mr-1.5">{path}</code>}
-          {agent && !agent.installed && W.notOnPath}
-          {agent?.signedIn === true && W.signedIn}
+          {path && <code>{path}</code>}
+          {agent && !agent.installed && <span>{W.notOnPath}</span>}
+          {agent?.signedIn === true && <span>{W.signedIn}</span>}
           {agent?.signedIn === false && (
-            <>
+            <span>
               {W.signedOut} <code>{agent.signIn}</code> {W.toSignIn}
-            </>
+            </span>
           )}
-        </>
+        </span>
       }
       action={
         agent?.install && !agent.installed ? (

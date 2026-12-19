@@ -5,7 +5,8 @@
  * no network) and the server's request log shows what the page sent, the
  * Unsaved-changes drawer applies a preset after showing its steps, Home
  * lists what needs you and runs a fix only after its steps were shown, a
- * skill's details open over a page, the window refuses to leave the local
+ * skill's details open over a page, Agents and rules shows your personal
+ * rules and refreshes every agent's after its steps, the window refuses to leave the local
  * panel, the page can't reach Tauri, and quitting stops the server. Writes
  * screenshots to $SHOTS when set. Each page's own steps arrive with its
  * slice.
@@ -43,7 +44,7 @@ writeFileSync(NOTES, "---\nname: e2e-notes\ndescription: A skill of your own, fo
 
 let session = "";
 // The app finds Node through HASHSTACK_NODE; the CLI runs npx from beside that Node, so the fake wins.
-const fakes = fakeBin(["npx"]);
+const fakes = fakeBin(["npx", "claude"]);
 // A PATH entry under home, as a shell's has: without one, a missing program reads "check this yourself".
 const USER_BIN = join(HOME, ".local", "bin");
 const LOG = join(HOME, "fake.log");
@@ -268,6 +269,42 @@ try {
     assert.deepEqual(sent().slice(before.sent), ["/api/preview", "/api/action"].map((path) => ({ path, body: { action: "skill-remove", id } })));
     assert.ok(!existsSync(NOTES), "Remove left the skill in place");
     assert.equal(await run(`return document.querySelector("#skill-details") === null && location.hash`), "#skills", "the details close so the output shows");
+    await click(`//button[@id="activity-close"]`);
+  }
+
+  {
+    // Agents and rules: your personal rules read as text, and Refresh rules previews every agent's file, then writes them.
+    const personal = "# Mine\n\n<b>Shown as text.</b>\n";
+    mkdirSync(join(HOME, ".config", "hashstack", "overlay"), { recursive: true });
+    writeFileSync(join(HOME, ".config", "hashstack", "overlay", "AGENTS.md"), personal);
+    // The sign-in check runs the first codex on PATH: this one, never a real one.
+    if (process.platform === "win32") writeFileSync(join(USER_BIN, "codex.cmd"), "@exit /b 1\r\n");
+    else writeFileSync(join(USER_BIN, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const ours = ["claude", "codex", "gemini"];
+    const statuses = (): Promise<string[]> => run(`return ${JSON.stringify(ours)}.map((a) => document.querySelector('#agents-list [data-agent="' + a + '"] [data-status]')?.textContent)`);
+    const before = sent().length;
+    await click(`//a[@id="nav-agents"]`);
+    await until("the agents page never showed the sign-in states", () => run(`return document.querySelector('#agents-list [data-agent="codex"]')?.textContent.includes("codex login")`));
+    assert.ok(!(await statuses()).includes(WORDS.rules.setUp), "no agent has the rules yet");
+
+    const read = `//li[@data-rules="personal"]//button`;
+    await until("your personal rules never loaded", () => run(`return Boolean(document.querySelector('[data-rules="personal"] button'))`));
+    await click(read);
+    assert.equal(await text(`//pre[@id="rules-personal"]`), personal);
+    assert.equal(await run(`return document.querySelector("#rules-personal").childElementCount`), 0, "rule text was rendered as HTML");
+    await click(read);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-agents.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+
+    await click(`//button[@id="rules-refresh"]`);
+    await until("Refresh rules never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
+    const planned = (await run(`return [...document.querySelectorAll("#confirm #steps li")].map((li) => li.textContent)`)) as string[];
+    for (const f of ["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md", "~/.gemini/GEMINI.md"]) assert.ok(planned.some((x) => x.includes(f)), `no step for ${f}: ${planned.join(" | ")}`);
+    assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "rules-refresh" } }]);
+    assert.ok(!existsSync(join(HOME, ".codex", "AGENTS.md")), "the rules were written before the steps were confirmed");
+    await click(`//button[@id="confirm-ok"]`);
+    await until("the rows never said the rules are set up", async () => (await statuses()).every((x) => x === WORDS.rules.setUp));
+    assert.deepEqual(sent().slice(before).map((x) => x.path), ["/api/preview", "/api/action"]);
+    assert.ok(readFileSync(join(HOME, ".codex", "AGENTS.md"), "utf8").includes("<b>Shown as text.</b>"), "Codex's file holds your personal rules too");
     await click(`//button[@id="activity-close"]`);
   }
 
