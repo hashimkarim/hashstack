@@ -562,6 +562,10 @@ type UpdateCheck = { install: "clone" | "package"; have: string; latest: string 
   through as `skills --json` flags and answers `{ skills, plugins }`:
   `skills` is that command's output, `plugins` is `plugin list --json`
   (W4c may split it, B08-1, BW1a-2).
+- `GET /api/profile?name=` answers `profile show <name> --json` (the name
+  checked against the profile-name pattern; 404 when it can't be read) and
+  `GET /api/backups` answers `backup list --json` (W6b). Project folders
+  need no route: `status` has `projects` and `projectsDisplay`.
 - `GET /api/update-check` answers `update --check --json`. It is the one
   route that reaches a remote, so the panel asks it only when a person
   presses "Check for updates" (D22).

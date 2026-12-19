@@ -82,9 +82,12 @@ export const say = {
   projectAdd: (dir: string) => step("write", `List the skills in ${dir} too`),
   projectRemove: (dir: string) => step("write", `Stop listing the skills in ${dir}; the folder and its skills stay as they are`),
   hashstackPull: () => step("run", "Pull the newest hashstack into its checkout (git pull --ff-only)"),
-  profileSave: (name: string) => step("write", `Save your rule files and stack as the profile ${name}, and make it active`),
+  /** `replaces`: another saved profile has this name, and what it holds is lost. */
+  profileSave: (name: string, replaces: boolean) => step("write", `Save your rule files and stack as the profile ${name}${replaces ? ", replacing what it holds now" : ""}, and make it active`, replaces),
   profileNew: (name: string, empty: boolean) => step("write", `Create the profile ${name}${empty ? ", empty" : " from your rule files and stack"}`),
   profileRemove: (name: string) => step("remove", `Remove the saved profile ${name}`, true),
+  /** What a switch saves first; `rulesOnly`: using the active profile again keeps its saved choices. */
+  profileKeep: (name: string, rulesOnly: boolean) => step("backup", `Save your current ${rulesOnly ? "rule files" : "setup"} as the profile ${name}`),
   profileUse: (name: string) => step("write", `Switch the rule files to the profile ${name}`),
   hookBackup: (files: number, dir: string) => step("backup", `Back up ${plural(files, "agent settings file")} to ${dir}`),
   hookAdd: (file: string, events: string[]) => step("write", `Add hashstack's live-sync hooks (${events.join(", ")}) to ${file}`),

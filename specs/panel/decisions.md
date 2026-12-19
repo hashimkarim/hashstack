@@ -2543,3 +2543,94 @@ generated fixtures.
 - **Last pass, on the final shots of the three pages:** reworded the row
   for agents not installed yet and the personal rules note. Its other points
   are the ones kept above and in BW6a-6.
+
+### BW6b-1. Project folders and Try share the Profiles and backups page
+- **Decision:** a "Project folders" block under the backups lists the
+  folders from `status` (no new route), with Try skills and Remove per
+  folder and a line to add one. A typed `~/` is expanded with `status.home`.
+- **Why:** the rail is mockup C2's, and it has no item for projects.
+- **Alternative:** a `#projects` page, which needs a rail item C2 lacks.
+- **Slice:** W6b. **Verdict:** taken.
+
+### BW6b-2. Save and Use wait while there are unsaved changes
+- **Decision:** both are disabled, and one line says to apply or cancel the
+  changes first. Remove, backups, projects and Try stay available.
+- **Why:** a switch replaces the choices the changes were made against, and
+  a save takes only what is applied. Waiting loses nothing and mixes nothing.
+- **Alternative:** drop them on a switch, keep them for the next profile, or
+  apply them first; each does something the person didn't ask for.
+- **Slice:** W6b. **Verdict:** taken.
+
+### BW6b-3. A switch's steps name the profile it saves and the rule files it writes
+- **Decision:** `profile use --dry-run` adds "Save your current setup as the
+  profile X" and, for a shipped example, "Set up hashstack's rules in …".
+  `profiles.ts` `outgoingName` is the one owner of X. Saving over another
+  profile says "replacing what it holds now" and is marked destructive.
+- **Why:** the run did all three and the steps said none of them; every
+  write previews (03a), and clients don't write step text.
+- **Alternative:** say it in the panel only, and again in gpui.
+- **Slice:** W6b. **Verdict:** taken.
+
+### BW6b-4. One Save dialog for `profile-save` and `profile-new`
+- **Decision:** C2's dialog with a name and a checkbox, "Use this profile
+  from now on": on sends `profile-save`, off `profile-new`. `--empty` stays
+  in the CLI. The steps open over the form (`components/form-dialog.tsx`), so
+  a refusal shows beside what was typed and Cancel returns to it.
+- **Slice:** W6b. **Verdict:** taken.
+
+### BW6b-5. The confirm lists what is left alone above the steps
+- **Decision:** `excluded` moves from under the steps to above them in
+  `confirm-steps.tsx`; only `backup-restore` fills it.
+- **Why:** a backup of every file has 14 steps, which pushed the
+  settings.json line out of sight before Restore at 400 px. The list's last
+  line also fades while there is more to scroll to, in every confirm.
+- **Slice:** W6b. **Verdict:** taken.
+
+### BW6b-6. Try offers a category's choices or its listed skills
+- **Decision:** single skills are the ones `status` lists for the category,
+  each with its repo because two sources may offer one name. The rest of a
+  source stays with the CLI. The body's key is `picks`, as `ACTIONS` has it.
+- **Slice:** W6b. **Verdict:** taken.
+
+### BW6b-7. `GET /api/profile` and `GET /api/backups`
+- **Decision:** they answer `profile show <name> --json` and `backup list
+  --json`. Each profile is read when the page opens, so every row says what
+  it holds without a press; newest backup first, the profile in use first.
+- **Slice:** W6b. **Verdict:** taken.
+
+### BW6b-8. The unprimed critique of the shots
+- **Decision:** fixed: a long step list that looked finished, Use and Remove
+  without the profile's name, two buttons in a row with one label (a form's
+  is now Continue), a folder's Remove that read like deleting it, what using
+  an example does to your rules, and the backups' heading. Kept: confirm
+  titles per action (words.md), the CLI's step paths and id forms, amber
+  notices (W3), the bare count at 400 px (W3), and settings.json named in a
+  backup's row, since the backup does hold it.
+- **Slice:** W6b. **Verdict:** taken.
+- **Last pass, on the final shots:** Restore's sentence now names the backup's
+  date and no longer says every file goes back. Its other points are the ones
+  kept above and the shared confirm's: a warning after a long list is reached
+  by scrolling.
+
+### BW6b-9. Restore failed on any skills folder that holds links
+- **Found by:** the Tauri e2e's Restore step. `cpSync` refuses a link that is
+  already there (EEXIST on Node 22, 24 and 26), and `~/.claude/skills` is
+  mostly links, so a restore stopped partway, with some files put back.
+- **Decision:** `copy()` in `profiles.ts` clears the way first: a link is
+  removed, never followed, and what is there where the backup has a link, or
+  a folder in place of a link, is replaced. The restore backs up the current
+  files first; skills added since stay.
+- **Alternative:** skip a link that is already there (a link changed since
+  wouldn't come back).
+- **Slice:** W6b. **Verdict:** taken.
+
+### BW6b-10. What differs from C2's Profiles view
+- **Decision:** the same title row, list and backups block, with: "Use"
+  for "Switch to it" (the slice's word) and "What it holds" for "What's in
+  it"; a summary and the fold on every profile, not only the one in use;
+  outlined Restore buttons; full `~/` paths, since two agents have an
+  AGENTS.md; full dates, no "Today"; rule files among the facts; the Project
+  folders block, which C2 doesn't have.
+- **Compared:** 1400 dark and light and 400 dark against the rendered mockup;
+  no other layout difference.
+- **Slice:** W6b. **Verdict:** taken; permitted differences.

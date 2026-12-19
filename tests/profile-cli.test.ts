@@ -4,7 +4,7 @@
 // example are the real ones.
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { installedFile } from "../src/plugins.ts";
@@ -93,6 +93,25 @@ test("save work, switch to Minimal (created only then), and switch back offline:
   assert.deepEqual(load(h).plugins, { [FIXTURE_PLUGIN]: false, [INLINE_PLUGIN]: true });
   assert.equal(pluginOn(h, FIXTURE_PLUGIN), false);
   assert.match(ok(cli(h, ["stack", "apply"])), /nothing to do/);
+});
+
+test("the steps of a switch and a save name every profile and rule file they write", () => {
+  const h = home();
+  const steps = (...args: string[]): { kind: string; text: string; destructive: boolean }[] => JSON.parse(ok(cli(h, [...args, "--dry-run", "--json"]))).steps;
+  const texts = (name: string) => steps("profile", "use", name).filter((x) => x.kind === "backup" || x.kind === "write").map((x) => x.text).slice(1); // after the first backup
+  // No profile yet: the setup now is kept as a new one. An example brings hashstack's rules, for every agent.
+  assert.deepEqual(texts("minimal"), [
+    "Save your current setup as the profile my-setup",
+    "Switch the rule files to the profile minimal",
+    "Set up hashstack's rules in ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md",
+  ]);
+  ok(cli(h, ["profile", "save", "work"]));
+  ok(cli(h, ["profile", "new", "spare"]));
+  assert.deepEqual(texts("spare"), ["Save your current setup as the profile work", "Switch the rule files to the profile spare"]);
+  assert.deepEqual(texts("work"), ["Save your current rule files as the profile work", "Switch the rule files to the profile work"]);
+  // Saving over another profile loses what it held; saving the active one, or a new name, doesn't.
+  assert.deepEqual(["work", "other", "spare"].map((n) => steps("profile", "save", n)[0].destructive), [false, false, true]);
+  assert.match(steps("profile", "save", "spare")[0].text, /replacing what it holds now/);
 });
 
 test("a profile switches only the plugins it names that are still installed; one installed later is left alone and named", () => {
@@ -236,6 +255,35 @@ test("restore leaves ~/.claude/settings.json byte-identical when the backup lack
   ok(cli(h, ["restore", id, "--yes"]));
   assert.ok(!existsSync(join(h, ".codex", "AGENTS.md")), "a rule file absent at backup time is removed");
   assert.equal(read(SETTINGS(h)), '{"now":true}\n');
+});
+
+test("restore puts back a skills folder that holds links, whatever is there now, and keeps what was added since", () => {
+  const h = home();
+  const shared = (name: string) => {
+    mkdirSync(AGENTS(h, name), { recursive: true });
+    writeFileSync(join(AGENTS(h, name), "SKILL.md"), `${name}\n`);
+  };
+  const live = (name: string) => join(h, ".claude", "skills", name);
+  const link = (name: string) => symlinkSync(join("..", "..", ".agents", "skills", name), live(name), "junction");
+  ownSkill(h, "mine");
+  for (const name of ["same", "gone", "replaced"]) (shared(name), link(name));
+  const id = backupNow(h);
+  rmSync(live("gone"));
+  rmSync(live("replaced"));
+  ownSkill(h, "replaced");
+  rmSync(live("mine"), { recursive: true });
+  shared("elsewhere");
+  symlinkSync(join("..", "..", ".agents", "skills", "elsewhere"), live("mine"), "junction");
+  ownSkill(h, "added");
+  ok(cli(h, ["restore", id, "--yes"]));
+  for (const name of ["same", "gone", "replaced"]) {
+    assert.ok(lstatSync(live(name)).isSymbolicLink(), `${name} is a link again`);
+    assert.equal(read(join(live(name), "SKILL.md")), `${name}\n`);
+  }
+  assert.ok(!lstatSync(live("mine")).isSymbolicLink(), "the folder is a folder again");
+  assert.match(read(join(live("mine"), "SKILL.md")), /my own mine/);
+  assert.equal(read(join(AGENTS(h, "elsewhere"), "SKILL.md")), "elsewhere\n", "nothing was written through the link");
+  assert.ok(existsSync(live("added")), "a skill added since stays");
 });
 
 test("the restore preview lists the exclusion", () => {

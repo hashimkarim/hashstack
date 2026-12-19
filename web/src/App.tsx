@@ -14,6 +14,7 @@ import { SkillDetails } from "@/components/details"
 import { UnsavedDrawer } from "@/components/drawer"
 import { HealthPage } from "@/components/health"
 import { Home } from "@/components/home"
+import { ProfilesPage } from "@/components/profiles"
 import { UpdatesPage } from "@/components/updates"
 import { PanelProvider, useStatus } from "@/lib/panel"
 import { setTheme, useTheme } from "@/lib/theme"
@@ -181,6 +182,8 @@ function Panel() {
           <AllSkills s={s} />
         ) : page.route === "agents" ? (
           <AgentsPage s={s} />
+        ) : page.route === "profiles" ? (
+          <ProfilesPage s={s} />
         ) : page.route === "updates" ? (
           <UpdatesPage s={s} />
         ) : page.route === "health" ? (

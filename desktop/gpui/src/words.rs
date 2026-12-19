@@ -260,6 +260,7 @@ pub fn ui(key: &str) -> Option<&'static str> {
         "themeDark" => Some("Switch to dark theme"),
         "pickMyOwn" => Some("Pick my own"),
         "applyChanges" => Some("Apply changes"),
+        "continue" => Some("Continue"),
         "cancel" => Some("Cancel"),
         "cancelAll" => Some("Cancel all"),
         "nothingWritten" => Some("Nothing is written until you apply."),
@@ -380,6 +381,26 @@ pub fn agents(key: &str) -> Option<&'static str> {
         "more" => Some("More agents you can install"),
         "install" => Some("Install"),
         "guide" => Some("Install guide"),
+        _ => None,
+    }
+}
+
+pub fn projects(key: &str) -> Option<&'static str> {
+    match key {
+        "title" => Some("Project folders"),
+        "note" => Some("The All skills page lists the skills in these folders too. You can also install skills into just one of them, to try them out."),
+        "folder" => Some("Folder"),
+        "placeholder" => Some("The folder's full path"),
+        "add" => Some("Add folder"),
+        "remove" => Some("Remove from list"),
+        "none" => Some("No project folder listed yet."),
+        "try" => Some("Try skills"),
+        "tryTitle" => Some("Try in one project"),
+        "tryNote" => Some("Your global setup stays as it is. If you don't keep a skill, remove it in All skills."),
+        "category" => Some("Category"),
+        "choice" => Some("Choice"),
+        "skills" => Some("Skills"),
+        "install" => Some("Try in this project"),
         _ => None,
     }
 }
