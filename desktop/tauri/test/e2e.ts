@@ -336,7 +336,7 @@ try {
     // Fresh state: no change is left, the drawer is closed and the rail no longer says Off.
     await until("the applied change left the store", async () => (await count()) === "0");
     await until("the rail shows Academic on", async () => (await text(`//a[@id="nav-cat-academic"]`)) === manifest.categories.academic.title);
-    assert.deepEqual(await rows("#drawer"), []);
+    await until("the drawer closed", async () => (await rows("#drawer")).length === 0);
     assert.deepEqual(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).categories.academic, { preset: "thesis-skills" });
     assert.ok(existsSync(join(HOME, ".agents", "skills", "thesis-writing", "SKILL.md")), "the preset's skills weren't installed");
     assert.equal(await run(`return document.querySelector("#choice-preset-thesis-skills").getAttribute("aria-checked")`), "true");
