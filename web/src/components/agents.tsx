@@ -176,7 +176,7 @@ export function AgentsPage({ s }: { s: State }) {
               {waiting.length > 0 && (
                 <Row
                   name={W.notInstalled}
-                  sub={`${waiting.join(", ")}. ${W.notInstalledNote}`}
+                  sub={`${W.writesFor} ${waiting.join(", ")}, ${W.notInstalledNote}`}
                   action={
                     <Button id="rules-setup" variant="outline" size="sm" disabled={running} onClick={() => run({ action: "rules-setup" }, { ok: W.setUp, empty: W.current })}>
                       {W.setUp}

@@ -2382,3 +2382,6 @@ generated fixtures.
   a warning row (the page stays read-only), no mark for a skill you edited
   (D20), and the 400 px rail (BW1a-3).
 - **Slice:** W6e. **Verdict:** taken.
+- **Last pass, on the final shots of the three pages:** reworded the row
+  for agents not installed yet and the personal rules note. Its other points
+  are the ones kept above and in BW6a-6.
