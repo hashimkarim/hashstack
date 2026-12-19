@@ -20,6 +20,9 @@ impl Command {
         match action {
             "stack-apply" => plain(&["stack", "apply"]),
             "rules-refresh" => plain(&["rules", "refresh"]),
+            "rules-setup" => plain(&["rules", "setup", "--backup"]),
+            "rules-profiles" => plain(&["profile", "split"]),
+            "agent-install" => plain(&["agents", "install", body.get("name")?.as_str()?]),
             "skill-update-all" => plain(&["skill", "update", "--all"]),
             "skill-update" => plain(&["skill", "update", body.get("id")?.as_str()?]),
             "hashstack-update" => plain(&["update"]),
@@ -28,6 +31,11 @@ impl Command {
             "changes-apply" => serde_json::from_value(body.get("intents")?.clone()).ok().map(Self::changes),
             _ => None,
         }
+    }
+
+    /// The command of an action a page sends itself; `body` is the one the web panel sends.
+    pub fn send(action: &str, body: Value) -> Self {
+        body.as_object().and_then(|b| Self::of(action, b)).unwrap_or_else(|| panic!("no command for {action}"))
     }
 
     /// One batch of intents, applied under one lock.

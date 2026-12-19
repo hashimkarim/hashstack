@@ -751,6 +751,38 @@ pub struct SkillText {
     pub truncated: bool,
 }
 
+// ---------------------------------------------------------------- agents, rules show
+
+/// One row of `agents --json`. `rules` is a `words::rules` key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogAgent {
+    pub id: String,
+    pub label: String,
+    pub blurb: String,
+    pub docs: String,
+    pub featured: bool,
+    pub installed: bool,
+    /// Where it was found.
+    pub path: Option<String>,
+    /// The official installer's command line, when there is one.
+    pub install: Option<String>,
+    pub signed_in: Option<bool>,
+    pub sign_in: Option<String>,
+    /// This agent's rules state, when it shares rules with a detected agent.
+    pub rules: Option<String>,
+}
+
+/// `rules show core|personal --json`: rule text, read-only.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RulesText {
+    pub which: String,
+    pub path: String,
+    pub exists: bool,
+    pub text: String,
+    pub bytes: u64,
+}
+
 // ---------------------------------------------------------------- health --json
 
 /// `health --json`: what needs you, asked after first paint (`Health`).

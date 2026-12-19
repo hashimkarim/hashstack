@@ -91,9 +91,14 @@ G3a. Merged-slice notes:
   - `node tests/panel-fixture.ts <scenario>` deletes its HOME when it
     exits, so a demo HOME needs `--serve` running beside the app.
 
+- **G4a:** `agents.rs`; Setup (G4d) calls `agents_list`, `more_agents`, `absent`, `rules_status`, `has_own_rules` and `own_rules`, and keeps the `["agents"]` read itself.
+  New and shared: `page::block`, `page::plain_text`, `Command::send(action, body)`, `Ask::refused_in(view, |v| &mut v.refused)`;
+  for tests `common::window::open(cx, route)` with `click`, `confirm`, `steps` and `labels`.
+
 - **G4e:** `page::row(i, name, Row, cx)` is `list`'s row with a name of its own
   (a link); `page::with_code(&[(text, mono)])` is text with monospace parts.
   Tests of Updates, Health check and Setup: `tests/ui_upkeep.rs`.
+
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
   every status read; W6e reuses it). The ruler adds `health.plugins.cost`
@@ -263,7 +268,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [G3a](slices/G3a-details-view.md) gpui details view
 - [ ] [G3b](slices/G3b-all-skills.md) gpui All skills
 - [ ] [G3c](slices/G3c-plugins-and-connected-apps.md) gpui plugins and Connected apps
-- [ ] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
+- [x] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
 - [ ] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles and backups, projects, Try
 - [ ] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
 - [ ] [G4d](slices/G4d-setup.md) gpui first-run setup
@@ -482,7 +487,7 @@ table), rows of the same kind in one test file.
 - `node --test "tests/*.test.ts"` on Node 22.20, 24 and 26 (CI `test` job).
 - Panel freshness: the committed `src/ui/` matches a fresh `web/` build
   (CI `panel` job).
-- gpui: `cargo test --locked --lib --test model --test cli --test ui --test ui_upkeep` in
+- gpui: `cargo test --locked --lib --test model --test cli --test ui --test ui_agents --test ui_upkeep` in
   `desktop/gpui`; Tauri: `cargo test --locked` and
   `xvfb-run -a node test/e2e.ts` in `desktop/tauri` (CI `desktop` job).
 - From 01: golden freshness (`HASHSTACK_UPDATE_GOLDEN=1`, then no diff).

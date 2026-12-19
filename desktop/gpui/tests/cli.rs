@@ -75,6 +75,9 @@ fn every_action_runs_what_the_web_panels_server_runs() {
     let actions = [
         ("stack-apply", json!({})),
         ("rules-refresh", json!({})),
+        ("rules-setup", json!({})),
+        ("rules-profiles", json!({})),
+        ("agent-install", json!({ "name": "codex" })),
         ("skill-update-all", json!({})),
         ("skill-update", json!({ "id": "abcdefabcdef" })),
         ("hashstack-update", json!({})),

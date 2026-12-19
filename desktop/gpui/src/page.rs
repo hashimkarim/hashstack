@@ -4,6 +4,7 @@
 //! something couldn't be read.
 
 use gpui_kit::{
+    base::SelectableText,
     component::{ActiveTheme, Disableable, Icon, IconName, Sizable, switch::Switch},
     prelude::FluentBuilder as _,
     *,
@@ -88,6 +89,33 @@ pub fn row(i: usize, name: impl IntoElement, r: Row, cx: &App) -> AnyElement {
                 .children(r.action.map(|x| div().flex_none().child(x))),
         )
         .children(r.below)
+        .test_support()
+        .into_any_element()
+}
+
+/// A titled part of a page, with its one action beside the title.
+pub fn block(title: impl Into<SharedString>, action: Option<AnyElement>, children: impl IntoIterator<Item = AnyElement>) -> Div {
+    div().mt_8().child(div().mb_2p5().flex().items_center().justify_between().gap_3().child(heading(title)).children(action)).children(children)
+}
+
+/// A file's text at the end of a row, as the plain text it is: never parsed, so nothing in it becomes a heading, a link or anything else.
+pub fn plain_text(id: impl Into<SharedString>, text: &str, window: &Window, cx: &App) -> AnyElement {
+    let (id, theme) = (id.into(), cx.theme());
+    div()
+        .id(id.clone())
+        .aria_label(text.to_owned())
+        .max_h(window.viewport_size().height * 0.6)
+        .overflow_y_scroll()
+        .border_t_1()
+        .border_color(theme.border)
+        .rounded_b(px(7.))
+        .bg(theme.background)
+        .px_5()
+        .py_4()
+        .font_family(MONO)
+        .text_size(px(12.5))
+        .line_height(px(20.))
+        .child(SelectableText::new(SharedString::from(format!("{id}-lines")), text.strip_suffix('\n').unwrap_or(text).to_owned()))
         .test_support()
         .into_any_element()
 }

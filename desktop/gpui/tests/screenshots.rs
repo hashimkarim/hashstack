@@ -94,7 +94,7 @@ mod shots {
             ("confirm-destructive-1400-light", "populated", Light, (1400., 1000.), Then::Ask(restore)),
             ("activity-stopped-1400-dark", "interrupted", Dark, (1400., 1000.), Then::Fail("fix-unfinishedApply")),
             ("activity-stopped-1400-light", "interrupted", Light, (1400., 1000.), Then::Fail("fix-unfinishedApply")),
-            ("not-built-1400-light", "populated", Light, (1400., 600.), Then::Go("agents", &[])),
+            ("not-built-1400-light", "populated", Light, (1400., 600.), Then::Go("updates", &[])),
             ("populated-design-1400-dark", "populated", Dark, (1400., 3776.), Then::Go("cat-design", &[])),
             ("populated-design-1400-light", "populated", Light, (1400., 3776.), Then::Go("cat-design", &[])),
             ("unsaved-design-1400-dark", "populated", Dark, (1400., 3776.), Then::Go("cat-design", UNSAVED)),
@@ -131,16 +131,23 @@ mod shots {
             ("health-1400-dark", "populated", Dark, (1400., 1509.), Then::Go("health", &[])),
             ("health-1400-light", "populated", Light, (1400., 1509.), Then::Go("health", &[])),
             ("health-conflicts-1400-dark", "conflicts", Dark, (1400., 1509.), Then::Go("health", &[])),
+
+            // ---- G4a to G4c
+            ("agents-1400-dark", "populated-more", Dark, (1400., 1084.), Then::Go("agents", &[])),
+            ("agents-1400-light", "populated-more", Light, (1400., 1084.), Then::Go("agents", &[])),
+            ("agents-open-1400-dark", "populated-more", Dark, (1400., 1500.), Then::Go("agents", &["rules-read-personal", "guided-agents"])),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();
         for (name, scenario, mode, (w, h), then) in shots.into_iter().filter(|s| s.0.contains(&only)) {
+            // `populated-more` is the populated scenario with what tests/shots.ts adds to it.
+            let golden_of = scenario.trim_end_matches("-more");
             let golden = |file: &str| std::fs::read_to_string(common::repo(&format!("tests/fixtures/panel/scenarios/{file}.json"))).unwrap();
             let dry = |args: &[&str]| format!("{} --dry-run --json", args.join(" "));
             let (restoring, applying) = (dry(restore), dry(&["stack", "apply"]));
             let mut answers = vec![
-                ("status --json", golden(&format!("{scenario}/status"))),
-                ("health --json", golden(&format!("{scenario}/health"))),
+                ("status --json", golden(&format!("{golden_of}/status"))),
+                ("health --json", golden(&format!("{golden_of}/health"))),
                 (restoring.as_str(), golden("populated/steps-backup-restore")),
                 (applying.as_str(), golden("interrupted/steps-apply")),
                 ("skills show unslop:unslop --json", golden("offline/show-uncached")),

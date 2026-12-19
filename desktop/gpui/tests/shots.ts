@@ -6,9 +6,9 @@
 //
 //   node desktop/gpui/tests/shots.ts
 import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Intent, State } from "../../../src/contract.ts";
 import { CLI, ROOT } from "../../../tests/helpers.ts";
@@ -79,5 +79,17 @@ for (const scenario of ["populated", "conflicts"] as const) {
   }
   all[scenario] = said;
 }
+// ---- G4a to G4c: a set-up machine with more agents and personal rules, as the web's own shots of these pages have it.
+{
+  const b = build("populated");
+  for (const dir of [".gemini", ".cursor"]) mkdirSync(join(b.home, dir));
+  mkdirSync(join(b.home, ".config", "hashstack", "overlay"), { recursive: true });
+  writeFileSync(join(b.home, ".config", "hashstack", "overlay", "AGENTS.md"), "# My rules\n\n- Ask before adding a dependency.\n- Write commit messages in the imperative.\n- Tests use `pnpm test`.\n");
+  const said: Record<string, string> = {};
+  const say = async (args: string[]) => (said[args.join(" ")] = normalise(await ask(b, args), b.home));
+  for (const args of [["status"], ["agents"], ["rules", "show", "core"], ["rules", "show", "personal"]]) await say([...args, "--json"]);
+  all["populated-more"] = said;
+}
+
 server.close();
 console.log(JSON.stringify(all));

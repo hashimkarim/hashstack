@@ -7,6 +7,7 @@ use gpui_kit::{
     *,
 };
 
+use crate::agents::AgentsPage;
 use crate::category::{CategoryPage, with};
 use crate::confirm;
 use crate::details;
@@ -63,6 +64,7 @@ pub(crate) fn turn(id: SharedString, c: &Category, panel: &Entity<Panel>, cx: &A
 fn page(panel: Entity<Panel>, route: &str, _: &mut Window, cx: &mut Context<Shell>) -> Option<AnyView> {
     Some(match route {
         HOME => cx.new(|cx| Home::new(panel, cx)).into(),
+        "agents" => cx.new(|cx| AgentsPage::new(panel, cx)).into(),
         "updates" => cx.new(|cx| UpdatesPage::new(panel, cx)).into(),
         "health" => cx.new(|cx| HealthPage::new(panel, cx)).into(),
         _ => {

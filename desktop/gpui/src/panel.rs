@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use gpui_kit::{App, AppContext as _, Context, Entity, SharedString};
+use gpui_kit::{App, AppContext as _, Context, Entity, SharedString, WeakEntity};
 use serde::de::DeserializeOwned;
 
 use crate::actions::Command;
@@ -48,6 +48,21 @@ impl Ask {
     /// After a yes, before anything runs: what is open closes, so the output shows.
     pub fn confirmed(mut self, then: impl FnOnce(&mut App) + 'static) -> Self {
         self.confirmed = Box::new(|_, cx| then(cx));
+        self
+    }
+
+    /// Keeps why its steps couldn't be read where `at` finds it in the view that asked, for the page to show.
+    pub fn refused_in<V: 'static>(mut self, view: WeakEntity<V>, at: fn(&mut V) -> &mut Option<String>) -> Self {
+        let then = self.ended;
+        self.ended = Box::new(move |ended, cx| {
+            if let Ended::Refused(why) = &ended {
+                let _ = view.update(cx, |v, cx| {
+                    *at(v) = Some(why.clone());
+                    cx.notify();
+                });
+            }
+            then(ended, cx);
+        });
         self
     }
 
