@@ -210,6 +210,14 @@ export const WORDS = {
     choicesOnly: "This saves your choices; no skill is installed, enabled or disabled.",
     keepThisOne: "Keep this one",
   },
+  /** The gpui app's window: before the first status, when it can't be read, and a page it doesn't have yet. */
+  window: {
+    reading: "Reading your stack…",
+    unread: "Couldn't read your stack",
+    notBuilt: "This page isn't in this app yet. Run hashstack ui in a terminal to use it in your browser.",
+  },
+  /** The output of the action that is running or ran last; `stopped` is followed by the exit code. */
+  activity: { running: "Running", finished: "Finished", stopped: "Stopped with exit code", close: "Close" },
   /** The search palette (Ctrl K, W5): its groups and what it says when there is nothing to list. */
   palette: {
     how: "Type to search, then choose with the arrow keys and Enter.",

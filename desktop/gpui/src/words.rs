@@ -270,6 +270,25 @@ pub fn ui(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn window(key: &str) -> Option<&'static str> {
+    match key {
+        "reading" => Some("Reading your stack…"),
+        "unread" => Some("Couldn't read your stack"),
+        "notBuilt" => Some("This page isn't in this app yet. Run hashstack ui in a terminal to use it in your browser."),
+        _ => None,
+    }
+}
+
+pub fn activity(key: &str) -> Option<&'static str> {
+    match key {
+        "running" => Some("Running"),
+        "finished" => Some("Finished"),
+        "stopped" => Some("Stopped with exit code"),
+        "close" => Some("Close"),
+        _ => None,
+    }
+}
+
 pub fn palette(key: &str) -> Option<&'static str> {
     match key {
         "how" => Some("Type to search, then choose with the arrow keys and Enter."),
