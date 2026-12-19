@@ -232,7 +232,7 @@ export const WORDS = {
     signedIn: "Signed in.",
     signedOut: "Signed out: run",
     toSignIn: "to sign in.",
-    notOnPath: "Its folder is here, but its program isn't on your PATH.",
+    notOnPath: "Its program isn't on your PATH.",
     rules: "The rules",
     read: "Read",
     hide: "Hide",

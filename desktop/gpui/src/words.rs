@@ -304,7 +304,7 @@ pub fn agents(key: &str) -> Option<&'static str> {
         "signedIn" => Some("Signed in."),
         "signedOut" => Some("Signed out: run"),
         "toSignIn" => Some("to sign in."),
-        "notOnPath" => Some("Its folder is here, but its program isn't on your PATH."),
+        "notOnPath" => Some("Its program isn't on your PATH."),
         "rules" => Some("The rules"),
         "read" => Some("Read"),
         "hide" => Some("Hide"),

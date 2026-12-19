@@ -61,6 +61,7 @@ export function HealthPage() {
                 <Row
                   key={`${n.source}:${n.label}`}
                   data-state={n.state}
+                  data-mark={markOf(n, health)}
                   lead={<Mark state={markOf(n, health)} />}
                   name={
                     <>

@@ -355,7 +355,12 @@ try {
     const h = JSON.parse(cli(["health", "--json"]).stdout) as Health;
     assert.deepEqual(await run(`return [...document.querySelectorAll("#checks-list li")].map((li) => li.textContent)`), h.checks.map((c) => c.label + c.detail));
     assert.deepEqual(await run(`return [...document.querySelectorAll("#needs-list li")].map((li) => li.dataset.state)`), h.needs.map((n) => n.state));
+    // Amber is only for what you turned on: Wokwi's too-old program, and any other missing one health raised.
+    const amber = (await run(`return [...document.querySelectorAll('#needs-list [data-mark="warn"]')].map((li) => li.textContent)`)) as string[];
+    assert.equal(amber.length, h.attention.filter((a) => a.kind === "needMissing").length);
+    assert.ok(amber.some((x) => x.startsWith("wokwi-cli")), amber.join(" | "));
     assert.equal(await run(`return document.querySelectorAll("#page-health button").length`), 1);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-health.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
   }
 
   // The narrow layout, drawn by the system web view: the rail becomes one scrolling row.

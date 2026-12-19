@@ -98,10 +98,10 @@ it stays only for categories and connected apps.
 | token figure | `<n>` tokens / about `<n>` tokens | one template, `WORDS.figure.tokens`, for `skills show` and the clients; "about" when the figure is an estimate (`Tokens.exact` false) |
 | – (details view text heading) | SKILL.md, as installed / SKILL.md, from the disabled copy / SKILL.md, at the tested version | by `SkillText.from`, `WORDS.skillmd`; a cut text says "Cut here: the whole file is `<n>` bytes." |
 | – (details view buttons) | Enable / Disable, Update, Let hashstack look after it, Remove, Close; "In Unsaved changes" once its switch is there; "Reading its SKILL.md" while it loads; "Nothing to show" and "This skill isn't there any more." when its link is stale | Enable / Disable add to Unsaved changes; the rest ask first, with the steps |
-| – (Agents and rules) | The rules, Read / Hide, Refresh rules, Set up rules, Make profiles, Install, Install guide, More agents you can install | the page's headings and buttons, `WORDS.agents` (W6a); an agent's one status is its rules label, and "hashstack has no rules file for it" when it has none |
-| – (sign-in) | Signed in. / Signed out: run `<command>` to sign in. / Its folder is here, but its program isn't on your PATH. | from `agents --json`; nothing is said when the agent can't tell |
-| – (Updates) | Skills, Update, Update all skills, Check for updates, A newer version is available., You have the newest version. | the page's headings and buttons, `WORDS.updates` (W6e); a skill's row says which version it has and which was tested |
-| – (Health check) | What skills and apps need, Checks, Check again | the page's headings and button, `WORDS.health` (W6e); a need's words are the table in "Needs" |
+| – (Agents and rules) | The rules, Read / Hide, Refresh rules, Set up rules, Make profiles, Install, Install guide, More agents you can install, Set up their rules before you install them, Keep your own rules apart | the page's headings, rows and buttons, `WORDS.agents` (W6a), which also holds its lede and the rows' notes; an agent's one status is its rules label, and "hashstack has no rules file for it" when it has none |
+| – (sign-in) | Signed in. / Signed out: run `<command>` to sign in. / Its program isn't on your PATH. | from `agents --json`; nothing is said when the agent can't tell |
+| – (Updates) | Skills, Update, Update all skills, Check for updates, A newer version is available., You have the newest version., Every skill is at its tested version., Reading your skills… | the page's headings, states and buttons, `WORDS.updates` (W6e); a skill's row says which version it has and which was tested |
+| – (Health check) | What skills and apps need, Checks, Check again, For `<source>`, OK / Needs a look | the page's headings, button, whom a need is for, and the check marks' names, `WORDS.health` (W6e); a need's words are in "Needs" |
 
 Cut, not renamed (no data source; see decisions D20 to D23): "You've edited
 it", plugin "Update available", "N of M steps done".
@@ -256,6 +256,10 @@ A need reads "Needs `<label>`, `<state words>`", the state words from
 | `met` | which you have |
 | `notFound` | which isn't installed |
 | `cantCheck` | check this yourself |
+
+The Health check page lists needs under "What skills and apps need", so it
+leaves out "Needs": "`<label>`, `<state words>`". A program found too old
+shows its `why` in place of the state words.
 
 A `cantCheck` need's `why` is "check this yourself", or the desktop-PATH
 reason above. A `notFound` need whose program is too old has the
