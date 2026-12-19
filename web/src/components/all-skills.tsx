@@ -156,6 +156,8 @@ export function AllSkills({ s }: { s: State }) {
   const scope = query.scope === "global" || s.projects.includes(query.scope) ? query.scope : ""
   const { rows, error, busy } = useRows({ ...query, scope })
   const removed = useRef<HTMLDivElement>(null)
+  // A select is as wide as its longest option; a long folder would push the others out.
+  const narrow = "w-[156px] max-[760px]:flex-1 [&_select]:truncate"
   return (
     <section id="page-skills" aria-labelledby="page-title" className="max-w-[980px]">
       <h1 id="page-title" className="text-2xl leading-tight font-semibold">
@@ -167,7 +169,7 @@ export function AllSkills({ s }: { s: State }) {
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input id="skills-search" type="search" className="pl-8" placeholder={W.search} aria-label={W.search} autoComplete="off" spellCheck={false} value={query.search} onChange={set("search")} />
         </div>
-        <NativeSelect id="skills-state" aria-label={W.show} value={query.state} onChange={set("state")}>
+        <NativeSelect id="skills-state" className={narrow} aria-label={W.show} value={query.state} onChange={set("state")}>
           <NativeSelectOption value="">{W.everything}</NativeSelectOption>
           {Object.entries(WORDS.state).map(([state, label]) => (
             <NativeSelectOption key={state} value={state}>
@@ -176,7 +178,7 @@ export function AllSkills({ s }: { s: State }) {
           ))}
         </NativeSelect>
         {s.projects.length > 0 && (
-          <NativeSelect id="skills-scope" aria-label={W.folder} value={scope} onChange={set("scope")}>
+          <NativeSelect id="skills-scope" className={narrow} aria-label={W.folder} value={scope} onChange={set("scope")}>
             <NativeSelectOption value="">{W.everyFolder}</NativeSelectOption>
             <NativeSelectOption value="global">{W.global}</NativeSelectOption>
             {s.projects.map((dir, i) => (
@@ -186,7 +188,7 @@ export function AllSkills({ s }: { s: State }) {
             ))}
           </NativeSelect>
         )}
-        <NativeSelect id="skills-sort" aria-label={W.sort} value={query.sort} onChange={set("sort")}>
+        <NativeSelect id="skills-sort" className={narrow} aria-label={W.sort} value={query.sort} onChange={set("sort")}>
           <NativeSelectOption value="tokens">{W.byTokens}</NativeSelectOption>
           <NativeSelectOption value="name">{W.byName}</NativeSelectOption>
         </NativeSelect>

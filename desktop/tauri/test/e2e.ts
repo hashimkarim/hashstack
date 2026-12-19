@@ -4,7 +4,8 @@
  * and its routes, one change applies through the CLI (the fake skills CLI,
  * no network) and the server's request log shows what the page sent, the
  * Unsaved-changes drawer applies a preset after showing its steps, Home
- * lists what needs you and runs a fix only after its steps were shown, a
+ * lists what needs you and runs a fix only after its steps were shown, All
+ * skills finds, reads, disables, enables, removes and restores a skill, a
  * skill's details open over a page, the window refuses to leave the local
  * panel, the page can't reach Tauri, and quitting stops the server. Writes
  * screenshots to $SHOTS when set. Each page's own steps arrive with its
@@ -40,6 +41,11 @@ const DRIVER = "http://127.0.0.1:4444";
 const NOTES = join(HOME, ".claude", "skills", "e2e-notes", "SKILL.md");
 mkdirSync(dirname(NOTES), { recursive: true });
 writeFileSync(NOTES, "---\nname: e2e-notes\ndescription: A skill of your own, for the e2e.\n---\n\n<b>Shown as text.</b>\n");
+
+// Another, for All skills: found, read, disabled, enabled, removed and restored there.
+const OWN = join(HOME, ".claude", "skills", "e2e-own", "SKILL.md");
+mkdirSync(dirname(OWN), { recursive: true });
+writeFileSync(OWN, "---\nname: e2e-own\ndescription: Counts the swallows over the harbour.\n---\n\nOne swallow at a time.\n");
 
 let session = "";
 // The app finds Node through HASHSTACK_NODE; the CLI runs npx from beside that Node, so the fake wins.
@@ -239,6 +245,60 @@ try {
   await until("the fixed item never left the list", async () => (await checked()) && !(await keys("#attention")).includes("unfinishedApply"));
   assert.deepEqual(sent().slice(before).map((x) => x.path), ["/api/preview", "/api/action"]);
   await click(`//button[@id="activity-close"]`);
+
+  {
+    // All skills: find your own skill, read it, disable it through the drawer, enable it again, then Remove and Restore.
+    const id = idOf({ root: "claude", name: "e2e-own" });
+    const row = `#skills-table tr[data-id="${id}"]`;
+    const is = (what: string, js: string) => until(`All skills: ${what}`, () => run(`return Boolean(${js})`));
+    const finish = async (what: string) => {
+      await is(`${what} asks`, `document.querySelector("#confirm #steps li")`);
+      await click(`//button[@id="confirm-ok"]`);
+      await is(`${what} runs`, `/^(Finished|Stopped)/.test(document.querySelector("#activity-title")?.textContent)`);
+      assert.equal(await text(`//*[@id="activity-title"]`), "Finished", await text(`//*[@id="activity-log"]`));
+      await click(`//button[@id="activity-close"]`);
+    };
+    await click(`//a[@id="nav-skills"]`);
+    await is("the table", `document.querySelector('#skills-table[aria-busy="false"] tbody tr')`);
+    // The search is the CLI's: it matches the description, which the table doesn't show.
+    await wd("POST", `${s}/element/${await find(`//input[@id="skills-search"]`)}/value`, { text: "swallows" });
+    await is("only the skill searched for", `document.querySelectorAll('#skills-table[aria-busy="false"] tbody tr').length === 1 && document.querySelector('${row}')`);
+    await click(`//*[@id="skills-table"]//a[.="e2e-own"]`);
+    await is("its SKILL.md", `document.querySelector("#skill-details #skill-text")`);
+    assert.equal(await text(`//pre[@id="skill-text"]`), readFileSync(OWN, "utf8"));
+    await click(`//button[@id="skill-close"]`);
+    await is("the details close", `!document.querySelector("#skill-details")`);
+
+    for (const on of [false, true]) {
+      const from = sent().length;
+      await click(`//*[@id="skills-table"]//button[@role="switch"]`);
+      await is("the switch in Unsaved changes", `document.querySelector("#unsaved-count").textContent === "1"`);
+      assert.equal(sent().length, from, "a switch was sent before Apply");
+      await click(`//button[@id="unsaved"]`);
+      await is("the drawer's preview", `document.querySelector("#drawer-apply")?.disabled === false`);
+      assert.equal(await text(`//*[@id="drawer-changes"]/li/span`), `${on ? WORDS.verb.enable : WORDS.verb.disable} ~/.claude/skills/e2e-own`);
+      await click(`//button[@id="drawer-apply"]`);
+      await finish(on ? "Enable" : "Disable");
+      const body = { action: "changes-apply", intents: [{ kind: "disk", id, on } satisfies Intent] };
+      assert.deepEqual(sent().slice(from).at(-1), { path: "/api/action", body });
+      assert.equal(existsSync(OWN), on);
+      const label = on ? WORDS.state.enabled : WORDS.row.disabledByHand;
+      await is(`the row says ${label}`, `document.querySelector('#skills-table[aria-busy="false"] tr[data-id="${id}"]')?.textContent.includes(${JSON.stringify(label)}) && document.querySelector("#unsaved-count").textContent === "0"`);
+    }
+
+    await click(`//*[@id="skills-table"]//a[.="e2e-own"]`);
+    await is("its details", `document.querySelector("#skill-remove")`);
+    await click(`//button[@id="skill-remove"]`);
+    await finish("Remove");
+    assert.ok(!existsSync(OWN), "Remove left the skill in place");
+    await is("the removed skill", `document.querySelector("#removed-skills li") && document.querySelector("#skills-table").textContent === ${JSON.stringify(WORDS.skills.none)}`);
+    await click(`//*[@id="removed-skills"]//button`);
+    await finish("Restore");
+    assert.ok(existsSync(OWN), "Restore didn't put the skill back");
+    assert.equal(sent().at(-1)!.body.action, "skill-restore");
+    await is("the restored skill", `document.querySelector('${row}') && !document.querySelector("#removed-skills")`);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-skills.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+  }
 
   {
     // A skill's details open over the page by its route, and its SKILL.md is text: no markup in it becomes an element.
