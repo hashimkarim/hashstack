@@ -155,7 +155,6 @@ export const WORDS = {
     updateAll: "Update all skills",
   },
   /** What a switch shows beside it. */
-  switch: { on: "On", off: "Off" },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */

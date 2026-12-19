@@ -11,14 +11,9 @@ import { WORDS } from "../../../src/words.ts"
 /** Something to know about a skill, with its one fix when there is one. */
 export type Note = { text: string; warn?: boolean; fix?: { label: string; done: boolean; run: () => void } }
 
-/** A switch with its On or Off beside it. It waits while an action runs: an Apply may be sending the very change it would take back. */
+/** An On/Off switch. It waits while an action runs: an Apply may be sending the very change it would take back. */
 export const OnOff = ({ label, on, onSwitch }: { label: string; on: boolean; onSwitch: (on: boolean) => void }) => (
-  <span className="flex items-center gap-2.5">
-    <Switch aria-label={label} checked={on} disabled={usePanel().running} onCheckedChange={onSwitch} />
-    <span aria-hidden="true" className="w-6 text-[13px] text-muted-foreground">
-      {on ? WORDS.switch.on : WORDS.switch.off}
-    </span>
-  </span>
+  <Switch aria-label={label} checked={on} disabled={usePanel().running} onCheckedChange={onSwitch} />
 )
 
 export function SkillRow(props: {

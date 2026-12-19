@@ -5,6 +5,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import { CircleAlert, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { ActivitySheet } from "@/components/activity"
 import { AllSkills } from "@/components/all-skills"
 import { CategoryPage } from "@/components/category"
@@ -21,10 +22,12 @@ import { SetupPage } from "@/components/setup"
 import { PluginsPage } from "@/components/plugins"
 import { ProfilesPage } from "@/components/profiles"
 import { UpdatesPage } from "@/components/updates"
-import { PanelProvider, useStatus } from "@/lib/panel"
+import { useCategorySwitch } from "@/lib/category"
+import { PanelProvider, usePanel, useStatus } from "@/lib/panel"
 import { setTheme, useTheme } from "@/lib/theme"
 import { useUnsaved } from "@/lib/unsaved"
-import type { State } from "../../src/contract.ts"
+import { cn } from "@/lib/utils"
+import type { Category, State } from "../../src/contract.ts"
 import { WORDS } from "../../src/words.ts"
 
 type PageId = keyof typeof WORDS.page
@@ -99,17 +102,32 @@ function TopBar({ openDrawer, openPalette }: { openDrawer: () => void; openPalet
   )
 }
 
-function RailLink({ route, current, label, tag }: { route: string; current: string; label: string; tag?: string }) {
+function RailLink({ route, current, label, tag, className }: { route: string; current: string; label: string; tag?: string; className?: string }) {
   return (
     <a
       id={`nav-${route}`}
       href={`#${route}`}
       aria-current={route === current ? "page" : undefined}
-      className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-muted-foreground no-underline hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:shadow-[inset_2px_0_0_var(--primary)] max-[760px]:whitespace-nowrap max-[760px]:aria-[current=page]:shadow-[inset_0_-2px_0_var(--primary)]"
+      className={cn(
+        "flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-muted-foreground no-underline hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:shadow-[inset_2px_0_0_var(--primary)] max-[760px]:whitespace-nowrap max-[760px]:aria-[current=page]:shadow-[inset_0_-2px_0_var(--primary)]",
+        className,
+      )}
     >
       <span>{label}</span>
       {tag && <span className="text-xs tabular-nums max-[760px]:hidden">{tag}</span>}
     </a>
+  )
+}
+
+/** A category's page and its On/Off switch beside it. At 400 px the rail is one scrolling row of links only. */
+function RailCategory({ c, current }: { c: Category; current: string }) {
+  const { running } = usePanel()
+  const { on, turn } = useCategorySwitch(c)
+  return (
+    <div className="relative">
+      <RailLink route={`cat-${c.id}`} current={current} label={c.title} className="pr-12 max-[760px]:pr-2.5" />
+      <Switch id={`switch-${c.id}`} size="sm" className="absolute top-1/2 right-2.5 -translate-y-1/2 max-[760px]:hidden" checked={on} disabled={running} aria-label={c.title} onCheckedChange={turn} />
+    </div>
   )
 }
 
@@ -144,9 +162,9 @@ function Rail({ s, current }: { s: State; current: string }) {
         <RailLink route="agents" current={current} label={WORDS.page.agents} />
       </RailGroup>
       <RailGroup label={WORDS.rail.categories}>
-        {s.stack.categories.map((c) => (
-          <RailLink key={c.id} route={`cat-${c.id}`} current={current} label={c.title} tag={c.comingSoon ? WORDS.rail.later : c.mode === "off" ? c.modeTitle : undefined} />
-        ))}
+        {s.stack.categories.map((c) =>
+          c.comingSoon ? <RailLink key={c.id} route={`cat-${c.id}`} current={current} label={c.title} tag={WORDS.rail.later} /> : <RailCategory key={c.id} c={c} current={current} />,
+        )}
       </RailGroup>
       <RailGroup label={WORDS.rail.computer}>
         {COMPUTER.map((p) => (

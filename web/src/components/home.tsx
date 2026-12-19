@@ -4,11 +4,13 @@
 // lays them out and sends a fix as the action it names.
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { Logo } from "@/components/logo"
+import { useCategorySwitch } from "@/lib/category"
 import { fmt, logoId, plural } from "@/lib/hashstack"
 import { useHealth, usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
-import type { Attention, Health, Layer, State } from "../../../src/contract.ts"
+import type { Attention, Category, Health, Layer, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 
 const W = WORDS.home
@@ -245,6 +247,32 @@ function Agents({ s }: { s: State }) {
   )
 }
 
+/** A category: its page under the whole card, with its On/Off switch over it. */
+function Tile({ s, c }: { s: State; c: Category }) {
+  const { running } = usePanel()
+  const { on, title, unsaved, turn } = useCategorySwitch(c)
+  const tokens = s.layers.find((l) => l.kind === "category" && l.name === c.id)?.tokens
+  return (
+    <li className="relative">
+      <a href={`#cat-${c.id}`} className={cn(CARD, "relative flex h-full flex-col gap-1 overflow-hidden py-3.5 pr-3.5 pl-5 no-underline hover:border-input")}>
+        <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-1", on && !c.comingSoon ? hue(s, c.id) : "bg-input")} />
+        <span className="pr-11 font-semibold">{c.title}</span>
+        <span className="text-[12.5px] leading-snug text-muted-foreground">{c.comingSoon ? W.comingLater : (title ?? c.description)}</span>
+        {unsaved ? (
+          <span className="mt-auto pt-2.5 text-[12.5px] font-medium text-primary">{WORDS.category.unsaved}</span>
+        ) : (
+          tokens !== undefined && (
+            <span className="mt-auto pt-2.5 text-[12.5px] text-muted-foreground tabular-nums">
+              {fmt(tokens)} {W.tokens}
+            </span>
+          )
+        )}
+      </a>
+      {!c.comingSoon && <Switch className="absolute top-4 right-3.5" checked={on} disabled={running} aria-label={c.title} onCheckedChange={turn} />}
+    </li>
+  )
+}
+
 function Tiles({ s }: { s: State }) {
   return (
     <section aria-labelledby="tiles-title" className="mt-8">
@@ -252,23 +280,9 @@ function Tiles({ s }: { s: State }) {
         {WORDS.rail.categories}
       </h2>
       <ul id="tiles" className="grid auto-rows-fr grid-cols-3 gap-2.5 max-[440px]:auto-rows-auto max-[760px]:grid-cols-2 max-[440px]:grid-cols-1">
-        {s.stack.categories.map((c) => {
-          const tokens = s.layers.find((l) => l.kind === "category" && l.name === c.id)?.tokens
-          return (
-            <li key={c.id}>
-              <a href={`#cat-${c.id}`} className={cn(CARD, "relative flex h-full flex-col gap-1 overflow-hidden py-3.5 pr-3.5 pl-5 no-underline hover:border-input")}>
-                <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-1", c.comingSoon || c.mode === "off" ? "bg-input" : hue(s, c.id))} />
-                <span className="font-semibold">{c.title}</span>
-                <span className="text-[12.5px] leading-snug text-muted-foreground">{c.comingSoon ? W.comingLater : c.modeTitle}</span>
-                {tokens !== undefined && (
-                  <span className="mt-auto pt-2.5 text-[12.5px] text-muted-foreground tabular-nums">
-                    {fmt(tokens)} {W.tokens}
-                  </span>
-                )}
-              </a>
-            </li>
-          )
-        })}
+        {s.stack.categories.map((c) => (
+          <Tile key={c.id} s={s} c={c} />
+        ))}
       </ul>
     </section>
   )

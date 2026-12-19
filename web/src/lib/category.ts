@@ -5,6 +5,7 @@
 import { unsaved, useUnsaved } from "@/lib/unsaved"
 import { useStatus } from "@/lib/panel"
 import type { CardSkill, Category, Intent, SkillRef, SkillSwitch, State } from "../../../src/contract.ts"
+import { WORDS } from "../../../src/words.ts"
 
 type To = Extract<Intent, { kind: "choose" }>["to"]
 type Inside = Extract<Intent, { category: string }>
@@ -63,6 +64,32 @@ export function choose(c: Category, to: To, intents: readonly Intent[]) {
   if (same(to, c.mode)) return unsaved.set(rest)
   // Picking your own starts from what is on the page, so a choice made before it stays.
   unsaved.set([...(to === "ownMix" ? intents : rest), { kind: "choose", category: c.id, to }])
+}
+
+export const presetOf = (c: Category, to: To) => (typeof to === "string" ? undefined : c.presets.find((p) => p.id === to.preset))
+
+/** What the category will be on, in words; null while it is off. */
+export function chosen(c: Category, intents: readonly Intent[]): string | null {
+  const to = choiceOf(c, intents)
+  return to === "off" ? null : (presetOf(c, to)?.title ?? WORDS.mode.ownMix)
+}
+
+/**
+ * A category's one On/Off switch, the same on the rail, Home and Setup: on
+ * takes the choice in use, or else the recommended one. `preset` is the one
+ * it is on, or would be.
+ */
+export function useCategorySwitch(c: Category) {
+  const intents = useUnsaved()
+  const to = choiceOf(c, intents)
+  const recommended = c.presets.find((p) => p.recommended) ?? c.presets[0]
+  return {
+    on: to !== "off",
+    preset: to === "off" ? recommended : presetOf(c, to),
+    title: chosen(c, intents),
+    unsaved: intents.some((x) => inside(c, x)),
+    turn: (next: boolean) => choose(c, !next ? "off" : c.mode !== "off" ? c.mode : { preset: recommended.id }, intents),
+  }
 }
 
 /** The changes once one skill is switched: its own unsaved switch undone when that is enough, else the CLI's intents for it added. */

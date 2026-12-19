@@ -174,14 +174,6 @@ pub fn updates(key: &str) -> Option<&'static str> {
     }
 }
 
-pub fn switch(key: &str) -> Option<&'static str> {
-    match key {
-        "on" => Some("On"),
-        "off" => Some("Off"),
-        _ => None,
-    }
-}
-
 pub fn verb(key: &str) -> Option<&'static str> {
     match key {
         "enable" => Some("Enable"),
