@@ -147,8 +147,9 @@ table with a confidence mark per agent: documented, confirmed by probe, or
 unconfirmed. The command only reads. Disabled rows come from hashstack's
 own record, not from the disabled folder, so they show no description or
 cost. `status` adds up the always-on cost of enabled and re-enabled rows,
-leaving out skills inside Claude plugins. A plugin skill that can't be
-disabled says why, in the list and as `disableRefused` in `--json`.
+leaving out skills inside Claude plugins. A skill that can't be disabled (one
+inside some plugins, or one a connected app also brings) says why, in the
+list and as `disableRefused` in `--json`.
 `--search <text>` keeps rows whose name or description holds the text (any
 case), `--sort tokens|name` orders them, and `--scope global|<folder>` keeps
 the global skills or one project folder's; the panel's filters run these
@@ -222,7 +223,7 @@ Every category starts off.
   accepts any of them: `stack enable design open-design:<name>`. The
   listing is fetched once per pinned commit and cached in
   `~/.cache/hashstack/upstream/`; only this command and opening the category
-  in the panel fetch it, so `status` and apply stay offline. A name is accepted only if it is in that cached listing.
+  or Connected apps in the panel fetch it, so `status` and apply stay offline. A name is accepted only if it is in that cached listing.
   If the listing can't be fetched, the curated skills still work.
 - **Compare.** `hashstack compare design` puts a category's presets side by
   side: their skills, their always-on token cost ("about" for a skill known

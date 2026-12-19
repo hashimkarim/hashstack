@@ -13,9 +13,9 @@ import { load as loadConfig, notice as configNotice, projectDirs, type StackConf
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
 import { idOf, NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
 import type { CardSkill, CardSource, Compared, ConflictView, Fix, Intent, Layer, ListedRow, Op, SkillRow, SkillSwitch, SourceListing, StackView, Warning } from "./contract.ts";
-import { toggleOf } from "./changes.ts";
+import { switchOf } from "./changes.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
-import { inPlace, disabledStatus, pluginDisableRefusal, readDisabledStore } from "./disable.ts";
+import { inPlace, disabledStatus, readDisabledStore } from "./disable.ts";
 import { plan, type Want } from "./plan.ts";
 import { toSteps } from "./steps.ts";
 import { findLockEntry, lockOf, lockSources, skillsRoot } from "./skills-cli.ts";
@@ -148,9 +148,6 @@ function updateOf(row: SkillRow, records: PluginRecord[]): "pin" | "unpinned" | 
   return plugin && plugin.enabled !== "unknown" ? "plugin" : null;
 }
 
-/** Why disable would refuse a row; set only for plugin skills. */
-export const disableRefusal = (home: string, row: SkillRow, records: PluginRecord[]) => (row.owner.kind === "plugin" ? pluginDisableRefusal(home, row.owner.plugin, records) : null);
-
 /** Where a row comes from, in words. */
 function ownerLabel(read: StackRead, { owner }: SkillRow): string {
   switch (owner.kind) {
@@ -171,7 +168,7 @@ const indicators = (row: SkillRow): string[] => [
 export function listedRow(read: StackRead, row: SkillRow): ListedRow {
   const home = read.place.home;
   const records = read.records ?? [];
-  const off = disableRefusal(home, row, records);
+  const { toggle, refused } = switchOf(read, { id: row.id, ref: null, state: row.state });
   const del = removeRefusal(row);
   const { scope, link } = row.where;
   const where = {
@@ -182,9 +179,9 @@ export function listedRow(read: StackRead, row: SkillRow): ListedRow {
   };
   const byHand = row.state === "disabled" && read.cfg.disabled.some((k) => idOf(k) === row.id);
   return {
-    ...row, where, ...(off ? { disableRefused: off } : {}), ...(del ? { removeRefused: del } : {}),
+    ...row, where, ...(refused ? { disableRefused: refused } : {}), ...(del ? { removeRefused: del } : {}),
     ownerLabel: ownerLabel(read, row), stateLabel: byHand ? WORDS.row.disabledByHand : WORDS.state[row.state], indicators: indicators(row),
-    toggle: toggleOf(read, { id: row.id, ref: null, state: row.state }), update: updateOf(row, records),
+    toggle, update: updateOf(row, records),
   };
 }
 
@@ -266,7 +263,7 @@ export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[
     const rowId = f.row?.id ?? f.stored?.disabledId ?? null;
     const state = cardState(p.read, f);
     // The details view's switch; where it has none (two categories offer the skill, say), this category's own.
-    const shared = category === undefined ? [] : toggleOf(p.read, { id: rowId, ref: f.ref, state: f.row?.state ?? (state === "disabled" ? "disabled" : "notInstalled") });
+    const shared = category === undefined ? [] : switchOf(p.read, { id: rowId, ref: f.ref, state: f.row?.state ?? (state === "disabled" ? "disabled" : "notInstalled") }).toggle;
     const toggle: SkillSwitch[] = category === undefined || shared.length ? shared : [{ kind: "skill", category, ref: refOf(id, o.name), on: !picks.includes(refOf(id, o.name)) }];
     return {
       ref: refOf(id, o.name), name: o.name, dir: folderOf(o.name), licence: o.licence ?? s.licence, credit: o.credit ?? s.credit, state, curated,
@@ -416,9 +413,9 @@ export function compareState(read: StackRead, cat: string, wanted: string[]): Co
  * skill the pinned skills CLI finds in it at the pin, fetched once and
  * cached. A source that can't be listed says why, and keeps its curated skills.
  */
-export function sourceListings(home: string, manifest: Manifest, ids: string[], run?: Runner): SourceListing[] {
+export function sourceListings(home: string, sources: Record<string, Source>, ids: string[], run?: Runner): SourceListing[] {
   return ids.map((sid): SourceListing => {
-    const s = manifest.sources[sid] as Extract<Source, { kind: "skills-cli" }>;
+    const s = sources[sid] as Extract<Source, { kind: "skills-cli" }>;
     const base = { id: sid, repo: s.repo, ref: s.ref };
     const offers = s.offer.map((o) => ({ name: o.name, dir: folderOf(o.name), description: "", curated: true }));
     try {

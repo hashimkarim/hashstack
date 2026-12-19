@@ -10,7 +10,8 @@
  * skill's details open over a page, Agents and rules shows your personal
  * rules and refreshes every agent's after its steps, Updates asks for a
  * newer hashstack only on a press and updates a skill, Health check lists
- * its checks, the window refuses to leave the local
+ * its checks, a plugin's and an app's switch reach the drawer, a deploy
+ * target saves after its steps and a pasted token never leaves the page, the window refuses to leave the local
  * panel, the page can't reach Tauri, and quitting stops the server. Writes
  * screenshots to $SHOTS when set. Each page's own steps arrive with its
  * slice.
@@ -462,6 +463,79 @@ try {
     assert.ok(amber.some((x) => x.startsWith("wokwi-cli")), amber.join(" | "));
     assert.equal(await run(`return document.querySelectorAll("#page-health button").length`), 1);
     if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-health.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+  }
+
+  {
+    // Claude plugins and Connected apps: each switch adds its own intent, and the drawer previews both as one batch.
+    const id = "e2e-plugin@e2e-mkt";
+    const plugins = join(HOME, ".claude", "plugins");
+    const installPath = join(plugins, "cache", "e2e-mkt", "e2e-plugin", "1.0.0");
+    mkdirSync(join(installPath, "skills", "e2e-tides"), { recursive: true });
+    writeFileSync(join(installPath, "skills", "e2e-tides", "SKILL.md"), "---\nname: e2e-tides\ndescription: Reads the tide tables.\n---\n");
+    const entry = { version: "1.0.0", scope: "user", installPath };
+    writeFileSync(join(plugins, "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [id]: [entry] } }));
+    writeFileSync(join(HOME, ".claude", "fake-plugin-list.json"), JSON.stringify([{ id, enabled: true, ...entry }]));
+    const before = sent().length;
+
+    await click(`//a[@id="nav-plugins"]`);
+    await until("the plugin never showed its cost", () => run(`return /^1 skill, /.test(document.querySelector('[data-plugin="${id}"] .tabular-nums')?.textContent)`));
+    await click(`//li[@data-plugin="${id}"]//button[@role="switch"]`);
+    await click(`//a[@id="nav-connectors"]`);
+    await until("themespace never showed", () => run(`return document.querySelector('[data-app="themespace"] [role="switch"]')?.getAttribute("aria-checked") === "true"`));
+    // Android Agent Lab is off and was never listed here: its skills' descriptions fill in from its listing.
+    await until("an app that is off never said what its skills do", () => run(`return Boolean(document.querySelector('[data-app="android-agent-lab"] [data-skill="adb-coordination"] p'))`));
+    await click(`//section[@data-app="themespace"]//button[@role="switch"]`);
+    assert.equal(await text(`//*[@id="unsaved-count"]`), "2");
+    assert.equal(sent().length, before, "a switch was sent before Apply");
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-apps.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+
+    await click(`//button[@id="unsaved"]`);
+    await until("the drawer never previewed the two switches", () => run(`return document.querySelector("#drawer-apply")?.disabled === false`));
+    const intents = [{ kind: "plugin", id, on: false }, { kind: "connector", id: "themespace", on: false }] satisfies Intent[];
+    assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "changes-apply", intents } }]);
+    await click(`//*[@id="drawer"]//button[text()="${WORDS.ui.cancelAll}"]`);
+    await until("the drawer never closed", () => run(`return !document.querySelector("#drawer") && document.querySelector("#unsaved-count").textContent === "0"`));
+  }
+
+  {
+    // Deploy targets: a pasted token never leaves the page; a saved target shows its steps first and then reads as agents read it.
+    const type = async (selector: string, value: string) => {
+      const input = `//*[@id="target-dialog"]//input[${selector}]`;
+      await wd("POST", `${s}/element/${await find(input)}/clear`, {});
+      await wd("POST", `${s}/element/${await find(input)}/value`, { text: value });
+    };
+    const at = `@aria-label="${WORDS.deploy.secretAt}"`;
+    const fake = "ghp_" + "A".repeat(36); // shaped like a token, never a real one
+    const profiles = join(HOME, ".config", "hashstack", "deploy", "profiles.json");
+    const before = sent().length;
+    await click(`//a[@id="nav-deploy"]`);
+    await until("Deploy targets never opened", () => run(`return Boolean(document.querySelector("#deploy-add"))`));
+    await click(`//button[@id="deploy-add"]`);
+    await until("the form never opened", () => run(`return Boolean(document.querySelector("#target-dialog"))`));
+    await type(`@id="target-name"`, "e2e-site");
+    await type(`@id="target-host"`, "example.com");
+    await click(`//button[@id="secret-add"]`);
+    await type(`@aria-label="${WORDS.deploy.secretName}"`, "API_TOKEN");
+    await type(at, fake);
+    await click(`//button[@id="target-save"]`);
+    await until("the pasted token was never refused", async () => (await text(`//*[@id="target-error"]`)) === WORDS.deploy.badSecretAt);
+    assert.equal(sent().length, before, "the pasted token left the page");
+
+    await type(at, "E2E_API_TOKEN");
+    await click(`//button[@id="target-save"]`);
+    await until("saving never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
+    const planned = (await run(`return [...document.querySelectorAll("#confirm #steps li")].map((li) => li.textContent)`)) as string[];
+    assert.ok(/Add one line to your personal rules/.test(planned[1]) && planned.length > 2, `no step for the personal rules and the refresh: ${planned.join(" | ")}`);
+    assert.ok(!existsSync(profiles), "the target was saved before its steps were confirmed");
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-deploy.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+    await click(`//button[@id="confirm-ok"]`);
+    await until("the saved target never showed", () => run(`return Boolean(document.querySelector('[data-target="e2e-site"]')) && document.querySelector("#activity-title")?.textContent === "Finished"`));
+    const target = { name: "e2e-site", kind: "", host: "example.com", user: "", port: "", url: "", notes: "", secrets: [{ key: "API_TOKEN", ref: "env:E2E_API_TOKEN" }] };
+    assert.deepEqual(sent().slice(before), ["/api/preview", "/api/action"].map((path) => ({ path, body: { action: "deploy-save", target } })));
+    assert.ok(!readFileSync(REQUESTS, "utf8").includes(fake), "the pasted token reached the server");
+    await click(`//button[@id="activity-close"]`);
+    await click(`//li[@data-target="e2e-site"]//button[text()="${WORDS.agents.read}"]`);
+    await until("the target never read as agents read it", async () => (await text(`//pre[@id="target-text-e2e-site"]`)).includes("- secret API_TOKEN: env:E2E_API_TOKEN"));
   }
 
   // The narrow layout, drawn by the system web view: the rail becomes one scrolling row.

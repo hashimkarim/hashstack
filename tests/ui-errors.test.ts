@@ -72,7 +72,7 @@ test("a corrupt config or disable record never reaches the browser: errors are f
   const cfg = join(HOME, ".config", "hashstack", "config.json");
   mkdirSync(join(HOME, ".config", "hashstack"), { recursive: true });
   writeFileSync(cfg, `{"version": 2, ${MARK}`);
-  for (const path of ["/api/state", "/api/agents", "/api/skills", "/api/upstream?source=x", "/api/compare?category=design&presets=x"]) {
+  for (const path of ["/api/state", "/api/agents", "/api/skills", "/api/plugins", "/api/upstream?source=x", "/api/compare?category=design&presets=x"]) {
     const r = await call(path);
     assert.ok(!r.body.includes(MARK), `${path} (${r.status}): ${r.body}`);
   }

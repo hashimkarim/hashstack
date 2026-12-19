@@ -384,6 +384,67 @@ pub fn agents(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn plugins(key: &str) -> Option<&'static str> {
+    match key {
+        "lede" => Some("Plugins installed in Claude Code. Disabling one stops its skills loading in Claude."),
+        "version" => Some("Version"),
+        "noSkills" => Some("No skills"),
+        "oneByOne" => Some("Its skills can't be disabled one by one:"),
+        "unknown" => Some("Claude didn't say whether it is enabled, so it can't be switched here."),
+        "none" => Some("Claude Code has no plugins installed."),
+        _ => None,
+    }
+}
+
+pub fn apps(key: &str) -> Option<&'static str> {
+    match key {
+        "lede" => Some("Apps that plug into your agents. Turning one on goes to Unsaved changes; its steps show before anything is installed."),
+        "byHand" => Some("hashstack installs nothing for this one. Set it up yourself, then turn it on to record that you did."),
+        _ => None,
+    }
+}
+
+pub fn deploy(key: &str) -> Option<&'static str> {
+    match key {
+        "lede" => Some("Where your projects deploy, and where each secret lives. hashstack stores only where to find a secret, never the secret."),
+        "none" => Some("No deploy targets yet. Add one so your agents stop asking where things deploy."),
+        "add" => Some("Add target"),
+        "edit" => Some("Edit"),
+        "save" => Some("Save target"),
+        "noAddress" => Some("No address yet"),
+        "removeNote" => Some("Agents stop seeing this target. No secret is stored here, so none is deleted."),
+        "secretsGo" => Some("Where secrets go"),
+        "secretsGoNote" => Some("Put each secret in the tool that keeps it: gh secret set for GitHub Actions, your OS keychain on this computer, or ~/.ssh for keys. Then write here where it is. Never paste a secret into an AI chat."),
+        "formNote" => Some("Write down where things deploy and where each secret lives, never the secrets themselves."),
+        "name" => Some("Name"),
+        "kind" => Some("Kind"),
+        "host" => Some("Host"),
+        "user" => Some("User"),
+        "port" => Some("Port"),
+        "url" => Some("URL"),
+        "notes" => Some("Notes"),
+        "kindHint" => Some("vps, static, container"),
+        "notesHint" => Some("How deploys work here, for your agents"),
+        "secrets" => Some("Secrets"),
+        "secretsNote" => Some("Type a name or a path, never the secret itself: hashstack can't tell a plain password from a name."),
+        "secretName" => Some("Secret name"),
+        "secretWhere" => Some("Where it lives"),
+        "secretAt" => Some("Name or path"),
+        "addSecret" => Some("Add a secret"),
+        "removeSecret" => Some("Remove this secret"),
+        "pointer" => Some("The first save also adds one line to your personal rules, so agents know where to look, and refreshes the rules. You see every step before it is written."),
+        "looksSecret" => Some("That looks like a secret. Under Secrets, write where it lives instead."),
+        "badName" => Some("A name is lowercase letters, digits, dots, dashes and underscores, and starts with a letter or digit."),
+        "taken" => Some("There is already a target with this name. Use Edit in its row to change it."),
+        "badPort" => Some("A port is a number from 1 to 65535."),
+        "urlPassword" => Some("Take the password out of the URL and add it as a secret instead."),
+        "badSecretName" => Some("A secret's name is letters, digits and underscores, like SSH_KEY."),
+        "sameSecretName" => Some("Two secrets have this name."),
+        "badSecretAt" => Some("That isn't where this kind of secret lives. Type a name or path like the example, not the secret."),
+        _ => None,
+    }
+}
+
 pub fn secret_label(key: &str) -> Option<&'static str> {
     match key {
         "env" => Some("Env variable"),

@@ -11,7 +11,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { allSources, COMMIT, folderOf, offerOf, refOf, REPO, SKILL_NAME, SKILL_PATH, splitRef, summaryKey, type Manifest, type Offer, type SkillRef, type SkillsCliSource } from "./manifest.ts";
-import { toggleOf } from "./changes.ts";
+import { switchOf } from "./changes.ts";
 import type { ActionId, Similar, SkillDescription, SkillRow, SkillState, SkillText, Tokens } from "./contract.ts";
 import type { DisabledMeta } from "./disable.ts";
 import { DISABLED_ID, storedSkillMd } from "./disable.ts";
@@ -232,7 +232,7 @@ export function describe(read: StackRead, idOrRef: string): SkillDescription {
   const s = f.source;
   const id = f.row?.id ?? f.stored?.disabledId ?? null;
   const state = f.row?.state ?? (f.stored ? "disabled" : "notInstalled");
-  const toggle = toggleOf(read, { id, ref: f.ref, state });
+  const { toggle } = switchOf(read, { id, ref: f.ref, state });
   return {
     name: f.name,
     ref: f.ref,

@@ -540,6 +540,11 @@ test("disabling a category pick that a connected connector also selects is refus
   const r = cli(h, ["disable", "agents:adb-coordination", "--yes"]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /comes with the connector android-agent-lab too.*turn off android-agent-lab first/);
+  // Its locked switch in a list gives that same reason.
+  const row = JSON.parse(ok(cli(h, ["skills", "--json"]))).find((x: { name: string }) => x.name === "adb-coordination");
+  assert.deepEqual(row.toggle, []);
+  assert.ok(row.disableRefused && r.stderr.includes(row.disableRefused), `${row.disableRefused} | ${r.stderr}`);
+  assert.ok(ok(cli(h, ["skills"])).includes(row.disableRefused), "skills prints the reason too");
   assert.ok(exists(join(AGENTS(h, "adb-coordination"), "SKILL.md")));
   assert.deepEqual(load(h).categories, { coding: { ownMix: ["android-agent-lab:adb-coordination"] } }, "config changed");
 });

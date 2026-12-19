@@ -558,10 +558,16 @@ type UpdateCheck = { install: "clone" | "package"; have: string; latest: string 
   indicators: string[];                 // in order: Update available, Installed twice, Similar to X (and N more)
   toggle: SkillSwitch[];                // what its switch adds to Unsaved changes: SkillDescription.toggle's intents, empty when it has no switch
   ```
+  Its `disableRefused` is the reason a locked switch shows: what
+  `disable <id>` (or `enable <id>`, for a disabled skill) refuses with. It is
+  set only while `toggle` is empty, and never on a broken link (W4c).
 - `GET /api/skills?search=&sort=&state=&scope=` passes exactly those four
-  through as `skills --json` flags and answers `{ skills, plugins }`:
-  `skills` is that command's output, `plugins` is `plugin list --json`
-  (W4c may split it, B08-1, BW1a-2).
+  through as `skills --json` flags and answers `{ skills }`, that command's
+  output. `GET /api/plugins` answers `plugin list --json` (W4c).
+- `GET /api/upstream?source=<id>` takes a category's source or a connected
+  app's, and so does `sources <id>`; `sources` without an id lists the
+  categories' only (W4c).
+- `GET /api/deploy?name=<target>` answers `deploy show <name> --json` (W6c).
 - `GET /api/update-check` answers `update --check --json`. It is the one
   route that reaches a remote, so the panel asks it only when a person
   presses "Check for updates" (D22).

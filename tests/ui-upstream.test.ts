@@ -53,6 +53,11 @@ test("upstream and compare take ids known to status --json, and return the CLI's
   const listing = JSON.parse(up.body);
   assert.equal(listing.state, "cached");
   assert.equal(listing.skills.length, 170);
+  // A connected app's source is listed the same way; one set up by hand has nothing to list.
+  const app = JSON.parse((await call("/api/upstream?source=android-agent-lab")).body);
+  assert.equal(app.state, "cached");
+  assert.ok(app.skills.some((x: { name: string; description: string }) => x.name === "adb-coordination" && x.description));
+  assert.equal((await call("/api/upstream?source=themespace")).status, 400);
   for (const q of ["source=nope", "source=open-design%20--json", "source=", "source=embedded-debugger-mcp"]) assert.equal((await call(`/api/upstream?${q}`)).status, 400, q);
 
   const cmp = await call("/api/compare?category=design&presets=stitch,astryx");
