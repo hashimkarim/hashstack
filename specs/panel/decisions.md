@@ -2096,6 +2096,21 @@ generated fixtures.
   under Documents too, or leave both copies.
 - **Slice:** outside the panel slices. **Verdict:** taken.
 
+### ST-3. Coding workflow offers app-stack outside its preset
+- **Decision:** the user's skill for picking an app's UI stack and sharing
+  one Rust core across languages is published as a standalone public repo
+  (`hashimkarim/app-stack`, MIT) and bundled as an ordinary pinned
+  `skills-cli` source. Coding workflow lists it in `category.sources`, so
+  it can be ticked on its own and no preset picks it.
+- **Why:** the user: "make it a hashstack skill. probably in it's own repo";
+  "push it public and add it under coding workflow". It only matters when
+  starting or porting an app, so the recommended preset doesn't load it in
+  every session.
+- **Alternative:** add it to the dzhng/skills workflow preset (loads it for
+  everyone), or give it a preset of its own (a category has one choice, so
+  picking it would replace the workflow).
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
 ### RI-1. hashstack installs a requirement's program, through npm or uv only
 - **Decision:** a requirement may carry an `install` recipe, and `stack
   apply` installs its program as one more previewed step

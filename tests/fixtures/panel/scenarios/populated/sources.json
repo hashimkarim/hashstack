@@ -408,5 +408,19 @@
         "curated": true
       }
     ]
+  },
+  {
+    "id": "app-stack",
+    "repo": "hashimkarim/app-stack",
+    "ref": "e71a3e61f7bff409ddc7155923492bfa838e25ca",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "app-stack",
+        "dir": "app-stack",
+        "description": "",
+        "curated": true
+      }
+    ]
   }
 ]

@@ -536,6 +536,7 @@ Each category's recommended preset is listed first.
 | | | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | MIT |
 | | | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | Apache-2.0 |
 | coding | dzhng/skills workflow (recommended) | [dzhng/skills](https://github.com/dzhng/skills) | MIT |
+| | app-stack, offered outside the presets | [app-stack](https://github.com/hashimkarim/app-stack) | MIT |
 | hardware | kicad-happy (recommended), Wokwi simulation, kicad-happy + Wokwi + board debugger | [aklofas/kicad-happy](https://github.com/aklofas/kicad-happy), [wokwi/skills](https://github.com/wokwi/skills), [embedded-debugger-mcp](https://github.com/Adancurusul/embedded-debugger-mcp) (by hand) | MIT |
 | academic | thesis-skills (recommended) | [thesis-skills](https://github.com/hashimkarim/thesis-skills) | MIT |
 | documents | convert-pdfs-to-markdown (recommended) | [convert-pdfs-to-markdown](https://github.com/hashimkarim/convert-pdfs-to-markdown) | MIT |

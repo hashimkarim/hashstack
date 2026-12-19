@@ -229,7 +229,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | Category | Presets (pick count; * recommended) | Other |
 |---|---|---|
 | Design | frontend-design + unslop* (2); Open Design (standalone subset) (2); Astryx (1); UI UX Pro Max (1); Stitch (6) | One "Listed" entry: Open Design app |
-| Coding workflow | dzhng/skills workflow* (11) | – |
+| Coding workflow | dzhng/skills workflow* (11) | app-stack (1), in no preset |
 | Hardware / PCB | kicad-happy* (6); Wokwi simulation (4); kicad-happy + Wokwi + board debugger (10, plus the manual source embedded-debugger-mcp) | – |
 | Academic / thesis | thesis-skills* (6) | – |
 | Documents | convert-pdfs-to-markdown* (1) | – |
@@ -254,6 +254,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | convert-pdfs-to-markdown | MIT | 1 | Python 3.10+; uv, for uvx |
 | scrapling | BSD-3-Clause | 1 | Python 3.10 or newer; the Scrapling CLI (hashstack installs it: [../requirement-installs.md](../requirement-installs.md)) |
 | ci-optimization | MIT | 1 | – |
+| app-stack | MIT | 1 | – |
 
 **Conflicts.** There is exactly one. It is a plugin conflict between `anthropic-skills:frontend-design` and the Claude plugin `frontend-design@claude-plugins-official`, because Claude would load the skill twice. No two offered skills in one category share a folder.
 

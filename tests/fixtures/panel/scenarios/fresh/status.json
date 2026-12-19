@@ -1049,6 +1049,42 @@
               }
             ],
             "listing": "notCached"
+          },
+          {
+            "id": "app-stack",
+            "kind": "skills-cli",
+            "repo": "hashimkarim/app-stack",
+            "ref": "e71a3e61f7bff409ddc7155923492bfa838e25ca",
+            "licence": "MIT",
+            "credit": "app-stack (MIT) — https://github.com/hashimkarim/app-stack",
+            "requires": [],
+            "skills": [
+              {
+                "ref": "app-stack:app-stack",
+                "name": "app-stack",
+                "dir": "app-stack",
+                "licence": "MIT",
+                "credit": "app-stack (MIT) — https://github.com/hashimkarim/app-stack",
+                "state": "notInstalled",
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "app-stack:app-stack",
+                    "on": true
+                  }
+                ]
+              }
+            ],
+            "listing": "notCached"
           }
         ],
         "listed": [],

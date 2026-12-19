@@ -431,6 +431,18 @@
           "path": "skills/ci-optimization/SKILL.md"
         }
       ]
+    },
+    "app-stack": {
+      "repo": "hashimkarim/app-stack",
+      "ref": "e71a3e61f7bff409ddc7155923492bfa838e25ca",
+      "licence": "MIT",
+      "credit": "app-stack (MIT) — https://github.com/hashimkarim/app-stack",
+      "offer": [
+        {
+          "name": "app-stack",
+          "path": "skills/app-stack/SKILL.md"
+        }
+      ]
     }
   },
   "categories": {
@@ -557,7 +569,10 @@
             "note": "Spec, implement, review, refactor, docs and tests as one workflow, plus screenshot checks for UI work."
           }
         }
-      }
+      },
+      "sources": [
+        "app-stack"
+      ]
     },
     "hardware": {
       "title": "Hardware / PCB",
