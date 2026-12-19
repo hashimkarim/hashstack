@@ -46,7 +46,7 @@ function AgentRow({ s, name, label, rules, agent, install }: { s: State; name: s
           <span
             data-status
             className={cn(
-              "flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current",
+              "flex items-baseline gap-1.5 before:size-1.5 before:self-center before:rounded-full before:bg-current",
               rules?.rulesOk === false ? "text-warn" : rules?.rules === "setUp" ? "text-ok" : undefined,
             )}
           >
@@ -127,6 +127,8 @@ export function AgentsPage({ s }: { s: State }) {
   const installable = absent.filter((a) => a.install)
   const guided = absent.filter((a) => !a.install)
   const files = s.rules.files.map((f) => ({ ...f, agent: s.agents.find((a) => a.name === f.agent) }))
+  /** The agents whose rule files can be written before they are installed. */
+  const waiting = files.flatMap((f) => (f.agent && !f.agent.found ? [f.agent.label] : []))
   // Your own rules in a file hashstack's aren't in yet, and no profile holding them: the one time splitting them helps.
   const ownRules = !s.rules.profiles.active && files.some((f) => f.own && f.agent?.rules !== "setUp")
 
@@ -168,23 +170,12 @@ export function AgentsPage({ s }: { s: State }) {
               }
             />
           )}
-          {files.some((f) => !f.agent?.found) && (
-            <Row
-              name={W.notInstalled}
-              sub={W.notInstalledNote}
-              action={
-                <Button id="rules-setup" variant="outline" size="sm" disabled={running} onClick={() => run({ action: "rules-setup" }, { ok: W.setUp, empty: W.current })}>
-                  {W.setUp}
-                </Button>
-              }
-            />
-          )}
         </List>
       </Block>
 
       {absent.length > 0 && (
         <Block id="more-agents" title={W.more}>
-          {installable.length > 0 && (
+          {(installable.length > 0 || waiting.length > 0) && (
             <List>
               {installable.map((a) => (
                 <Row
@@ -200,6 +191,17 @@ export function AgentsPage({ s }: { s: State }) {
                   }
                 />
               ))}
+              {waiting.length > 0 && (
+                <Row
+                  name={W.notInstalled}
+                  sub={`${waiting.join(", ")}. ${W.notInstalledNote}`}
+                  action={
+                    <Button id="rules-setup" variant="outline" size="sm" disabled={running} onClick={() => run({ action: "rules-setup" }, { ok: W.setUp, empty: W.current })}>
+                      {W.setUp}
+                    </Button>
+                  }
+                />
+              )}
             </List>
           )}
           {guided.length > 0 && (
