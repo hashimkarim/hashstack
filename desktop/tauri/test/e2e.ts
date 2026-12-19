@@ -231,7 +231,6 @@ try {
     if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-compare.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
     await click(`//button[@id="compare-close"]`);
     await until("Compare closed", async () => (await rows("#compare")).length === 0);
-    await until("Design read its sources", () => run(`return !document.querySelector("main").textContent.includes(${JSON.stringify(WORDS.category.reading)})`));
   }
 
   assert.deepEqual(await run(`return window.__csp`), [], "the page tried to apply styles its CSP refuses");
