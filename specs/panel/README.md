@@ -53,7 +53,8 @@ G3a. Merged-slice notes:
     `shows_health` lists. `act(command, Ask, cx)` is the only way to write:
     it previews, asks, runs on a yes, then rereads. `Ask::new(button)`, then
     `.empty(line)`, `.confirmed(|cx|)`, `.ended(|Refused(why) or Ran(code),
-    cx|)`. It takes one command; Setup sends several (G4d).
+    cx|)`. It takes one command;
+    `act_all` takes several, asked about once and run in order until one fails.
   - `panel::Read<T>` is a page's own `--json` read: in the panel's observer,
     `if self.x.due(panel) { Read::ask(self, |v| &mut v.x, &p, &["skills"],
     cx) }`; then `x.value` and `x.error`. See `compare.rs`.
@@ -98,6 +99,10 @@ G3a. Merged-slice notes:
 - **G4e:** `page::row(i, name, Row, cx)` is `list`'s row with a name of its own
   (a link); `page::with_code(&[(text, mono)])` is text with monospace parts.
   Tests of Updates, Health check and Setup: `tests/ui_upkeep.rs`.
+
+- **G4d:** `setup.rs`; its app switch is `app_on` and `turn_app` there, for Connected apps (G3c) to take over.
+  New and shared: `Panel::act_all`, `apply_unsaved_then`, `Ask::note`, `Command::confirmed_args` (no `--yes` for `init --done`).
+  A test over an unset-up HOME starts on Setup, which reads `agents --json`.
 
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
@@ -271,7 +276,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
 - [ ] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles and backups, projects, Try
 - [ ] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
-- [ ] [G4d](slices/G4d-setup.md) gpui first-run setup
+- [x] [G4d](slices/G4d-setup.md) gpui first-run setup
 - [x] [G4e](slices/G4e-updates.md) gpui updates and health
 - [ ] [G5](slices/G5-search-palette.md) gpui search palette (Ctrl K)
 - [ ] [10](slices/10-parity-gate.md) cross-surface parity gate, H5, close-spec

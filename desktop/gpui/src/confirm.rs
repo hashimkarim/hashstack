@@ -34,7 +34,7 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
             .centered()
             .entrance(DialogEntrance::None)
             .title(pending.steps.title.clone())
-            .child(body(&pending.steps, &pending.ask.empty, cx))
+            .child(body(&pending.steps, &pending.ask.empty, pending.ask.note.clone(), cx))
             .on_ok(move |_, _, cx| {
                 ok(cx);
                 true
@@ -62,7 +62,7 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
     });
 }
 
-fn body(steps: &Steps, empty: &SharedString, cx: &App) -> impl IntoElement {
+fn body(steps: &Steps, empty: &SharedString, note: Option<SharedString>, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let kept = steps.kept.iter().map(|k| format!("{}: {}", word(words::conflict("samePlace")), words::batch_kept(&k.kept, &k.dropped, &k.why)));
@@ -77,6 +77,7 @@ fn body(steps: &Steps, empty: &SharedString, cx: &App) -> impl IntoElement {
         .flex_col()
         .gap_2()
         .text_sm()
+        .children(note.map(|n| div().id("confirm-note").aria_label(n.clone()).text_color(muted).child(n).test_support()))
         .children(steps.excluded.iter().map(|x| div().child(x.clone())))
         .when(steps.steps.is_empty(), |d| d.child(div().text_color(muted).child(empty.clone())))
         .child(div().flex().flex_col().children(steps.steps.iter().enumerate().map(|(i, s)| step(i, s, cx))))

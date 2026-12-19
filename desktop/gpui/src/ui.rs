@@ -17,6 +17,7 @@ use crate::home::Home;
 use crate::model::{Category, Status};
 use crate::page::on_off;
 use crate::panel::{HOME, Panel};
+use crate::setup::SetupPage;
 use crate::unsaved::{category_switch, turn_category};
 use crate::updates::UpdatesPage;
 use crate::words;
@@ -64,6 +65,7 @@ pub(crate) fn turn(id: SharedString, c: &Category, panel: &Entity<Panel>, cx: &A
 fn page(panel: Entity<Panel>, route: &str, _: &mut Window, cx: &mut Context<Shell>) -> Option<AnyView> {
     Some(match route {
         HOME => cx.new(|cx| Home::new(panel, cx)).into(),
+        "setup" => cx.new(|cx| SetupPage::new(panel, cx)).into(),
         "agents" => cx.new(|cx| AgentsPage::new(panel, cx)).into(),
         "updates" => cx.new(|cx| UpdatesPage::new(panel, cx)).into(),
         "health" => cx.new(|cx| HealthPage::new(panel, cx)).into(),

@@ -3047,3 +3047,22 @@ generated fixtures.
   circle with a sign in it.
 - **Alternative:** ship the whole icon catalog for two marks.
 - **Slice:** G4e. **Verdict:** taken.
+
+### BG4d-1. Setup opens once, by the first status
+- **Decision:** the first status read opens Setup when `setup.done` is false
+  and no page was opened by then. Later reads never move the window, so the
+  first write, which turns `setup.done` true, leaves Setup on its step. This
+  ends the second half of BG1-4.
+- **Slice:** G4d. **Verdict:** taken.
+
+### BG4d-2. Several actions, one question
+- **Decision:** `Panel::act_all` previews each action, shows all the steps
+  under the first one's title, and runs them in order until one fails, as the
+  web's `act` does. The output shown is the last one that ran. `act` is the
+  same with one action.
+- **Slice:** G4d. **Verdict:** taken.
+
+### BG4d-3. The step is the window's, the open choices are the page's
+- **Decision:** `Panel` keeps the step while you look at another page; which
+  category's other choices are open goes with the page, as on the web.
+- **Slice:** G4d. **Verdict:** taken.

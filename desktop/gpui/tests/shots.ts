@@ -75,9 +75,24 @@ for (const scenario of ["populated", "conflicts"] as const) {
     for (const skill of ["anthropic-skills:frontend-design", "unslop:unslop", "dzhng-skills:write-spec"]) installed.skills[skill].ref = "0123456789abcdef0123456789abcdef01234567";
     writeFileSync(record, JSON.stringify(installed));
     await say(["skills", "--scope", "global", "--json"]);
+    await say(["agents", "--json"]);
     said["update --check --json"] = JSON.stringify({ install: "clone", have: "a".repeat(40), latest: "b".repeat(40), newer: true, why: null });
   }
   all[scenario] = said;
+}
+{
+  // Setup: what a machine with only Claude Code says, and the one question its last step asks.
+  const b = build("fresh");
+  const said: Record<string, string> = (all.fresh = {});
+  const say = async (args: string[], input?: string) => (said[args.join(" ")] = normalise(await ask(b, args, input), b.home));
+  for (const read of ["status", "health", "agents"]) await say([read, "--json"]);
+  const intents: Intent[] = [
+    { kind: "choose", category: "design", to: { preset: "frontend-design-unslop" } },
+    { kind: "choose", category: "scraping", to: { preset: "scrapling" } },
+    { kind: "connector", id: "themespace", on: true },
+  ];
+  await say(["stack", "apply", "--changes", "-", "--dry-run", "--json"], JSON.stringify({ version: 1, intents }));
+  await say(["init", "--done", "--dry-run", "--json"]);
 }
 // ---- G4a to G4c: a set-up machine with more agents and personal rules, as the web's own shots of these pages have it.
 {

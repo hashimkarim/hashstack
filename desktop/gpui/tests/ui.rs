@@ -195,7 +195,7 @@ fn the_rail_opens_every_page(cx: &mut TestAppContext) {
     for route in rail.iter().rev() {
         ui.click(cx, &format!("nav-{route}"));
         assert_eq!(ui.route(cx), *route);
-        let built = ["home", "agents", "updates", "health"].contains(&route.as_str()) || categories.contains(route);
+        let built = ["home", "agents", "updates", "health", "setup"].contains(&route.as_str()) || categories.contains(route);
         // A page a later slice builds says so in one line.
         assert_eq!(ui.label(cx, "not-built").as_deref(), (!built).then(|| words::window("notBuilt").unwrap()), "{route}");
     }
@@ -515,7 +515,10 @@ fn the_needs_line_reads_health_needs(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_uncached_source_is_listed_once(cx: &mut TestAppContext) {
     let iso = common::isolate("ui-listing");
-    let recorder = common::record(&iso, &[("status --json", FRESH.into()), ("health --json", health(json!([]))), ("sources thesis-skills --all --json", listing(FRESH, "thesis-skills", &[]))]);
+    // Set up already: the first run would open Setup, which reads the agents.
+    let mut status: Value = serde_json::from_str(FRESH).unwrap();
+    status["setup"]["done"] = true.into();
+    let recorder = common::record(&iso, &[("status --json", status.to_string()), ("health --json", health(json!([]))), ("sources thesis-skills --all --json", listing(FRESH, "thesis-skills", &[]))]);
     let ui = open(cx);
     ui.settle(cx);
     let read = ["status --json", "health --json"];

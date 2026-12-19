@@ -2,7 +2,7 @@
 //! open over it, the unsaved changes, and `act`, the only way this app writes. An action is previewed,
 //! asked about with its steps (`confirm.rs`), then run, one at a time.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use gpui_kit::{App, AppContext as _, Context, Entity, SharedString, WeakEntity};
 use serde::de::DeserializeOwned;
@@ -31,17 +31,24 @@ pub struct Ask {
     pub ok: SharedString,
     /// Said when the preview has no step.
     pub empty: SharedString,
+    /// Said above the steps.
+    pub note: Option<SharedString>,
     confirmed: Then<()>,
     ended: Then<Ended>,
 }
 
 impl Ask {
     pub fn new(ok: impl Into<SharedString>) -> Self {
-        Self { ok: ok.into(), empty: SharedString::default(), confirmed: Box::new(|_, _| {}), ended: Box::new(|_, _| {}) }
+        Self { ok: ok.into(), empty: SharedString::default(), note: None, confirmed: Box::new(|_, _| {}), ended: Box::new(|_, _| {}) }
     }
 
     pub fn empty(mut self, say: impl Into<SharedString>) -> Self {
         self.empty = say.into();
+        self
+    }
+
+    pub fn note(mut self, say: impl Into<SharedString>) -> Self {
+        self.note = Some(say.into());
         self
     }
 
@@ -73,11 +80,25 @@ impl Ask {
     }
 }
 
-/// A previewed action waiting for a yes.
+/// Previewed actions waiting for one yes; mostly there is one.
 pub struct Pending {
-    pub command: Command,
+    pub commands: Vec<Command>,
+    /// Every step of all of them, in run order.
     pub steps: Steps,
     pub ask: Ask,
+}
+
+/// Several previews as one: the first one's title, and what each says in run order.
+fn together(previews: Vec<Steps>) -> Option<Steps> {
+    previews.into_iter().reduce(|mut all, next| {
+        all.steps.extend(next.steps);
+        all.warnings.extend(next.warnings);
+        all.notices.extend(next.notices);
+        all.excluded.extend(next.excluded);
+        all.kept.extend(next.kept);
+        all.nothing_to_do &= next.nothing_to_do;
+        all
+    })
 }
 
 /// The running (or last) action's output; `code` is None while it runs.
@@ -148,6 +169,10 @@ impl<T: DeserializeOwned + Send + 'static> Read<T> {
 pub struct Panel {
     cli: Cli,
     route: SharedString,
+    /// Whether a page was opened, by a press or as the first run's Setup: the first run opens it once.
+    landed: bool,
+    /// The step Setup is on, kept while you look at another page.
+    pub setup_step: usize,
     /// The skill whose details are open over the page: a row id or a ref.
     skill: Option<SharedString>,
     /// Whether the Unsaved-changes drawer is open.
@@ -180,6 +205,8 @@ impl Panel {
         let mut panel = Self {
             cli,
             route: HOME.into(),
+            landed: false,
+            setup_step: 0,
             skill: None,
             drawer: false,
             unsaved: Unsaved::default(),
@@ -281,6 +308,7 @@ impl Panel {
             None => (route, None),
         };
         self.skill = skill;
+        self.landed = true;
         let category = route.strip_prefix("cat-").is_some_and(|id| self.status.as_ref().is_some_and(|s| s.stack.categories.iter().any(|c| c.id == id)));
         self.route = if category || words::page(&route).is_some() { route } else { HOME.into() };
         self.check(cx);
@@ -318,9 +346,14 @@ impl Panel {
 
     /// Applies every unsaved change after one confirm, as one `changes-apply`; what was sent leaves the store once all of it worked.
     pub fn apply_unsaved(&mut self, ask: Ask, cx: &mut Context<Self>) {
+        self.apply_unsaved_then(vec![], ask, cx);
+    }
+
+    /// The same, with `then` run after it behind the same confirm.
+    pub fn apply_unsaved_then(&mut self, then: Vec<Command>, ask: Ask, cx: &mut Context<Self>) {
         let sent = self.unsaved.intents().to_vec();
-        let command = Command::changes(sent.clone());
-        let (panel, then) = (cx.weak_entity(), ask.ended);
+        let commands = std::iter::once(Command::changes(sent.clone())).chain(then).collect();
+        let (panel, asker) = (cx.weak_entity(), ask.ended);
         let ended = move |ended: Ended, cx: &mut App| {
             if let Ended::Ran(0) = ended {
                 let _ = panel.update(cx, |p, cx| {
@@ -328,9 +361,9 @@ impl Panel {
                     cx.notify();
                 });
             }
-            then(ended, cx);
+            asker(ended, cx);
         };
-        self.act(command, Ask { ended: Box::new(ended), ..ask }, cx);
+        self.act_all(commands, Ask { ended: Box::new(ended), ..ask }, cx);
     }
 
     // ---------------------------------------------------------------- reading
@@ -399,6 +432,10 @@ impl Panel {
                 self.status = Some(status);
                 self.read = read;
                 self.error = None;
+                // The first run opens Setup. Only once: `setup.done` turns true at setup's first write, and must not close it.
+                if !std::mem::replace(&mut self.landed, true) && self.status.as_ref().is_some_and(|s| !s.setup.done) {
+                    self.route = "setup".into();
+                }
                 self.check(cx);
             }
             Err(e) => self.error = Some(e.0),
@@ -449,22 +486,27 @@ impl Panel {
 
     /// Reads the action's steps, then asks; `settle` runs it. A press while another action is under way does nothing.
     pub fn act(&mut self, command: Command, ask: Ask, cx: &mut Context<Self>) {
-        if self.acting {
+        self.act_all(vec![command], ask, cx);
+    }
+
+    /// `act` for several actions: each is previewed, they are asked about once with every step listed, then run in order, stopping at the first that fails.
+    pub fn act_all(&mut self, commands: Vec<Command>, ask: Ask, cx: &mut Context<Self>) {
+        if self.acting || commands.is_empty() {
             return;
         }
         self.acting = true;
         cx.notify();
         let cli = self.cli.clone();
         cx.spawn(async move |this, cx| {
-            let (command, answer) = cx
+            let (commands, answer) = cx
                 .background_spawn(async move {
-                    let answer = cli.preview(&command.args, command.input.as_deref());
-                    (command, answer)
+                    let answer: Result<Vec<Steps>, CliError> = commands.iter().map(|c| cli.preview(&c.args, c.input.as_deref())).collect();
+                    (commands, answer)
                 })
                 .await;
             let _ = this.update(cx, |p, cx| {
                 match answer {
-                    Ok(steps) => p.pending = Some(Pending { command, steps, ask }),
+                    Ok(previews) => p.pending = together(previews).map(|steps| Pending { commands, steps, ask }),
                     Err(e) => {
                         p.acting = false;
                         cx.defer(move |cx| (ask.ended)(Ended::Refused(e.0), cx));
@@ -478,7 +520,7 @@ impl Panel {
 
     /// Answers the pending confirm: a yes runs what its steps showed.
     pub fn settle(&mut self, yes: bool, cx: &mut Context<Self>) {
-        let Some(Pending { command, ask, .. }) = self.pending.take() else { return };
+        let Some(Pending { commands, ask, .. }) = self.pending.take() else { return };
         cx.notify();
         if !yes {
             self.acting = false;
@@ -486,7 +528,13 @@ impl Panel {
         }
         let Ask { confirmed, ended, .. } = ask;
         cx.defer(move |cx| confirmed((), cx));
-        let args = [command.args.clone(), vec!["--yes".into()]].concat();
+        self.run(commands.into(), ended, cx);
+    }
+
+    /// Runs the first of `commands`, then the rest once it worked.
+    fn run(&mut self, mut commands: VecDeque<Command>, ended: Then<Ended>, cx: &mut Context<Self>) {
+        let Some(command) = commands.pop_front() else { return };
+        let args = command.confirmed_args();
         self.output = Some(Output { command: format!("hashstack {}", args.join(" ")), code: None, text: String::new() });
         let cli = self.cli.clone();
         cx.spawn(async move |this, cx| {
@@ -504,11 +552,14 @@ impl Panel {
                 if let (0, Some(id)) = (ran.code, command.removes()) {
                     p.unsaved.forget(id);
                 }
+                cx.notify();
+                if ran.code == 0 && !commands.is_empty() {
+                    return p.run(commands, ended, cx);
+                }
                 // Before the reread: a button that looks ready has to answer.
                 p.acting = false;
                 cx.defer(move |cx| ended(Ended::Ran(ran.code), cx));
                 p.reload(cx);
-                cx.notify();
             });
         })
         .detach();

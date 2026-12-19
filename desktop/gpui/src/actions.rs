@@ -26,6 +26,7 @@ impl Command {
             "skill-update-all" => plain(&["skill", "update", "--all"]),
             "skill-update" => plain(&["skill", "update", body.get("id")?.as_str()?]),
             "hashstack-update" => plain(&["update"]),
+            "setup-done" => plain(&["init", "--done"]),
             "stack-manage" => plain(&["stack", "manage", body.get("id")?.as_str()?]),
             "skill-remove" => plain(&["remove", body.get("id")?.as_str()?]),
             "changes-apply" => serde_json::from_value(body.get("intents")?.clone()).ok().map(Self::changes),
@@ -44,6 +45,12 @@ impl Command {
             args: ["stack", "apply", "--changes", "-"].map(String::from).to_vec(),
             input: Some(serde_json::to_string(&Changes::new(intents)).expect("intents serialize")),
         }
+    }
+
+    /// What running it takes after a yes: `--yes`, unless the command never asks (`yes: false` in src/actions.ts).
+    pub fn confirmed_args(&self) -> Vec<String> {
+        let asks = !matches!(self.args.as_slice(), [cmd, done] if cmd == "init" && done == "--done");
+        self.args.iter().cloned().chain(asks.then(|| "--yes".into())).collect()
     }
 
     /// The skill it removes, if that is what it does.

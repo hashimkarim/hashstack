@@ -2,9 +2,9 @@
 //! tests/ui.rs: a real Shell over the CLI under a throwaway HOME, every CLI
 //! call recorded.
 mod common;
-use common::{Isolated, Recorder};
+use common::{Isolated, Recorder, done};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{AnyWindowHandle, AppContext as _, Bounds, Entity, Point, SharedString, TestAppContext, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{AnyWindowHandle, AppContext as _, Bounds, Entity, Point, ScrollDelta, SharedString, TestAppContext, WindowBounds, WindowOptions, point, px, size};
 use hashstack_desktop::cli::Cli;
 use hashstack_desktop::model::Health;
 use hashstack_desktop::panel::Panel;
@@ -20,12 +20,16 @@ struct Ui {
 
 /// Opens the window as main.rs does. Nothing runs until the test lets it.
 fn open(cx: &mut TestAppContext) -> Ui {
+    open_at(cx, 2400.)
+}
+
+fn open_at(cx: &mut TestAppContext, height: f32) -> Ui {
     cx.update(|cx| {
         gpui_kit::init(cx);
         theme::init(cx);
         let panel = cx.new(|cx| Panel::new(Cli::from_env(), cx));
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(1400.), px(2400.)) })),
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(1400.), px(height)) })),
             ..Default::default()
         };
         let (window, _) = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(panel.clone(), window, cx))).unwrap();
@@ -93,10 +97,6 @@ fn populated(iso: &Isolated, more: &[(&str, String)]) -> Recorder {
     let mut canned = vec![("status --json", golden("populated/status")), ("health --json", golden("populated/health")), ("skills --scope global --json", golden("populated/skills"))];
     canned.extend(more.iter().cloned());
     common::record(iso, &canned)
-}
-
-fn done(iso: Isolated) {
-    std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
 
 // ---------------------------------------------------------------- Updates
@@ -252,5 +252,218 @@ fn the_health_check_page_lists_checks_and_needs(cx: &mut TestAppContext) {
     assert_eq!(recorder.args()[before..], ["status --json", "health --json"]);
     ui.press(cx, "health-home");
     assert_eq!(ui.panel.read_with(cx, |p, _| p.route().to_string()), "home");
+    done(iso);
+}
+
+// ---------------------------------------------------------------- Setup
+
+fn setup(key: &str) -> Option<String> {
+    words::setup(key).map(String::from)
+}
+
+/// Nothing is set up here but Claude Code, with the real CLI behind the window.
+fn first_run(name: &str) -> (Isolated, Recorder) {
+    let iso = common::isolate(name);
+    std::fs::create_dir_all(iso.home.join(".claude")).unwrap();
+    // The machine's own programs aren't part of the test.
+    let recorder = common::record(&iso, &[("agents --json", "[]".into())]);
+    (iso, recorder)
+}
+
+/// What was asked of the CLI other than reads, in order: each preview, then each run.
+fn writes(recorder: &Recorder) -> Vec<String> {
+    recorder.args().into_iter().filter(|a| a.contains("--dry-run") || a.contains("--yes") || a.starts_with("init")).collect()
+}
+
+impl Ui {
+    fn route(&self, cx: &mut TestAppContext) -> String {
+        self.panel.read_with(cx, |p, _| p.route().to_string())
+    }
+
+    fn setup_done(&self, cx: &mut TestAppContext) -> bool {
+        self.panel.read_with(cx, |p, _| p.status().unwrap().setup.done)
+    }
+}
+
+#[gpui_kit::test]
+fn setup_categories_send_one_changes_apply(cx: &mut TestAppContext) {
+    let (iso, recorder) = first_run("ui-setup-apply");
+    let ui = open(cx);
+    ui.settle(cx);
+    assert_eq!(ui.route(cx), "setup", "a machine that isn't set up starts here");
+    assert_eq!(ui.label(cx, "setup-title"), setup("agents"));
+    assert_eq!(ui.label(cx, "setup-back"), None, "nothing before the first step");
+    ui.press(cx, "setup-next");
+
+    // Rules are written at once, after their own yes; setup stays open after that first write.
+    assert_eq!(ui.label(cx, "setup-title"), setup("rules"));
+    ui.press(cx, "rules-setup");
+    assert!(!ui.steps(cx).is_empty());
+    ui.press(cx, "confirm-cancel");
+    assert_eq!(writes(&recorder), ["rules setup --backup --dry-run --json"], "a no writes nothing");
+    assert!(!iso.home.join(".claude/CLAUDE.md").exists());
+    ui.press(cx, "rules-setup");
+    ui.press(cx, "confirm-ok");
+    assert!(iso.home.join(".claude/CLAUDE.md").exists());
+    assert!(ui.setup_done(cx), "the first write counts as set up");
+    assert_eq!((ui.route(cx).as_str(), ui.label(cx, "setup-title")), ("setup", setup("rules")), "and setup stays open on its step");
+    ui.press(cx, "setup-next");
+
+    // Switches only collect changes.
+    let before = recorder.args().len();
+    assert_eq!(ui.label(cx, "setup-title"), setup("categories"));
+    ui.press(cx, "ask-design");
+    ui.press(cx, "ask-coding");
+    ui.press(cx, "ask-coding");
+    ui.press(cx, "other-design");
+    let other = ui.ids(cx, "choice-preset-").remove(1);
+    ui.press(cx, &format!("choice-preset-{other}"));
+    ui.press(cx, "setup-next");
+    assert_eq!(ui.label(cx, "setup-title"), setup("apps"));
+    ui.press(cx, "app-switch-android-agent-lab");
+    // Looking at another page keeps the step and the changes.
+    ui.press(cx, "nav-updates");
+    ui.press(cx, "nav-setup");
+    assert_eq!(ui.label(cx, "setup-title"), setup("apps"));
+    ui.press(cx, "setup-next");
+    assert_eq!(ui.label(cx, "setup-title"), setup("ready"));
+    assert!(recorder.args()[before..].iter().all(|a| !a.contains("--yes") && !a.contains("--dry-run")), "{:?}", &recorder.args()[before..]);
+
+    // Finish asks about them once and sends them together.
+    let seen = recorder.calls().len();
+    ui.press(cx, "setup-finish");
+    let sent = json!({ "version": 1, "intents": [{ "kind": "choose", "category": "design", "to": { "preset": other } }, { "kind": "connector", "id": "android-agent-lab", "on": true }] });
+    let calls = || recorder.calls().into_iter().skip(seen).filter(|c| c.input.is_some()).map(|c| (c.args, c.input.unwrap())).collect::<Vec<_>>();
+    assert_eq!(calls(), [("stack apply --changes - --dry-run --json".to_owned(), sent.clone())]);
+    ui.press(cx, "confirm-ok");
+    assert_eq!(calls()[1..], [("stack apply --changes - --yes".to_owned(), sent)], "one apply");
+    assert_eq!(ui.route(cx), "home");
+    assert!(ui.panel.read_with(cx, |p, _| p.unsaved.intents().is_empty()));
+
+    // Opened again it starts over, and with nothing left to write Finish just leaves.
+    ui.press(cx, "nav-setup");
+    assert_eq!(ui.label(cx, "setup-title"), setup("agents"));
+    ui.press(cx, "setup-step-4");
+    let before = writes(&recorder);
+    ui.press(cx, "setup-finish");
+    assert_eq!((ui.route(cx), writes(&recorder)), ("home".into(), before));
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn skip_works_at_every_step(cx: &mut TestAppContext) {
+    let (iso, recorder) = first_run("ui-setup-skip");
+    let ui = open(cx);
+    ui.settle(cx);
+
+    // Every step can be passed without doing anything, and gone back to.
+    for (i, step) in ["agents", "rules", "categories", "apps"].into_iter().enumerate() {
+        assert_eq!(ui.label(cx, "setup-title"), setup(step));
+        assert_eq!(ui.label(cx, "setup-skip-step").is_some(), step == "rules", "{step}: only Rules has something to skip");
+        ui.press(cx, if step == "rules" { "setup-skip-step" } else { "setup-next" });
+        assert_eq!(ui.panel.read_with(cx, |p, _| p.setup_step), i + 1);
+    }
+    for step in ["apps", "categories", "rules", "agents"] {
+        ui.press(cx, "setup-back");
+        assert_eq!(ui.label(cx, "setup-title"), setup(step));
+    }
+    assert_eq!(writes(&recorder), Vec::<String>::new(), "nothing is written by looking");
+
+    // Skip setup is there on each step, and says what it writes.
+    for i in 0..5 {
+        if i > 0 {
+            ui.press(cx, &format!("setup-step-{i}"));
+        }
+        ui.press(cx, "setup-skip");
+        assert_eq!(ui.label(cx, "confirm-ok"), setup("skipAll"), "step {i}");
+        assert!(!ui.steps(cx).is_empty());
+        assert_eq!(ui.label(cx, "confirm-note"), None, "no changes to keep");
+        ui.press(cx, "confirm-cancel");
+        assert_eq!((ui.route(cx).as_str(), ui.setup_done(cx)), ("setup", false));
+    }
+    assert!(writes(&recorder).iter().all(|a| a == "init --done --dry-run --json"));
+
+    // With a change collected, it says the change is kept, and keeps it.
+    ui.press(cx, "setup-step-2");
+    ui.press(cx, "ask-design");
+    ui.press(cx, "setup-skip");
+    assert_eq!(ui.label(cx, "confirm-note"), setup("keeps"));
+    ui.press(cx, "confirm-ok");
+    assert_eq!(writes(&recorder).last().unwrap(), "init --done");
+    assert_eq!((ui.route(cx).as_str(), ui.setup_done(cx)), ("home", true));
+    assert_eq!(ui.panel.read_with(cx, |p, _| p.unsaved.intents().len()), 1);
+    assert!(!iso.home.join(".claude/CLAUDE.md").exists());
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn finish_stops_at_the_first_action_that_fails(cx: &mut TestAppContext) {
+    let (iso, recorder) = first_run("ui-setup-fails");
+    let ui = open(cx);
+    ui.settle(cx);
+    let choose = |ui: &Ui, cx: &mut TestAppContext| {
+        ui.press(cx, "setup-step-2");
+        ui.press(cx, "ask-design");
+        ui.press(cx, "setup-step-4");
+    };
+    choose(&ui, cx);
+    ui.press(cx, "setup-finish");
+    let steps = ui.steps(cx);
+    let alone = |args: &[&str], input: Option<String>| Cli::from_env().preview(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), input.as_deref()).unwrap().steps.len();
+    let intents = ui.panel.read_with(cx, |p, _| json!({ "version": 1, "intents": p.unsaved.intents() }).to_string());
+    assert_eq!(steps.len(), alone(&["stack", "apply", "--changes", "-"], Some(intents)) + alone(&["init", "--done"], None), "one question lists the steps of both: {steps:?}");
+
+    // Another process holds hashstack's lock, so the changes can't be applied.
+    let lock = iso.home.join(".config/hashstack/writer.lock");
+    std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    std::fs::write(&lock, json!({ "pid": std::process::id(), "command": "test", "startedAt": "2026-01-01T00:00:00Z" }).to_string()).unwrap();
+    let before = recorder.args().len();
+    ui.press(cx, "confirm-ok");
+    let after = recorder.args()[before..].to_vec();
+    assert_eq!(after[0], "stack apply --changes - --yes");
+    assert!(!after.contains(&"init --done".into()), "nothing runs after a failure: {after:?}");
+    assert_eq!((ui.route(cx).as_str(), ui.setup_done(cx)), ("setup", false));
+    assert_eq!(ui.panel.read_with(cx, |p, _| (p.unsaved.intents().len(), p.acting())), (1, false), "the change is kept, and the buttons answer again");
+
+    // Once it can, both run in order, and the buttons are free before the reread.
+    std::fs::remove_file(&lock).unwrap();
+    let before = recorder.args().len();
+    ui.press(cx, "setup-finish");
+    ui.press(cx, "confirm-ok");
+    let after = recorder.args()[before..].to_vec();
+    assert_eq!(after[..5], ["stack apply --changes - --dry-run --json", "init --done --dry-run --json", "stack apply --changes - --yes", "init --done", "status --json"], "{after:?}");
+    assert_eq!((ui.route(cx).as_str(), ui.setup_done(cx)), ("home", true));
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn a_new_step_starts_at_its_title(cx: &mut TestAppContext) {
+    let (iso, _) = first_run("ui-setup-title");
+    let ui = open_at(cx, 500.);
+    ui.settle(cx);
+    let title = |cx: &mut TestAppContext| {
+        cx.update_window(ui.window, |_, w, cx| {
+            w.render_frame(cx);
+            w.render_frame(cx);
+            let title = w.find("setup-title");
+            (f32::from(title.bounds().top()), title.focused() == Some(true))
+        })
+        .unwrap()
+    };
+    ui.panel.update(cx, |p, cx| {
+        p.setup_step = 2;
+        cx.notify();
+    });
+    cx.update_window(ui.window, |_, w, cx| {
+        w.render_frame(cx);
+        w.scroll("setup-step-0", ScrollDelta::Pixels(point(px(0.), px(-9000.))), cx);
+    })
+    .unwrap();
+    assert!(title(cx).0 < 0., "scrolled past the title");
+    ui.press(cx, "setup-back");
+    assert_eq!(ui.label(cx, "setup-title"), setup("rules"));
+    let (top, focused) = title(cx);
+    assert!((56. ..400.).contains(&top), "back in view: {top}");
+    assert!(focused, "the keyboard goes there too");
     done(iso);
 }
