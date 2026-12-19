@@ -10,10 +10,12 @@ use gpui_kit::{
 };
 
 use crate::actions::Command;
-use crate::model::{Attention, Fix, Layer, LayerKind, Mode, PluginFacts, Status, thousands};
+use crate::model::{Attention, Fix, Layer, LayerKind, PluginFacts, Status, thousands};
+use crate::page::{self, card, fold};
 use crate::panel::{Ask, Ended, Panel};
 use crate::theme::{hue, layer};
-use crate::ui::{link, word};
+use crate::ui::{link, turn, word};
+use crate::unsaved::category_switch;
 use crate::words;
 
 /// How many `act` items show before the rest fold.
@@ -48,7 +50,7 @@ fn home_word(key: &str) -> &'static str {
     word(words::home(key))
 }
 
-fn count_skills(n: u64) -> String {
+pub(crate) fn count_skills(n: u64) -> String {
     format!("{n} {}{}", home_word("skill"), if n == 1 { "" } else { "s" })
 }
 
@@ -61,18 +63,14 @@ impl Home {
     fn fix(&mut self, label: &str, command: Command, cx: &mut Context<Self>) {
         self.refused = None;
         let home = cx.weak_entity();
-        let ask = Ask {
-            ok: label.to_owned().into(),
-            empty: home_word("nothing").into(),
-            ended: Box::new(move |ended, cx| {
-                if let Ended::Refused(why) = ended {
-                    let _ = home.update(cx, |h, cx| {
-                        h.refused = Some(why);
-                        cx.notify();
-                    });
-                }
-            }),
-        };
+        let ask = Ask::new(label.to_owned()).empty(home_word("nothing")).ended(move |ended, cx| {
+            if let Ended::Refused(why) = ended {
+                let _ = home.update(cx, |h, cx| {
+                    h.refused = Some(why);
+                    cx.notify();
+                });
+            }
+        });
         self.panel.update(cx, |p, cx| p.act(command, ask, cx));
     }
 
@@ -220,31 +218,15 @@ impl Home {
             )
     }
 
-    /// A line that opens and closes what is under it.
     fn fold(&self, id: &'static str, label: SharedString, open: bool, flag: fn(&mut Self) -> &mut bool, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let ring = cx.theme().ring;
-        div()
-            .id(id)
-            .role(Role::Button)
-            .aria_label(label.clone())
-            .aria_expanded(open)
-            .tab_index(0)
-            .cursor_pointer()
-            .flex()
-            .items_center()
-            .gap_1()
-            .rounded(px(4.))
-            .border_1()
-            .border_color(transparent_black())
-            .focus_visible(move |s| s.border_color(ring))
-            .on_click(cx.listener(move |home, _, _, cx| {
+        let home = cx.weak_entity();
+        fold(id, label, open, cx, move |_, cx| {
+            let _ = home.update(cx, |home, cx| {
                 let flag = flag(home);
                 *flag = !*flag;
                 cx.notify();
-            }))
-            .child(Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight }).small().ml(px(-4.)))
-            .child(label)
-            .test_support()
+            });
+        })
     }
 
     // ---------------------------------------------------------------- needs your attention
@@ -372,8 +354,11 @@ impl Home {
         let theme = cx.theme();
         let tiles = s.stack.categories.iter().enumerate().map(|(i, c)| {
             let tokens = s.layers.iter().find(|l| l.kind == LayerKind::Category && l.name.as_deref() == Some(&c.id)).map(|l| l.tokens);
-            let off = c.coming_soon || c.mode == Mode::Off;
-            link(SharedString::from(format!("tile-{}", c.id)), c.title.clone(), &self.panel, format!("cat-{}", c.id), cx)
+            let now = category_switch(c, self.panel.read(cx).unsaved.intents());
+            let off = c.coming_soon || !now.on;
+            let say = if c.coming_soon { home_word("comingLater") } else { now.title.unwrap_or(&c.description) };
+            let small = || div().text_size(px(12.5)).text_color(theme.muted_foreground);
+            let tile = link(SharedString::from(format!("tile-{}", c.id)), c.title.clone(), &self.panel, format!("cat-{}", c.id), cx)
                 .relative()
                 .flex()
                 .flex_col()
@@ -390,21 +375,26 @@ impl Home {
                 // A 4px band is too thin for the card's corner: a wider one lies under the card's own colour.
                 .child(div().absolute().left_0().top_0().bottom_0().w(px(20.)).rounded_l(px(7.)).bg(if off { theme.input } else { hue(i, theme) }))
                 .child(div().absolute().left(px(4.)).right_0().top_0().bottom_0().rounded_r(px(7.)).bg(theme.group_box))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(c.title.clone()))
-                .child(div().text_size(px(12.5)).text_color(theme.muted_foreground).child(if c.coming_soon { home_word("comingLater").to_owned() } else { c.mode_title.clone() }))
-                .children(tokens.map(|n| div().mt_auto().text_size(px(12.5)).text_color(theme.muted_foreground).child(format!("{} {}", thousands(n), home_word("tokens")))))
-                .test_support()
+                .child(div().pr_12().font_weight(FontWeight::SEMIBOLD).child(c.title.clone()))
+                .child(small().child(say.to_owned()))
+                .map(|d| match tokens {
+                    _ if now.unsaved => d.child(small().mt_auto().pt_2p5().font_weight(FontWeight::MEDIUM).text_color(theme.link).child(word(words::category("unsaved")))),
+                    Some(n) => d.child(small().mt_auto().pt_2p5().child(format!("{} {}", thousands(n), home_word("tokens")))),
+                    None => d,
+                })
+                .aria_description(if now.unsaved { word(words::category("unsaved")).to_owned() } else { say.to_owned() })
+                .flex_1()
+                .test_support();
+            // Over the link, not in it: a press on the switch opens nothing.
+            let switch = (!c.coming_soon).then(|| div().absolute().right(px(14.)).top(px(16.)).occlude().child(turn(SharedString::from(format!("tile-switch-{}", c.id)), c, &self.panel, cx)));
+            div().relative().flex().flex_col().child(tile).children(switch)
         });
         div().mt_8().child(heading(word(words::rail("categories")))).child(div().grid().grid_cols(if narrow { 2 } else { 3 }).gap_2p5().children(tiles))
     }
 }
 
 fn heading(text: &'static str) -> Div {
-    div().mb_2p5().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(text)
-}
-
-fn card(cx: &App) -> Div {
-    div().rounded(px(8.)).border_1().border_color(cx.theme().border).bg(cx.theme().group_box)
+    page::heading(text).mb_2p5()
 }
 
 /// An agent's mark: the lettered tile the web panel shows when a logo can't load, since this app fetches nothing.

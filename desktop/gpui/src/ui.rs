@@ -2,16 +2,18 @@
 //! words, with the confirm over it and the running action's output below.
 
 use gpui_kit::{
-    component::{ActiveTheme, Icon, IconName, Sizable, Theme, ThemeMode, button::*, text::TextView},
+    component::{ActiveTheme, Disableable, Icon, IconName, Sizable, Theme, ThemeMode, button::*, switch::Switch, text::TextView},
     prelude::FluentBuilder as _,
     *,
 };
 
-use crate::category::CategoryPage;
+use crate::category::{CategoryPage, with};
 use crate::confirm;
 use crate::home::Home;
-use crate::model::Status;
-use crate::panel::{HOME, Panel};
+use crate::model::{Category, Status};
+use crate::page::on_off;
+use crate::panel::{Ask, HOME, Panel};
+use crate::unsaved::{category_switch, turn_category};
 use crate::words;
 
 // gpui takes one family name, with no generic "monospace", and falls back to
@@ -46,17 +48,27 @@ pub(crate) fn link(id: impl Into<ElementId>, label: impl Into<SharedString>, pan
         .on_click(move |_, _, cx| panel.update(cx, |p, cx| p.go(route.clone(), cx)))
 }
 
-/// What the window shows beside the rail. A slice that builds a page adds its variant here and to `Shell::open`.
-pub enum Page {
-    Home(Entity<Home>),
-    Category(Entity<CategoryPage>),
-    /// A page a later slice builds: its title, and one line that says so.
-    NotBuilt,
+/// A category's On/Off switch, the same on the rail and on Home.
+pub(crate) fn turn(id: SharedString, c: &Category, panel: &Entity<Panel>, cx: &App) -> Switch {
+    let on = category_switch(c, panel.read(cx).unsaved.intents()).on;
+    let (to, category) = (panel.clone(), c.id.clone());
+    on_off(id, c.title.clone(), on, panel, cx, move |on, _, cx| to.update(cx, |p, cx| p.edit(|s, list| with(s, &category, list, |c| turn_category(c, on, list)), cx)))
+}
+
+/// The page of a route, one line each; None for one a later slice builds.
+fn page(panel: Entity<Panel>, route: &str, _: &mut Window, cx: &mut Context<Shell>) -> Option<AnyView> {
+    Some(match route {
+        HOME => cx.new(|cx| Home::new(panel, cx)).into(),
+        _ => {
+            let category = route.strip_prefix("cat-")?;
+            cx.new(|cx| CategoryPage::new(panel, category, cx)).into()
+        }
+    })
 }
 
 pub struct Shell {
     panel: Entity<Panel>,
-    page: Page,
+    page: Option<AnyView>,
     /// The route `page` was opened for.
     route: SharedString,
     /// Whether the confirm for the panel's pending action is open.
@@ -69,7 +81,7 @@ impl Shell {
     pub fn new(panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&panel, window, Self::panel_changed).detach();
         let route = panel.read(cx).route().clone();
-        Self { page: Self::open(&panel, &route, cx), panel, route, asking: false, system: None }
+        Self { page: page(panel.clone(), &route, window, cx), panel, route, asking: false, system: None }
     }
 
     pub fn follow_system_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -77,26 +89,15 @@ impl Shell {
         self.system = Some(cx.observe_window_appearance(window, |_, window, cx| Theme::sync_system_appearance(Some(window), cx)));
     }
 
-    pub fn page(&self) -> &Page {
-        &self.page
-    }
-
-    fn open(panel: &Entity<Panel>, route: &str, cx: &mut Context<Self>) -> Page {
-        let panel = panel.clone();
-        match route.strip_prefix("cat-") {
-            Some(id) => Page::Category(cx.new(|cx| CategoryPage::new(panel, id.into(), cx))),
-            None if route == HOME => Page::Home(cx.new(|cx| Home::new(panel, cx))),
-            None => Page::NotBuilt,
-        }
-    }
-
+    /// Opens and closes what the panel says is open. The confirm is always the
+    /// newest dialog.
     fn panel_changed(&mut self, panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) {
-        let route = panel.read(cx).route().clone();
+        let p = panel.read(cx);
+        let (route, pending) = (p.route().clone(), p.pending().is_some());
         if route != self.route {
-            self.page = Self::open(&panel, &route, cx);
+            self.page = page(panel.clone(), &route, window, cx);
             self.route = route;
         }
-        let pending = panel.read(cx).pending().is_some();
         if pending && !self.asking {
             confirm::open(&panel, window, cx);
         }
@@ -111,7 +112,8 @@ impl Shell {
         let theme = cx.theme();
         let dark = theme.is_dark();
         let bar = |h: f32, opacity: f32| div().w(px(4.)).h(px(h)).rounded(px(1.)).bg(theme.primary.opacity(opacity));
-        let count = div()
+        let panel = self.panel.clone();
+        let badge = div()
             .id("unsaved-count")
             .aria_label(count.to_string())
             .text_xs()
@@ -131,21 +133,14 @@ impl Shell {
             .child(div().flex().items_end().gap_0p5().child(bar(8., 1.)).child(bar(14., 0.75)).child(bar(11., 0.5)))
             .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("hashstack"))
             .child(div().flex_1())
-            // G2b opens the Unsaved-changes drawer from here.
             .child(
-                div()
+                Button::new("unsaved")
+                    .outline()
                     .h(px(32.))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .rounded(theme.radius)
-                    .border_1()
-                    .border_color(theme.border)
-                    .text_sm()
-                    .text_color(theme.muted_foreground)
-                    .child(word(words::ui("unsavedChanges")))
-                    .child(count),
+                    .accessibility_label(word(words::ui("unsavedChanges")))
+                    .disabled(count == 0)
+                    .child(div().flex().items_center().gap_2().text_sm().text_color(if count > 0 { theme.foreground } else { theme.muted_foreground }).child(word(words::ui("unsavedChanges"))).child(badge))
+                    .on_click(move |_, _, cx| panel.update(cx, |p, cx| p.apply_unsaved(Ask::new(word(words::ui("applyChanges"))).empty(word(words::ui("choicesOnly"))), cx))),
             )
             .child(
                 Button::new("theme")
@@ -161,7 +156,7 @@ impl Shell {
 
     fn rail(&self, s: &Status, cx: &Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
-        let item = |route: String, label: &str, tag: Option<&str>| {
+        let item = |route: String, label: &str, tag: Option<&'static str>| {
             let current = self.route == route;
             link(SharedString::from(format!("nav-{route}")), label.to_owned(), &self.panel, route, cx)
                 .aria_selected(current)
@@ -178,10 +173,9 @@ impl Shell {
                 .when(current, |d| d.bg(theme.sidebar_accent).font_weight(FontWeight::MEDIUM))
                 .hover(|d| d.bg(theme.sidebar_accent).text_color(theme.sidebar_accent_foreground))
                 .child(div().flex_1().min_w_0().truncate().child(label.to_owned()))
-                .children(tag.map(|t| div().flex_none().text_xs().child(t.to_owned())))
-                .test_support()
+                .children(tag.map(|t| div().flex_none().text_xs().child(t)))
         };
-        let page = |key: &str| item(key.into(), word(words::page(key)), None);
+        let page = |key: &str| item(key.into(), word(words::page(key)), None).test_support();
         let group = |label: Option<&'static str>| {
             div().flex().flex_col().children(label.map(|l| div().px_2p5().pb_1p5().text_xs().text_color(theme.muted_foreground).child(l)))
         };
@@ -201,12 +195,13 @@ impl Shell {
             .border_color(theme.border)
             .child(group(None).child(page(HOME)).child(page("agents")))
             .child(group(words::rail("categories")).children(s.stack.categories.iter().map(|c| {
-                let tag = if c.coming_soon {
-                    words::rail("later")
-                } else {
-                    (c.mode == crate::model::Mode::Off).then_some(c.mode_title.as_str())
-                };
-                item(format!("cat-{}", c.id), &c.title, tag)
+                let route = format!("cat-{}", c.id);
+                if c.coming_soon {
+                    return div().child(item(route, &c.title, words::rail("later")).test_support());
+                }
+                // Over the link, not in it: a press on the switch opens nothing.
+                let switch = turn(SharedString::from(format!("switch-{}", c.id)), c, &self.panel, cx).small();
+                div().relative().child(item(route, &c.title, None).pr_12().test_support()).child(div().absolute().right(px(10.)).top(px(9.)).occlude().child(switch))
             })))
             .child(group(words::rail("computer")).children(COMPUTER.map(page)))
             .child(group(words::rail("upkeep")).children(UPKEEP.map(page)))
@@ -214,9 +209,8 @@ impl Shell {
 
     fn content(&self, cx: &Context<Self>) -> AnyElement {
         match &self.page {
-            Page::Home(home) => home.clone().into_any_element(),
-            Page::Category(page) => page.clone().into_any_element(),
-            Page::NotBuilt => div()
+            Some(page) => page.clone().into_any_element(),
+            None => div()
                 .px_10()
                 .py_9()
                 .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).child(word(words::page(&self.route))))
@@ -294,11 +288,12 @@ impl Shell {
 
 /// Output as a Markdown code block, so the text view shows it verbatim in a
 /// monospace font and lets it be selected and copied. The fence is longer
-/// than any run of backticks in the text.
+/// than any run of backticks in the text, and names no language: the block
+/// would show its name.
 fn code_block(text: &str) -> String {
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
-    format!("{fence}text\n{}\n{fence}", text.trim_end())
+    format!("{fence}\n{}\n{fence}", text.trim_end())
 }
 
 /// The skills CLI colours its output; a window shows it as plain text.
@@ -379,7 +374,7 @@ mod tests {
 
     #[test]
     fn output_with_backticks_stays_inside_its_code_block() {
-        assert_eq!(super::code_block("ok\n"), "```text\nok\n```");
-        assert_eq!(super::code_block("run `x` or ```y```"), "````text\nrun `x` or ```y```\n````");
+        assert_eq!(super::code_block("ok\n"), "```\nok\n```");
+        assert_eq!(super::code_block("run `x` or ```y```"), "````\nrun `x` or ```y```\n````");
     }
 }

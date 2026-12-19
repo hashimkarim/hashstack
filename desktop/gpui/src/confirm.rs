@@ -30,6 +30,8 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
         dialog
             .width(px(560.))
             .p(px(20.))
+            .bg(cx.theme().popover)
+            .centered()
             .entrance(DialogEntrance::None)
             .title(pending.steps.title.clone())
             .child(body(&pending.steps, &pending.ask.empty, cx))
@@ -63,8 +65,7 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
 fn body(steps: &Steps, empty: &SharedString, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     let muted = theme.muted_foreground;
-    // The pair's label, then the CLI's reason; which of the two stays on is in the steps.
-    let kept = steps.kept.iter().map(|k| format!("{}: {}", word(words::conflict("samePlace")), k.why));
+    let kept = steps.kept.iter().map(|k| format!("{}: {}", word(words::conflict("samePlace")), words::batch_kept(&k.kept, &k.dropped, &k.why)));
     let mut notes: Vec<String> = Vec::new();
     for n in steps.warnings.iter().chain(&steps.notices).cloned().chain(kept) {
         if !notes.contains(&n) {

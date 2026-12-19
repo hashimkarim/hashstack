@@ -1,12 +1,15 @@
-//! What every page shares: the CLI's last answers, the open page, the unsaved
-//! changes, and `act`, the only way this app writes. An action is previewed,
+//! What every page shares: the CLI's last answers, the open page and what is
+//! open over it, the unsaved changes, and `act`, the only way this app writes. An action is previewed,
 //! asked about with its steps (`confirm.rs`), then run, one at a time.
 
-use gpui_kit::{App, AppContext as _, Context, SharedString};
+use std::collections::BTreeMap;
+
+use gpui_kit::{App, AppContext as _, Context, Entity, SharedString};
+use serde::de::DeserializeOwned;
 
 use crate::actions::Command;
 use crate::cli::{Cli, CliError};
-use crate::model::{Health, Status, Steps};
+use crate::model::{Health, Intent, SourceListing, Status, Steps};
 use crate::unsaved::Unsaved;
 use crate::words;
 
@@ -20,13 +23,39 @@ pub enum Ended {
     Ran(i32),
 }
 
+type Then<T> = Box<dyn FnOnce(T, &mut App)>;
+
 /// What `act` asks with. The title and the steps are the preview's own.
 pub struct Ask {
     /// The confirm button's label.
     pub ok: SharedString,
     /// Said when the preview has no step.
     pub empty: SharedString,
-    pub ended: Box<dyn FnOnce(Ended, &mut App)>,
+    confirmed: Then<()>,
+    ended: Then<Ended>,
+}
+
+impl Ask {
+    pub fn new(ok: impl Into<SharedString>) -> Self {
+        Self { ok: ok.into(), empty: SharedString::default(), confirmed: Box::new(|_, _| {}), ended: Box::new(|_, _| {}) }
+    }
+
+    pub fn empty(mut self, say: impl Into<SharedString>) -> Self {
+        self.empty = say.into();
+        self
+    }
+
+    /// After a yes, before anything runs: what is open closes, so the output shows.
+    pub fn confirmed(mut self, then: impl FnOnce(&mut App) + 'static) -> Self {
+        self.confirmed = Box::new(|_, cx| then(cx));
+        self
+    }
+
+    /// Once it ended, unless it was cancelled. The view that asked may be gone by then.
+    pub fn ended(mut self, then: impl FnOnce(Ended, &mut App) + 'static) -> Self {
+        self.ended = Box::new(then);
+        self
+    }
 }
 
 /// A previewed action waiting for a yes.
@@ -44,9 +73,70 @@ pub struct Output {
     pub text: String,
 }
 
+/// What is known of a source's listing at its pin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Listing<'a> {
+    /// Not asked for yet, or on its way.
+    Waiting,
+    Failed,
+    Read(&'a SourceListing),
+}
+
+/// A view's own read of a `--json` command. An answer that a newer question
+/// overtook is dropped; after a failure the last value stays beside the error.
+pub struct Read<T> {
+    pub value: Option<T>,
+    pub error: Option<String>,
+    asked: u64,
+    /// The status read it was asked after.
+    after: Option<u64>,
+}
+
+impl<T> Default for Read<T> {
+    fn default() -> Self {
+        Self { value: None, error: None, asked: 0, after: None }
+    }
+}
+
+impl<T: DeserializeOwned + Send + 'static> Read<T> {
+    /// Whether the status was read again since it was asked (an action ran).
+    pub fn due(&self, panel: &Panel) -> bool {
+        self.after != Some(panel.read)
+    }
+
+    /// Runs `hashstack <args> --json` for the `Read` that `at` finds in the view.
+    pub fn ask<V: 'static>(view: &mut V, at: fn(&mut V) -> &mut Self, panel: &Entity<Panel>, args: &[&str], cx: &mut Context<V>) {
+        let (cli, after) = (panel.read(cx).cli.clone(), panel.read(cx).read);
+        let read = at(view);
+        read.asked += 1;
+        read.after = Some(after);
+        let asked = read.asked;
+        let args: Vec<String> = args.iter().copied().chain(["--json"]).map(String::from).collect();
+        cx.spawn(async move |this, cx| {
+            let answer = cx.background_spawn(async move { cli.json::<T>(&args, None) }).await;
+            let _ = this.update(cx, |view, cx| {
+                let read = at(view);
+                if read.asked != asked {
+                    return;
+                }
+                match answer {
+                    Ok(value) => (read.value, read.error) = (Some(value), None),
+                    Err(e) => read.error = Some(e.0),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
 pub struct Panel {
     cli: Cli,
     route: SharedString,
+    /// The skill whose details are open over the page: a row id or a ref.
+    skill: Option<SharedString>,
+    /// Whether the Unsaved-changes drawer is open.
+    drawer: bool,
     pub unsaved: Unsaved,
     status: Option<Status>,
     error: Option<String>,
@@ -59,6 +149,10 @@ pub struct Panel {
     unchecked: Option<(u64, String)>,
     /// The read a health check is under way (or done) for.
     checking: Option<u64>,
+    /// What each source asked for offers, None when it couldn't be read: each is asked once while the window is open.
+    listings: BTreeMap<String, Option<SourceListing>>,
+    /// The source being read, and the status read that follows it once it answered.
+    listing: Option<(String, Option<u64>)>,
     /// From a press until its action ends: no second one starts meanwhile.
     acting: bool,
     pending: Option<Pending>,
@@ -71,6 +165,8 @@ impl Panel {
         let mut panel = Self {
             cli,
             route: HOME.into(),
+            skill: None,
+            drawer: false,
             unsaved: Unsaved::default(),
             status: None,
             error: None,
@@ -79,6 +175,8 @@ impl Panel {
             health: None,
             unchecked: None,
             checking: None,
+            listings: BTreeMap::new(),
+            listing: None,
             acting: false,
             pending: None,
             output: None,
@@ -88,6 +186,11 @@ impl Panel {
     }
 
     // ---------------------------------------------------------------- what the pages read
+
+    /// For a view's own reads and previews; `act` is the only way to write.
+    pub fn cli(&self) -> &Cli {
+        &self.cli
+    }
 
     pub fn status(&self) -> Option<&Status> {
         self.status.as_ref()
@@ -129,18 +232,136 @@ impl Panel {
         &self.route
     }
 
+    /// The skill whose details are open over the page.
+    pub fn skill(&self) -> Option<&SharedString> {
+        self.skill.as_ref()
+    }
+
+    pub fn drawer(&self) -> bool {
+        self.drawer
+    }
+
+    /// What `sources <id> --all --json` said, if `list_sources` asked for it.
+    pub fn listing(&self, source: &str) -> Listing<'_> {
+        match self.listings.get(source) {
+            _ if self.listing.as_ref().is_some_and(|(id, _)| id == source) => Listing::Waiting,
+            None => Listing::Waiting,
+            Some(None) => Listing::Failed,
+            Some(Some(listing)) => Listing::Read(listing),
+        }
+    }
+
+    /// Whether a source is being read, and the status after it.
+    pub fn listing_now(&self) -> bool {
+        self.listing.is_some()
+    }
+
     // ---------------------------------------------------------------- the open page
 
-    /// Opens a page; a route that isn't one is Home.
+    /// Opens a page; a route that isn't one is Home. `<page>/<id or ref>` opens that skill's details over the page.
     pub fn go(&mut self, route: impl Into<SharedString>, cx: &mut Context<Self>) {
         let route = route.into();
+        let (route, skill) = match route.split_once('/') {
+            Some((page, skill)) => (SharedString::from(page.to_owned()), Some(SharedString::from(skill.to_owned()))),
+            None => (route, None),
+        };
+        self.skill = skill;
         let category = route.strip_prefix("cat-").is_some_and(|id| self.status.as_ref().is_some_and(|s| s.stack.categories.iter().any(|c| c.id == id)));
         self.route = if category || words::page(&route).is_some() { route } else { HOME.into() };
         self.check(cx);
         cx.notify();
     }
 
+    /// Opens a skill's details over the page, by its row id or ref.
+    pub fn open_details(&mut self, skill: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.skill = Some(skill.into());
+        cx.notify();
+    }
+
+    pub fn close_details(&mut self, cx: &mut Context<Self>) {
+        self.skill = None;
+        cx.notify();
+    }
+
+    /// Opens or closes the Unsaved-changes drawer; with nothing unsaved it stays closed.
+    pub fn set_drawer(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.drawer = open && !self.unsaved.intents().is_empty();
+        cx.notify();
+    }
+
+    // ---------------------------------------------------------------- the unsaved changes
+
+    /// A press that changes the unsaved changes: `to` gives the list after it
+    /// (src/unsaved.rs). Ignored while an action is under way, which may be
+    /// sending the very change it would take back.
+    pub fn edit(&mut self, to: impl FnOnce(&Status, &[Intent]) -> Vec<Intent>, cx: &mut Context<Self>) {
+        let Some(status) = self.status.as_ref().filter(|_| !self.acting) else { return };
+        self.unsaved.set(to(status, self.unsaved.intents()));
+        self.drawer &= !self.unsaved.intents().is_empty();
+        cx.notify();
+    }
+
+    /// Applies every unsaved change after one confirm, as one `changes-apply`; what was sent leaves the store once all of it worked.
+    pub fn apply_unsaved(&mut self, ask: Ask, cx: &mut Context<Self>) {
+        let sent = self.unsaved.intents().to_vec();
+        let command = Command::changes(sent.clone());
+        let (panel, then) = (cx.weak_entity(), ask.ended);
+        let ended = move |ended: Ended, cx: &mut App| {
+            if let Ended::Ran(0) = ended {
+                let _ = panel.update(cx, |p, cx| {
+                    p.unsaved.drop_sent(&sent);
+                    cx.notify();
+                });
+            }
+            then(ended, cx);
+        };
+        self.act(command, Ask { ended: Box::new(ended), ..ask }, cx);
+    }
+
     // ---------------------------------------------------------------- reading
+
+    /// Reads what each source offers (`sources <id> --all --json`), one at a
+    /// time, each once while the window is open. One that wasn't cached is now:
+    /// the status is read again after it, so its descriptions fill in. A page
+    /// calls this with what it shows each time the panel changes.
+    pub fn list_sources(&mut self, sources: &[String], cx: &mut Context<Self>) {
+        if self.listing.is_some() {
+            return;
+        }
+        let Some(id) = sources.iter().find(|id| !self.listings.contains_key(*id)).cloned() else { return };
+        self.listing = Some((id.clone(), None));
+        let cli = self.cli.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let args = ["sources", &id, "--all", "--json"].map(String::from);
+            let answer = cx.background_spawn(async move { cli.json::<SourceListing>(&args, None) }).await;
+            let _ = this.update(cx, |p, cx| {
+                let listing = answer.ok().filter(|l| l.state != "failed");
+                let reread = listing.is_some() && p.uncached(&id);
+                p.listings.insert(id.clone(), listing);
+                p.listing = None;
+                if reread {
+                    p.reload(cx);
+                    p.listing = Some((id, Some(p.asked)));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Asks again for a source that couldn't be read.
+    pub fn retry_listing(&mut self, source: &str, cx: &mut Context<Self>) {
+        if self.listings.get(source) == Some(&None) {
+            self.listings.remove(source);
+            cx.notify();
+        }
+    }
+
+    /// Whether the status still says a source's listing isn't cached.
+    fn uncached(&self, source: &str) -> bool {
+        self.status.iter().flat_map(|s| &s.stack.categories).flat_map(|c| &c.sources).any(|s| s.id() == source && s.uncached())
+    }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.asked += 1;
@@ -167,12 +388,20 @@ impl Panel {
             }
             Err(e) => self.error = Some(e.0),
         }
+        if self.listing.as_ref().is_some_and(|(_, after)| after.is_some_and(|after| after <= read)) {
+            self.listing = None;
+        }
         cx.notify();
+    }
+
+    /// Whether the open page shows something of `health --json`.
+    fn shows_health(&self) -> bool {
+        self.route.starts_with("cat-") || [HOME, "plugins", "connectors", "setup", "health"].contains(&self.route.as_ref())
     }
 
     /// `health --json`, after each status read while a page shows it. It may start `claude`, so status never waits for it.
     fn check(&mut self, cx: &mut Context<Self>) {
-        if self.route != HOME || self.status.is_none() || self.checking == Some(self.read) {
+        if !self.shows_health() || self.status.is_none() || self.checking == Some(self.read) {
             return;
         }
         self.checking = Some(self.read);
@@ -195,7 +424,7 @@ impl Panel {
             Ok(health) => self.health = Some((after, health)),
             Err(e) => {
                 self.unchecked = Some((after, e.0));
-                self.checking = None; // opening Home again asks again
+                self.checking = None; // opening the page again asks again
             }
         }
         cx.notify();
@@ -240,6 +469,8 @@ impl Panel {
             self.acting = false;
             return;
         }
+        let Ask { confirmed, ended, .. } = ask;
+        cx.defer(move |cx| confirmed((), cx));
         let args = [command.args.clone(), vec!["--yes".into()]].concat();
         self.output = Some(Output { command: format!("hashstack {}", args.join(" ")), code: None, text: String::new() });
         let cli = self.cli.clone();
@@ -260,7 +491,7 @@ impl Panel {
                 }
                 // Before the reread: a button that looks ready has to answer.
                 p.acting = false;
-                cx.defer(move |cx| (ask.ended)(Ended::Ran(ran.code), cx));
+                cx.defer(move |cx| ended(Ended::Ran(ran.code), cx));
                 p.reload(cx);
                 cx.notify();
             });

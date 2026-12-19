@@ -4,14 +4,17 @@
 mod common;
 use common::{Call, Isolated, Recorder};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{AnyWindowHandle, AppContext as _, Bounds, Entity, Point, SharedString, TestAppContext, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Point, Render, SharedString, TestAppContext, Window,
+    WindowBounds, WindowOptions, div, px, size,
+};
 use hashstack_desktop::actions::Command;
-use hashstack_desktop::category::Draft;
 use hashstack_desktop::cli::Cli;
-use hashstack_desktop::model::{Intent, Mode, Status, thousands};
-use hashstack_desktop::panel::{Ask, Panel};
+use hashstack_desktop::dialog::{Form, closing, field, form, show_form};
+use hashstack_desktop::model::{CardSource, Compared, Fix, Health, Intent, Mode, PluginFacts, Status, thousands};
+use hashstack_desktop::panel::{Ask, Ended, Panel};
 use hashstack_desktop::theme;
-use hashstack_desktop::ui::{Page, Shell};
+use hashstack_desktop::ui::Shell;
 use hashstack_desktop::words;
 use serde_json::{Value, json};
 
@@ -21,7 +24,6 @@ const REFRESH: &str = include_str!("../../../tests/fixtures/panel/scenarios/popu
 
 struct Ui {
     window: AnyWindowHandle,
-    shell: Entity<Shell>,
     panel: Entity<Panel>,
 }
 
@@ -35,8 +37,8 @@ fn open(cx: &mut TestAppContext) -> Ui {
             window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(1400.), px(2400.)) })),
             ..Default::default()
         };
-        let (window, shell) = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(panel.clone(), window, cx))).unwrap();
-        Ui { window, shell, panel }
+        let (window, _) = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(panel.clone(), window, cx))).unwrap();
+        Ui { window, panel }
     })
 }
 
@@ -60,6 +62,25 @@ impl Ui {
         .unwrap()
     }
 
+    fn route(&self, cx: &mut TestAppContext) -> String {
+        self.panel.read_with(cx, |p, _| p.route().to_string())
+    }
+
+    /// Whether the switch with this id is on.
+    fn on(&self, cx: &mut TestAppContext, id: &str) -> bool {
+        let id = SharedString::from(id.to_owned());
+        cx.update_window(self.window, |_, w, cx| {
+            w.render_frame(cx);
+            w.find(id).checked().expect("a switch")
+        })
+        .unwrap()
+    }
+
+    /// The unsaved changes, as JSON.
+    fn unsaved(&self, cx: &mut TestAppContext) -> Value {
+        self.panel.read_with(cx, |p, _| json!(p.unsaved.intents()))
+    }
+
     /// The ids shown that start with `prefix`, top to bottom, then left to right, without it.
     fn ids(&self, cx: &mut TestAppContext, prefix: &str) -> Vec<String> {
         cx.update_window(self.window, |_, w, cx| {
@@ -72,10 +93,10 @@ impl Ui {
     /// Waits until the CLI has answered everything that was asked. It runs as a real child process on a background task.
     fn settle(&self, cx: &mut TestAppContext) {
         cx.run_until_parked();
-        let (read, checking, output) = self.panel.read_with(cx, |p, _| (p.status().is_some(), p.checking(), p.output().is_none_or(|o| o.code.is_some())));
-        assert!(read && output, "the CLI never answered");
-        let home = self.shell.read_with(cx, |s, _| matches!(s.page(), Page::Home(_)));
-        assert!(!home || !checking, "health never answered");
+        let (read, listing, checking, output) = self.panel.read_with(cx, |p, _| (p.status().is_some(), p.listing_now(), p.checking(), p.output().is_none_or(|o| o.code.is_some())));
+        assert!(read && !listing && output, "the CLI never answered");
+        let route = self.route(cx);
+        assert!(!checking || !(route == "home" || route.starts_with("cat-")), "health never answered");
     }
 }
 
@@ -100,12 +121,19 @@ fn refresh_rules() -> Value {
     json!({ "action": "rules-refresh", "body": {}, "label": "Set up rules" })
 }
 
+/// A `status --json` with every listing cached, so a category's page reads none.
+fn cached(status: &str) -> String {
+    let all = status.replace(r#""listing": "notCached""#, r#""listing": "cached""#);
+    assert_ne!(all, status);
+    all
+}
+
 /// The populated scenario, answered from its goldens, with this attention list.
 fn populated(iso: &Isolated, attention: Value) -> Recorder {
     common::record(
         iso,
         &[
-            ("status --json", STATUS.into()),
+            ("status --json", cached(STATUS)),
             ("health --json", health(attention)),
             ("rules refresh --dry-run --json", REFRESH.into()),
             ("rules refresh --yes", "Refreshed.\n".into()),
@@ -166,16 +194,18 @@ fn the_rail_opens_every_page(cx: &mut TestAppContext) {
 
     for route in rail.iter().rev() {
         ui.click(cx, &format!("nav-{route}"));
-        assert_eq!(ui.panel.read_with(cx, |p, _| p.route().to_string()), *route);
+        assert_eq!(ui.route(cx), *route);
         let built = route == "home" || categories.contains(route);
         // A page a later slice builds says so in one line.
         assert_eq!(ui.label(cx, "not-built").as_deref(), (!built).then(|| words::window("notBuilt").unwrap()), "{route}");
     }
     ui.click(cx, "tile-coding");
-    assert!(ui.shell.read_with(cx, |s, _| matches!(s.page(), Page::Category(_))), "a tile opens its category");
+    assert_eq!(ui.route(cx), "cat-coding", "a tile opens its category");
+    assert_eq!(ui.label(cx, "page-title").as_deref(), Some("Coding workflow"));
     ui.click(cx, "nav-home");
     ui.click(cx, "legend-plugins");
-    assert_eq!(ui.panel.read_with(cx, |p, _| p.route().to_string()), "plugins", "a part of the ruler opens its page");
+    assert_eq!(ui.route(cx), "plugins", "a part of the ruler opens its page");
+    ui.settle(cx);
     assert_eq!(recorder.args(), ["status --json", "health --json"], "opening pages asks for nothing again");
     done(iso);
 }
@@ -208,7 +238,7 @@ fn a_fix_previews_before_it_runs(cx: &mut TestAppContext) {
     ui.click(cx, "fix-unfinishedApply");
     ui.click(cx, "fix-unfinishedApply");
     let again = Command::of("rules-refresh", &Default::default()).unwrap();
-    ui.panel.update(cx, |p, cx| p.act(again, Ask { ok: "".into(), empty: "".into(), ended: Box::new(|_, _| {}) }, cx));
+    ui.panel.update(cx, |p, cx| p.act(again, Ask::new(""), cx));
     ui.settle(cx);
     assert_eq!(recorder.args()[2..], ["stack apply --dry-run --json"]);
     assert_eq!(ui.panel.read_with(cx, |p, _| p.pending().map(|x| x.steps.clone())), Some(steps.clone()), "the CLI's steps, as it gave them");
@@ -342,46 +372,373 @@ fn attention_shows_four_act_items_and_folds_the_rest(cx: &mut TestAppContext) {
     done(iso);
 }
 
+/// The rail's switch and the Home card's are one, as the web e2e has it.
 #[gpui_kit::test]
-fn the_design_page_previews_before_it_applies(cx: &mut TestAppContext) {
-    let iso = common::isolate("ui-design");
-    let cli = Cli::from_env();
+fn a_category_switch_is_the_same_on_the_rail_and_on_home(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-switch");
+    let recorder = populated(&iso, json!([]));
+    let ui = open(cx);
+    ui.settle(cx);
+    let both = |cx: &mut TestAppContext| [ui.on(cx, "switch-academic"), ui.on(cx, "tile-switch-academic")];
+    let tile = |cx: &mut TestAppContext| {
+        let find = |_, w: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+            w.render_frame(cx);
+            w.find("tile-academic").description().unwrap_or_default().to_owned()
+        };
+        cx.update_window(ui.window, find).unwrap()
+    };
+    let status: Status = serde_json::from_str(STATUS).unwrap();
+    let academic = status.stack.categories.iter().find(|c| c.id == "academic").unwrap();
+    assert_eq!(both(cx), [false, false]);
+    assert_eq!(tile(cx), academic.description, "one that is off says what it is for");
+    assert!([ui.on(cx, "switch-design"), ui.on(cx, "tile-switch-design")] == [true, true]);
+
+    ui.click(cx, "switch-academic");
+    assert_eq!(both(cx), [true, true]);
+    assert_eq!(ui.unsaved(cx), json!([{ "kind": "choose", "category": "academic", "to": { "preset": "thesis-skills" } }]), "the recommended choice");
+    assert_eq!(tile(cx), "Unsaved");
+    assert_eq!(ui.route(cx), "home", "a switch opened the category");
+    ui.click(cx, "tile-switch-academic");
+    assert_eq!(both(cx), [false, false]);
+    assert_eq!(ui.unsaved(cx), json!([]));
+    assert_eq!(ui.route(cx), "home", "a switch opened the category");
+    assert_eq!(recorder.args(), ["status --json", "health --json"], "a switch runs nothing");
+    done(iso);
+}
+
+const FRESH: &str = include_str!("../../../tests/fixtures/panel/scenarios/fresh/status.json");
+
+/// `sources <id> --all --json` for a source with these skills beside the ones its card has.
+fn listing(status: &str, source: &str, more: &[&str]) -> String {
+    let status: Status = serde_json::from_str(status).unwrap();
+    let mut cards = status.stack.categories.iter().flat_map(|c| &c.sources);
+    let Some(CardSource::SkillsCli { id, repo, pin, skills, .. }) = cards.find(|s| s.id() == source) else { panic!("no {source}") };
+    let row = |name: &str, curated: bool| json!({ "name": name, "dir": name, "description": format!("What {name} does."), "curated": curated });
+    let rows: Vec<Value> = skills.iter().map(|k| row(&k.name, true)).chain(more.iter().map(|n| row(n, false))).collect();
+    json!({ "id": id, "repo": repo, "ref": pin, "state": "cached", "skills": rows }).to_string()
+}
+
+#[gpui_kit::test]
+fn a_choice_adds_one_choose_intent(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-choice");
+    let recorder = populated(&iso, json!([]));
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.click(cx, "nav-cat-design");
+    ui.settle(cx);
+    let calls = recorder.args();
+    assert_eq!(ui.ids(cx, "choice-"), ["preset-frontend-design-unslop", "preset-open-design", "preset-astryx", "preset-ui-ux-pro-max", "preset-stitch", "ownMix", "off"]);
+    let chosen = |cx: &mut TestAppContext| {
+        cx.update_window(ui.window, |_, w, cx| {
+            w.render_frame(cx);
+            let on: Vec<String> = w.elements().iter().filter(|e| e.selected() == Some(true)).filter_map(|e| e.path().last()?.to_string().strip_prefix("choice-").map(String::from)).collect();
+            on.join(", ")
+        })
+        .unwrap()
+    };
+    assert_eq!(chosen(cx), "preset-frontend-design-unslop");
+    ui.click(cx, "choice-preset-astryx");
+    ui.click(cx, "choice-preset-stitch");
+    assert_eq!(ui.unsaved(cx), json!([{ "kind": "choose", "category": "design", "to": { "preset": "stitch" } }]), "a later choice takes its place");
+    assert_eq!((chosen(cx), ui.label(cx, "unsaved-count").as_deref()), ("preset-stitch".into(), Some("1")));
+    ui.click(cx, "nav-home");
+    ui.click(cx, "nav-cat-design");
+    assert_eq!(chosen(cx), "preset-stitch", "it stays when the page is left");
+    ui.click(cx, "choice-preset-frontend-design-unslop");
+    assert_eq!(ui.unsaved(cx), json!([]), "back on the saved choice nothing is unsaved");
+    ui.settle(cx);
+    assert_eq!(recorder.args(), calls, "choosing runs nothing");
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn enable_all_adds_the_skills_shown(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-enable-all");
+    let status = cached(STATUS);
+    let recorder = common::record(
+        &iso,
+        &[("status --json", status.clone()), ("health --json", health(json!([]))), ("sources open-design --all --json", listing(&status, "open-design", &["extra-one", "extra-two"]))],
+    );
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.click(cx, "nav-cat-design");
+    let enabled = |cx: &mut TestAppContext| ui.label(cx, "source-open-design").unwrap();
+    assert_eq!(enabled(cx), "nexu-io/open-design: 0 of 3 enabled");
+    ui.click(cx, "enable-all-open-design");
+    let skill = |name: &str| json!({ "kind": "skill", "category": "design", "ref": format!("open-design:{name}"), "on": true });
+    let shown = json!([skill("design-brief"), skill("reference-design-contract"), skill("pptx-html-fidelity-audit")]);
+    assert_eq!(ui.unsaved(cx), shown, "the 3 on the page, not the whole source");
+    assert_eq!(enabled(cx), "nexu-io/open-design: 3 of 3 enabled");
+    assert!(recorder.args().iter().all(|a| !a.starts_with("sources")), "the whole list is read only when it is opened");
+
+    ui.click(cx, "everything-open-design");
+    ui.settle(cx);
+    assert_eq!(enabled(cx), "nexu-io/open-design: 3 of 5 enabled", "Enable all reached skills that weren't shown");
+    assert!(!ui.on(cx, "toggle-open-design:extra-one"));
+    ui.click(cx, "enable-all-open-design");
+    assert_eq!(ui.unsaved(cx), json!([{ "kind": "source", "category": "design", "source": "open-design", "on": true }]), "with the whole list open it is one change");
+    assert_eq!(enabled(cx), "nexu-io/open-design: 5 of 5 enabled");
+    ui.click(cx, "disable-all-open-design");
+    assert_eq!(ui.unsaved(cx), json!([{ "kind": "source", "category": "design", "source": "open-design", "on": false }]));
+    ui.click(cx, "toggle-open-design:extra-two");
+    assert_eq!(ui.unsaved(cx)[1], skill("extra-two"));
+    assert_eq!(recorder.args().iter().filter(|a| a.starts_with("sources")).count(), 1, "opened once, read once");
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn the_needs_line_reads_health_needs(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-needs");
+    let recorder = populated(&iso, json!([]));
+    let ui = open(cx);
+    while ui.panel.read_with(cx, |p, _| p.status().is_none()) {
+        assert!(cx.executor().tick(), "the status never arrived");
+    }
+    ui.click(cx, "nav-cat-design");
+    assert_eq!(ui.label(cx, "need-astryx-0").as_deref(), Some("Needs the Astryx CLI"), "until health answers, just what is needed");
+    ui.settle(cx);
+    let health: Health = serde_json::from_str(HEALTH).unwrap();
+    let need = health.needs.iter().find(|n| n.label == "The Astryx CLI").unwrap();
+    assert_eq!(ui.label(cx, "need-astryx-0").as_ref(), Some(&need.line));
+    ui.click(cx, "need-astryx-0-docs");
+    assert_eq!(cx.opened_url(), need.docs, "How to set it up");
+    assert_eq!(ui.unsaved(cx), json!([]), "the link doesn't choose the card it is on");
+    // A source's own needs show once something of it is on.
+    assert_eq!(ui.label(cx, "need-astryx-source-0"), None);
+    ui.click(cx, "toggle-astryx:astryx");
+    assert_eq!(ui.label(cx, "need-astryx-source-0").as_ref(), Some(&need.line));
+    assert_eq!(recorder.args(), ["status --json", "health --json"]);
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn an_uncached_source_is_listed_once(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-listing");
+    let recorder = common::record(&iso, &[("status --json", FRESH.into()), ("health --json", health(json!([]))), ("sources thesis-skills --all --json", listing(FRESH, "thesis-skills", &[]))]);
+    let ui = open(cx);
+    ui.settle(cx);
+    let read = ["status --json", "health --json"];
+    assert_eq!(recorder.args(), read);
+    ui.click(cx, "nav-cat-academic");
+    ui.settle(cx);
+    assert_eq!(recorder.args()[2..], ["sources thesis-skills --all --json", "status --json", "health --json"], "the listing, then the status it filled in");
+    ui.click(cx, "nav-home");
+    ui.click(cx, "nav-cat-academic");
+    ui.click(cx, "everything-thesis-skills");
+    ui.settle(cx);
+    assert_eq!(recorder.args().len(), 5, "it isn't asked for again: {:?}", recorder.args());
+
+    // Each source of a page in turn. None of these can be read here, so nothing new is known: no reread.
+    // SAFETY: `iso` holds the environment's turn.
+    unsafe { std::env::set_var("HASHSTACK_FAKE_OFFLINE", "1") };
+    ui.click(cx, "nav-cat-hardware");
+    ui.settle(cx);
+    assert_eq!(recorder.args()[5..], ["sources kicad-happy --all --json", "sources wokwi --all --json"]);
+    ui.click(cx, "nav-home");
+    ui.click(cx, "nav-cat-hardware");
+    ui.settle(cx);
+    assert_eq!(recorder.args().len(), 7, "nor one that couldn't be read");
+    ui.click(cx, "everything-wokwi");
+    ui.settle(cx);
+    assert_eq!(recorder.args()[7..], ["sources wokwi --all --json"], "opening its list asks again");
+    unsafe { std::env::remove_var("HASHSTACK_FAKE_OFFLINE") };
+    done(iso);
+}
+
+/// The conflicts scenario: a warning shows while both are on, and its fix joins the unsaved changes.
+#[gpui_kit::test]
+fn a_conflicts_fix_goes_to_unsaved_changes(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-conflict");
+    let status = cached(include_str!("../../../tests/fixtures/panel/scenarios/conflicts/status.json"));
+    let health = include_str!("../../../tests/fixtures/panel/scenarios/conflicts/health.json");
+    let recorder = common::record(&iso, &[("status --json", status), ("health --json", health.into())]);
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.click(cx, "nav-cat-design");
+    let facts: Health = serde_json::from_str(health).unwrap();
+    let PluginFacts::Ok { conflicts, .. } = facts.plugins else { panic!("plugin facts") };
+    let conflict = conflicts.iter().find(|x| x.refs.iter().any(|r| r == "anthropic-skills:frontend-design")).unwrap();
+    let Some(Fix::Action { body, label, .. }) = &conflict.fix else { panic!("a fix") };
+    let buttons = ui.ids(cx, "note-");
+    let button = buttons.iter().map(|id| format!("note-{id}")).find(|id| ui.label(cx, id).as_ref() == Some(label)).expect("the fix's button");
+    let says: Vec<String> = ui.ids(cx, "say-").iter().filter_map(|id| ui.label(cx, &format!("say-{id}"))).collect();
+    assert!(says.iter().any(|t| t.ends_with(&conflict.why)), "{says:?}");
+    ui.click(cx, &button);
+    assert_eq!(ui.unsaved(cx), body["intents"]);
+    assert_eq!(ui.label(cx, &button).as_deref(), words::details("added"));
+    assert_eq!(recorder.args(), ["status --json", "health --json"], "a fix here runs nothing");
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn compare_shows_each_choice_side_by_side(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-compare");
+    let compared = include_str!("../../../tests/fixtures/panel/scenarios/populated/compare-design.json");
+    let recorder = common::record(&iso, &[("status --json", cached(STATUS)), ("health --json", health(json!([]))), ("compare design --json", compared.into())]);
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.click(cx, "nav-cat-academic");
+    assert_eq!(ui.label(cx, "compare-open"), None, "one choice has nothing beside it");
+    ui.click(cx, "nav-cat-design");
+    ui.click(cx, "compare-open");
+    ui.settle(cx);
+    assert_eq!(recorder.args()[2..], ["compare design --json"]);
+    let compared: Compared = serde_json::from_str(compared).unwrap();
+    for p in &compared.presets {
+        assert_eq!(ui.label(cx, &format!("compare-{}", p.id)).as_ref(), Some(&p.title));
+    }
+    ui.click(cx, "compare-close");
+    assert_eq!(ui.label(cx, "compare-stitch"), None);
+    done(iso);
+}
+
+const CHOICE: &str = "academic";
+
+/// The fresh HOME's Academic page through the real CLI, with a choice and a switch after it unsaved.
+fn choice_and_switch(ui: &Ui, cx: &mut TestAppContext) -> Value {
+    ui.settle(cx);
+    ui.click(cx, &format!("nav-cat-{CHOICE}"));
+    ui.settle(cx);
+    ui.click(cx, "choice-preset-thesis-skills");
+    ui.click(cx, "toggle-thesis-skills:thesis-presentation");
+    let both = json!([
+        { "kind": "choose", "category": "academic", "to": { "preset": "thesis-skills" } },
+        { "kind": "skill", "category": "academic", "ref": "thesis-skills:thesis-presentation", "on": false },
+    ]);
+    assert_eq!(ui.unsaved(cx), both);
+    both
+}
+
+fn batch(dry: bool, intents: &Value) -> Call {
+    let args = if dry { "stack apply --changes - --dry-run --json" } else { "stack apply --changes - --yes" };
+    Call { args: args.into(), input: Some(json!({ "version": 1, "intents": intents })) }
+}
+
+#[gpui_kit::test]
+fn apply_runs_stack_apply_changes_once(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-apply");
     let recorder = common::record(&iso, &[]);
     let ui = open(cx);
-    let design_mode = || cli.status().unwrap().stack.categories.into_iter().find(|c| c.id == "design").unwrap().mode;
-    ui.settle(cx);
-
-    ui.click(cx, "nav-cat-design");
-    let page = ui.shell.read_with(cx, |s, _| match s.page() {
-        Page::Category(page) => page.clone(),
-        _ => panic!("the Design page opens"),
-    });
-    ui.click(cx, "choice-frontend-design-unslop");
-    assert_eq!(page.read_with(cx, |p, _| p.draft().clone()), Draft::Choose("frontend-design-unslop".into()));
+    let both = choice_and_switch(&ui, cx);
     let before = recorder.calls().len();
-    ui.click(cx, "apply-changes");
+    let listed = common::npx_calls(&iso.log);
+    // Pressed again while the steps are read: one preview, one confirm.
+    ui.click(cx, "unsaved");
+    ui.click(cx, "unsaved");
     ui.settle(cx);
-    let preview = ui.panel.read_with(cx, |p, _| p.pending().map(|x| x.steps.clone())).expect("the steps");
-    assert_eq!(preview.intents.unwrap()[0].label, "Design: frontend-design + unslop", "one choose intent, in the CLI's words");
-    let steps = preview.steps;
-    assert!(!steps.is_empty() && steps.iter().all(|s| s.kind == "install"), "{steps:?}");
-    assert_eq!(common::npx_calls(&iso.log), 0, "the preview installs nothing");
-    assert_eq!(design_mode(), Mode::Off, "the preview saves nothing");
+    ui.click(cx, "confirm-ok");
+    ui.click(cx, "choice-off");
+    assert_eq!(ui.unsaved(cx), both, "nothing changes the batch while it runs");
+    ui.settle(cx);
+    assert_eq!(recorder.calls()[before..before + 2], [batch(true, &both), batch(false, &both)], "the same batch, previewed and then run");
+    assert_eq!(recorder.args().iter().filter(|a| a.ends_with("--yes")).count(), 1);
+    let out = ui.panel.read_with(cx, |p, _| p.output().cloned().unwrap());
+    assert_eq!((out.code, out.command.as_str()), (Some(0), "hashstack stack apply --changes - --yes"), "{}", out.text);
+    assert!(common::npx_calls(&iso.log) > listed, "the install ran through the fake skills CLI");
+    assert_eq!(ui.unsaved(cx), json!([]), "what was applied is no longer unsaved");
+    let status = Cli::from_env().status().unwrap();
+    let mode = status.stack.categories.into_iter().find(|c| c.id == CHOICE).unwrap().mode;
+    assert_eq!(mode, Mode::OwnMix, "a choice without one of its skills");
+    assert!(ui.on(cx, "switch-academic"));
+    done(iso);
+}
 
+#[gpui_kit::test]
+fn a_failed_apply_keeps_the_changes(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-apply-fails");
+    common::record(&iso, &[]);
+    let ui = open(cx);
+    let both = choice_and_switch(&ui, cx);
+    // SAFETY: `iso` holds the environment's turn.
+    unsafe { std::env::set_var("HASHSTACK_FAKE_FAIL_REPO", "hashimkarim/thesis-skills") };
+    ui.click(cx, "unsaved");
+    ui.settle(cx);
     ui.click(cx, "confirm-ok");
     ui.settle(cx);
-    let out = ui.panel.read_with(cx, |p, _| p.output().cloned().unwrap());
-    assert_eq!(out.code, Some(0), "{}", out.text);
-    assert_eq!(out.command, "hashstack stack apply --changes - --yes");
-    assert!(common::npx_calls(&iso.log) > 0, "the install ran through the fake skills CLI");
-    assert_eq!(design_mode(), Mode::Preset("frontend-design-unslop".into()));
-    assert_eq!(page.read_with(cx, |p, _| p.draft().clone()), Draft::None, "an applied change is no longer unsaved");
-    // The same batch, previewed and then run.
-    let batch = Some(json!({ "version": 1, "intents": [{ "kind": "choose", "category": "design", "to": { "preset": "frontend-design-unslop" } }] }));
-    let sent = recorder.calls();
-    assert_eq!(
-        sent[before..before + 2],
-        [Call { args: "stack apply --changes - --dry-run --json".into(), input: batch.clone() }, Call { args: "stack apply --changes - --yes".into(), input: batch }]
-    );
+    unsafe { std::env::remove_var("HASHSTACK_FAKE_FAIL_REPO") };
+    assert_ne!(ui.panel.read_with(cx, |p, _| p.output().unwrap().code), Some(0));
+    assert_eq!(ui.unsaved(cx), both);
+    done(iso);
+}
+
+/// The smallest form: a folder to list, and why the CLI refused it.
+struct AddFolder {
+    panel: Entity<Panel>,
+    folder: String,
+    refused: Option<String>,
+}
+
+impl Form for AddFolder {
+    fn ready(&self, _: &App) -> bool {
+        !self.folder.is_empty()
+    }
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let command = Command { args: vec!["projects".into(), "add".into(), self.folder.clone()], input: None };
+        let view = cx.weak_entity();
+        self.refused = None;
+        let ask = Ask::new("Add").confirmed(closing(window)).ended(move |ended, cx| {
+            if let Ended::Refused(why) = ended {
+                let _ = view.update(cx, |v, cx| {
+                    v.refused = Some(why);
+                    cx.notify();
+                });
+            }
+        });
+        self.panel.update(cx, |p, cx| p.act(command, ask, cx));
+    }
+}
+
+impl Render for AddFolder {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let folder = field("Folder", None, div().child(self.folder.clone()), cx).into_any_element();
+        form(self, "Add a folder", None, self.refused.as_deref(), vec![folder], window, cx)
+    }
+}
+
+#[gpui_kit::test]
+fn a_form_asks_its_steps_over_it(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-form");
+    let recorder = common::record(&iso, &[]);
+    let ui = open(cx);
+    ui.settle(cx);
+    let add = cx.update(|cx| cx.new(|_| AddFolder { panel: ui.panel.clone(), folder: String::new(), refused: None }));
+    cx.update_window(ui.window, |_, w, cx| show_form(&add, w, cx)).unwrap();
+    let before = recorder.args().len();
+    ui.click(cx, "form-ok");
+    ui.settle(cx);
+    assert_eq!(recorder.args().len(), before, "an empty form asks nothing");
+
+    let fill = |cx: &mut TestAppContext, folder: String| {
+        add.update(cx, |f, cx| {
+            f.folder = folder;
+            cx.notify();
+        })
+    };
+    let missing = iso.home.join("missing").display().to_string();
+    fill(cx, missing.clone());
+    ui.click(cx, "form-ok");
+    ui.settle(cx);
+    assert!(ui.label(cx, "form-error").unwrap().contains(&missing), "{:?}", ui.label(cx, "form-error"));
+    assert_eq!(ui.label(cx, "confirm-ok"), None);
+
+    let folder = iso.home.join("demo");
+    std::fs::create_dir(&folder).unwrap();
+    let folder = folder.display().to_string();
+    fill(cx, folder.clone());
+    ui.click(cx, "form-ok");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "form-error"), None);
+    cx.simulate_keystrokes(ui.window, "escape");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "confirm-ok"), None);
+    assert!(ui.label(cx, "form-ok").is_some(), "cancelling the steps leaves the form as it was");
+
+    ui.click(cx, "form-ok");
+    ui.settle(cx);
+    ui.click(cx, "confirm-ok");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "form-ok"), None, "a yes closes the form");
+    assert_eq!(recorder.args().iter().filter(|a| **a == format!("projects add {folder} --yes")).count(), 1);
+    assert_eq!(ui.panel.read_with(cx, |p, _| p.output().unwrap().code), Some(0));
     done(iso);
 }

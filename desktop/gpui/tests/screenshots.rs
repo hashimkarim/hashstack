@@ -1,11 +1,12 @@
 //! Screenshots of the real window, drawn by GPUI's offscreen WGPU renderer:
 //! no compositor, no window on any desktop. Lavapipe (Mesa's software
 //! Vulkan) works without a GPU. The CLI's answers are the fixtures' goldens,
-//! under a throwaway HOME:
+//! or for the pages that list skills what `tests/shots.ts` asks it, under a
+//! throwaway HOME:
 //!
 //! ```text
 //! VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
-//!   cargo test --test screenshots -- OUT_DIR
+//!   cargo test --test screenshots -- OUT_DIR [ONLY NAMES WITH THIS]
 //! ```
 
 #[cfg(target_os = "linux")]
@@ -27,33 +28,36 @@ mod shots {
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AppContext as _, Bounds, Entity, HeadlessAppContext, Point, WindowBounds, WindowOptions, px, size};
     use hashstack_desktop::actions::Command;
-    use hashstack_desktop::category::Draft;
     use hashstack_desktop::cli::Cli;
     use hashstack_desktop::panel::{Ask, Panel};
     use hashstack_desktop::theme;
-    use hashstack_desktop::ui::{Page, Shell};
+    use hashstack_desktop::ui::Shell;
     use hashstack_desktop::words;
+
+    type Said = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
     use super::common;
 
     /// What is done after the window opened, before the picture.
     enum Then {
         Nothing,
-        Open(&'static str),
-        /// Press this button, then read what it brings.
-        Press(&'static str),
-        /// The Design page with a choice that isn't applied yet.
-        Draft,
+        /// Open this route (`<page>/<skill>` with a skill's details), then press each of these and read what it brings.
+        Go(&'static str, &'static [&'static str]),
         /// Preview this command, with its golden steps.
         Ask(&'static [&'static str]),
         /// Press this fix and say yes: the real CLI runs it, and the fake skills CLI fails it.
         Fail(&'static str),
     }
 
+    const UNSAVED: &[&str] = &["choice-preset-astryx", "toggle-open-design:design-brief"];
+
     pub fn run() {
         let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "screenshots".into()));
         std::fs::create_dir_all(&out).unwrap();
         let iso = common::isolate("shots");
+        let said = std::process::Command::new(std::env::var_os("HASHSTACK_NODE").unwrap()).arg("--no-warnings").arg(common::repo("desktop/gpui/tests/shots.ts")).output().unwrap();
+        assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
+        let said: Said = serde_json::from_slice(&said.stdout).unwrap();
         // A stack whose last install never succeeds, for `Then::Fail`.
         // SAFETY: `iso` holds the environment's turn, and nothing else runs yet.
         unsafe { std::env::set_var("HASHSTACK_FAKE_FAIL_REPO", "heydamir/unslop") };
@@ -78,30 +82,43 @@ mod shots {
             ("home-interrupted-1400-light", "interrupted", Light, (1400., 1068.), Then::Nothing),
             ("home-conflicts-1400-dark", "conflicts", Dark, (1400., 1128.), Then::Nothing),
             ("home-conflicts-1400-light", "conflicts", Light, (1400., 1128.), Then::Nothing),
-            ("home-more-1400-dark", "conflicts", Dark, (1400., 1300.), Then::Press("attention-more")),
+            ("home-more-1400-dark", "conflicts", Dark, (1400., 1300.), Then::Go("home", &["attention-more"])),
             ("home-fresh-1400-light", "fresh", Light, (1400., 1036.), Then::Nothing),
             ("home-populated-760-dark", "populated", Dark, (760., 1400.), Then::Nothing),
             ("confirm-destructive-1400-dark", "populated", Dark, (1400., 1000.), Then::Ask(restore)),
             ("confirm-destructive-1400-light", "populated", Light, (1400., 1000.), Then::Ask(restore)),
             ("activity-stopped-1400-dark", "interrupted", Dark, (1400., 1000.), Then::Fail("fix-unfinishedApply")),
             ("activity-stopped-1400-light", "interrupted", Light, (1400., 1000.), Then::Fail("fix-unfinishedApply")),
-            ("design-draft-1400-dark", "populated", Dark, (1400., 1000.), Then::Draft),
-            ("not-built-1400-light", "populated", Light, (1400., 600.), Then::Open("agents")),
+            ("not-built-1400-light", "populated", Light, (1400., 600.), Then::Go("agents", &[])),
+            ("populated-design-1400-dark", "populated", Dark, (1400., 3776.), Then::Go("cat-design", &[])),
+            ("populated-design-1400-light", "populated", Light, (1400., 3776.), Then::Go("cat-design", &[])),
+            ("unsaved-design-1400-dark", "populated", Dark, (1400., 3776.), Then::Go("cat-design", UNSAVED)),
+            ("unsaved-design-1400-light", "populated", Light, (1400., 3776.), Then::Go("cat-design", UNSAVED)),
+            ("conflicts-design-1400-dark", "conflicts", Dark, (1400., 3852.), Then::Go("cat-design", &[])),
+            ("conflicts-design-1400-light", "conflicts", Light, (1400., 3852.), Then::Go("cat-design", &[])),
+            ("everything-design-1400-dark", "populated", Dark, (1400., 2400.), Then::Go("cat-design", &["everything-anthropic-skills"])),
+            ("populated-hardware-1400-dark", "populated", Dark, (1400., 3051.), Then::Go("cat-hardware", &[])),
+            ("populated-hardware-1400-light", "populated", Light, (1400., 3051.), Then::Go("cat-hardware", &[])),
+            ("compare-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design", &["compare-open"])),
+            ("compare-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design", &["compare-open"])),
         ];
 
-        for (name, scenario, mode, (w, h), then) in shots {
+        let only = std::env::args().nth(2).unwrap_or_default();
+        for (name, scenario, mode, (w, h), then) in shots.into_iter().filter(|s| s.0.contains(&only)) {
             let golden = |file: &str| std::fs::read_to_string(common::repo(&format!("tests/fixtures/panel/scenarios/{file}.json"))).unwrap();
             let dry = |args: &[&str]| format!("{} --dry-run --json", args.join(" "));
-            common::record(
-                &iso,
-                &[
-                    ("status --json", golden(&format!("{scenario}/status"))),
-                    ("health --json", golden(&format!("{scenario}/health"))),
-                    (&dry(restore), golden("populated/steps-backup-restore")),
-                    (&dry(&["stack", "apply"]), golden("interrupted/steps-apply")),
-                ],
-            );
-            let mut opened: Option<(Entity<Shell>, Entity<Panel>)> = None;
+            let (restoring, applying) = (dry(restore), dry(&["stack", "apply"]));
+            let mut answers = vec![
+                ("status --json", golden(&format!("{scenario}/status"))),
+                ("health --json", golden(&format!("{scenario}/health"))),
+                (restoring.as_str(), golden("populated/steps-backup-restore")),
+                (applying.as_str(), golden("interrupted/steps-apply")),
+            ];
+            if let (Then::Go(..), Some(more)) = (&then, said.get(scenario)) {
+                answers.extend(more.iter().map(|(args, out)| (args.as_str(), out.clone())));
+            }
+            common::record(&iso, &answers);
+            let mut opened: Option<Entity<Panel>> = None;
             let window = cx
                 .update(|cx| {
                     Theme::change(mode, None, cx);
@@ -112,34 +129,35 @@ mod shots {
                         ..Default::default()
                     };
                     let panel = cx.new(|cx| Panel::new(Cli::from_env(), cx));
-                    gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(panel.clone(), window, cx))).map(|(window, shell)| {
-                        opened = Some((shell, panel));
+                    gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(panel.clone(), window, cx))).map(|(window, _)| {
+                        opened = Some(panel);
                         window
                     })
                 })
                 .unwrap();
-            let (shell, panel) = opened.unwrap();
+            let panel = opened.unwrap();
             cx.run_until_parked();
             match then {
                 Then::Nothing => {}
-                Then::Open(route) => cx.update(|cx| panel.update(cx, |p, cx| p.go(route, cx))),
-                Then::Press(id) => cx
-                    .update_window(window, |_, w, cx| {
-                        w.render_frame(cx);
-                        w.click(id, cx);
-                    })
-                    .unwrap(),
-                Then::Draft => cx.update(|cx| {
-                    panel.update(cx, |p, cx| p.go("cat-design", cx));
-                    cx.defer(move |cx| {
-                        if let Page::Category(page) = shell.read(cx).page() {
-                            page.clone().update(cx, |page, cx| page.edit(Draft::Choose("off".into()), cx));
-                        }
-                    });
-                }),
+                Then::Go(route, presses) => {
+                    cx.update(|cx| panel.update(cx, |p, cx| p.go(route, cx)));
+                    cx.run_until_parked();
+                    for id in presses {
+                        let id = gpui_kit::SharedString::from(*id);
+                        cx.update_window(window, |_, w, cx| {
+                            w.render_frame(cx);
+                            w.click(id, cx);
+                        })
+                        .unwrap();
+                        cx.run_until_parked();
+                        // The drawer slides in before anything in it can be pressed.
+                        cx.update_window(window, |_, w, cx| w.render_frame(cx)).unwrap();
+                        cx.advance_clock(std::time::Duration::from_millis(200));
+                    }
+                }
                 Then::Ask(args) => {
                     let command = Command { args: args.iter().map(|a| a.to_string()).collect(), input: None };
-                    let ask = Ask { ok: words::step("restore").unwrap().into(), empty: "".into(), ended: Box::new(|_, _| {}) };
+                    let ask = Ask::new(words::step("restore").unwrap());
                     cx.update(|cx| panel.update(cx, |p, cx| p.act(command, ask, cx)));
                 }
                 Then::Fail(fix) => {

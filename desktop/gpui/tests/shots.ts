@@ -1,0 +1,71 @@
+// What the CLI says in the scenarios the gpui screenshots show: JSON on
+// stdout, { <scenario>: { <arguments>: <stdout> } }. The scenarios are the
+// golden fixtures' own (tests/panel-fixture.ts), with every source's listing
+// read first, so skills have their descriptions as in a window that has been
+// open for a moment. A loopback server stands in for GitHub's raw files.
+//
+//   node desktop/gpui/tests/shots.ts
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { Intent, State } from "../../../src/contract.ts";
+import { CLI, ROOT } from "../../../tests/helpers.ts";
+import { build, type Built, normalise, type Scenario } from "../../../tests/panel-fixture.ts";
+
+const SKILL_MD = `---
+name: design-brief
+description: Parse a structured design brief into a concrete design spec.
+---
+
+# Design brief
+
+Read the brief, then write down what it asks for:
+
+- [the sections](https://example.com) it has to cover
+- \`tokens\`, *spacing* and <b>type</b>
+
+This text is shown as it is written.
+`;
+const server = createServer((req, res) => {
+  const found = req.url?.endsWith("/SKILL.md");
+  res.writeHead(found ? 200 : 404).end(found ? SKILL_MD : "");
+});
+await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+/** A command's stdout; a command that fails is left out, so the shot that needs it says so. */
+const ask = (b: Built, args: string[], input?: string) =>
+  new Promise<string>((done) => {
+    const child = spawn(b.node, ["--no-warnings", CLI, ...args], { cwd: ROOT, env: { ...b.env, HASHSTACK_FETCH_BASE: base }, stdio: ["pipe", "pipe", "inherit"] });
+    let out = "";
+    child.stdout.on("data", (x) => (out += x));
+    child.on("close", () => done(out));
+    child.stdin.end(input ?? "");
+  });
+
+/** The batch each scenario's drawer holds; tests/screenshots.rs makes the same one. */
+const BATCH: Partial<Record<Scenario, Intent[]>> = {
+  populated: [
+    { kind: "choose", category: "design", to: { preset: "astryx" } },
+    { kind: "skill", category: "coding", ref: "dzhng-skills:write-spec", on: false },
+    { kind: "choose", category: "academic", to: { preset: "thesis-skills" } },
+  ],
+};
+
+const all: Record<string, Record<string, string>> = {};
+for (const scenario of ["populated", "conflicts"] as const) {
+  const b = build(scenario);
+  const said: Record<string, string> = {};
+  const say = async (args: string[], input?: string) => (said[args.join(" ")] = normalise(await ask(b, args, input), b.home));
+  const sources = ((JSON.parse(await ask(b, ["status", "--json"])) as State).stack.categories).flatMap((c) => c.sources.filter((s) => s.kind === "skills-cli").map((s) => s.id));
+  for (const id of new Set(sources)) await say(["sources", id, "--all", "--json"]);
+  await say(["status", "--json"]);
+  await say(["health", "--json"]);
+  await say(["compare", "design", "--json"]);
+  const skills = (JSON.parse(await ask(b, ["skills", "--json"])) as { name: string; id: string; state: string }[]).filter((x) => ["write-spec", "release-notes"].includes(x.name));
+  for (const skill of [...skills.map((x) => x.id), "open-design:design-brief"]) await say(["skills", "show", skill, "--json"]);
+  if (BATCH[scenario]) await say(["stack", "apply", "--changes", "-", "--dry-run", "--json"], JSON.stringify({ version: 1, intents: BATCH[scenario] }));
+  all[scenario] = said;
+}
+server.close();
+console.log(JSON.stringify(all));

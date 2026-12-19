@@ -69,6 +69,7 @@
         "primary.hover.background": "#2d69de",
         "primary.active.background": "#2d69de",
         "primary.foreground": "#ffffff",
+        "switch.thumb.background": "#ffffff",
         "secondary.background": "#232325",
         "secondary.hover.background": "#2a2a2d",
         "secondary.active.background": "#303033",

@@ -30,8 +30,8 @@ pub fn repo(path: &str) -> PathBuf {
     path.to_str().and_then(|p| p.strip_prefix(r"\\?\")).map(PathBuf::from).unwrap_or(path)
 }
 
-/// Sets HOME, USERPROFILE, HASHSTACK_NODE, PATH and HASHSTACK_FAKE_LOG for this
-/// process; the CLI it runs inherits them. Call first in each test, with a name
+/// Sets HOME, USERPROFILE, HASHSTACK_NODE, PATH, HASHSTACK_FAKE_LOG and
+/// HASHSTACK_FETCH_BASE for this process; the CLI it runs inherits them. Call first in each test, with a name
 /// of its own; the test holds the environment until the returned value drops.
 pub fn isolate(name: &str) -> Isolated {
     let turn = ENV.lock().unwrap_or_else(|e| e.into_inner());
@@ -65,6 +65,7 @@ pub fn isolate(name: &str) -> Isolated {
         std::env::set_var("HASHSTACK_NODE", &node);
         std::env::set_var("PATH", path);
         std::env::set_var("HASHSTACK_FAKE_LOG", &log);
+        std::env::set_var("HASHSTACK_FETCH_BASE", "http://127.0.0.1:9"); // a dead port, as tests/helpers.ts: nothing a page reads reaches the network
         for k in ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "HASHSTACK_CLI"] {
             std::env::remove_var(k);
         }

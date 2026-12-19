@@ -2949,3 +2949,48 @@ generated fixtures.
 - **Why:** the user: "why not add toggle switches for on/off items instead of
   showing off".
 - **Verdict:** the user's call. G1's rail and cards must match.
+
+### BG2a-1. `unsaved.rs` is the one twin of `category.ts` and `unsaved.ts`
+- **Decision:** pure functions from `Status` and the list of intents to a new
+  list, tested on the goldens. Views change the list only through
+  `Panel::edit`, which does nothing while an action writes. The G0 page's
+  own draft is gone, and with it what BG1-3 said of it.
+- **Slice:** G2a. **Verdict:** taken.
+
+### BG2a-2. Shared pieces for the later pages
+- **Decision:** `page.rs` (title, heading, card, list, problem, fold, the
+  switch), `skill_row.rs` and `dialog.rs` are the twins of the web's
+  components of those names. A page is its own file and one line in
+  `ui.rs`'s `page`, so `Page` (BG1-1) is now an `AnyView`.
+- **Slice:** G2a. **Verdict:** taken.
+
+### BG2a-3. `words.rs` carries the templates the pages need
+- **Decision:** `scripts/words.ts` writes a typed Rust function for each
+  template in its `TEMPLATES` table and a test of each against what
+  `src/words.ts` says for the same values. This replaces BG1-9: the confirm
+  now says the web's `batch.kept` sentence.
+- **Alternative:** format strings read at run time; a misspelled value name
+  would then show on screen instead of failing the build.
+- **Slice:** G2a. **Verdict:** taken.
+
+### BG2a-4. Health is asked on every page that shows it
+- **Decision:** `Panel::shows_health` lists them: Home, the categories,
+  plugins, connected apps, setup and health. Replaces BG1-13.
+- **Slice:** G2a. **Verdict:** taken.
+
+### BG2a-5. Choices are reached with Tab, not arrow keys
+- **Decision:** each choice is a focusable radio. The web's group moves with
+  the arrows; gpui-component's radio group can't hold a card as its label.
+- **Slice:** G2a. **Verdict:** taken; arrow keys can be added later.
+
+### BG2a-6. Confirm in the middle, output without its tag
+- **Decision:** dialogs are centred as on the web, and the output's code
+  block names no language, so it shows no "text" tag.
+- **Slice:** G2a. **Verdict:** taken (asked for after G1).
+
+### BG2a-7. Shots with every listing read ask the CLI
+- **Decision:** the goldens' sources aren't listed yet, so their skills have
+  no description. `tests/shots.ts` builds the same scenarios, reads every
+  listing and prints what the CLI then answers. Extends BG1-11. Its PATH has
+  no npm, so Apply has one step fewer than in W3's shot.
+- **Slice:** G2a. **Verdict:** taken.

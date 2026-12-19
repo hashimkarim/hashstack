@@ -76,6 +76,8 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         ("stack-apply", json!({})),
         ("rules-refresh", json!({})),
         ("skill-update-all", json!({})),
+        ("skill-update", json!({ "id": "abcdefabcdef" })),
+        ("stack-manage", json!({ "id": "abcdefabcdef" })),
         ("skill-remove", json!({ "id": "abcdefabcdef" })),
         ("changes-apply", json!({ "intents": [{ "kind": "plugin", "id": "a@b", "on": false }, { "kind": "disk", "id": "abcdefabcdef", "on": true }] })),
     ];

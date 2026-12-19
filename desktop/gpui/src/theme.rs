@@ -13,6 +13,8 @@ use crate::model::LayerKind;
 pub fn init(cx: &mut App) {
     let set: ThemeSet = serde_json::from_str(include_str!("theme.json")).expect("theme.json is a theme set");
     Theme::update(cx, |theme| {
+        // The window has no title bar of its own for a sheet to leave free.
+        theme.sheet.margin_top = px(0.);
         for config in set.themes {
             if config.mode.is_dark() {
                 theme.dark_theme = Rc::new(config);

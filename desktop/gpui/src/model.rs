@@ -296,6 +296,22 @@ pub enum CardSource {
     Manual { id: String, url: String, note: String, credit: String, licence: Option<String>, requires: Vec<Requirement>, listing: Option<String> },
 }
 
+impl CardSource {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::SkillsCli { id, .. } | Self::Manual { id, .. } => id,
+        }
+    }
+
+    /// Whether its listing at the pin isn't cached yet.
+    pub fn uncached(&self) -> bool {
+        match self {
+            Self::SkillsCli { listing, .. } => listing == "notCached",
+            Self::Manual { listing, .. } => listing.as_deref() == Some("notCached"),
+        }
+    }
+}
+
 /// `state` is a `words::card` key.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CardSkill {
