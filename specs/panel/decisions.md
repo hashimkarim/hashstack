@@ -3019,3 +3019,16 @@ generated fixtures.
   Update, Manage and Remove ask at once, over the details, and a yes closes
   both. Cancel closes the steps alone.
 - **Slice:** G3a. **Verdict:** taken.
+
+### BG4e-1. The update check is the page's own read, made up in tests
+- **Decision:** `update --check --json` runs only from its button and its
+  answer goes with the page (BW6e-2). Tests and shots answer it, and
+  `update --yes`, themselves: the real ones ask a remote and pull.
+- **Slice:** G4e. **Verdict:** taken.
+
+### BG4e-2. Two of Health check's marks are drawn, not icons
+- **Decision:** the app ships the default icons of its UI kit, which lack
+  the web's circled minus and question mark; both are drawn as a small
+  circle with a sign in it.
+- **Alternative:** ship the whole icon catalog for two marks.
+- **Slice:** G4e. **Verdict:** taken.

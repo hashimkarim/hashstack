@@ -7,6 +7,7 @@ pub mod confirm;
 pub mod details;
 pub mod dialog;
 pub mod drawer;
+pub mod health;
 pub mod home;
 pub mod model;
 #[path = "../../common/node.rs"]
@@ -17,4 +18,5 @@ pub mod skill_row;
 pub mod theme;
 pub mod ui;
 pub mod unsaved;
+pub mod updates;
 pub mod words;

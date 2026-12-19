@@ -22,6 +22,7 @@ impl Command {
             "rules-refresh" => plain(&["rules", "refresh"]),
             "skill-update-all" => plain(&["skill", "update", "--all"]),
             "skill-update" => plain(&["skill", "update", body.get("id")?.as_str()?]),
+            "hashstack-update" => plain(&["update"]),
             "stack-manage" => plain(&["stack", "manage", body.get("id")?.as_str()?]),
             "skill-remove" => plain(&["remove", body.get("id")?.as_str()?]),
             "changes-apply" => serde_json::from_value(body.get("intents")?.clone()).ok().map(Self::changes),

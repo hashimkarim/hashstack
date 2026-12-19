@@ -123,6 +123,14 @@ mod shots {
             ("details-added-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &["skill-toggle"])),
             ("details-unavailable-1400-dark", "offline", Dark, (1400., 1000.), Then::Go("cat-design/unslop:unslop", &[])),
             ("details-unavailable-1400-light", "offline", Light, (1400., 1000.), Then::Go("cat-design/unslop:unslop", &[])),
+            // Updates and Health check (G4e).
+            ("updates-unchecked-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("updates", &[])),
+            ("updates-unchecked-1400-light", "populated", Light, (1400., 1000.), Then::Go("updates", &[])),
+            ("updates-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("updates", &["check-updates"])),
+            ("updates-1400-light", "populated", Light, (1400., 1000.), Then::Go("updates", &["check-updates"])),
+            ("health-1400-dark", "populated", Dark, (1400., 1509.), Then::Go("health", &[])),
+            ("health-1400-light", "populated", Light, (1400., 1509.), Then::Go("health", &[])),
+            ("health-conflicts-1400-dark", "conflicts", Dark, (1400., 1509.), Then::Go("health", &[])),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();

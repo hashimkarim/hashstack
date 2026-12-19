@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use crate::panel::Panel;
+use crate::ui::MONO;
 
 /// A page's scrolling frame, at most as wide as the web's.
 pub fn scroll(id: impl Into<ElementId>, children: impl IntoIterator<Item = AnyElement>) -> Stateful<Div> {
@@ -17,7 +18,7 @@ pub fn scroll(id: impl Into<ElementId>, children: impl IntoIterator<Item = AnyEl
 }
 
 /// A page's title and what it is for, with the page's one action beside them.
-pub fn title(title: impl Into<SharedString>, lede: impl Into<SharedString>, action: Option<AnyElement>, cx: &App) -> Div {
+pub fn title(title: impl Into<SharedString>, lede: impl IntoElement, action: Option<AnyElement>, cx: &App) -> Div {
     let title = title.into();
     div()
         .flex()
@@ -29,7 +30,7 @@ pub fn title(title: impl Into<SharedString>, lede: impl Into<SharedString>, acti
                 .flex_1()
                 .min_w_0()
                 .child(div().id("page-title").role(Role::Heading).aria_label(title.clone()).text_2xl().line_height(px(30.)).font_weight(FontWeight::SEMIBOLD).child(title).test_support())
-                .child(div().mt_1().max_w(px(640.)).text_color(cx.theme().muted_foreground).child(lede.into())),
+                .child(div().mt_1().max_w(px(640.)).text_color(cx.theme().muted_foreground).child(lede)),
         )
         .children(action.map(|a| div().flex_none().child(a)))
 }
@@ -56,32 +57,53 @@ pub struct Row {
 
 /// A bordered list of rows, a line between each two.
 pub fn list(rows: impl IntoIterator<Item = Row>, cx: &App) -> Div {
-    let theme = cx.theme();
     card(cx).children(rows.into_iter().enumerate().map(|(i, r)| {
-        div()
-            .id(ElementId::from(r.id))
-            .aria_label(r.name.clone())
-            .when(i > 0, |d| d.border_t_1().border_color(theme.border))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .px_5()
-                    .py_3p5()
-                    .children(r.lead)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child(r.name))
-                            .children(r.sub.map(|x| div().mt_0p5().text_size(px(13.)).text_color(theme.muted_foreground).child(x))),
-                    )
-                    .children(r.action.map(|x| div().flex_none().child(x))),
-            )
-            .children(r.below)
-            .test_support()
+        let name = r.name.clone();
+        row(i, name, r, cx)
     }))
+}
+
+/// One row of a `card`, `i` from its top, with `name` drawn in place of its plain `Row::name`: a link, or words after it.
+pub fn row(i: usize, name: impl IntoElement, r: Row, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    div()
+        .id(ElementId::from(r.id))
+        .aria_label(r.name)
+        .when(i > 0, |d| d.border_t_1().border_color(theme.border))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_5()
+                .py_3p5()
+                .children(r.lead)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(name.into_any_element()))
+                        .children(r.sub.map(|x| div().mt_0p5().text_size(px(13.)).text_color(theme.muted_foreground).child(x))),
+                )
+                .children(r.action.map(|x| div().flex_none().child(x))),
+        )
+        .children(r.below)
+        .test_support()
+        .into_any_element()
+}
+
+/// Text that wraps as one, its `true` parts in the monospace font: a version, a path, a command.
+pub fn with_code(parts: &[(&str, bool)]) -> StyledText {
+    let (mut text, mut code) = (String::new(), Vec::new());
+    for (part, mono) in parts {
+        let from = text.len();
+        text.push_str(part);
+        if *mono {
+            code.push(from..text.len());
+        }
+    }
+    // A font applies to whole runs: the empty highlight makes each part one.
+    StyledText::new(text).with_highlights(code.clone().into_iter().map(|at| (at, HighlightStyle::default()))).with_font_family_overrides(code.into_iter().map(|at| (at, MONO.into())))
 }
 
 /// Why something couldn't be read or previewed.
