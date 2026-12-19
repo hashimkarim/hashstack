@@ -34,6 +34,13 @@ path = "tests/screenshots.rs"
 harness = false
 test = false
 
+# The same actions from the command line, the web panel and this app
+# (tests/panel-parity.test.ts): that suite runs this program for the app's part.
+[[test]]
+name = "parity"
+path = "tests/parity.rs"
+harness = false
+
 [profile.dev]
 debug = 0
 

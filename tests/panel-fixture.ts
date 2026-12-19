@@ -286,13 +286,14 @@ function commands(scenario: Scenario, b: Built): Record<string, string[] | { arg
   return all;
 }
 
-/** A command's JSON with the temp HOME as `~` and every ISO timestamp fixed, re-indented. */
+/** Text with every ISO timestamp, and every id made from one, fixed. */
+export const fixTimes = (text: string) => text
+  .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, FIXED_TIME)
+  .replace(/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z/g, FIXED_STAMP);
+
+/** A command's JSON with the temp HOME as `~` and every time fixed, re-indented. */
 export function normalise(json: string, home: string): string {
-  const text = json
-    .replaceAll(home, "~")
-    .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, FIXED_TIME)
-    .replace(/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z/g, FIXED_STAMP);
-  return JSON.stringify(JSON.parse(text), null, 2) + "\n";
+  return JSON.stringify(JSON.parse(fixTimes(json.replaceAll(home, "~"))), null, 2) + "\n";
 }
 
 /** Every golden of a scenario: file name → normalised JSON. */

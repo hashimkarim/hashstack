@@ -10,16 +10,15 @@ done.
 
 ## API seam
 
-- `tests/panel-parity.test.ts` (new): for each scenario in
-  `tests/fixtures/panel/scenarios/` and each parity case (one per action
-  in `ACTIONS` and per intent kind), runs the same request three ways —
-  the CLI command, `POST /api/preview` then `/api/action` against
-  `startUi`, and gpui's `Cli::preview`/`Cli::run` through a small
-  `desktop/gpui` test binary — and asserts: identical `Steps` from the
-  preview; HOME byte-identical after the preview; identical resulting
-  `status --json` after the run.
-- `desktop/gpui/tests/parity.rs` (new): the gpui side of each case,
-  reading the same case list (`tests/fixtures/panel/parity.json`).
+- `tests/panel-parity.test.ts`: one case per action in `ACTIONS` and per
+  kind of unsaved change, done three ways: the command a person types, the
+  real `hashstack ui` server (`/api/preview`, then `/api/action`), and the
+  native app's own `Command::of`, `Cli::preview` and `Cli::run`. Each starts
+  from the same HOME, put back at the same path, and must give identical
+  steps, an untouched HOME after the preview, and an identical `status
+  --json` and identical files after the run. A refusal reads the same in all.
+- `desktop/gpui/tests/parity.rs`: started by cargo it runs that suite and
+  names itself as the native app; started by the suite it does the app's part.
 - [inventory.md](../inventory.md) "Gap ownership" table: every row's
   status filled in as done (with the test that proves it) or not doing
   (with the decision).
@@ -27,7 +26,7 @@ done.
 ## What the human can run or see
 
 `node --test tests/panel-parity.test.ts` prints one line per case and
-surface. The inventory's gap table is fully resolved.
+surface; `cargo test --test parity` in `desktop/gpui` adds the native app. The inventory's gap table is fully resolved.
 
 ## Verification
 

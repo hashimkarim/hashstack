@@ -3180,3 +3180,34 @@ generated fixtures.
   and the page under it didn't ask. The reason shows over that page until
   another page or the palette opens.
 - **Slice:** G5. **Verdict:** taken.
+
+### B10-1. The three-way test is one suite, and the native app joins it
+- **Decision:** `tests/panel-parity.test.ts` holds every case and starts the
+  native part as a program; the cases come from `ACTION_BODIES` (typed, so a
+  new action without one fails to compile) instead of a `parity.json`.
+- **Why:** one list and one set of checks. Without the native program the
+  suite still compares the command line and the web panel, so it runs on
+  every Node version; the desktop job runs all three.
+- **Verdict:** sound.
+
+### B10-2. Two actions are shown but not run
+- **Decision:** `hashstack-update` and `agent-install` compare their steps
+  only: one would pull the checkout under test, the other download a
+  vendor's installer.
+- **Verdict:** sound; `update.test.ts` and `cli.test.ts` run both against
+  stand-ins.
+
+### B10-3. One scenario, and every file compared
+- **Decision:** the cases run on `populated` only, not on all six scenarios.
+  After each run the whole HOME is compared as well as the status.
+- **Why:** the surfaces share the CLI, so what can differ is the request
+  each one makes, not what the CLI does with a given HOME; six scenarios
+  would cost six times the minute for the same question.
+- **Verdict:** sound.
+
+### B10-4. The native app's icons were missing in a real window
+- **Decision:** `main.rs` registers the toolkit's icon files, and a test
+  runs the app's own setup to load one.
+- **Why:** the screenshot harness registered them itself, so every shot had
+  icons and the installed app had none. Found by opening a real window.
+- **Verdict:** sound.

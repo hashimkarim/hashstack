@@ -382,59 +382,61 @@ Added with the spec on 2026-12-15. Every line above that carries a gap
 marker (46 lines, the legend excluded; line 28 carries two markers), with
 the slice that closes it or "not doing" and why, plus one unmarked
 candidate decided when the spec was revised (select all per category). Line numbers are this
-file's as written; slice 10 fills the status column with the test that
-proves each one. Slice files are in [slices/](slices/); decisions in
+file's as written; the status column names the test that proves each one:
+`name` is `tests/name.test.ts`, `ui_*` and `ui.rs` are in `desktop/gpui/tests/`,
+"parity" is a case of `tests/panel-parity.test.ts`, and "Tauri e2e" is
+`desktop/tauri/test/e2e.ts`. Slice files are in [slices/](slices/); decisions in
 [decisions.md](decisions.md).
 
 | Line | Capability | Marker | Owner | Status |
 |---|---|---|---|---|
-| 23 | Sign-in status in the Agents tab | data exists but not shown | W6a, G4a | open |
+| 23 | Sign-in status in the Agents tab | data exists but not shown | W6a, G4a | done: `ui_agents` every_agent_is_listed_once; Tauri e2e (Agents and rules) |
 | 28 | Overlay (Your personal rules): editing | CLI only | not doing: editing stays in the user's editor (D8) | decided |
-| 28 | Overlay path | data exists but not shown | W6a (view-only text and path), G4a | open |
-| 38 | Category question on cards | data exists but not shown | W2 (the page opens with it), G2a | open |
-| 43 | Skill count of the draft | panel only | 06 (`PresetView` counts and tokens in `status --json`), W2 | open |
-| 44 | "Not managed" chip | shown but not actionable | W4a ("Let hashstack look after it" = `stack manage`), G3a | open |
-| 47 | Source requirements | shown but not actionable | 07b (needs met), W2 needs line | open |
-| 48 | Preset review commits | data exists but not shown | W4a (tested version), 07a (`testedVersionMoved`) | open |
-| 64 | Skill description on cards | data exists but not shown | 06, W2 | open |
-| 65 | Search names and descriptions | panel only | 08 (`skills --search`) | open |
-| 68 | Filter by state | panel only | 02 (`skills --state`, D36), W4b through `/api/skills` (08) | open |
-| 71 | Filter by folder | panel only | 08 (`skills --scope`) | open |
-| 84 | Adopt (Let hashstack look after it) | CLI only | 02 (renamed `stack manage`), W4a | open |
+| 28 | Overlay path | data exists but not shown | W6a (view-only text and path), G4a | done: `ui` /api/rules runs rules show; `ui_agents` rules_text_comes_from_rules_show |
+| 38 | Category question on cards | data exists but not shown | W2 (the page opens with it), G2a | done: `stack-cli` stack --json carries each card; Tauri e2e (Academic page) |
+| 43 | Skill count of the draft | panel only | 06 (`PresetView` counts and tokens in `status --json`), W2 | done: `stack-cli` a card skill, its preset and compare --json report the same tokens |
+| 44 | "Not managed" chip | shown but not actionable | W4a ("Let hashstack look after it" = `stack manage`), G3a | done: `describe` Let hashstack look after it is offered only where stack manage would take it; parity `stack-manage` |
+| 47 | Source requirements | shown but not actionable | 07b (needs met), W2 needs line | done: `needs` (all); `ui.rs` the_needs_line_reads_health_needs |
+| 48 | Preset review commits | data exists but not shown | W4a (tested version), 07a (`testedVersionMoved`) | done: `health` a moved tested version is info with no fix; `stack-cli` stack --json carries each card |
+| 64 | Skill description on cards | data exists but not shown | 06, W2 | done: `describe` a summary for another commit is not shown; Tauri e2e (descriptions fill in) |
+| 65 | Search names and descriptions | panel only | 08 (`skills --search`) | done: `ui` /api/skills?search= returns what skills --search returns; `ui_skills` search_calls_skills_search |
+| 68 | Filter by state | panel only | 02 (`skills --state`, D36), W4b through `/api/skills` (08) | done: `ui` /api/skills with sort, state and scope; `ui_skills` filters_and_sort_call_skills_with_the_flags |
+| 71 | Filter by folder | panel only | 08 (`skills --scope`) | done: as line 68 |
+| 84 | Adopt (Let hashstack look after it) | CLI only | 02 (renamed `stack manage`), W4a | done: parity `stack-manage` |
 | 85 | Total skill count | panel only | not doing: a count is not a capability; `skills` lists every row (D29) | decided |
-| 95 | Enable a skill disabled by hand while chosen | shown but not actionable | 04 (`disk` intent), W2; 07c (`disabledByHand` on Home, D39), W1b | open |
-| 100 | Read a disabled skill's SKILL.md | data exists but not shown | 06 | open |
-| 110 | Why a plugin's skills can't be disabled one by one | data exists but not shown | W4c, G3c | open |
-| 121 | Connector question | data exists but not shown | W4c, G3c | open |
+| 95 | Enable a skill disabled by hand while chosen | shown but not actionable | 04 (`disk` intent), W2; 07c (`disabledByHand` on Home, D39), W1b | done: `health` a chosen skill disabled by hand is one item whose fix is a disk intent |
+| 100 | Read a disabled skill's SKILL.md | data exists but not shown | 06 | done: `describe` a disabled skill's text is read from the store |
+| 110 | Why a plugin's skills can't be disabled one by one | data exists but not shown | W4c, G3c | done: `explorer` why a plugin skill can't be disabled; `ui_plugins` with_claude_silent_no_plugin_can_be_switched |
+| 121 | Connector question | data exists but not shown | W4c, G3c | done: `ui_plugins` a_connector_switch_adds_a_connector_intent |
 | 128 | Jump to a connector from the bill | panel only | not doing in the CLI: navigation has no CLI meaning (D29); the panel keeps it on Home (W1b) | decided |
-| 138 | New profile without activating | CLI only | W6b, G4b | open |
-| 144 | List rule-file backups | data exists but not shown | 08 (`backup list --json`), W6b (Profiles and backups, D38), G4b | open |
-| 145 | Restore a rule-file backup | CLI only | 03b (exclusion and preview), W6b, G4b | open |
-| 151 | Each source's curated skills and tested version | CLI only | W2 (source groups), 06 | open |
-| 155 | Per-skill token cost inside a preset | data exists but not shown | 06 (`CardSkill.tokens`), W2 | open |
-| 158 | Try single skills in one project | CLI only | W6b (the CLI already takes refs), G4b | open |
-| 165 | Update hashstack | CLI only | 08 (`update --check`), W6e | open |
-| 166 | Update available on the category page | data exists but not shown | 06 (`CardSkill.updateAvailable`), W2 | open |
-| 178 | Show one deploy target as agents read it | CLI only | 08 (`deploy show --json`), W6c | open |
+| 138 | New profile without activating | CLI only | W6b, G4b | done: parity `profile-new`; Tauri e2e (Save under a name, kept only) |
+| 144 | List rule-file backups | data exists but not shown | 08 (`backup list --json`), W6b (Profiles and backups, D38), G4b | done: `ui` /api/profile and /api/backups; `ui_profiles` restore_shows_the_excluded_line |
+| 145 | Restore a rule-file backup | CLI only | 03b (exclusion and preview), W6b, G4b | done: parity `backup-restore`; `profile-cli` the restore preview lists the exclusion |
+| 151 | Each source's curated skills and tested version | CLI only | W2 (source groups), 06 | done: `stack-cli` stack --json carries each card |
+| 155 | Per-skill token cost inside a preset | data exists but not shown | 06 (`CardSkill.tokens`), W2 | done: `stack-cli` a card skill, its preset and compare --json report the same tokens |
+| 158 | Try single skills in one project | CLI only | W6b (the CLI already takes refs), G4b | done: `ui` try with single refs previews then runs; `ui_profiles` try_sends_single_refs |
+| 165 | Update hashstack | CLI only | 08 (`update --check`), W6e | done: `update` update --check reports a newer commit; `ui_upkeep` check_for_updates_runs_only_on_click; running it is never parity-tested, only its steps (B10-2) |
+| 166 | Update available on the category page | data exists but not shown | 06 (`CardSkill.updateAvailable`), W2 | done: `update` a managed skill behind its pin is listed as behind; `health` skills with updates are one item |
+| 178 | Show one deploy target as agents read it | CLI only | 08 (`deploy show --json`), W6c | done: Tauri e2e (Deploy targets reads as agents read it) |
 | 180 | Edit a target by merging | CLI only | not doing: the panel's edit replaces; merge stays a CLI convenience (D29) | decided |
-| 184 | Where secrets go | CLI only | W6c (guidance on the Deploy targets page) | open |
+| 184 | Where secrets go | CLI only | W6c (guidance on the Deploy targets page) | done: Tauri e2e (Deploy targets); words in `src/words.ts` |
 | 191 | Opens by itself on first run | panel only | not doing in the CLI: `init` is the CLI's first run (D29) | decided |
-| 195 | Readiness summary | panel only | 07a (`health` text), W6d | open |
-| 196 | Connectors during first run | CLI only | W6d (Connected apps step), G4d | open |
+| 195 | Readiness summary | panel only | 07a (`health` text), W6d | done: `health` text health prints a plugin conflict's fix as a line that runs; `ui_upkeep` the_health_check_page |
+| 196 | Connectors during first run | CLI only | W6d (Connected apps step), G4d | done: `ui_upkeep` setup_categories_send_one_changes_apply |
 | 204 | Jump from a layer to its card | panel only | not doing in the CLI: navigation (D29); kept on Home (W1b) | decided |
-| 206 | Per-skill bill | data exists but not shown | W4b (sort by tokens), 08 (`--sort tokens`) | open |
-| 214 | Health checks | CLI only | 07a (`health --json`), W6e | open |
-| 215 | Secrets guidance | CLI only | W6c | open |
+| 206 | Per-skill bill | data exists but not shown | W4b (sort by tokens), 08 (`--sort tokens`) | done: `ui_skills` filters_and_sort_call_skills_with_the_flags |
+| 214 | Health checks | CLI only | 07a (`health --json`), W6e | done: `ui` /api/health is the CLI's health --json; `ui_upkeep` the_health_check_page |
+| 215 | Secrets guidance | CLI only | W6c | done: as line 184 |
 | 220 | Remembered tab | panel only | not doing: URL routes replace it (W1a, D29) | decided |
-| 275 | Category pages show no descriptions | data exists but not shown | 06, W2 | open |
-| 276 | Curated descriptions fetched but hidden | data exists but not shown | W2 | open |
-| 300 | Hand-disable dead end | shown but not actionable | 04, W2 | open |
-| 302 | Not managed / adopt | CLI only | W4a | open |
-| 310 | Plugin conflict not shown until Apply | data exists but not shown | 07c, 09, W2 | open |
-| 329 | Compare's per-skill tokens | data exists but not shown | W2 (Compare dialog) | open |
-| 331 | Requirements status | shown but not actionable | 07b | open |
-| 340 | Category and connector questions | data exists but not shown | W2, W4c | open |
-| 351 | Rule-file backups list and restore | CLI only | 08 (list), 03b (restore preview), W6b | open |
+| 275 | Category pages show no descriptions | data exists but not shown | 06, W2 | done: as line 64 |
+| 276 | Curated descriptions fetched but hidden | data exists but not shown | W2 | done: as line 64 |
+| 300 | Hand-disable dead end | shown but not actionable | 04, W2 | done: `describe` toggle holds the switch Enable or Disable adds; `ui_skills` a_switch_on_your_own_skill_adds_a_disk_intent |
+| 302 | Not managed / adopt | CLI only | W4a | done: as line 84 |
+| 310 | Plugin conflict not shown until Apply | data exists but not shown | 07c, 09, W2 | done: `health` a plugin conflict carries a disable-the-plugin fix; `ui.rs` a_conflicts_fix_goes_to_unsaved_changes |
+| 329 | Compare's per-skill tokens | data exists but not shown | W2 (Compare dialog) | done: `ui.rs` compare_shows_each_choice_side_by_side |
+| 331 | Requirements status | shown but not actionable | 07b | done: as line 47 |
+| 340 | Category and connector questions | data exists but not shown | W2, W4c | done: as lines 38 and 121 |
+| 351 | Rule-file backups list and restore | CLI only | 08 (list), 03b (restore preview), W6b | done: as lines 144 and 145 |
 | 57, 293 | Select all per category | – (candidate, unmarked) | not doing: a category's choices (a preset, or Off) already cover it; select all per source is 04 and W2 | decided |
 
 The unmarked candidates under "Gaps and candidate features": descriptions

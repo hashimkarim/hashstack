@@ -507,7 +507,7 @@ table), rows of the same kind in one test file.
 - `node --test "tests/*.test.ts"` on Node 22.20, 24 and 26 (CI `test` job).
 - Panel freshness: the committed `src/ui/` matches a fresh `web/` build
   (CI `panel` job).
-- gpui: `cargo test --locked --lib --test model --test cli --test ui --test ui_skills --test ui_plugins --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep --test ui_palette` in
+- gpui: `cargo test --locked --lib --bins --test model --test cli --test ui --test ui_skills --test ui_plugins --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep --test ui_palette --test parity` in
   `desktop/gpui`; Tauri: `cargo test --locked` and
   `xvfb-run -a node test/e2e.ts` in `desktop/tauri` (CI `desktop` job).
 - From 01: golden freshness (`HASHSTACK_UPDATE_GOLDEN=1`, then no diff).
