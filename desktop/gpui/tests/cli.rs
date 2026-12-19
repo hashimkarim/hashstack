@@ -4,31 +4,35 @@
 mod common;
 use std::path::PathBuf;
 
+use hashstack_desktop::actions::Command;
 use hashstack_desktop::cli::Cli;
+use hashstack_desktop::model::{CardSource, Category, Mode};
+use serde_json::{Value, json};
 
 #[test]
 fn reads_state_and_runs_commands_through_the_real_cli() {
     let iso = common::isolate("cli");
     let cli = Cli::from_env();
 
-    let state = cli.state().expect("status --json parses");
-    assert!(state.categories.iter().any(|c| c.name == "coding"));
-    assert!(state.categories.iter().all(|c| !c.on), "a fresh HOME has nothing on");
+    let categories = || cli.status().expect("status --json parses").stack.categories;
+    let off = |c: &Category| c.mode == Mode::Off;
+    assert!(categories().iter().any(|c| c.id == "coding"));
+    assert!(categories().iter().all(off), "a fresh HOME has nothing on");
 
     let on = cli.run(&["stack".into(), "set".into(), "academic".into(), "thesis-skills".into(), "--yes".into()], None);
     assert_eq!(on.code, 0, "{}", on.output);
     assert_eq!(common::npx_calls(&iso.log), 1, "the install ran through the fake skills CLI: {}", on.output);
-    let academic = cli.state().unwrap().categories.into_iter().find(|c| c.name == "academic").unwrap();
-    assert!(academic.on);
-    assert_eq!(academic.mode, "thesis-skills");
-    assert!(academic.skills.len() == 6 && academic.skills.iter().all(|(_, installed)| *installed), "{:?}", academic.skills);
-    let off = cli.run(&["stack".into(), "set".into(), "academic".into(), "off".into(), "--yes".into()], None);
-    assert_eq!(off.code, 0, "{}", off.output);
-    assert!(off.output.contains("\nDisable "), "turning it off disables: {}", off.output);
-    assert!(cli.state().unwrap().categories.iter().all(|c| !c.on));
+    let academic = categories().into_iter().find(|c| c.id == "academic").unwrap();
+    assert_eq!((&academic.mode, academic.mode_title.as_str()), (&Mode::Preset("thesis-skills".into()), "thesis-skills"));
+    let states: Vec<&str> = academic.sources.iter().flat_map(|x| if let CardSource::SkillsCli { skills, .. } = x { skills.as_slice() } else { &[] }).filter(|k| academic.picks.contains(&k.skill)).map(|k| k.state.as_str()).collect();
+    assert_eq!(states, ["enabled"; 6]);
+    let turned_off = cli.run(&["stack".into(), "set".into(), "academic".into(), "off".into(), "--yes".into()], None);
+    assert_eq!(turned_off.code, 0, "{}", turned_off.output);
+    assert!(turned_off.output.contains("\nDisable "), "turning it off disables: {}", turned_off.output);
+    assert!(categories().iter().all(off));
 
     let missing = Cli { node: cli.node.clone(), script: PathBuf::from("/nonexistent/cli.ts") };
-    let err = missing.state().unwrap_err();
+    let err = missing.status().unwrap_err().0;
     assert!(err.contains("HASHSTACK_CLI"), "the error says how to fix it: {err}");
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
@@ -62,4 +66,54 @@ process.stderr.write("trailing noise ]\n");
     let not_steps = cli.preview(&["stack".into(), "set".into(), "design".into(), "off".into()], None).unwrap_err();
     assert!(not_steps.0.contains("stack set design off --dry-run --json"), "{not_steps}");
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
+}
+
+#[test]
+fn every_action_runs_what_the_web_panels_server_runs() {
+    let iso = common::isolate("cli-actions");
+    let cli = Cli::from_env();
+    let actions = [
+        ("stack-apply", json!({})),
+        ("rules-refresh", json!({})),
+        ("skill-update-all", json!({})),
+        ("skill-remove", json!({ "id": "abcdefabcdef" })),
+        ("changes-apply", json!({ "intents": [{ "kind": "plugin", "id": "a@b", "on": false }, { "kind": "disk", "id": "abcdefabcdef", "on": true }] })),
+    ];
+    // src/actions.ts, asked for the same bodies: the command and its stdin.
+    let script = iso.home.join("actions.mjs");
+    let module = format!("file:///{}", common::repo("src/actions.ts").to_str().unwrap().replace('\\', "/").trim_start_matches('/'));
+    std::fs::write(
+        &script,
+        format!(
+            "import {{ ACTIONS }} from {module:?};\nconst asked = {};\nconsole.log(JSON.stringify(asked.map(([id, body]) => ({{ run: ACTIONS[id].args(body), preview: ACTIONS[id].preview(body), input: ACTIONS[id].input ? JSON.parse(ACTIONS[id].input(body)) : null }}))));",
+            serde_json::to_string(&actions).unwrap()
+        ),
+    )
+    .unwrap();
+    let theirs: Vec<Value> = Cli { script, ..cli.clone() }.json(&[], None).unwrap();
+    for ((id, body), theirs) in actions.iter().zip(theirs) {
+        let ours = Command::of(id, body.as_object().unwrap()).unwrap_or_else(|| panic!("{id} has no command"));
+        let with = |more: &[&str]| json!(ours.args.iter().map(String::as_str).chain(more.iter().copied()).collect::<Vec<_>>());
+        let input: Value = ours.input.as_deref().map_or(Value::Null, |x| serde_json::from_str(x).unwrap());
+        assert_eq!(json!({ "run": with(&["--yes"]), "preview": with(&["--dry-run", "--json"]), "input": input }), theirs, "{id}");
+    }
+    assert_eq!(Command::of("backup", &Default::default()), None, "an action this app doesn't send");
+    std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
+}
+
+/// Every action health's fixes name today (src/health.ts, src/stack-state.ts) has a command here.
+#[test]
+fn every_fix_the_cli_offers_has_a_command() {
+    let offered: std::collections::BTreeSet<String> = ["src/health.ts", "src/stack-state.ts"]
+        .iter()
+        .flat_map(|f| {
+            let text = std::fs::read_to_string(common::repo(f)).unwrap();
+            [r#"action(""#, r#"action: ""#].iter().flat_map(|at| text.split(at).skip(1).map(|x| x[..x.find('"').unwrap()].to_owned()).collect::<Vec<_>>()).collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(offered.len() >= 4, "{offered:?}");
+    let body = json!({ "id": "abcdefabcdef", "intents": [] });
+    for id in offered {
+        assert!(Command::of(&id, body.as_object().unwrap()).is_some(), "{id} has no command");
+    }
 }

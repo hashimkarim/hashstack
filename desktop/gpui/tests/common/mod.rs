@@ -1,7 +1,7 @@
 //! Test isolation shared by the tests that run the real CLI: a throwaway HOME,
-//! and the fake skills CLI (tests/fixtures/bin/npx.mjs at the repo root), so a
-//! category or connector installs offline. The CLI starts npx from beside its
-//! own Node, so the fake only wins beside a copy of Node: that copy is what
+//! and the fake skills CLI and `claude` (tests/fixtures/bin at the repo root),
+//! so a category or connector installs offline and a health check never starts
+//! the real `claude`. The CLI starts npx from beside its own Node, so the fake only wins beside a copy of Node: that copy is what
 //! HASHSTACK_NODE points at, as tests/helpers.ts' fakeBin() does for Node.
 #![allow(dead_code)]
 use std::path::{Path, PathBuf};
@@ -23,6 +23,13 @@ fn node_on_path() -> PathBuf {
     std::env::split_paths(&path).map(|d| d.join(exe)).find(|p| p.is_file()).expect("node on PATH")
 }
 
+/// A file of this checkout.
+pub fn repo(path: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path).canonicalize().unwrap();
+    // Node can't import Windows' verbatim paths.
+    path.to_str().and_then(|p| p.strip_prefix(r"\\?\")).map(PathBuf::from).unwrap_or(path)
+}
+
 /// Sets HOME, USERPROFILE, HASHSTACK_NODE, PATH and HASHSTACK_FAKE_LOG for this
 /// process; the CLI it runs inherits them. Call first in each test, with a name
 /// of its own; the test holds the environment until the returned value drops.
@@ -35,16 +42,18 @@ pub fn isolate(name: &str) -> Isolated {
     std::fs::create_dir_all(&bin).unwrap();
     let node = bin.join(node_on_path().file_name().unwrap());
     std::fs::copy(node_on_path(), &node).unwrap();
-    let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/bin/npx.mjs").canonicalize().unwrap();
-    if cfg!(windows) {
-        std::fs::write(bin.join("npx.cmd"), format!("@\"%~dp0node.exe\" \"{}\" %*\r\n", fake.display())).unwrap();
-    } else {
-        let script = bin.join("npx");
-        std::fs::write(&script, format!("#!/bin/sh\nexec \"$(dirname \"$0\")/node\" \"{}\" \"$@\"\n", fake.display())).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for name in ["npx", "claude"] {
+        let fake = repo(&format!("tests/fixtures/bin/{name}.mjs"));
+        if cfg!(windows) {
+            std::fs::write(bin.join(format!("{name}.cmd")), format!("@\"%~dp0node.exe\" \"{}\" %*\r\n", fake.display())).unwrap();
+        } else {
+            let script = bin.join(name);
+            std::fs::write(&script, format!("#!/bin/sh\nexec \"$(dirname \"$0\")/node\" \"{}\" \"$@\"\n", fake.display())).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
         }
     }
     let log = root.join("fake.log");
@@ -56,14 +65,71 @@ pub fn isolate(name: &str) -> Isolated {
         std::env::set_var("HASHSTACK_NODE", &node);
         std::env::set_var("PATH", path);
         std::env::set_var("HASHSTACK_FAKE_LOG", &log);
-        for k in ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"] {
+        for k in ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "HASHSTACK_CLI"] {
             std::env::remove_var(k);
         }
     }
     Isolated { home, log, _turn: turn }
 }
 
-/// How many times the fake npx ran.
+/// How many times the fake npx ran (the fake `claude` logs to the same file).
 pub fn npx_calls(log: &Path) -> usize {
-    std::fs::read_to_string(log).map(|s| s.lines().count()).unwrap_or(0)
+    std::fs::read_to_string(log).map(|s| s.lines().filter(|l| !l.contains(r#""argv":["claude""#)).count()).unwrap_or(0)
+}
+
+/// The log of every CLI call since `record`.
+pub struct Recorder {
+    calls: PathBuf,
+}
+
+/// One call of the CLI: its arguments, spaces between, and what it read on stdin.
+#[derive(Debug, PartialEq)]
+pub struct Call {
+    pub args: String,
+    pub input: Option<serde_json::Value>,
+}
+
+/// Puts a recorder in front of the CLI for the rest of the test. It logs each
+/// call, then answers from `canned` (arguments, stdout) or else runs the real CLI.
+pub fn record(iso: &Isolated, canned: &[(&str, String)]) -> Recorder {
+    let root = iso.home.parent().unwrap();
+    let (script, calls) = (root.join("recorder.mjs"), root.join("calls.log"));
+    let canned: std::collections::BTreeMap<&str, &str> = canned.iter().map(|(a, out)| (*a, out.as_str())).collect();
+    std::fs::write(
+        &script,
+        format!(
+            r#"import {{ spawnSync }} from "node:child_process";
+import {{ appendFileSync, readFileSync }} from "node:fs";
+const args = process.argv.slice(2);
+const input = args.includes("-") ? readFileSync(0, "utf8") : undefined;
+appendFileSync({calls}, JSON.stringify({{ args: args.join(" "), input: input && JSON.parse(input) }}) + "\n");
+const out = {canned}[args.join(" ")];
+if (out !== undefined) process.stdout.write(out);
+else process.exit(spawnSync(process.execPath, ["--no-warnings", {cli}, ...args], {{ input, stdio: [input === undefined ? "ignore" : "pipe", "inherit", "inherit"] }}).status ?? 1);
+"#,
+            calls = serde_json::to_string(&calls).unwrap(),
+            canned = serde_json::to_string(&canned).unwrap(),
+            cli = serde_json::to_string(&repo("src/cli.ts")).unwrap(),
+        ),
+    )
+    .unwrap();
+    // SAFETY: as in `isolate`, whose turn `iso` still holds.
+    unsafe { std::env::set_var("HASHSTACK_CLI", &script) };
+    Recorder { calls }
+}
+
+impl Recorder {
+    pub fn calls(&self) -> Vec<Call> {
+        let log = std::fs::read_to_string(&self.calls).unwrap_or_default();
+        let call = |line: &str| {
+            let v: serde_json::Value = serde_json::from_str(line).unwrap();
+            Call { args: v["args"].as_str().unwrap().into(), input: v.get("input").cloned() }
+        };
+        log.lines().map(call).collect()
+    }
+
+    /// The calls' arguments alone, in order.
+    pub fn args(&self) -> Vec<String> {
+        self.calls().into_iter().map(|c| c.args).collect()
+    }
 }

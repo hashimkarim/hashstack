@@ -1,4 +1,4 @@
-use hashstack_desktop::model::{self, Kind, LayerKind};
+use hashstack_desktop::model::{self, CardSource, LayerKind, Mode, Status};
 use hashstack_desktop::words;
 
 // The goldens the CLI generates (tests/panel-contract.test.ts): the model reads what `status --json` really prints.
@@ -12,58 +12,60 @@ const SCENARIOS: [(&str, &str); 6] = [
     ("protected", include_str!("../../../tests/fixtures/panel/scenarios/protected/status.json")),
 ];
 
+fn parse(json: &str) -> Result<Status, serde_json::Error> {
+    serde_json::from_str(json)
+}
+
 #[test]
 fn parses_status_json() {
-    let s = model::parse(FIXTURE).unwrap();
-    let design = s.categories.iter().find(|c| c.name == "design").unwrap();
-    assert!(design.on);
-    assert_eq!(design.mode, "frontend-design + unslop");
-    assert_eq!(design.recommended, Some(("frontend-design-unslop".into(), "frontend-design + unslop".into())));
-    assert_eq!(design.skills, [("frontend-design".to_string(), true), ("unslop".to_string(), true)]);
-    let coding = s.categories.iter().find(|c| c.name == "coding").unwrap();
-    assert_eq!(coding.mode, "Your own mix");
-    assert_eq!(coding.skills.len(), 2);
-    let hardware = s.categories.iter().find(|c| c.name == "hardware").unwrap();
-    assert!(!hardware.on && hardware.mode == "Off");
-    let release = s.categories.iter().find(|c| c.name == "release").unwrap();
+    let s = parse(FIXTURE).unwrap();
+    let category = |id: &str| s.stack.categories.iter().find(|c| c.id == id).unwrap();
+    let design = category("design");
+    assert_eq!((&design.mode, design.mode_title.as_str()), (&Mode::Preset("frontend-design-unslop".into()), "frontend-design + unslop"));
+    assert_eq!(design.presets.iter().filter(|p| p.recommended).map(|p| p.id.as_str()).collect::<Vec<_>>(), ["frontend-design-unslop"]);
+    assert_eq!(design.picks.len(), 2);
+    let coding = category("coding");
+    assert_eq!((&coding.mode, coding.mode_title.as_str(), coding.picks.len()), (&Mode::OwnMix, "Your own mix", 2));
+    let hardware = category("hardware");
+    assert_eq!((&hardware.mode, hardware.mode_title.as_str()), (&Mode::Off, "Off"));
+    let release = category("release");
     assert!(!release.coming_soon);
-    assert_eq!(release.recommended, Some(("ci-optimization".into(), "ci-optimization".into())));
+    assert_eq!(release.presets.iter().find(|p| p.recommended).map(|p| (p.id.as_str(), p.title.as_str())), Some(("ci-optimization", "ci-optimization")));
     // No shipped category is coming soon today, so flip the first one (design) to check the flag parses.
-    let soon = model::parse(&FIXTURE.replacen("\"comingSoon\": false", "\"comingSoon\": true", 1)).unwrap();
-    assert!(soon.categories.iter().find(|c| c.name == "design").unwrap().coming_soon);
-    assert!(s.connectors.iter().all(|c| c.kind == Kind::Connector));
-    assert!(!s.connectors.iter().find(|c| c.name == "themespace").unwrap().installs_something, "themespace is manual-only");
-    assert!(s.core_bytes > 0);
+    let soon = parse(&FIXTURE.replacen("\"comingSoon\": false", "\"comingSoon\": true", 1)).unwrap();
+    assert!(soon.stack.categories.iter().find(|c| c.id == "design").unwrap().coming_soon);
+    assert!(matches!(s.connectors.iter().find(|c| c.name == "themespace").unwrap().source, CardSource::Manual { .. }), "themespace is manual-only");
+    assert!(s.core.bytes > 0);
     let claude = s.agents.iter().find(|a| a.name == "claude").unwrap();
-    assert!(claude.found && claude.rules_ok, "populated set up Claude's rules");
+    assert!(claude.found && claude.rules_ok == Some(true), "populated set up Claude's rules");
 }
 
 #[test]
 fn parses_every_scenario() {
     for (name, json) in SCENARIOS {
-        let s = model::parse(json).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(!s.categories.is_empty() && !s.connectors.is_empty(), "{name}");
+        let s = parse(json).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(!s.stack.categories.is_empty() && !s.connectors.is_empty(), "{name}");
         assert_eq!(s.layers[0].kind, LayerKind::Core, "{name}");
         // An agent that isn't found has no rules to be fine.
-        assert!(s.agents.iter().all(|a| a.found || !a.rules_ok), "{name}");
+        assert!(s.agents.iter().all(|a| a.found || a.rules_ok != Some(true)), "{name}");
     }
 }
 
 #[test]
 fn unreadable_or_foreign_json_is_an_error_not_a_panic() {
-    assert!(model::parse("not json").is_err());
-    assert!(model::parse("{}").is_err());
-    assert!(model::parse(r#"{"bundles": []}"#).is_err(), "the old shape is refused, not misread");
+    assert!(parse("not json").is_err());
+    assert!(parse("{}").is_err());
+    assert!(parse(r#"{"bundles": []}"#).is_err(), "the old shape is refused, not misread");
 }
 
 #[test]
 fn layers_put_the_core_first_and_account_for_every_byte() {
-    let s = model::parse(FIXTURE).unwrap();
-    let layers = model::layers(&s);
+    let s = parse(FIXTURE).unwrap();
+    let layers = &s.layers;
     assert_eq!(layers[0].kind, LayerKind::Core);
-    let skill_bytes: u64 = s.skills.iter().map(|(_, b)| b).sum();
+    let skill_bytes: u64 = s.skills.iter().map(|k| k.bytes).sum();
     let total: u64 = layers.iter().map(|l| l.bytes).sum();
-    assert_eq!(total, s.core_bytes + s.overlay_bytes + skill_bytes);
+    assert_eq!(total, s.core.bytes + s.core.overlay_bytes + skill_bytes);
     let design = layers.iter().find(|l| l.label == "Design").unwrap();
     assert_eq!(design.kind, LayerKind::Category);
     assert_eq!(design.skills, Some(2));
@@ -75,35 +77,16 @@ fn layers_put_the_core_first_and_account_for_every_byte() {
 }
 
 #[test]
-fn words_and_commands_match_the_web_panel() {
-    let s = model::parse(FIXTURE).unwrap();
-    let get = |n: &str| s.categories.iter().chain(&s.connectors).find(|e| e.name == n).unwrap().clone();
-    let design = get("design");
-    assert_eq!(model::verb(&design), Some("Turn off"));
-    assert_eq!(model::command(&design), ["stack", "set", "design", "off", "--yes"]);
-    let academic = get("academic");
-    assert_eq!(model::verb(&academic), Some("Turn on"));
-    assert_eq!(model::command(&academic), ["stack", "set", "academic", "thesis-skills", "--yes"]);
-    assert_eq!(model::state_label(&academic), "Off");
-    assert_eq!(model::verb(&get("release")), Some("Turn on"));
-    assert_eq!(model::state_label(&get("release")), "Off");
-    // No shipped category is coming soon today; the label and the missing switch still hold for one.
-    let mut soon = get("release");
-    soon.coming_soon = true;
-    assert_eq!(model::verb(&soon), None, "a coming-soon category has no switch");
-    assert_eq!(model::state_label(&soon), "Coming soon");
-    let themespace = get("themespace");
-    assert_eq!(model::verb(&themespace), Some("Mark as connected"));
-    assert_eq!(model::command(&themespace), ["connector", "on", "themespace", "--yes"]);
-    assert_eq!(model::verb(&get("android-agent-lab")), Some("Turn off"));
-    assert_eq!(model::state_label(&get("android-agent-lab")), "On");
-    assert_eq!(model::command(&get("android-agent-lab")), ["connector", "off", "android-agent-lab", "--yes"]);
-    // Labels come from the generated words (src/words.ts), not hand-kept strings.
-    assert_eq!(model::agent_label("gemini"), words::agent("gemini").unwrap());
-    assert_eq!(model::agent_label("agy"), "Antigravity");
-    assert_eq!(model::rules_label("setUp"), words::rules("setUp").unwrap());
-    assert_eq!(model::rules_label("projectLevel"), "Rules live in each project");
-    assert!(!model::confirm_text(&design).contains("parked"), "{}", model::confirm_text(&design));
+fn labels_are_the_generated_words() {
+    // The CLI sends the same words src/words.ts generates here, for every agent and rules state.
+    for (name, json) in SCENARIOS {
+        for a in parse(json).unwrap().agents {
+            assert_eq!(words::agent(&a.name), Some(a.label.as_str()), "{name}");
+            assert_eq!(a.rules.as_deref().and_then(words::rules), a.rules_label.as_deref(), "{name}");
+        }
+    }
+    assert_eq!(words::agent("agy"), Some("Antigravity"));
+    assert_eq!(words::rules("projectLevel"), Some("Rules live in each project"));
 }
 
 #[test]
@@ -115,11 +98,11 @@ fn numbers_read_like_the_web_panel() {
 
 #[test]
 fn layer_tokens_are_the_clis() {
-    let s = model::parse(FIXTURE).unwrap();
-    let core = &model::layers(&s)[0];
+    let s = parse(FIXTURE).unwrap();
+    let core = &s.layers[0];
     // The CLI's count (about four bytes a token), passed through, not recomputed.
-    assert_eq!((core.bytes, core.tokens), (s.core_bytes, (s.core_bytes as f64 / 4.0).round() as u64));
-    assert!(model::layers(&s).iter().all(|l| l.tokens > 0));
+    assert_eq!((core.bytes, core.tokens), (s.core.bytes, (s.core.bytes as f64 / 4.0).round() as u64));
+    assert!(s.layers.iter().all(|l| l.tokens > 0));
 }
 
 /// Parses `json` as `T`, and proves `T` holds every field: writing it back gives the same JSON.

@@ -1,8 +1,7 @@
 //! What the window shows, as plain data. The contract types mirror
 //! `src/contract.ts` field for field and are checked against every golden
-//! the CLI generates (`tests/model.rs`); the `State` view below is the home
-//! screen's reading of `Status`. No UI code here, so all of it is covered by
-//! `cargo test`.
+//! the CLI generates (`tests/model.rs`). No UI code here, so all of it is
+//! covered by `cargo test`.
 //!
 //! Values that are only shown are kept as the CLI's keys (`String`) and
 //! labelled through `words`; values the code branches on are enums.
@@ -10,8 +9,6 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-
-use crate::words;
 
 pub type SkillRef = String;
 
@@ -819,122 +816,7 @@ pub struct HealthCheck {
     pub detail: String,
 }
 
-// ---------------------------------------------------------------- the home screen's view
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Agent {
-    pub name: String,
-    pub found: bool,
-    pub rules: Option<String>,
-    /// The rules need nothing (the CLI's `rulesOk`): set up, or read per project.
-    pub rules_ok: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Category,
-    Connector,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Entry {
-    pub kind: Kind,
-    pub name: String,
-    pub title: String,
-    pub description: String,
-    pub coming_soon: bool,
-    pub on: bool,
-    /// A category's current choice as the CLI names it (`modeTitle`): a preset's title, "Your own mix" or "Off".
-    pub mode: String,
-    /// A category's recommended preset (id, title): what its switch turns on.
-    pub recommended: Option<(String, String)>,
-    /// True when something installs from here; false when every step is manual.
-    pub installs_something: bool,
-    /// Selected skills by installed folder, and whether each is installed.
-    pub skills: Vec<(String, bool)>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct State {
-    pub agents: Vec<Agent>,
-    pub core_bytes: u64,
-    pub overlay_bytes: u64,
-    pub skills: Vec<(String, u64)>,
-    pub categories: Vec<Entry>,
-    pub connectors: Vec<Entry>,
-    pub layers: Vec<Layer>,
-}
-
-/// A source's skills that `wanted` keeps, as (folder, installed); a manual source has none.
-fn skills_of(source: &CardSource, wanted: impl Fn(&CardSkill) -> bool) -> Vec<(String, bool)> {
-    match source {
-        CardSource::SkillsCli { skills, .. } => skills.iter().filter(|sk| wanted(sk)).map(|sk| (sk.dir.clone(), sk.state == "enabled")).collect(),
-        CardSource::Manual { .. } => Vec::new(),
-    }
-}
-
-impl From<&Status> for State {
-    fn from(s: &Status) -> Self {
-        let categories = s
-            .stack
-            .categories
-            .iter()
-            .map(|c| Entry {
-                kind: Kind::Category,
-                name: c.id.clone(),
-                title: c.title.clone(),
-                description: c.description.clone(),
-                coming_soon: c.coming_soon,
-                on: c.mode != Mode::Off,
-                mode: c.mode_title.clone(),
-                recommended: c.presets.iter().find(|p| p.recommended).map(|p| (p.id.clone(), p.title.clone())),
-                installs_something: true,
-                skills: c.sources.iter().flat_map(|src| skills_of(src, |sk| c.picks.contains(&sk.skill))).collect(),
-            })
-            .collect();
-        let connectors = s
-            .connectors
-            .iter()
-            .map(|c| Entry {
-                kind: Kind::Connector,
-                name: c.name.clone(),
-                title: c.title.clone(),
-                description: c.description.clone(),
-                coming_soon: false,
-                on: c.on,
-                mode: if c.on { "On" } else { "Off" }.to_owned(),
-                recommended: None,
-                installs_something: !matches!(c.source, CardSource::Manual { .. }),
-                skills: skills_of(&c.source, |_| true),
-            })
-            .collect();
-        State {
-            agents: s
-                .agents
-                .iter()
-                .map(|a| Agent { name: a.name.clone(), found: a.found, rules: a.rules.clone(), rules_ok: a.rules_ok == Some(true) })
-                .collect(),
-            core_bytes: s.core.bytes,
-            overlay_bytes: s.core.overlay_bytes,
-            skills: s.skills.iter().map(|sk| (sk.name.clone(), sk.bytes)).collect(),
-            categories,
-            connectors,
-            layers: s.layers.clone(),
-        }
-    }
-}
-
-pub fn parse(json: &str) -> Result<State, String> {
-    let status: Status = serde_json::from_str(json).map_err(|e| format!("hashstack status --json returned something unreadable: {e}"))?;
-    Ok(State::from(&status))
-}
-
-/// Always-on bytes grouped by who put them there, base first: the core, the
-/// overlay, then each category, connector or "your own skills", largest first.
-/// The CLI groups them (`status --json` `layers`); this only hands them out.
-pub fn layers(state: &State) -> Vec<Layer> {
-    state.layers.clone()
-}
+// ---------------------------------------------------------------- figures
 
 pub fn thousands(n: u64) -> String {
     let digits = n.to_string();
@@ -946,56 +828,4 @@ pub fn thousands(n: u64) -> String {
         out.push(c);
     }
     out
-}
-
-pub fn agent_label(name: &str) -> &str {
-    words::agent(name).unwrap_or(name)
-}
-
-pub fn rules_label(rules: &str) -> &str {
-    words::rules(rules).unwrap_or(rules)
-}
-
-/// The button text for an entry, matching the web panel's words; None when there is nothing to switch.
-pub fn verb(e: &Entry) -> Option<&'static str> {
-    match (e.kind, e.on, e.installs_something) {
-        (Kind::Category, _, _) if e.coming_soon || e.recommended.is_none() => None,
-        (Kind::Category, true, _) => Some("Turn off"),
-        (Kind::Category, false, _) => Some("Turn on"),
-        (Kind::Connector, true, _) => Some("Turn off"),
-        (Kind::Connector, false, true) => Some("Turn on"),
-        (Kind::Connector, false, false) => Some("Mark as connected"),
-    }
-}
-
-pub fn state_label(e: &Entry) -> String {
-    if e.coming_soon { "Coming soon".into() } else { e.mode.clone() }
-}
-
-/// The CLI arguments the switch runs; the same command a person would type.
-/// A category switches between its recommended preset and Off.
-pub fn command(e: &Entry) -> Vec<String> {
-    match (e.kind, e.on) {
-        (Kind::Category, true) => vec!["stack".into(), "set".into(), e.name.clone(), "off".into(), "--yes".into()],
-        (Kind::Category, false) => {
-            let preset = e.recommended.as_ref().map(|(id, _)| id.clone()).unwrap_or_default();
-            vec!["stack".into(), "set".into(), e.name.clone(), preset, "--yes".into()]
-        }
-        (Kind::Connector, false) => vec!["connector".into(), "on".into(), e.name.clone(), "--yes".into()],
-        (Kind::Connector, true) => vec!["connector".into(), "off".into(), e.name.clone(), "--yes".into()],
-    }
-}
-
-/// What confirming will do, in the same words as the web panel's dialog.
-pub fn confirm_text(e: &Entry) -> String {
-    match (e.kind, e.on, e.installs_something) {
-        (_, true, true) => "Its skills are disabled: moved where no agent reads them, so turning it on again is instant and works offline.".into(),
-        (_, true, false) => "This removes it from your hashstack config. Undo its steps the way you did them.".into(),
-        (Kind::Category, false, _) => format!(
-            "Installs the recommended choice, {}, into ~/.agents/skills, for every agent. Other choices and single skills are in the web panel.",
-            e.recommended.as_ref().map(|(_, t)| t.as_str()).unwrap_or_default()
-        ),
-        (Kind::Connector, false, true) => format!("Installs {} skills into ~/.agents/skills, for every agent.", e.skills.len()),
-        (Kind::Connector, false, false) => "Nothing is installed from here. hashstack records it as connected; follow the steps in its README yourself.".into(),
-    }
 }

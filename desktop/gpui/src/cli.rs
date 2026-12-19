@@ -8,7 +8,7 @@ use std::process::Stdio;
 
 use serde::de::DeserializeOwned;
 
-use crate::model::{State, Status, Steps};
+use crate::model::{Health, Status, Steps};
 use crate::node::{self, Node};
 
 #[derive(Clone, Debug)]
@@ -109,7 +109,7 @@ impl Cli {
         self.json(&["status".into(), "--json".into()], None)
     }
 
-    pub fn state(&self) -> Result<State, String> {
-        self.status().map(|s| State::from(&s)).map_err(|e| e.0)
+    pub fn health(&self) -> Result<Health, CliError> {
+        self.json(&["health".into(), "--json".into()], None)
     }
 }
