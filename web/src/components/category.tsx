@@ -107,7 +107,7 @@ function fixOf(fix: Fix | null | undefined, pending: readonly Intent[]): Note["f
   return { label: fix.label, done: add.every(there), run: () => unsaved.set([...pending, ...add.filter((x) => !there(x))]) }
 }
 
-/** What to know about a skill, worst first: what it can't be on with, then where it stands. */
+/** What to know about a skill, worst first: what it can't be on with (while it is on), then where it stands. */
 function notesOf(c: Category, skill: CardSkill, conflicts: ConflictView[], intents: readonly Intent[]): Note[] {
   const others = (refs: string[]) => refs.filter((r) => r !== skill.ref).join(", ")
   const on = (ref: string) => {
@@ -116,7 +116,7 @@ function notesOf(c: Category, skill: CardSkill, conflicts: ConflictView[], inten
   }
   const byHand = skill.state === "disabled" && c.picks.includes(skill.ref)
   return [
-    ...conflicts.filter((x) => x.refs.includes(skill.ref)).map((x): Note => ({ text: x.kind === "samePlace" ? `${x.label}: ${others(x.refs)}` : `${x.label}: ${x.plugin ?? others(x.refs)}. ${x.why}`, warn: true, fix: fixOf(x.fix, intents) })),
+    ...conflicts.filter((x) => x.refs.includes(skill.ref) && willBeOn(c, skill, intents)).map((x): Note => ({ text: x.kind === "samePlace" ? `${x.label}: ${others(x.refs)}` : `${x.label}: ${x.plugin ?? others(x.refs)}. ${x.why}`, warn: true, fix: fixOf(x.fix, intents) })),
     ...c.pairs.filter((x) => x.refs.includes(skill.ref) && x.refs.every(on)).map((x): Note => ({ text: `${x.label}: ${others(x.refs)}`, warn: true, fix: fixOf(x.keep[skill.ref], intents) })),
     ...(skill.state === "outsideHashstack" ? [{ text: WORDS.card.outsideHashstack }] : []),
     ...(byHand ? [{ text: W.disabledByHand }] : []),
@@ -171,7 +171,7 @@ function Source({ c, s, needs, conflicts, reading, unread }: { c: Category; s: S
   return (
     <section id={`source-${s.id}`} aria-labelledby={`source-${s.id}-title`} className={cn(CARD, "mt-4")}>
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-4 max-[760px]:px-4">
-        <div className="min-w-0">
+        <div className="min-w-[200px] flex-1">
           <h3 id={`source-${s.id}-title`} className="text-[15px] font-semibold wrap-anywhere">
             {s.repo}
           </h3>

@@ -145,7 +145,7 @@ try {
     const count = () => text(`//*[@id="unsaved-count"]`);
     const rows = (sel: string) => run(`return [...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => x.textContent)`) as Promise<string[]>;
     const ready = () => run(`return document.querySelector("#drawer-apply")?.disabled === false`) as Promise<boolean>;
-    const installs = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter((l) => !l.includes("--list")) : []);
+    const installs = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter((l) => !JSON.parse(l).argv.includes("-l")) : []);
     const before = sent().length;
 
     // Descriptions fill in from the listing, asked for once and never again by coming back to the page.
@@ -181,7 +181,7 @@ try {
 
     const choice = { kind: "choose", category: "academic", to: { preset: "thesis-skills" } } satisfies Intent;
     const dropped = { kind: "skill", category: "academic", ref: "thesis-skills:thesis-presentation", on: false } satisfies Intent;
-    await click(`//button[@id="choice-preset-thesis-skills"]`);
+    await click(`//label[@for="choice-preset-thesis-skills"]`);
     await click(toggle);
     await until("the top bar counts two changes", async () => (await count()) === "2");
     assert.equal(await run(`return document.querySelector("#choice-ownMix").getAttribute("aria-checked")`), "true", "a switch makes the choice your own mix");
