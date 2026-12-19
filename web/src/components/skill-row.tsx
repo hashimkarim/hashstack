@@ -33,9 +33,9 @@ export function SkillRow(props: {
         {text && <p className="mt-0.5 line-clamp-2 max-w-[66ch] text-[13.5px] text-muted-foreground">{text}</p>}
         {notes.map((n) => (
           <p key={n.text} className={cn("mt-1.5 text-[13px] wrap-anywhere", n.warn ? "text-warn" : "text-muted-foreground")}>
-            {n.text}
+            <span className="pr-2">{n.text}</span>
             {n.fix && (
-              <Button variant="link" size="sm" className="ml-2 h-auto p-0 text-[13px]" disabled={n.fix.done} onClick={n.fix.run}>
+              <Button variant="link" size="sm" className="h-auto p-0 text-[13px]" disabled={n.fix.done} onClick={n.fix.run}>
                 {n.fix.done ? WORDS.details.added : n.fix.label}
               </Button>
             )}

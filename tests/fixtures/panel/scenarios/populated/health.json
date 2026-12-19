@@ -43,7 +43,7 @@
       },
       "why": "0.28.0 is installed; this needs 0.29 or newer.",
       "installs": false,
-      "line": "Needs wokwi-cli 0.29 or newer. 0.28.0 is installed; this needs 0.29 or newer."
+      "line": "Needs wokwi-cli 0.29 or newer; you have 0.28.0"
     },
     {
       "source": "wokwi",

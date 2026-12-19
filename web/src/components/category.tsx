@@ -33,14 +33,11 @@ export function Need({ of, needs }: { of: Requirement; needs: NeedResult[] | und
         className={cn("size-2 flex-none rounded-full border-[1.5px]", n?.state === "met" ? "border-ok bg-ok" : n?.state === "notFound" && yours ? "border-warn bg-warn" : "border-muted-foreground")}
       />
       <span className="min-w-0 wrap-anywhere">
-        {n?.line ?? WORDS.needLine.bare(lowerArticle(of.label))}
+        <span className="pr-2">{n?.line ?? WORDS.needLine.bare(lowerArticle(of.label))}</span>
         {yours && n.docs && (
-          <>
-            {" "}
-            <a href={n.docs} target="_blank" rel="noreferrer" className="whitespace-nowrap text-primary underline-offset-3 hover:underline">
-              {W.howTo}
-            </a>
-          </>
+          <a href={n.docs} target="_blank" rel="noreferrer" className="whitespace-nowrap text-primary underline-offset-3 hover:underline">
+            {W.howTo}
+          </a>
         )}
       </span>
     </p>
@@ -119,8 +116,8 @@ function notesOf(c: Category, skill: CardSkill, conflicts: ConflictView[], inten
   }
   const byHand = skill.state === "disabled" && c.picks.includes(skill.ref)
   return [
-    ...conflicts.filter((x) => x.refs.includes(skill.ref)).map((x): Note => ({ text: `${x.label}: ${x.plugin ?? others(x.refs)}. ${x.why}`, warn: true, fix: fixOf(x.fix, intents) })),
-    ...c.pairs.filter((x) => x.refs.includes(skill.ref) && x.refs.every(on)).map((x): Note => ({ text: `${x.label}: ${others(x.refs)}. ${x.why}`, warn: true, fix: fixOf(x.keep[skill.ref], intents) })),
+    ...conflicts.filter((x) => x.refs.includes(skill.ref)).map((x): Note => ({ text: x.kind === "samePlace" ? `${x.label}: ${others(x.refs)}` : `${x.label}: ${x.plugin ?? others(x.refs)}. ${x.why}`, warn: true, fix: fixOf(x.fix, intents) })),
+    ...c.pairs.filter((x) => x.refs.includes(skill.ref) && x.refs.every(on)).map((x): Note => ({ text: `${x.label}: ${others(x.refs)}`, warn: true, fix: fixOf(x.keep[skill.ref], intents) })),
     ...(skill.state === "outsideHashstack" ? [{ text: WORDS.card.outsideHashstack }] : []),
     ...(byHand ? [{ text: W.disabledByHand }] : []),
     ...(skill.installedTwice.length ? [{ text: W.installedTwice, warn: true }] : []),

@@ -2,8 +2,9 @@
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
  * (WebDriver; Linux and Windows only): the panel loads with mockup C2's rail
  * and its routes, one change applies through the CLI (the fake skills CLI,
- * no network) and the server's request log shows what the page sent, the
- * Unsaved-changes drawer applies a preset after showing its steps, Home
+ * no network) and the server's request log shows what the page sent, a
+ * category page's choices and switches reach the Unsaved-changes drawer,
+ * which applies them after showing the steps, Compare opens, Home
  * lists what needs you and runs a fix only after its steps were shown, a
  * skill's details open over a page, the window refuses to leave the local
  * panel, the page can't reach Tauri, and quitting stops the server. Writes
@@ -29,7 +30,6 @@ import { idOf } from "../../../src/inventory.ts";
 import { lockPath } from "../../../src/lock.ts";
 import { WORDS } from "../../../src/words.ts";
 import { CLI, fakeBin, isolatedEnv, ROOT } from "../../../tests/helpers.ts";
-import { seededPanel } from "./seeded-panel.ts";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = process.env.HASHSTACK_APP ?? join(APP, "target", "debug", process.platform === "win32" ? "hashstack-app.exe" : "hashstack-app");
@@ -50,10 +50,6 @@ const LOG = join(HOME, "fake.log");
 // The server appends each preview and action body the page sends here (D41).
 const REQUESTS = join(HOME, "requests.log");
 const env = { ...isolatedEnv(HOME, { prepend: [fakes.dir, USER_BIN].join(delimiter) }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS };
-// No page makes changes until W2, so the drawer's steps add them through a seeded copy of the panel.
-// With EXPECT_CLI the app must run the CLI it bundles, so the drawer's steps are left out.
-const SEEDED = !process.env.EXPECT_CLI;
-if (SEEDED) Object.assign(env, { HASHSTACK_CLI: seededPanel() });
 /** What the page sent, in order: `{ path, body }` per preview or action. */
 const sent = (): { path: string; body: Record<string, unknown> }[] => readFileSync(REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l));
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
@@ -103,7 +99,7 @@ try {
   await run(`window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(e.violatedDirective + " " + e.blockedURI)); return true`);
 
   // The rail lists mockup C2's groups and items in order: the categories in manifest order, each page by its route.
-  const manifest = JSON.parse(readFileSync(join(ROOT, "stack", "manifest.json"), "utf8")) as { categories: Record<string, { title: string }> };
+  const manifest = JSON.parse(readFileSync(join(ROOT, "stack", "manifest.json"), "utf8")) as { categories: Record<string, { title: string; presets: object }> };
   const want = [
     ["home", WORDS.page.home],
     ["agents", WORDS.page.agents],
@@ -125,7 +121,7 @@ try {
   assert.equal(await text(`//a[@aria-current="page"]/span`), WORDS.page.skills);
 
   // One change through the server and the CLI, as the page sends it: its preview, then the action.
-  // themespace is set up by hand, so this never reaches npx. (The drawer that sends it from the page is W3's.)
+  // themespace is set up by hand, so this never reaches npx.
   const body = { action: "changes-apply", intents: [{ kind: "connector", id: "themespace", on: true } satisfies Intent] };
   const ran = (await runAsync(`const done = arguments[arguments.length - 1];
     const post = (path) => fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-hashstack-token": sessionStorage.getItem("hashstack-token") }, body: ${JSON.stringify(JSON.stringify(body))} });
@@ -138,31 +134,67 @@ try {
   assert.ok(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).connected.includes("themespace"));
   assert.ok(!existsSync(LOG), "a connector set up by hand ran the skills CLI");
 
-  // Choose a preset on the Academic page and apply it through the drawer. W2 makes the choice by clicking; until then the store is told.
-  if (SEEDED) {
+  // The Academic page: its source isn't cached, so the page reads its listing once; then Enable all, a switch and a choice, applied through the drawer.
+  {
     const until = async (what: string, is: () => Promise<boolean>) => {
       for (let i = 0; !(await is()); i++) {
-        if (i > 150) throw new Error(`never happened: ${what}`);
+        if (i > 150) throw new Error(`never happened: ${what}: ${await text(`//main`)}`);
         await sleep(200);
       }
     };
     const count = () => text(`//*[@id="unsaved-count"]`);
     const rows = (sel: string) => run(`return [...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => x.textContent)`) as Promise<string[]>;
     const ready = () => run(`return document.querySelector("#drawer-apply")?.disabled === false`) as Promise<boolean>;
+    const installs = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter((l) => !l.includes("--list")) : []);
     const before = sent().length;
-    const choice = { kind: "choose", category: "academic", to: { preset: "thesis-skills" } } satisfies Intent;
-    const dropped = { kind: "connector", id: "themespace", on: false } satisfies Intent;
+
+    // Descriptions fill in from the listing, asked for once and never again by coming back to the page.
+    const asks = () => run(`return performance.getEntriesByType("resource").filter((x) => x.name.includes("/api/upstream?source=thesis-skills")).length`);
     await click(`//a[@id="nav-cat-academic"]`);
-    await run(`for (const x of ${JSON.stringify([choice, dropped])}) window.unsaved.add(x); return true`);
+    await until("the Academic page filled in its descriptions", () => run(`return Boolean(document.querySelector('[data-skill="thesis-writing"] p'))`));
+    await click(`//a[@id="nav-home"]`);
+    await click(`//a[@id="nav-cat-academic"]`);
+    await until("the page came back", () => run(`return Boolean(document.querySelector('[data-skill="thesis-writing"] p'))`));
+    assert.equal(await asks(), 1, "the source was asked for more than once");
+    assert.equal(sent().length, before, "opening a category sent a change");
+
+    // A switch adds the CLI's own intent, so the skill's details read "In Unsaved changes"; switching back leaves none.
+    const toggle = `//li[@data-skill="thesis-presentation"]//button[@role="switch"]`;
+    await click(toggle);
+    await until("the top bar counts the switch", async () => (await count()) === "1");
+    await click(`//li[@data-skill="thesis-presentation"]//a`);
+    await until("the details know the switch", async () => (await text(`//button[@id="skill-toggle"]`)) === WORDS.details.added);
+    await click(`//button[@id="skill-close"]`);
+    await until("the details closed", async () => (await rows("#skill-details")).length === 0);
+    await click(toggle);
+    await until("switching back leaves no change", async () => (await count()) === "0");
+
+    // Enable all is one source intent. A choice replaces it: the drawer then holds the choice, and a switch made after it.
+    const all = { kind: "source", category: "academic", source: "thesis-skills", on: true } satisfies Intent;
+    await click(`//section[@id="source-thesis-skills"]//button[text()="${WORDS.verb.enableAll}"]`);
+    await until("the top bar counts one change", async () => (await count()) === "1");
+    await click(`//button[@id="unsaved"]`);
+    await until("the drawer previewed Enable all", ready);
+    assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "changes-apply", intents: [all] } }], "Enable all sends one source intent");
+    await click(`//*[@id="drawer-changes"]/li[1]/button`);
+    await until("the empty drawer closed", async () => (await count()) === "0" && (await rows("#drawer")).length === 0);
+
+    const choice = { kind: "choose", category: "academic", to: { preset: "thesis-skills" } } satisfies Intent;
+    const dropped = { kind: "skill", category: "academic", ref: "thesis-skills:thesis-presentation", on: false } satisfies Intent;
+    await click(`//button[@id="choice-preset-thesis-skills"]`);
+    await click(toggle);
     await until("the top bar counts two changes", async () => (await count()) === "2");
+    assert.equal(await run(`return document.querySelector("#choice-ownMix").getAttribute("aria-checked")`), "true", "a switch makes the choice your own mix");
+    const start = sent().length;
 
     // The drawer shows the CLI's label for each change; Cancel drops one and previews what is left.
     await click(`//button[@id="unsaved"]`);
     await until("the drawer previewed both changes", ready);
-    assert.deepEqual(await rows("#drawer-changes li > span"), ["Academic / thesis: thesis-skills", "Turn off themespace"]);
+    const labels = ["Academic / thesis: thesis-skills", "Disable thesis-skills:thesis-presentation in Academic / thesis"];
+    assert.deepEqual(await rows("#drawer-changes li > span"), labels);
     await click(`//*[@id="drawer-changes"]/li[2]/button`);
-    await until("the drawer previewed the change that is left", async () => sent().length === before + 2 && (await ready()));
-    assert.deepEqual(await rows("#drawer-changes li > span"), ["Academic / thesis: thesis-skills"]);
+    await until("the drawer previewed the change that is left", async () => sent().length === start + 2 && (await ready()));
+    assert.deepEqual(await rows("#drawer-changes li > span"), labels.slice(0, 1));
 
     // Apply changes shows the numbered steps; nothing runs until they are confirmed.
     await click(`//button[@id="drawer-apply"]`);
@@ -170,13 +202,13 @@ try {
     const steps = await rows("#steps > li");
     assert.equal(steps.length, 1, steps.join(" | "));
     assert.match(steps[0], /^1Install thesis-writing, .* from hashimkarim\/thesis-skills@/);
-    assert.ok(!existsSync(LOG), "the skills CLI ran before the steps were confirmed");
+    assert.deepEqual(installs(), [], "the skills CLI installed something before the steps were confirmed");
     await click(`//button[@id="confirm-ok"]`);
     await until("the apply finished", async () => /^(Finished|Stopped)/.test(await text(`//*[@id="activity-title"]`)));
     assert.equal(await text(`//*[@id="activity-title"]`), "Finished", await text(`//*[@id="activity-log"]`));
     assert.equal(await text(`//*[@id="activity-command"]`), "hashstack stack apply --changes - --yes");
     const one = { action: "changes-apply", intents: [choice] };
-    assert.deepEqual(sent().slice(before), [
+    assert.deepEqual(sent().slice(start), [
       { path: "/api/preview", body: { action: "changes-apply", intents: [choice, dropped] } },
       { path: "/api/preview", body: one },
       { path: "/api/preview", body: one }, // the confirm's own
@@ -189,6 +221,17 @@ try {
     assert.deepEqual(await rows("#drawer"), []);
     assert.deepEqual(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).categories.academic, { preset: "thesis-skills" });
     assert.ok(existsSync(join(HOME, ".agents", "skills", "thesis-writing", "SKILL.md")), "the preset's skills weren't installed");
+    assert.equal(await run(`return document.querySelector("#choice-preset-thesis-skills").getAttribute("aria-checked")`), "true");
+    await click(`//button[@id="activity-close"]`);
+
+    // Compare opens as a dialog over the choices, under the page's CSP.
+    await click(`//a[@id="nav-cat-design"]`);
+    await click(`//button[@id="compare-open"]`);
+    await until("Compare listed the choices", () => run(`return document.querySelectorAll("#compare-table thead th").length === ${Object.keys(manifest.categories.design.presets).length}`));
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-compare.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+    await click(`//button[@id="compare-close"]`);
+    await until("Compare closed", async () => (await rows("#compare")).length === 0);
+    await until("Design read its sources", () => run(`return !document.querySelector("main").textContent.includes(${JSON.stringify(WORDS.category.reading)})`));
   }
 
   assert.deepEqual(await run(`return window.__csp`), [], "the page tried to apply styles its CSP refuses");
