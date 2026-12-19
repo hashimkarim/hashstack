@@ -94,14 +94,14 @@ function Table({ rows, busy }: { rows: ListedRow[]; busy: boolean }) {
       {rows.length === 0 ? (
         <p className="px-3.5 py-6 text-muted-foreground">{W.none}</p>
       ) : (
-        <table className="w-full text-[13.5px] max-[760px]:block">
+        <table className="w-full table-fixed text-[13.5px] max-[760px]:block">
           <thead className="border-b border-border text-muted-foreground max-[760px]:hidden">
             <tr>
-              <th className={head}>{W.name}</th>
-              <th className={head}>{W.source}</th>
-              <th className={cn(head, "text-right")}>{W.tokens}</th>
+              <th className={cn(head, "w-[32%]")}>{W.name}</th>
+              <th className={cn(head, "w-[23%]")}>{W.source}</th>
+              <th className={cn(head, "w-[86px] text-right")}>{W.tokens}</th>
               <th className={head}>{W.status}</th>
-              <th className={head}>
+              <th className={cn(head, "w-[62px]")}>
                 <span className="sr-only">{WORDS.state.enabled}</span>
               </th>
             </tr>
@@ -157,7 +157,7 @@ export function AllSkills({ s }: { s: State }) {
   const { rows, error, busy } = useRows({ ...query, scope })
   const removed = useRef<HTMLDivElement>(null)
   // A select is as wide as its longest option; a long folder would push the others out.
-  const narrow = "w-[156px] max-[760px]:flex-1 [&_select]:truncate"
+  const narrow = "w-[156px] max-[760px]:flex-[1_1_156px] [&_select]:truncate"
   return (
     <section id="page-skills" aria-labelledby="page-title" className="max-w-[980px]">
       <h1 id="page-title" className="text-2xl leading-tight font-semibold">
