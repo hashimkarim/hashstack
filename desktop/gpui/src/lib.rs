@@ -14,6 +14,8 @@ pub mod model;
 pub mod node;
 pub mod page;
 pub mod panel;
+pub mod profiles;
+pub mod projects;
 pub mod skill_row;
 pub mod theme;
 pub mod ui;

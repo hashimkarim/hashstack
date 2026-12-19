@@ -5,7 +5,6 @@
 
 use gpui_kit::{
     component::{ActiveTheme, Disableable, WindowExt as _, button::*, dialog::DialogEntrance},
-    prelude::FluentBuilder as _,
     *,
 };
 
@@ -119,5 +118,10 @@ pub fn field(label: impl Into<SharedString>, note: Option<&'static str>, control
         .gap_1p5()
         .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).child(label.into()))
         .child(control)
-        .when_some(note, |d, n| d.child(div().text_size(px(13.)).text_color(cx.theme().muted_foreground).child(n)))
+        .children(note.map(|n| hint(n, cx)))
+}
+
+/// The line under a control, for one that isn't in the words.
+pub fn hint(text: impl Into<SharedString>, cx: &App) -> Div {
+    div().text_size(px(13.)).text_color(cx.theme().muted_foreground).child(text.into())
 }

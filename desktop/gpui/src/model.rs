@@ -407,6 +407,65 @@ pub struct ProfileRules {
     pub name: String,
 }
 
+/// Whether one of the CLI's patterns (`deployRules`, `profileRules`) finds itself in `text`. They are JavaScript's: `\w` and `\b` are ASCII only.
+pub fn matches(pattern: &str, text: &str) -> bool {
+    regex::RegexBuilder::new(pattern).unicode(false).build().expect("the CLI's patterns mean the same in Rust (tests/model.rs)").is_match(text)
+}
+
+// ---------------------------------------------------------------- profile show, backup list
+
+/// `profile show <name> --json`: what a profile holds; `stack` is None for rule files only.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileShown {
+    pub name: String,
+    pub active: bool,
+    pub example: bool,
+    pub rule_files: Vec<ProfileFile>,
+    pub stack: Option<ProfileStack>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProfileFile {
+    pub agent: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProfileStack {
+    pub categories: BTreeMap<String, SavedChoice>,
+    pub connected: Vec<String>,
+    pub disabled: Vec<DisabledSkill>,
+    /// Each Claude plugin's id, on (true) or off, in the CLI's order.
+    pub plugins: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A category's choice as a profile saved it: a preset keeps the picks it had then.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SavedChoice {
+    Preset {
+        preset: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        picks: Option<Vec<SkillRef>>,
+    },
+    Stored(Choice),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DisabledSkill {
+    pub key: serde_json::Value,
+    pub label: String,
+}
+
+/// One row of `backup list --json`: `files` are the HOME-relative paths it copied.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BackupListed {
+    pub id: String,
+    pub created: String,
+    pub files: Vec<String>,
+}
+
 // ---------------------------------------------------------------- steps
 
 /// What every `--dry-run --json` prints (src/steps.ts): the steps in run

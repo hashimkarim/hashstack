@@ -48,6 +48,26 @@ impl Ui {
         self.settle(cx);
     }
 
+    /// Presses a key, where the focus is.
+    pub fn press(&self, cx: &mut TestAppContext, key: &str) {
+        cx.update_window(self.window, |_, w, cx| {
+            w.render_frame(cx);
+            w.press(key, cx);
+        })
+        .unwrap();
+        self.settle(cx);
+    }
+
+    /// Types where the focus is.
+    pub fn input(&self, cx: &mut TestAppContext, text: &str) {
+        cx.update_window(self.window, |_, w, cx| {
+            w.render_frame(cx);
+            w.input(text, cx);
+        })
+        .unwrap();
+        self.settle(cx);
+    }
+
     /// Says yes to the steps shown; what ran must have worked.
     pub fn confirm(&self, cx: &mut TestAppContext) {
         self.click(cx, "confirm-ok");

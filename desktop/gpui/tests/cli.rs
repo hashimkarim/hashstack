@@ -72,12 +72,23 @@ process.stderr.write("trailing noise ]\n");
 fn every_action_runs_what_the_web_panels_server_runs() {
     let iso = common::isolate("cli-actions");
     let cli = Cli::from_env();
+    let project = iso.home.join("work").to_str().unwrap().to_owned();
     let actions = [
         ("stack-apply", json!({})),
         ("rules-refresh", json!({})),
         ("rules-setup", json!({})),
         ("rules-profiles", json!({})),
         ("agent-install", json!({ "name": "codex" })),
+        ("backup", json!({})),
+        ("backup-restore", json!({ "backup": "2026-01-01T00-00-00-000Z" })),
+        ("profile-use", json!({ "name": "work" })),
+        ("profile-save", json!({ "name": "work" })),
+        ("profile-new", json!({ "name": "work" })),
+        ("profile-remove", json!({ "name": "work" })),
+        ("projects-add", json!({ "dir": project })),
+        ("projects-remove", json!({ "dir": project })),
+        ("try", json!({ "category": "design", "preset": "astryx", "project": project })),
+        ("try", json!({ "category": "design", "picks": ["unslop:unslop", "astryx:astryx"], "project": project })),
         ("skill-update-all", json!({})),
         ("skill-update", json!({ "id": "abcdefabcdef" })),
         ("stack-manage", json!({ "id": "abcdefabcdef" })),
@@ -100,9 +111,11 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         let ours = Command::of(id, body.as_object().unwrap()).unwrap_or_else(|| panic!("{id} has no command"));
         let with = |more: &[&str]| json!(ours.args.iter().map(String::as_str).chain(more.iter().copied()).collect::<Vec<_>>());
         let input: Value = ours.input.as_deref().map_or(Value::Null, |x| serde_json::from_str(x).unwrap());
-        assert_eq!(json!({ "run": with(&["--yes"]), "preview": with(&["--dry-run", "--json"]), "input": input }), theirs, "{id}");
+        // This app always answers yes; these commands never ask, and ignore it.
+        let asks = !["backup", "profile-save", "profile-new", "profile-remove"].contains(id);
+        assert_eq!(json!({ "run": with(if asks { &["--yes"] } else { &[] }), "preview": with(&["--dry-run", "--json"]), "input": input }), theirs, "{id}");
     }
-    assert_eq!(Command::of("backup", &Default::default()), None, "an action this app doesn't send");
+    assert_eq!(Command::of("hook-install", &Default::default()), None, "an action this app doesn't send");
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
 

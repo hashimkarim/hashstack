@@ -3034,3 +3034,15 @@ generated fixtures.
   scenario with two more agents and personal rules, as the web's shots of
   these pages have it. The goldens stay as they are.
 - **Slice:** G4a. **Verdict:** taken.
+
+### BG4b-1. `--yes` goes to every command, also the ones that never ask
+- **Decision:** `Panel::act` still ends each run with `--yes`. The web's
+  server leaves it out for `backup`, `profile save|new|remove` and `deploy
+  remove`; the CLI ignores it there. `tests/cli.rs` names these.
+- **Slice:** G4b. **Verdict:** taken.
+
+### BG4b-2. A backup's time is written as the web writes it
+- **Decision:** "19 December 2026 at 13:41", in this computer's time zone,
+  with `chrono`. It and `regex` (the CLI's own patterns) were already locked
+  by gpui-kit, so no version changed.
+- **Slice:** G4b. **Verdict:** taken.

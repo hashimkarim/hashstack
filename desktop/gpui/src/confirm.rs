@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use crate::model::{Step, Steps};
-use crate::panel::Panel;
+use crate::panel::{Ask, Panel};
 use crate::ui::word;
 use crate::words;
 
@@ -34,7 +34,7 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
             .centered()
             .entrance(DialogEntrance::None)
             .title(pending.steps.title.clone())
-            .child(body(&pending.steps, &pending.ask.empty, cx))
+            .child(body(&pending.steps, &pending.ask, cx))
             .on_ok(move |_, _, cx| {
                 ok(cx);
                 true
@@ -62,7 +62,7 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
     });
 }
 
-fn body(steps: &Steps, empty: &SharedString, cx: &App) -> impl IntoElement {
+fn body(steps: &Steps, ask: &Ask, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let kept = steps.kept.iter().map(|k| format!("{}: {}", word(words::conflict("samePlace")), words::batch_kept(&k.kept, &k.dropped, &k.why)));
@@ -77,8 +77,9 @@ fn body(steps: &Steps, empty: &SharedString, cx: &App) -> impl IntoElement {
         .flex_col()
         .gap_2()
         .text_sm()
-        .children(steps.excluded.iter().map(|x| div().child(x.clone())))
-        .when(steps.steps.is_empty(), |d| d.child(div().text_color(muted).child(empty.clone())))
+        .children(ask.body.clone().map(|b| div().id("confirm-body").aria_label(b.clone()).text_color(muted).child(b).test_support()))
+        .children(steps.excluded.iter().enumerate().map(|(i, x)| div().id(("excluded", i)).aria_label(x.clone()).child(x.clone()).test_support()))
+        .when(steps.steps.is_empty(), |d| d.child(div().text_color(muted).child(ask.empty.clone())))
         .child(div().flex().flex_col().children(steps.steps.iter().enumerate().map(|(i, s)| step(i, s, cx))))
         .children(notes.into_iter().map(|n| {
             div()

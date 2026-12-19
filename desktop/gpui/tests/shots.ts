@@ -10,7 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import type { Intent, State } from "../../../src/contract.ts";
+import type { BackupListed, Intent, State } from "../../../src/contract.ts";
 import { CLI, ROOT } from "../../../tests/helpers.ts";
 import { build, type Built, normalise, type Scenario } from "../../../tests/panel-fixture.ts";
 
@@ -78,7 +78,15 @@ for (const scenario of ["populated", "conflicts"] as const) {
   writeFileSync(join(b.home, ".config", "hashstack", "overlay", "AGENTS.md"), "# My rules\n\n- Ask before adding a dependency.\n- Write commit messages in the imperative.\n- Tests use `pnpm test`.\n");
   const said: Record<string, string> = {};
   const say = async (args: string[]) => (said[args.join(" ")] = normalise(await ask(b, args), b.home));
-  for (const args of [["status"], ["agents"], ["rules", "show", "core"], ["rules", "show", "personal"]]) await say([...args, "--json"]);
+  for (const args of [["status"], ["agents"], ["rules", "show", "core"], ["rules", "show", "personal"], ...["work", "spare", "minimal"].map((name) => ["profile", "show", name])]) await say([...args, "--json"]);
+  for (const args of [["profile", "use", "minimal"], ["profile", "save", "spare"]]) await say([...args, "--dry-run", "--json"]);
+  // Each backup keeps a time of its own, which the window shows and asks for it by.
+  await ask(b, ["backup"]);
+  const backups = JSON.parse(await ask(b, ["backup", "list", "--json"])) as BackupListed[];
+  const steps = await ask(b, ["restore", backups.at(-1)!.id, "--dry-run", "--json"]);
+  const dated = backups.map((x, i) => ({ ...x, id: `2026-12-19T13-4${i}-00-000Z`, created: `2026-12-19T13:4${i}:00.000Z` }));
+  said["backup list --json"] = JSON.stringify(dated);
+  said[`restore ${dated.at(-1)!.id} --dry-run --json`] = normalise(steps, b.home);
   all["populated-more"] = said;
 }
 

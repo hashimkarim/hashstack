@@ -50,10 +50,18 @@ pub struct Row {
     /// Names the row for tests and screen readers, with `name` as its label.
     pub id: SharedString,
     pub name: SharedString,
+    /// Shown instead of `name` when the first line is more than its words.
+    pub title: Option<AnyElement>,
     pub lead: Option<AnyElement>,
     pub sub: Option<AnyElement>,
     pub action: Option<AnyElement>,
     pub below: Option<AnyElement>,
+}
+
+/// What an empty list says instead of rows.
+pub fn none(id: impl Into<SharedString>, text: &'static str, cx: &App) -> Row {
+    let title = div().font_weight(FontWeight::NORMAL).text_color(cx.theme().muted_foreground).child(text);
+    Row { id: id.into(), name: text.into(), title: Some(title.into_any_element()), ..Default::default() }
 }
 
 /// A bordered list of rows, a line between each two.
@@ -76,7 +84,7 @@ pub fn list(rows: impl IntoIterator<Item = Row>, cx: &App) -> Div {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child(r.name))
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(r.title.unwrap_or_else(|| r.name.into_any_element())))
                             .children(r.sub.map(|x| div().mt_0p5().text_size(px(13.)).text_color(theme.muted_foreground).child(x))),
                     )
                     .children(r.action.map(|x| div().flex_none().child(x))),

@@ -17,12 +17,28 @@ impl Command {
     /// The command of an action the CLI's JSON names (`Fix`), or None for one this app doesn't run.
     pub fn of(action: &str, body: &Map<String, Value>) -> Option<Self> {
         let plain = |args: &[&str]| Some(Self { args: args.iter().map(|a| a.to_string()).collect(), input: None });
+        let text = |key: &str| body.get(key).and_then(Value::as_str);
         match action {
             "stack-apply" => plain(&["stack", "apply"]),
             "rules-refresh" => plain(&["rules", "refresh"]),
             "rules-setup" => plain(&["rules", "setup", "--backup"]),
             "rules-profiles" => plain(&["profile", "split"]),
             "agent-install" => plain(&["agents", "install", body.get("name")?.as_str()?]),
+            "backup" => plain(&["backup"]),
+            "backup-restore" => plain(&["restore", text("backup")?]),
+            "profile-use" => plain(&["profile", "use", text("name")?]),
+            "profile-save" => plain(&["profile", "save", text("name")?]),
+            "profile-new" => plain(&["profile", "new", text("name")?]),
+            "profile-remove" => plain(&["profile", "remove", text("name")?]),
+            "projects-add" => plain(&["projects", "add", text("dir")?]),
+            "projects-remove" => plain(&["projects", "remove", text("dir")?]),
+            "try" => {
+                let what = match text("preset") {
+                    Some(preset) => vec![preset],
+                    None => body.get("picks")?.as_array()?.iter().map(Value::as_str).collect::<Option<_>>()?,
+                };
+                plain(&[&["try", text("category")?], what.as_slice(), &["--project", text("project")?]].concat())
+            }
             "skill-update-all" => plain(&["skill", "update", "--all"]),
             "skill-update" => plain(&["skill", "update", body.get("id")?.as_str()?]),
             "stack-manage" => plain(&["stack", "manage", body.get("id")?.as_str()?]),

@@ -41,7 +41,7 @@ mod shots {
     /// What is done after the window opened, before the picture.
     enum Then {
         Nothing,
-        /// Open this route (`<page>/<skill>` with a skill's details), then press each of these (or open it, after a `#`) and read what it brings.
+        /// Open this route (`<page>/<skill>` with a skill's details), then press each of these (or open it after a `#`, type it after a `=`, press that key after a `^`) and read what it brings.
         Go(&'static str, &'static [&'static str]),
         /// Preview this command, with its golden steps.
         Ask(&'static [&'static str]),
@@ -56,6 +56,9 @@ mod shots {
 
     const KEPT: &[&str] = &["skill-toggle", "skill-close", "unsaved", "drawer-apply"];
 
+    const RESTORE: &[&str] = &["restore-2026-12-19T13-41-00-000Z"];
+    const TRY: &[&str] = &["project-try-0", "try-choice", "^up", "^enter", "pick-anthropic-skills:frontend-design", "pick-unslop:unslop"];
+
     pub fn run() {
         let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "screenshots".into()));
         std::fs::create_dir_all(&out).unwrap();
@@ -66,6 +69,7 @@ mod shots {
         // A stack whose last install never succeeds, for `Then::Fail`.
         // SAFETY: `iso` holds the environment's turn, and nothing else runs yet.
         unsafe { std::env::set_var("HASHSTACK_FAKE_FAIL_REPO", "heydamir/unslop") };
+        unsafe { std::env::set_var("TZ", "UTC") }; // a backup's time is shown in this computer's zone
         let failed = Cli::from_env().run(&["stack", "set", "design", "frontend-design-unslop", "--yes"].map(String::from), None);
         assert_ne!(failed.code, 0, "{}", failed.output);
         let mut cx = HeadlessAppContext::with_platform(
@@ -128,6 +132,17 @@ mod shots {
             ("agents-1400-dark", "populated-more", Dark, (1400., 1084.), Then::Go("agents", &[])),
             ("agents-1400-light", "populated-more", Light, (1400., 1084.), Then::Go("agents", &[])),
             ("agents-open-1400-dark", "populated-more", Dark, (1400., 1500.), Then::Go("agents", &["rules-read-personal", "guided-agents"])),
+            ("profiles-1400-dark", "populated-more", Dark, (1400., 1257.), Then::Go("profiles", &["profile-holds-work"])),
+            ("profiles-1400-light", "populated-more", Light, (1400., 1257.), Then::Go("profiles", &["profile-holds-work"])),
+            ("profiles-unsaved-1400-dark", "populated-more", Dark, (1400., 1100.), Then::Go("profiles", &["switch-academic"])),
+            ("profiles-use-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("profiles", &["profile-use-minimal"])),
+            ("profiles-save-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("profiles", &["profile-save-open", "=client-x"])),
+            ("profiles-save-1400-light", "populated-more", Light, (1400., 1000.), Then::Go("profiles", &["profile-save-open", "=client-x"])),
+            ("profiles-save-over-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("profiles", &["profile-save-open", "=spare", "form-ok"])),
+            ("profiles-restore-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("profiles", RESTORE)),
+            ("profiles-restore-1400-light", "populated-more", Light, (1400., 1000.), Then::Go("profiles", RESTORE)),
+            ("profiles-try-1400-dark", "populated-more", Dark, (1400., 1257.), Then::Go("profiles", TRY)),
+            ("profiles-try-1400-light", "populated-more", Light, (1400., 1257.), Then::Go("profiles", TRY)),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();
@@ -178,10 +193,13 @@ mod shots {
                             cx.run_until_parked();
                             continue;
                         }
-                        let id = gpui_kit::SharedString::from(*id);
                         cx.update_window(window, |_, w, cx| {
                             w.render_frame(cx);
-                            w.click(id, cx);
+                            match (id.strip_prefix('='), id.strip_prefix('^')) {
+                                (Some(text), _) => w.input(text, cx),
+                                (_, Some(key)) => w.press(key, cx),
+                                _ => w.click(gpui_kit::SharedString::from(*id), cx),
+                            }
                         })
                         .unwrap();
                         cx.run_until_parked();

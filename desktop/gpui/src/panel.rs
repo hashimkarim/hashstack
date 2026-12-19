@@ -29,6 +29,8 @@ type Then<T> = Box<dyn FnOnce(T, &mut App)>;
 pub struct Ask {
     /// The confirm button's label.
     pub ok: SharedString,
+    /// Said under the title, above what the CLI leaves alone and the steps.
+    pub body: Option<SharedString>,
     /// Said when the preview has no step.
     pub empty: SharedString,
     confirmed: Then<()>,
@@ -37,7 +39,12 @@ pub struct Ask {
 
 impl Ask {
     pub fn new(ok: impl Into<SharedString>) -> Self {
-        Self { ok: ok.into(), empty: SharedString::default(), confirmed: Box::new(|_, _| {}), ended: Box::new(|_, _| {}) }
+        Self { ok: ok.into(), body: None, empty: SharedString::default(), confirmed: Box::new(|_, _| {}), ended: Box::new(|_, _| {}) }
+    }
+
+    pub fn body(mut self, say: impl Into<SharedString>) -> Self {
+        self.body = Some(say.into());
+        self
     }
 
     pub fn empty(mut self, say: impl Into<SharedString>) -> Self {
@@ -142,6 +149,28 @@ impl<T: DeserializeOwned + Send + 'static> Read<T> {
             });
         })
         .detach();
+    }
+}
+
+/// What one row of a list reads for itself, and whether it shows it: a view of its own, so each row has its own `Read`.
+pub struct RowRead<T> {
+    pub read: Read<T>,
+    pub open: bool,
+}
+
+impl<T: DeserializeOwned + Send + 'static> RowRead<T> {
+    /// A row's read that the page `cx` is for shows.
+    pub fn new<V: 'static>(cx: &mut Context<V>) -> Entity<Self> {
+        let row = cx.new(|_| Self { read: Read::default(), open: false });
+        cx.observe(&row, |_, _, cx| cx.notify()).detach();
+        row
+    }
+
+    /// Runs `hashstack <args> --json`, unless its answer is still about the last status.
+    pub fn ask(row: &Entity<Self>, panel: &Entity<Panel>, args: &[&str], cx: &mut App) {
+        if row.read(cx).read.due(panel.read(cx)) {
+            row.update(cx, |row, cx| Read::ask(row, |row| &mut row.read, panel, args, cx));
+        }
     }
 }
 

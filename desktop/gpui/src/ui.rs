@@ -16,6 +16,7 @@ use crate::home::Home;
 use crate::model::{Category, Status};
 use crate::page::on_off;
 use crate::panel::{HOME, Panel};
+use crate::profiles::ProfilesPage;
 use crate::unsaved::{category_switch, turn_category};
 use crate::words;
 
@@ -59,10 +60,11 @@ pub(crate) fn turn(id: SharedString, c: &Category, panel: &Entity<Panel>, cx: &A
 }
 
 /// The page of a route, one line each; None for one a later slice builds.
-fn page(panel: Entity<Panel>, route: &str, _: &mut Window, cx: &mut Context<Shell>) -> Option<AnyView> {
+fn page(panel: Entity<Panel>, route: &str, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyView> {
     Some(match route {
         HOME => cx.new(|cx| Home::new(panel, cx)).into(),
         "agents" => cx.new(|cx| AgentsPage::new(panel, cx)).into(),
+        "profiles" => cx.new(|cx| ProfilesPage::new(panel, window, cx)).into(),
         _ => {
             let category = route.strip_prefix("cat-")?;
             cx.new(|cx| CategoryPage::new(panel, category, cx)).into()

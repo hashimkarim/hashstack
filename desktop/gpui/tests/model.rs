@@ -59,6 +59,20 @@ fn parses_every_scenario() {
 }
 
 #[test]
+fn the_clis_patterns_mean_the_same_here() {
+    for (_, json) in SCENARIOS {
+        let s = parse(json).unwrap();
+        let rules = &s.deploy_rules;
+        for pattern in [&s.profile_rules.name, &rules.name, &rules.secret_key, &rules.looks_secret].into_iter().chain(rules.refs.iter().map(|r| &r.pattern)) {
+            assert!(!model::matches(pattern, " "), "{pattern}");
+        }
+        assert!(model::matches(&s.profile_rules.name, "client-x") && !model::matches(&s.profile_rules.name, "Client X"));
+        let keychain = &rules.refs.iter().find(|r| r.pattern.contains("keychain")).unwrap().pattern;
+        assert!(model::matches(keychain, "keychain:web/deploy") && !model::matches(keychain, "keychain:gerät"), "JavaScript's \\w is ASCII");
+    }
+}
+
+#[test]
 fn unreadable_or_foreign_json_is_an_error_not_a_panic() {
     assert!(parse("not json").is_err());
     assert!(parse("{}").is_err());
