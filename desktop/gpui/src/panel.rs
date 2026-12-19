@@ -110,6 +110,8 @@ pub struct Output {
     pub command: String,
     pub code: Option<i32>,
     pub text: String,
+    /// Closed by its button; what runs still runs.
+    hidden: bool,
 }
 
 /// What is known of a source's listing at its pin.
@@ -305,17 +307,25 @@ impl Panel {
     }
 
     pub fn output(&self) -> Option<&Output> {
-        self.output.as_ref()
+        self.output.as_ref().filter(|o| !o.hidden)
     }
 
-    /// Whether the window closes once the running action worked.
+    /// Whether an action is running, its output shown or not.
+    pub fn running(&self) -> bool {
+        self.output.as_ref().is_some_and(|o| o.code.is_none())
+    }
+
+    /// Whether the window waits for the running action to close.
     pub fn closing(&self) -> bool {
         self.closing
     }
 
     /// Whether the window may close now. Closing ends the CLI, so a running action finishes first.
     pub fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
-        self.closing = self.output.as_ref().is_some_and(|o| o.code.is_none());
+        self.closing = self.running();
+        if let Some(out) = self.output.as_mut().filter(|o| o.code.is_none()) {
+            out.hidden = false; // it says why the window is still there
+        }
         cx.notify();
         !self.closing
     }
@@ -597,7 +607,7 @@ impl Panel {
     fn run(&mut self, mut commands: VecDeque<Command>, ended: Then<Ended>, cx: &mut Context<Self>) {
         let Some(command) = commands.pop_front() else { return };
         let args = command.confirmed_args();
-        self.output = Some(Output { command: command.shown(), code: None, text: String::new() });
+        self.output = Some(Output { command: command.shown(), code: None, text: String::new(), hidden: false });
         let cli = self.cli.clone();
         cx.spawn(async move |this, cx| {
             let (said, mut heard) = mpsc::unbounded();
@@ -641,7 +651,9 @@ impl Panel {
     }
 
     pub fn close_output(&mut self, cx: &mut Context<Self>) {
-        self.output = None;
+        if let Some(out) = self.output.as_mut() {
+            out.hidden = true;
+        }
         cx.notify();
     }
 }

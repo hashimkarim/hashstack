@@ -7,11 +7,10 @@ and step.
 
 ## Next Agent Prompt
 
-**Status (2026-12-19):** done on `main`: all CLI/functionality slices
-(00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
-waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `main` too: every
-web slice (W1a to W6e). On `panel/gpui`: every
-gpui slice (G1 to G5). Merged-slice notes:
+**Status (2026-12-19):** every slice is built (00 to 10, W1a to W6e, G0 to
+G5; 05b2's summaries text still waits for H3). On `main`: all but the native
+app and slice 10, which are on `panel/gpui`. Next: H5, the user's "push to
+main"; then CI; then close-spec. Merged-slice notes:
 
 - **W2:** `components/category.tsx` asks one question and lists presets,
   Pick my own and Off, then skills by source, one switch each, including a

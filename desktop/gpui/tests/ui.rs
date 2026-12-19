@@ -933,8 +933,12 @@ fn closing_the_window_waits_for_the_running_action(cx: &mut TestAppContext) {
     ui.press(cx, "fix-one");
     ui.click(cx, "confirm-ok");
     let close = |cx: &mut TestAppContext| gpui_kit::VisualTestContext::from_window(ui.window, cx).simulate_close();
-    assert!(!close(cx), "the CLI is still writing");
+    ui.click(cx, "activity-close");
+    assert_eq!(ui.label(cx, "activity"), None);
+    assert!(!close(cx), "the CLI is still writing, seen or not");
     assert_eq!(ui.label(cx, "activity"), words::activity("closing").map(String::from));
+    ui.click(cx, "activity-close");
+    assert!(!cx.windows().is_empty(), "nor does hiding the output let it go");
     cx.run_until_parked();
     assert_eq!(recorder.args().iter().filter(|a| *a == "rules refresh --yes").count(), 1);
     assert!(cx.windows().is_empty(), "then it closes by itself");

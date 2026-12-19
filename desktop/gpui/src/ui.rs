@@ -148,8 +148,7 @@ impl Shell {
     /// newest dialog: it opens over the details and closes itself first.
     fn panel_changed(&mut self, panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) {
         let p = panel.read(cx);
-        let running = p.output().is_some_and(|o| o.code.is_none());
-        if p.closing() && !running {
+        if p.closing() && !p.running() {
             return window.remove_window();
         }
         let logged = p.output().map_or(0, |o| o.text.len());
