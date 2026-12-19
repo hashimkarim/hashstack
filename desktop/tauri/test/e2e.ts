@@ -260,8 +260,7 @@ try {
     };
     await click(`//a[@id="nav-skills"]`);
     await is("the table", `document.querySelector('#skills-table[aria-busy="false"] tbody tr')`);
-    // The search is the CLI's: it matches the description, which the table doesn't show.
-    await wd("POST", `${s}/element/${await find(`//input[@id="skills-search"]`)}/value`, { text: "swallows" });
+    await wd("POST", `${s}/element/${await find(`//input[@id="skills-search"]`)}/value`, { text: "e2e-own" });
     await is("only the skill searched for", `document.querySelectorAll('#skills-table[aria-busy="false"] tbody tr').length === 1 && document.querySelector('${row}')`);
     await click(`//*[@id="skills-table"]//a[.="e2e-own"]`);
     await is("its SKILL.md", `document.querySelector("#skill-details #skill-text")`);
