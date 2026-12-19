@@ -8,8 +8,10 @@ use gpui_kit::{
 };
 
 use crate::agents::AgentsPage;
+use crate::all_skills::AllSkills;
 use crate::category::{CategoryPage, with};
 use crate::confirm;
+use crate::connected_apps::ConnectedApps;
 use crate::deploy::DeployPage;
 use crate::details;
 use crate::drawer;
@@ -18,6 +20,7 @@ use crate::home::Home;
 use crate::model::{Category, Status};
 use crate::page::on_off;
 use crate::panel::{HOME, Panel};
+use crate::plugins::Plugins;
 use crate::profiles::ProfilesPage;
 use crate::setup::SetupPage;
 use crate::unsaved::{category_switch, turn_category};
@@ -63,9 +66,9 @@ pub(crate) fn turn(id: SharedString, c: &Category, panel: &Entity<Panel>, cx: &A
     on_off(id, c.title.clone(), on, panel, cx, move |on, _, cx| to.update(cx, |p, cx| p.edit(|s, list| with(s, &category, list, |c| turn_category(c, on, list)), cx)))
 }
 
-/// The page of a route, one line each; None for one a later slice builds.
-fn page(panel: Entity<Panel>, route: &str, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyView> {
-    Some(match route {
+/// The page of a route, one line each; what isn't a page of the rail is a category (`Panel::go` lets nothing else through).
+fn page(panel: Entity<Panel>, route: &str, window: &mut Window, cx: &mut Context<Shell>) -> AnyView {
+    match route {
         HOME => cx.new(|cx| Home::new(panel, cx)).into(),
         "setup" => cx.new(|cx| SetupPage::new(panel, cx)).into(),
         "agents" => cx.new(|cx| AgentsPage::new(panel, cx)).into(),
@@ -73,16 +76,19 @@ fn page(panel: Entity<Panel>, route: &str, window: &mut Window, cx: &mut Context
         "deploy" => cx.new(|cx| DeployPage::new(panel, cx)).into(),
         "updates" => cx.new(|cx| UpdatesPage::new(panel, cx)).into(),
         "health" => cx.new(|cx| HealthPage::new(panel, cx)).into(),
+        "plugins" => cx.new(|cx| Plugins::new(panel, cx)).into(),
+        "connectors" => cx.new(|cx| ConnectedApps::new(panel, cx)).into(),
+        "skills" => cx.new(|cx| AllSkills::new(panel, window, cx)).into(),
         _ => {
-            let category = route.strip_prefix("cat-")?;
+            let category = route.strip_prefix("cat-").unwrap_or(route);
             cx.new(|cx| CategoryPage::new(panel, category, cx)).into()
         }
-    })
+    }
 }
 
 pub struct Shell {
     panel: Entity<Panel>,
-    page: Option<AnyView>,
+    page: AnyView,
     /// The route `page` was opened for.
     route: SharedString,
     /// The skill whose details are open, and whether the drawer and the confirm for the panel's pending action are.
@@ -240,26 +246,6 @@ impl Shell {
             .child(group(words::rail("upkeep")).children(UPKEEP.map(page)))
     }
 
-    fn content(&self, cx: &Context<Self>) -> AnyElement {
-        match &self.page {
-            Some(page) => page.clone().into_any_element(),
-            None => div()
-                .px_10()
-                .py_9()
-                .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).child(word(words::page(&self.route))))
-                .child(
-                    div()
-                        .id("not-built")
-                        .aria_label(word(words::window("notBuilt")))
-                        .mt_1p5()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(word(words::window("notBuilt")))
-                        .test_support(),
-                )
-                .into_any_element(),
-        }
-    }
-
     /// The output of the action that is running, or ran last. The page stays usable behind it.
     fn activity(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let out = self.panel.read(cx).output()?.clone();
@@ -381,7 +367,7 @@ impl Render for Shell {
                     .flex()
                     .flex_col()
                     .children(error)
-                    .child(div().flex_1().min_h_0().child(self.content(cx))),
+                    .child(div().flex_1().min_h_0().child(self.page.clone())),
             ),
         };
         div()

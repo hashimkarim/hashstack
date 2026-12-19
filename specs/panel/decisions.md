@@ -2884,7 +2884,7 @@ generated fixtures.
 - **Decision:** with the old list gone, a connected app can't be switched
   from this app until G3c. Its page says in one line that it isn't here yet
   and names `hashstack ui`. A HOME that was never set up opens Home, not
-  Setup, until G4d.
+  Setup, until G4d. Both are built now; the line and its word are gone.
 - **Slice:** G1. **Verdict:** taken.
 
 ### BG1-5. The top bar has no search box, and the unsaved count isn't a button
@@ -2917,7 +2917,7 @@ generated fixtures.
 - **Slice:** G1. **Verdict:** taken.
 
 ### BG1-10. Two word groups for the window
-- **Decision:** `window` (reading, unread, notBuilt) and `activity` (running,
+- **Decision:** `window` (reading, unread) and `activity` (running,
   finished, stopped, close). The activity labels repeat what the web's
   activity panel says in its own file, which this lane may not touch.
 - **Slice:** G1. **Verdict:** taken.
@@ -3099,3 +3099,64 @@ generated fixtures.
 - **Decision:** `Panel` keeps the step while you look at another page; which
   category's other choices are open goes with the page, as on the web.
 - **Slice:** G4d. **Verdict:** taken.
+
+### BG3b-1. All skills is one `list`, not a `virtual_list`
+- **Decision:** the head, the table and the removed skills scroll together
+  and rows differ in height (a path, a reason, two lines of status), which
+  `virtual_list` needs told beforehand. gpui's `list` measures them; only
+  what is in sight is drawn.
+- **Slice:** G3b. **Verdict:** taken.
+
+### BG3b-2. While an answer is awaited, names still open
+- **Decision:** typing rests 250 ms before the CLI is asked. Until the new
+  answer is in, the rows are dimmed and their switches locked, but a name
+  opens its details. A failed read shows the CLI's own message in their place.
+- **Slice:** G3b. **Verdict:** taken.
+
+### BG3b-3. `chrono` writes the local day of a removed skill
+- **Decision:** the CLI's time is UTC and the web shows the local day.
+  `chrono` was already locked through gpui-component; it is now named in
+  `Cargo.toml`, same version.
+- **Slice:** G3b. **Verdict:** taken.
+
+### BG3b-4. Under 900 the table is cards
+- **Decision:** as the web does on a narrow screen, at Home's own width
+  (BG1-8): no headings, each fact under the name.
+- **Slice:** G3b. **Verdict:** taken.
+
+### BG3c-1. An app's switch is two functions in `unsaved.rs`
+- **Decision:** `app_on` and `turn_app`, the web's `appOn` and
+  `useAppSwitch`, so Setup (G4d) uses the same switch (BW-M2).
+- **Slice:** G3c. **Verdict:** taken.
+
+### BG3c-2. An app's uncached source rereads the status too
+- **Decision:** `Panel::uncached` looked only at the categories' sources. It
+  now also looks at the apps', so their skills get their descriptions.
+- **Slice:** G3c. **Verdict:** taken.
+
+### BG3c-3. "How to set it up" and a conflict's fix sit on their own line
+- **Decision:** gpui can't run a link or a button on at the end of a
+  wrapped text as the web does; a short text still has its fix beside it.
+  As on the category page.
+- **Slice:** G3c. **Verdict:** taken.
+
+### BG3c-4. A changed app's bar ends before the card's corners
+- **Decision:** gpui doesn't clip a child to rounded corners, so the bar
+  stops short of them at both ends; the web's follows the curve.
+- **Slice:** G3c. **Verdict:** taken.
+
+### BG-M1. What the three native lanes had twice
+- **Decision:** one owner each. `Ask::body` says the line above the steps
+  (`Ask::note` is gone). `Row.title` draws a row's name otherwise, in `list`
+  (`page::row` and `Row.shown` are gone). `unsaved::app_on` and `turn_app`
+  are the app switch on its page and in Setup. `model::date` and `date_time`
+  write the CLI's times. `tests/common/window.rs` drives the window for
+  every UI test.
+- **Slice:** merge of G3b to G4e. **Verdict:** taken.
+
+### BG-M2. An unreadable answer about a deploy target says only its name
+- **Decision:** `actions::saved_target` knows a `deploy add`; the output, and
+  the error of a preview that can't be read, name the target without its
+  fields. The parser's own message is left out there too, since it quotes
+  what was printed.
+- **Slice:** merge of G3b to G4e. **Verdict:** taken.

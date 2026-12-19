@@ -11,7 +11,7 @@ and step.
 (00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
 waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `main` too: every
 web slice (W1a to W6e). On `panel/gpui`: G1, G2a, G2b,
-G3a. Merged-slice notes:
+G3a, G3b, G3c. Merged-slice notes:
 
 - **W2:** `components/category.tsx` asks one question and lists presets,
   Pick my own and Off, then skills by source, one switch each, including a
@@ -46,7 +46,7 @@ G3a. Merged-slice notes:
 - **G1, G2a, G2b, G3a:** what G3b to G5 build on, all in `desktop/gpui/src`
   (`&p` is `&Entity<Panel>`):
   - **A page** is its own file and one line in `page()` in `ui.rs`, by its
-    route. An unbuilt one shows `WORDS.window.notBuilt`.
+    route.
   - `panel.rs`, the twin of `lib/panel.tsx`: `status()`, `health()`,
     `acting()`, `go("<page>" or "<page>/<id or ref>")`,
     `open_details(id or ref, cx)`. Health is asked on the pages
@@ -93,12 +93,11 @@ G3a. Merged-slice notes:
     exits, so a demo HOME needs `--serve` running beside the app.
 
 - **G4a:** `agents.rs`; Setup (G4d) calls `agents_list`, `more_agents`, `absent`, `rules_status`, `has_own_rules` and `own_rules`, and keeps the `["agents"]` read itself.
-  New and shared: `page::block`, `page::plain_text`, `Command::send(action, body)`, `Ask::refused_in(view, |v| &mut v.refused)`;
-  for tests `common::window::open(cx, route)` with `click`, `confirm`, `steps` and `labels`.
+  New and shared: `page::block`, `page::plain_text`, `Command::send(action, body)`, `Ask::refused_in(view, |v| &mut v.refused)`.
 
 - **G4b:** `profiles.rs` and `projects.rs`. New and shared: `Ask::body` (a line above the excluded ones), `page::Row.title`, `page::none`,
   `panel::RowRead` (a `--json` read per list row), `dialog::hint`, `model::matches` (the CLI's patterns);
-  for tests `press` and `input` in `common::window`, and `=text` and `^key` presses in `tests/screenshots.rs`.
+  for shots `=text` and `^key` presses in `tests/screenshots.rs`.
 
 - **G4c:** `deploy.rs`; `check` there is the web form's `check`, message for message, so a pasted secret is refused before any command is built.
   New and shared: `Command::shown` (the command line the output names: a saved target's fields aren't in it), `dialog::frame_with`.
@@ -106,9 +105,16 @@ G3a. Merged-slice notes:
 - **G4e:** `page::with_code(&[(text, mono)])` is text with monospace parts.
   Tests of Updates, Health check and Setup: `tests/ui_upkeep.rs`.
 
-- **G4d:** `setup.rs`; its app switch is `app_on` and `turn_app` there, for Connected apps (G3c) to take over.
+- **G4d:** `setup.rs`.
   New and shared: `Panel::act_all`, `apply_unsaved_then`, `Command::confirmed_args` (no `--yes` for the commands that never ask).
   A test over an unset-up HOME starts on Setup, which reads `agents --json`.
+
+- **G3b:** `all_skills.rs`. `Read::waiting()` says a newer answer is on its
+  way. `tests/common/window.rs` drives the window for every `tests/ui*.rs`:
+  `open(cx)` or `open_page(cx, route)`, `click` an id, or `press` it to also
+  wait for the CLI; `key`, `input`, `confirm`, `label`, `ids`, `steps`.
+- **G3c:** `plugins.rs` and `connected_apps.rs`. Setup's app switch is
+  `unsaved::app_on` and `turn_app`.
 
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
@@ -277,8 +283,8 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [G2a](slices/G2a-category-page.md) gpui category page (H4)
 - [x] [G2b](slices/G2b-drawer.md) gpui drawer
 - [x] [G3a](slices/G3a-details-view.md) gpui details view
-- [ ] [G3b](slices/G3b-all-skills.md) gpui All skills
-- [ ] [G3c](slices/G3c-plugins-and-connected-apps.md) gpui plugins and Connected apps
+- [x] [G3b](slices/G3b-all-skills.md) gpui All skills
+- [x] [G3c](slices/G3c-plugins-and-connected-apps.md) gpui plugins and Connected apps
 - [x] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
 - [x] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles and backups, projects, Try
 - [x] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
@@ -498,7 +504,7 @@ table), rows of the same kind in one test file.
 - `node --test "tests/*.test.ts"` on Node 22.20, 24 and 26 (CI `test` job).
 - Panel freshness: the committed `src/ui/` matches a fresh `web/` build
   (CI `panel` job).
-- gpui: `cargo test --locked --lib --test model --test cli --test ui --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep` in
+- gpui: `cargo test --locked --lib --test model --test cli --test ui --test ui_skills --test ui_plugins --test ui_agents --test ui_profiles --test ui_deploy --test ui_upkeep` in
   `desktop/gpui`; Tauri: `cargo test --locked` and
   `xvfb-run -a node test/e2e.ts` in `desktop/tauri` (CI `desktop` job).
 - From 01: golden freshness (`HASHSTACK_UPDATE_GOLDEN=1`, then no diff).

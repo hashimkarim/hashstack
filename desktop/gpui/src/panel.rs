@@ -123,14 +123,16 @@ pub enum Listing<'a> {
 pub struct Read<T> {
     pub value: Option<T>,
     pub error: Option<String>,
+    /// How many times it was asked, and which of them answered last.
     asked: u64,
+    answered: u64,
     /// The status read it was asked after.
     after: Option<u64>,
 }
 
 impl<T> Default for Read<T> {
     fn default() -> Self {
-        Self { value: None, error: None, asked: 0, after: None }
+        Self { value: None, error: None, asked: 0, answered: 0, after: None }
     }
 }
 
@@ -138,6 +140,11 @@ impl<T: DeserializeOwned + Send + 'static> Read<T> {
     /// Whether the status was read again since it was asked (an action ran).
     pub fn due(&self, panel: &Panel) -> bool {
         self.after != Some(panel.read)
+    }
+
+    /// Whether the newest ask is still unanswered: until then `value` is an earlier answer.
+    pub fn waiting(&self) -> bool {
+        self.answered != self.asked
     }
 
     /// Runs `hashstack <args> --json` for the `Read` that `at` finds in the view.
@@ -155,6 +162,7 @@ impl<T: DeserializeOwned + Send + 'static> Read<T> {
                 if read.asked != asked {
                     return;
                 }
+                read.answered = asked;
                 match answer {
                     Ok(value) => (read.value, read.error) = (Some(value), None),
                     Err(e) => read.error = Some(e.0),
@@ -430,7 +438,8 @@ impl Panel {
 
     /// Whether the status still says a source's listing isn't cached.
     fn uncached(&self, source: &str) -> bool {
-        self.status.iter().flat_map(|s| &s.stack.categories).flat_map(|c| &c.sources).any(|s| s.id() == source && s.uncached())
+        let Some(s) = &self.status else { return false };
+        s.stack.categories.iter().flat_map(|c| &c.sources).chain(s.connectors.iter().map(|app| &app.source)).any(|s| s.id() == source && s.uncached())
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {

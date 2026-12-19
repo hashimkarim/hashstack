@@ -284,7 +284,6 @@ pub fn window(key: &str) -> Option<&'static str> {
     match key {
         "reading" => Some("Reading your stack…"),
         "unread" => Some("Couldn't read your stack"),
-        "notBuilt" => Some("This page isn't in this app yet. Run hashstack ui in a terminal to use it in your browser."),
         _ => None,
     }
 }

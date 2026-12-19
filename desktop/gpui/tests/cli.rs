@@ -68,6 +68,22 @@ process.stderr.write("trailing noise ]\n");
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
 
+/// What the CLI printed and what it was given both repeat a saved target's fields.
+#[test]
+fn an_unreadable_preview_never_shows_a_targets_fields() {
+    let iso = common::isolate("cli-unreadable");
+    let script = iso.home.join("broken.mjs");
+    std::fs::write(&script, "process.stdout.write(JSON.stringify({ title: 1, steps: process.argv.slice(2).join(' ') }));").unwrap();
+    let cli = Cli { script, ..Cli::from_env() };
+    let target = json!({ "target": { "name": "web", "kind": "vps", "host": "example.com", "user": "deploy", "port": "", "url": "", "notes": "Two\nlines", "secrets": [{ "key": "SSH_KEY", "ref": "file:~/.ssh/id" }] } });
+    let save = Command::send("deploy-save", target);
+    let why = cli.preview(&save.args, None).unwrap_err().0;
+    assert_eq!(why, "hashstack deploy add web printed something unreadable");
+    let why = cli.preview(&["backup".into()], None).unwrap_err().0;
+    assert!(why.starts_with("hashstack backup --dry-run --json printed something unreadable: "), "{why}");
+    std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
+}
+
 #[test]
 fn every_action_runs_what_the_web_panels_server_runs() {
     let iso = common::isolate("cli-actions");
@@ -98,6 +114,8 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         ("setup-done", json!({})),
         ("stack-manage", json!({ "id": "abcdefabcdef" })),
         ("skill-remove", json!({ "id": "abcdefabcdef" })),
+        ("skill-restore", json!({ "backup": "2026-01-01T00-00-00-000Z-35de1bb4a963" })),
+        ("plugin-update", json!({ "id": "fixture-plugin@fixture-mkt" })),
         ("changes-apply", json!({ "intents": [{ "kind": "plugin", "id": "a@b", "on": false }, { "kind": "disk", "id": "abcdefabcdef", "on": true }] })),
     ];
     // src/actions.ts, asked for the same bodies: the command and its stdin.

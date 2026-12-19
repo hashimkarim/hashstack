@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Local};
 use gpui_kit::{
     component::{ActiveTheme, Disableable, Sizable, button::*, checkbox::Checkbox, input::{Input, InputState}},
     *,
@@ -16,7 +15,7 @@ use serde_json::{Value, json};
 use crate::actions::Command;
 use crate::dialog::{Form, closing, field, form, hint, show_form};
 use crate::home::count_skills;
-use crate::model::{BackupListed, Choice, ProfileShown, ProfileStack, SavedChoice, Status, matches};
+use crate::model::{BackupListed, Choice, ProfileShown, ProfileStack, SavedChoice, Status, date_time, matches};
 use crate::page::{Row, block, fold, list, none, problem, scroll, title};
 use crate::panel::{Ask, Panel, Read, RowRead};
 use crate::projects::Projects;
@@ -25,11 +24,6 @@ use crate::words;
 
 fn say(key: &str) -> &'static str {
     word(words::profiles(key))
-}
-
-/// When a backup was made, as the web says it in en-GB: the day, then the time here.
-fn when(created: &str) -> String {
-    DateTime::parse_from_rfc3339(created).map_or_else(|_| created.to_owned(), |t| t.with_timezone(&Local).format("%-d %B %Y at %H:%M").to_string())
 }
 
 /// The categories a profile turns on, in the rail's order, each with its saved choice.
@@ -168,7 +162,7 @@ impl ProfilesPage {
     }
 
     fn backup(&self, b: &BackupListed, acting: bool, cx: &Context<Self>) -> Row {
-        let (when, id) = (when(&b.created), b.id.clone());
+        let (when, id) = (date_time(&b.created), b.id.clone());
         let files = if b.files.is_empty() { say("emptyBackup").to_owned() } else { b.files.iter().map(|f| format!("~/{f}")).collect::<Vec<_>>().join(", ") };
         let note = words::profiles_restore_note(&when);
         let restore = Button::new(SharedString::from(format!("restore-{id}")))
@@ -287,14 +281,14 @@ impl Render for SaveForm {
 
 #[cfg(test)]
 mod tests {
-    use super::when;
+    use super::date_time;
 
     #[test]
     fn a_backup_is_dated_as_the_web_dates_it() {
         // Noon UTC; the day and the hour are this computer's, so only the shape is fixed.
-        let said = when("2026-06-15T12:00:00.000Z");
+        let said = date_time("2026-06-15T12:00:00.000Z");
         let (day, time) = said.split_once(" at ").unwrap();
         assert!(["15 June 2026", "16 June 2026"].contains(&day) && time.len() == 5, "{said}");
-        assert_eq!(when("not a time"), "not a time");
+        assert_eq!(date_time("not a time"), "not a time");
     }
 }

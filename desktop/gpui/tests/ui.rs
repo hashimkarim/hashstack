@@ -2,103 +2,21 @@
 //! under a throwaway HOME, with the fake skills CLI and `claude` first. Every
 //! CLI call is recorded, so each test says what was asked for and in what order.
 mod common;
-use common::{Call, Isolated, Recorder};
+use common::window::{Ui, open};
+use common::{Call, Isolated, Recorder, done};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _, PlatformInput, Point, Render, SharedString, TestAppContext, Window,
-    WindowBounds, WindowOptions, div, point, px, size,
-};
+use gpui_kit::{App, AppContext as _, Context, Entity, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _, PlatformInput, Render, TestAppContext, Window, div, point, px};
 use hashstack_desktop::actions::Command;
 use hashstack_desktop::cli::Cli;
 use hashstack_desktop::dialog::{Form, closing, field, form, show_form};
 use hashstack_desktop::model::{CardSource, Compared, Fix, Health, Intent, Mode, PluginFacts, Status, thousands};
 use hashstack_desktop::panel::{Ask, Ended, Panel};
-use hashstack_desktop::theme;
-use hashstack_desktop::ui::Shell;
 use hashstack_desktop::words;
 use serde_json::{Value, json};
 
 const STATUS: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/status.json");
 const HEALTH: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/health.json");
 const REFRESH: &str = include_str!("../../../tests/fixtures/panel/scenarios/populated/steps-rules-refresh.json");
-
-struct Ui {
-    window: AnyWindowHandle,
-    panel: Entity<Panel>,
-}
-
-/// Opens the window as main.rs does. Nothing runs until the test lets it.
-fn open(cx: &mut TestAppContext) -> Ui {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        theme::init(cx);
-        let panel = cx.new(|cx| Panel::new(Cli::from_env(), cx));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(1400.), px(2400.)) })),
-            ..Default::default()
-        };
-        let (window, _) = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(panel.clone(), window, cx))).unwrap();
-        Ui { window, panel }
-    })
-}
-
-impl Ui {
-    fn click(&self, cx: &mut TestAppContext, id: &str) {
-        let id = SharedString::from(id.to_owned());
-        cx.update_window(self.window, |_, w, cx| {
-            w.render_frame(cx);
-            w.click(id, cx);
-        })
-        .unwrap();
-    }
-
-    /// The accessible name of the element with this id, or None when it isn't shown.
-    fn label(&self, cx: &mut TestAppContext, id: &str) -> Option<String> {
-        let id = SharedString::from(id.to_owned());
-        cx.update_window(self.window, |_, w, cx| {
-            w.render_frame(cx);
-            w.try_find(id).map(|e| e.label().unwrap_or_default().to_owned())
-        })
-        .unwrap()
-    }
-
-    fn route(&self, cx: &mut TestAppContext) -> String {
-        self.panel.read_with(cx, |p, _| p.route().to_string())
-    }
-
-    /// Whether the switch with this id is on.
-    fn on(&self, cx: &mut TestAppContext, id: &str) -> bool {
-        let id = SharedString::from(id.to_owned());
-        cx.update_window(self.window, |_, w, cx| {
-            w.render_frame(cx);
-            w.find(id).checked().expect("a switch")
-        })
-        .unwrap()
-    }
-
-    /// The unsaved changes, as JSON.
-    fn unsaved(&self, cx: &mut TestAppContext) -> Value {
-        self.panel.read_with(cx, |p, _| json!(p.unsaved.intents()))
-    }
-
-    /// The ids shown that start with `prefix`, top to bottom, then left to right, without it.
-    fn ids(&self, cx: &mut TestAppContext, prefix: &str) -> Vec<String> {
-        cx.update_window(self.window, |_, w, cx| {
-            w.render_frame(cx);
-            w.elements().iter().filter_map(|e| e.path().last()?.to_string().strip_prefix(prefix).map(String::from)).collect()
-        })
-        .unwrap()
-    }
-
-    /// Waits until the CLI has answered everything that was asked. It runs as a real child process on a background task.
-    fn settle(&self, cx: &mut TestAppContext) {
-        cx.run_until_parked();
-        let (read, listing, checking, output) = self.panel.read_with(cx, |p, _| (p.status().is_some(), p.listing_now(), p.checking(), p.output().is_none_or(|o| o.code.is_some())));
-        assert!(read && !listing && output, "the CLI never answered");
-        let route = self.route(cx);
-        assert!(!checking || !(route == "home" || route.starts_with("cat-")), "health never answered");
-    }
-}
 
 /// `health --json` with this attention list.
 fn health(attention: Value) -> String {
@@ -139,10 +57,6 @@ fn populated(iso: &Isolated, attention: Value) -> Recorder {
             ("rules refresh --yes", "Refreshed.\n".into()),
         ],
     )
-}
-
-fn done(iso: Isolated) {
-    std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
 
 #[gpui_kit::test]
@@ -195,9 +109,10 @@ fn the_rail_opens_every_page(cx: &mut TestAppContext) {
     for route in rail.iter().rev() {
         ui.click(cx, &format!("nav-{route}"));
         assert_eq!(ui.route(cx), *route);
-        let built = ["home", "agents", "profiles", "deploy", "updates", "health", "setup"].contains(&route.as_str()) || categories.contains(route);
-        // A page a later slice builds says so in one line.
-        assert_eq!(ui.label(cx, "not-built").as_deref(), (!built).then(|| words::window("notBuilt").unwrap()), "{route}");
+        let title = route.strip_prefix("cat-").map_or_else(|| words::page(route).map(String::from), |id| status.stack.categories.iter().find(|c| c.id == id).map(|c| c.title.clone()));
+        // Home starts with the ruler, not with a title.
+        assert_eq!(ui.label(cx, "page-title"), title.filter(|_| route != "home"), "{route}");
+        assert_eq!(ui.label(cx, "legend-plugins").is_some(), route == "home", "{route}");
     }
     ui.click(cx, "tile-coding");
     assert_eq!(ui.route(cx), "cat-coding", "a tile opens its category");
@@ -206,8 +121,24 @@ fn the_rail_opens_every_page(cx: &mut TestAppContext) {
     ui.click(cx, "legend-plugins");
     assert_eq!(ui.route(cx), "plugins", "a part of the ruler opens its page");
     ui.settle(cx);
-    let shared: Vec<String> = recorder.args().into_iter().filter(|a| ["status --json", "health --json"].contains(&a.as_str())).collect();
-    assert_eq!(shared, ["status --json", "health --json"], "opening pages asks for neither again");
+    // Opening a page asks for nothing but its own lists, each time it is opened.
+    let mut args = recorder.args();
+    args[2..].sort();
+    let own = [
+        "agents --json",
+        "agents --json",
+        "backup list --json",
+        "plugin list --json",
+        "plugin list --json",
+        "profile show minimal --json",
+        "profile show spare --json",
+        "profile show work --json",
+        "rules show core --json",
+        "rules show personal --json",
+        "skills --scope global --json",
+        "skills --sort tokens --json",
+    ];
+    assert_eq!(args, [&["status --json", "health --json"], own.as_slice()].concat());
     done(iso);
 }
 

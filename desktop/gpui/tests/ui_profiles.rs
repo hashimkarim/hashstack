@@ -1,7 +1,7 @@
 //! Profiles and backups, project folders and Try, end to end over the real
 //! CLI in a throwaway HOME.
 mod common;
-use common::window::{Ui, open};
+use common::window::{Ui, open_page};
 use common::{Isolated, done, isolate, record};
 use gpui_kit::TestAppContext;
 use hashstack_desktop::cli::Cli;
@@ -38,14 +38,14 @@ fn ids(ui: &Ui, cx: &mut TestAppContext, prefix: &str) -> Vec<String> {
 fn profile_use_previews_before_it_runs(cx: &mut TestAppContext) {
     let (iso, _) = set_up("ui-profiles-use");
     let recorder = record(&iso, &[]);
-    let ui = open(cx, "profiles");
+    let ui = open_page(cx, "profiles");
     let in_use = words::profiles("inUse").unwrap();
     assert_eq!(ui.label(cx, "profile-work"), Some(format!("work {in_use}")));
     assert_eq!(ids(&ui, cx, "profile-use-"), ["spare", "minimal"], "the one in use has no Use");
     assert_eq!(ids(&ui, cx, "profile-remove-"), ["spare"], "an example isn't yours to remove");
 
     let before = recorder.args().len();
-    ui.click(cx, "profile-use-spare");
+    ui.press(cx, "profile-use-spare");
     assert!(!ui.steps(cx).is_empty());
     assert_eq!(ui.label(cx, "confirm-body").as_deref(), words::profiles("useNote"));
     assert_eq!(ui.label(cx, "confirm-ok").as_deref(), Some("Use spare"));
@@ -56,15 +56,15 @@ fn profile_use_previews_before_it_runs(cx: &mut TestAppContext) {
     assert_eq!(ids(&ui, cx, "profile-use-"), ["work", "minimal"]);
 
     // Unsaved changes hold back what would replace or leave them out; nothing is asked of the CLI.
-    ui.click(cx, "switch-academic");
+    ui.press(cx, "switch-academic");
     assert_eq!(ui.label(cx, "profiles-unsaved").as_deref(), words::profiles("unsaved"));
     let before = recorder.args().len();
     for held in ["profile-use-work", "profile-save-open", "project-remove-0"] {
-        ui.click(cx, held);
+        ui.press(cx, held);
     }
     assert_eq!(recorder.args().len(), before);
     assert_eq!(ui.label(cx, "profile-name"), None, "the save form stays closed");
-    ui.click(cx, "profile-remove-work");
+    ui.press(cx, "profile-remove-work");
     assert_eq!(recorder.args()[before..], ["profile remove work --dry-run --json"]);
     assert_eq!(ui.label(cx, "confirm-body").as_deref(), words::profiles("removeNote"));
     ui.confirm(cx);
@@ -78,11 +78,11 @@ fn profile_use_previews_before_it_runs(cx: &mut TestAppContext) {
 fn profile_show_lists_what_it_holds(cx: &mut TestAppContext) {
     let (iso, _) = set_up("ui-profiles-show");
     let recorder = record(&iso, &[]);
-    let ui = open(cx, "profiles");
+    let ui = open_page(cx, "profiles");
     assert_eq!(ui.label(cx, "profile-sum-work").as_deref(), Some("Academic / thesis"));
     assert_eq!(ui.label(cx, "profile-sum-minimal").as_deref(), words::profiles("everythingOff"));
     assert_eq!(ui.label(cx, "holds-work-apps"), None, "closed until it is opened");
-    ui.click(cx, "profile-holds-work");
+    ui.press(cx, "profile-holds-work");
     let held: Vec<(String, String)> = ui.labels(cx, "holds-work-");
     let held: Vec<(&str, &str)> = held.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
     let none = words::profiles("nothing").unwrap();
@@ -108,31 +108,31 @@ fn profile_show_lists_what_it_holds(cx: &mut TestAppContext) {
 fn the_setup_is_saved_under_a_name(cx: &mut TestAppContext) {
     let (iso, _) = set_up("ui-profiles-save");
     let recorder = record(&iso, &[]);
-    let ui = open(cx, "profiles");
-    ui.click(cx, "profile-save-open");
+    let ui = open_page(cx, "profiles");
+    ui.press(cx, "profile-save-open");
     let before = recorder.args().len();
     // The name has the focus; one the CLI would refuse isn't sent.
     ui.input(cx, "Not A Name");
-    ui.press(cx, "enter");
-    ui.click(cx, "form-ok");
+    ui.key(cx, "enter");
+    ui.press(cx, "form-ok");
     assert_eq!(recorder.args().len(), before);
-    ui.press(cx, "ctrl-a");
+    ui.key(cx, "ctrl-a");
     ui.input(cx, "copy");
-    ui.press(cx, "enter");
+    ui.key(cx, "enter");
     assert_eq!(recorder.args()[before..], ["profile save copy --dry-run --json"]);
-    ui.click(cx, "confirm-cancel");
+    ui.press(cx, "confirm-cancel");
     assert!(ui.label(cx, "form-ok").is_some(), "cancelling the steps leaves the form");
-    ui.click(cx, "profile-active");
-    ui.click(cx, "form-ok");
+    ui.press(cx, "profile-active");
+    ui.press(cx, "form-ok");
     ui.confirm(cx);
     assert!(recorder.args().contains(&"profile new copy".to_string()), "{:?}", recorder.args());
     assert_eq!(ui.label(cx, "form-ok"), None, "a yes closes the form");
     assert_eq!(ui.label(cx, "profile-copy").as_deref(), Some("copy"), "kept, not in use");
 
     // Used from now on, as the form starts.
-    ui.click(cx, "profile-save-open");
+    ui.press(cx, "profile-save-open");
     ui.input(cx, "mine");
-    ui.click(cx, "form-ok");
+    ui.press(cx, "form-ok");
     ui.confirm(cx);
     assert!(recorder.args().contains(&"profile save mine".to_string()));
     assert_eq!(ui.label(cx, "profile-mine"), Some(format!("mine {}", words::profiles("inUse").unwrap())));
@@ -145,8 +145,8 @@ fn restore_shows_the_excluded_line(cx: &mut TestAppContext) {
     let (settings, rules) = (iso.home.join(".claude/settings.json"), iso.home.join(".claude/CLAUDE.md"));
     std::fs::write(&settings, "{\"model\":\"old\"}\n").unwrap();
     let recorder = record(&iso, &[]);
-    let ui = open(cx, "profiles");
-    ui.click(cx, "backup");
+    let ui = open_page(cx, "profiles");
+    ui.press(cx, "backup");
     ui.confirm(cx);
     let newest = ids(&ui, cx, "restore-").remove(0);
     let saved = std::fs::read_to_string(&rules).unwrap();
@@ -154,7 +154,7 @@ fn restore_shows_the_excluded_line(cx: &mut TestAppContext) {
     std::fs::write(&rules, "Changed since.\n").unwrap();
 
     let before = recorder.args().len();
-    ui.click(cx, &format!("restore-{newest}"));
+    ui.press(cx, &format!("restore-{newest}"));
     assert_eq!(recorder.args()[before..], [format!("restore {newest} --dry-run --json")]);
     let when = ui.label(cx, &format!("backup-{newest}")).unwrap();
     assert_eq!(ui.label(cx, "confirm-body"), Some(words::profiles_restore_note(&when)));
@@ -176,28 +176,28 @@ fn a_folder_typed_from_home_is_sent_as_a_full_path(cx: &mut TestAppContext) {
     let (iso, project) = set_up("ui-projects-add");
     std::fs::create_dir_all(iso.home.join("work/other")).unwrap();
     let recorder = record(&iso, &[]);
-    let ui = open(cx, "profiles");
+    let ui = open_page(cx, "profiles");
     let home = iso.home.to_str().unwrap().to_owned();
     let before = recorder.args().len();
-    ui.click(cx, "project-dir");
+    ui.press(cx, "project-dir");
     ui.input(cx, "~/nowhere");
-    ui.press(cx, "enter");
+    ui.key(cx, "enter");
     assert_eq!(recorder.args()[before..], [format!("projects add {home}/nowhere --dry-run --json")]);
     assert!(ui.label(cx, "project-refused").unwrap().contains("isn't a folder"), "the CLI's own words");
 
-    ui.press(cx, "ctrl-a");
+    ui.key(cx, "ctrl-a");
     ui.input(cx, "~/work/other");
-    ui.click(cx, "project-add");
+    ui.press(cx, "project-add");
     assert_eq!(ui.label(cx, "project-refused"), None);
     ui.confirm(cx);
     assert!(recorder.args().contains(&format!("projects add {home}/work/other --yes")));
     assert_eq!(ids(&ui, cx, "project-remove-"), ["0", "1"]);
     // Nothing left in the field: Add has nothing to send.
     let before = recorder.args().len();
-    ui.click(cx, "project-add");
+    ui.press(cx, "project-add");
     assert_eq!(recorder.args().len(), before);
 
-    ui.click(cx, "project-remove-0");
+    ui.press(cx, "project-remove-0");
     ui.confirm(cx);
     assert!(recorder.args().contains(&format!("projects remove {project} --yes")));
     assert_eq!(ids(&ui, cx, "project-remove-"), ["0"]);
@@ -208,37 +208,37 @@ fn a_folder_typed_from_home_is_sent_as_a_full_path(cx: &mut TestAppContext) {
 fn try_sends_single_refs(cx: &mut TestAppContext) {
     let (iso, project) = set_up("ui-projects-try");
     let recorder = record(&iso, &[]);
-    let ui = open(cx, "profiles");
+    let ui = open_page(cx, "profiles");
     let before = recorder.args().len();
-    ui.click(cx, "project-try-0");
-    ui.click(cx, "form-ok");
+    ui.press(cx, "project-try-0");
+    ui.press(cx, "form-ok");
     let first = recorder.args()[before..].to_vec();
     assert_eq!(first, [format!("try design frontend-design-unslop --project {project} --dry-run --json")], "the first category's recommended choice");
-    ui.click(cx, "confirm-cancel");
+    ui.press(cx, "confirm-cancel");
 
     // "Pick my own" is the choice list's last entry.
-    ui.click(cx, "try-choice");
-    ui.press(cx, "up");
-    ui.press(cx, "enter");
+    ui.press(cx, "try-choice");
+    ui.key(cx, "up");
+    ui.key(cx, "enter");
     assert!(!ids(&ui, cx, "pick-").is_empty(), "the category's skills are listed");
     let before = recorder.args().len();
-    ui.click(cx, "form-ok");
+    ui.press(cx, "form-ok");
     assert_eq!(recorder.args().len(), before, "nothing picked yet");
     for pick in ["pick-unslop:unslop", "pick-astryx:astryx", "pick-anthropic-skills:frontend-design", "pick-astryx:astryx"] {
-        ui.click(cx, pick);
+        ui.press(cx, pick);
     }
-    ui.click(cx, "form-ok");
+    ui.press(cx, "form-ok");
     assert_eq!(recorder.args()[before..], [format!("try design unslop:unslop anthropic-skills:frontend-design --project {project} --dry-run --json")]);
     ui.confirm(cx);
     assert!(recorder.args().contains(&format!("try design unslop:unslop anthropic-skills:frontend-design --project {project} --yes")));
 
     // Another category starts with its own recommended choice and nothing picked.
-    ui.click(cx, "project-try-0");
-    ui.click(cx, "try-category");
-    ui.press(cx, "down");
-    ui.press(cx, "enter");
+    ui.press(cx, "project-try-0");
+    ui.press(cx, "try-category");
+    ui.key(cx, "down");
+    ui.key(cx, "enter");
     let before = recorder.args().len();
-    ui.click(cx, "form-ok");
+    ui.press(cx, "form-ok");
     assert!(recorder.args()[before].starts_with("try coding "), "{:?}", recorder.args()[before]);
     done(iso);
 }

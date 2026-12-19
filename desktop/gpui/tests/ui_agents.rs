@@ -1,7 +1,7 @@
 //! Agents and rules, end to end: what is shown comes from the CLI's JSON, and
 //! every button shows its steps before anything runs.
 mod common;
-use common::window::open;
+use common::window::open_page;
 use gpui_kit::TestAppContext;
 use hashstack_desktop::model::{CatalogAgent, RulesText, Steps};
 use hashstack_desktop::words;
@@ -38,12 +38,12 @@ fn refresh_rules_previews_before_it_runs(cx: &mut TestAppContext) {
         std::fs::create_dir(iso.home.join(dir)).unwrap();
     }
     let recorder = common::record(&iso, &[("agents --json", catalog())]);
-    let ui = open(cx, "agents");
+    let ui = open_page(cx, "agents");
     let set_up = words::rules("setUp").unwrap();
     assert!(ui.labels(cx, "rules-of-").iter().all(|(_, l)| l != set_up), "no agent has the rules yet");
 
     let before = recorder.args().len();
-    ui.click(cx, "rules-refresh");
+    ui.press(cx, "rules-refresh");
     let steps = ui.steps(cx);
     for file in ["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md", "~/.gemini/GEMINI.md"] {
         assert!(steps.iter().any(|s| s.contains(file)), "no step for {file}: {steps:?}");
@@ -68,13 +68,13 @@ fn rules_text_comes_from_rules_show(cx: &mut TestAppContext) {
     std::fs::create_dir_all(&overlay).unwrap();
     std::fs::write(overlay.join("AGENTS.md"), text).unwrap();
     let recorder = common::record(&iso, &[("agents --json", catalog())]);
-    let ui = open(cx, "agents");
+    let ui = open_page(cx, "agents");
     assert!(recorder.args().contains(&"rules show personal --json".into()), "{:?}", recorder.args());
     assert_eq!(ui.label(cx, "rules-text-personal"), None, "closed until Read is pressed");
-    ui.click(cx, "rules-read-personal");
+    ui.press(cx, "rules-read-personal");
     assert_eq!(ui.label(cx, "rules-text-personal").as_deref(), Some(text));
     assert!(ui.label(cx, "rules-path-personal").unwrap().ends_with("overlay/AGENTS.md"));
-    ui.click(cx, "rules-read-personal");
+    ui.press(cx, "rules-read-personal");
     assert_eq!(ui.label(cx, "rules-text-personal"), None, "Hide closes it");
     assert!(recorder.args().iter().all(|a| !a.ends_with("--yes")), "reading writes nothing");
 
@@ -109,23 +109,23 @@ fn every_agent_is_listed_once_with_what_it_needs(cx: &mut TestAppContext) {
             ("rules setup --backup --dry-run --json", SET_UP.into()),
         ],
     );
-    let ui = open(cx, "agents");
+    let ui = open_page(cx, "agents");
     let ids = |list: Vec<(String, String)>| list.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
     // Found by hashstack first, then the other installed ones, then the one with an installer.
     assert_eq!(ids(ui.labels(cx, "agent-")), ["claude", "opencode", "codex"]);
     assert_eq!(ui.label(cx, "rules-of-claude").as_deref(), words::rules("setUp"));
     assert_eq!(ui.label(cx, "rules-of-opencode").as_deref(), words::agents("noRulesFile"));
     assert_eq!(ids(ui.labels(cx, "install-")), ["codex"], "an installed agent has no Install");
-    ui.click(cx, "guided-agents");
+    ui.press(cx, "guided-agents");
     assert_eq!(ids(ui.labels(cx, "guide-")), ["amp"]);
-    ui.click(cx, "guide-amp");
+    ui.press(cx, "guide-amp");
     assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/docs"));
 
     for (button, golden) in [("install-codex", INSTALL), ("rules-setup", SET_UP)] {
-        ui.click(cx, button);
+        ui.press(cx, button);
         let golden: Steps = serde_json::from_str(golden).unwrap();
         assert_eq!(ui.steps(cx), golden.steps.iter().map(|s| s.text.clone()).collect::<Vec<_>>());
-        ui.click(cx, "confirm-cancel");
+        ui.press(cx, "confirm-cancel");
     }
     assert!(recorder.args().iter().all(|a| !a.ends_with("--yes")));
     common::done(iso);
@@ -139,13 +139,13 @@ fn a_refused_action_says_why(cx: &mut TestAppContext) {
     std::fs::write(iso.home.join(".claude/CLAUDE.md"), "Mine.\n").unwrap();
     // An installer the CLI's own catalog doesn't have: it refuses.
     let recorder = common::record(&iso, &[("agents --json", json!([agent("amp", false, json!({ "install": "x" }))]).to_string())]);
-    let ui = open(cx, "agents");
-    ui.click(cx, "install-amp");
+    let ui = open_page(cx, "agents");
+    ui.press(cx, "install-amp");
     assert!(ui.label(cx, "refused").is_some_and(|why| !why.is_empty()));
-    ui.click(cx, "rules-profiles");
+    ui.press(cx, "rules-profiles");
     assert_eq!(ui.label(cx, "refused"), None, "the next action clears it");
     assert!(!ui.steps(cx).is_empty());
-    ui.click(cx, "confirm-cancel");
+    ui.press(cx, "confirm-cancel");
     assert_eq!(recorder.args().last().unwrap(), "profile split --dry-run --json");
     common::done(iso);
 }

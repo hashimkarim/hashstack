@@ -20,32 +20,15 @@ use crate::actions::Command;
 use crate::agents::{Install, absent, agents_list, has_own_rules, known, more_agents, others, own_rules, rules_status};
 use crate::category::{choices, need, with};
 use crate::home::count_skills;
-use crate::model::{CardSource, CatalogAgent, Category, Connector, Health, Intent, NeedResult, Requirement, RuleFile, Status, StatusAgent};
+use crate::model::{CardSource, CatalogAgent, Category, Connector, Health, NeedResult, Requirement, RuleFile, Status, StatusAgent};
 use crate::page::{Row, list, on_off, problem, scroll, title, web_link, with_code};
 use crate::panel::{Ask, Ended, HOME, Panel, Read};
 use crate::ui::{MONO, word};
-use crate::unsaved::{category_switch, turn_category};
+use crate::unsaved::{app_on, category_switch, turn_app, turn_category};
 use crate::words;
 
 fn say(key: &str) -> &'static str {
     word(words::setup(key))
-}
-
-// ---------------------------------------------------------------- an app's switch
-
-/// Whether an app's switch is on once the unsaved changes are read back over it.
-fn app_on(app: &Connector, intents: &[Intent]) -> bool {
-    let last = intents.iter().rev().find_map(|x| if let Intent::Connector { id, on } = x { (*id == app.name).then_some(*on) } else { None });
-    last.unwrap_or(app.on)
-}
-
-/// The changes once it is switched; switching it back leaves nothing unsaved.
-fn turn_app(app: &Connector, on: bool, intents: &[Intent]) -> Vec<Intent> {
-    let mut list: Vec<Intent> = intents.iter().filter(|x| !matches!(x, Intent::Connector { id, .. } if *id == app.name)).cloned().collect();
-    if on != app.on {
-        list.push(Intent::Connector { id: app.name.clone(), on });
-    }
-    list
 }
 
 // ---------------------------------------------------------------- the page

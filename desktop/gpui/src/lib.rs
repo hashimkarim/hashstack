@@ -1,10 +1,12 @@
 //! hashstack desktop, native: a gpui window over the hashstack CLI.
 pub mod actions;
 pub mod agents;
+pub mod all_skills;
 pub mod category;
 pub mod cli;
 pub mod compare;
 pub mod confirm;
+pub mod connected_apps;
 pub mod deploy;
 pub mod details;
 pub mod dialog;
@@ -16,6 +18,7 @@ pub mod model;
 pub mod node;
 pub mod page;
 pub mod panel;
+pub mod plugins;
 pub mod profiles;
 pub mod projects;
 pub mod setup;

@@ -2,91 +2,14 @@
 //! tests/ui.rs: a real Shell over the CLI under a throwaway HOME, every CLI
 //! call recorded.
 mod common;
+use common::window::{Ui, open, open_at};
 use common::{Isolated, Recorder, done};
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{AnyWindowHandle, AppContext as _, Bounds, Entity, Point, ScrollDelta, SharedString, TestAppContext, WindowBounds, WindowOptions, point, px, size};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use hashstack_desktop::cli::Cli;
 use hashstack_desktop::model::Health;
-use hashstack_desktop::panel::Panel;
-use hashstack_desktop::theme;
-use hashstack_desktop::ui::Shell;
 use hashstack_desktop::words;
 use serde_json::{Value, json};
-
-struct Ui {
-    window: AnyWindowHandle,
-    panel: Entity<Panel>,
-}
-
-/// Opens the window as main.rs does. Nothing runs until the test lets it.
-fn open(cx: &mut TestAppContext) -> Ui {
-    open_at(cx, 2400.)
-}
-
-fn open_at(cx: &mut TestAppContext, height: f32) -> Ui {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        theme::init(cx);
-        let panel = cx.new(|cx| Panel::new(Cli::from_env(), cx));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(1400.), px(height)) })),
-            ..Default::default()
-        };
-        let (window, _) = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(panel.clone(), window, cx))).unwrap();
-        Ui { window, panel }
-    })
-}
-
-impl Ui {
-    fn click(&self, cx: &mut TestAppContext, id: &str) {
-        let id = SharedString::from(id.to_owned());
-        cx.update_window(self.window, |_, w, cx| {
-            w.render_frame(cx);
-            w.click(id, cx);
-        })
-        .unwrap();
-    }
-
-    /// Presses it, then waits for what that asked the CLI.
-    fn press(&self, cx: &mut TestAppContext, id: &str) {
-        self.click(cx, id);
-        self.settle(cx);
-    }
-
-    /// The accessible name of the element with this id, or None when it isn't shown.
-    fn label(&self, cx: &mut TestAppContext, id: &str) -> Option<String> {
-        let id = SharedString::from(id.to_owned());
-        cx.update_window(self.window, |_, w, cx| {
-            w.render_frame(cx);
-            w.try_find(id).map(|e| e.label().unwrap_or_default().to_owned())
-        })
-        .unwrap()
-    }
-
-    /// The ids shown that start with `prefix`, top to bottom, then left to right, without it.
-    fn ids(&self, cx: &mut TestAppContext, prefix: &str) -> Vec<String> {
-        cx.update_window(self.window, |_, w, cx| {
-            w.render_frame(cx);
-            w.elements().iter().filter_map(|e| e.path().last()?.to_string().strip_prefix(prefix).map(String::from)).collect()
-        })
-        .unwrap()
-    }
-
-    /// The steps the open confirm shows.
-    fn steps(&self, cx: &mut TestAppContext) -> Vec<String> {
-        cx.update_window(self.window, |_, w, cx| {
-            w.render_frame(cx);
-            (0..).map_while(|i| w.try_find(("step", i as usize)).map(|e| e.label().unwrap().to_owned())).collect()
-        })
-        .unwrap()
-    }
-
-    /// Waits until the CLI has answered everything that was asked.
-    fn settle(&self, cx: &mut TestAppContext) {
-        cx.run_until_parked();
-        assert!(self.panel.read_with(cx, |p, _| p.status().is_some() && p.output().is_none_or(|o| o.code.is_some())), "the CLI never answered");
-    }
-}
 
 fn golden(file: &str) -> String {
     std::fs::read_to_string(common::repo(&format!("tests/fixtures/panel/scenarios/{file}.json"))).unwrap()
@@ -276,10 +199,6 @@ fn writes(recorder: &Recorder) -> Vec<String> {
 }
 
 impl Ui {
-    fn route(&self, cx: &mut TestAppContext) -> String {
-        self.panel.read_with(cx, |p, _| p.route().to_string())
-    }
-
     fn setup_done(&self, cx: &mut TestAppContext) -> bool {
         self.panel.read_with(cx, |p, _| p.status().unwrap().setup.done)
     }

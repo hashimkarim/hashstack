@@ -5,7 +5,7 @@
 //! the list a press leaves; what applying them does (a skill that takes
 //! another's place, what is installed) is the CLI's, and the Apply steps show it.
 
-use crate::model::{CardSkill, CardSource, Category, Intent, Mode, Preset, Status};
+use crate::model::{CardSkill, CardSource, Category, Connector, Intent, Mode, Preset, Status};
 use crate::words;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -56,6 +56,23 @@ pub fn added(intents: &[Intent], more: &[Intent]) -> Vec<Intent> {
 /// A switch put back before Apply: drops the intents it added.
 pub fn undone(intents: &[Intent], of: &[Intent]) -> Vec<Intent> {
     intents.iter().filter(|x| !of.contains(x)).cloned().collect()
+}
+
+// ---------------------------------------------------------------- a connected app
+
+/// Whether an app is on once the unsaved changes are read over it, the same on its page and in Setup.
+pub fn app_on(app: &Connector, intents: &[Intent]) -> bool {
+    let last = intents.iter().rev().find_map(|x| if let Intent::Connector { id, on } = x { (*id == app.name).then_some(*on) } else { None });
+    last.unwrap_or(app.on)
+}
+
+/// The changes once its one switch is turned; switching it back leaves none.
+pub fn turn_app(app: &Connector, on: bool, intents: &[Intent]) -> Vec<Intent> {
+    let mut list: Vec<Intent> = intents.iter().filter(|x| !matches!(x, Intent::Connector { id, .. } if *id == app.name)).cloned().collect();
+    if on != app.on {
+        list.push(Intent::Connector { id: app.name.clone(), on });
+    }
+    list
 }
 
 // ---------------------------------------------------------------- a category
@@ -353,6 +370,19 @@ mod tests {
         assert_eq!(turn_category(c, true, &off), []);
         assert_eq!(category_switch(c, &[]).title, words::mode("ownMix"));
         assert!(recommended(category(&s, "design")).unwrap().recommended);
+    }
+
+    #[test]
+    fn an_app_switched_back_leaves_no_change() {
+        let s = status("populated");
+        let [lab, other] = ["android-agent-lab", "themespace"].map(|name| s.connectors.iter().find(|app| app.name == name).unwrap());
+        assert!(app_on(lab, &[]) && !app_on(other, &[]));
+        let off = turn_app(lab, false, &[]);
+        assert_eq!(off, intents(json!([{ "kind": "connector", "id": "android-agent-lab", "on": false }])));
+        assert!(!app_on(lab, &off) && !app_on(other, &off));
+        assert_eq!(turn_app(lab, false, &off), off);
+        let both = turn_app(other, true, &off);
+        assert_eq!(turn_app(lab, true, &both), both[1..], "the other app's change stays");
     }
 
     #[test]
