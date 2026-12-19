@@ -7,6 +7,7 @@ import { CircleAlert, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActivitySheet } from "@/components/activity"
 import { ConfirmDialog } from "@/components/confirm-steps"
+import { AgentsPage } from "@/components/agents"
 import { SkillDetails } from "@/components/details"
 import { UnsavedDrawer } from "@/components/drawer"
 import { Home } from "@/components/home"
@@ -169,6 +170,8 @@ function Panel() {
         {/* Each page lands with its own slice (W2 to W6e); until then its route shows its title. */}
         {page.route === "home" ? (
           <Home s={s} />
+        ) : page.route === "agents" ? (
+          <AgentsPage s={s} />
         ) : (
           <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
             <h1 id="page-title" className="text-2xl leading-tight font-semibold">

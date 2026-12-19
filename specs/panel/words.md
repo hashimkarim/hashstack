@@ -98,6 +98,8 @@ it stays only for categories and connected apps.
 | token figure | `<n>` tokens / about `<n>` tokens | one template, `WORDS.figure.tokens`, for `skills show` and the clients; "about" when the figure is an estimate (`Tokens.exact` false) |
 | – (details view text heading) | SKILL.md, as installed / SKILL.md, from the disabled copy / SKILL.md, at the tested version | by `SkillText.from`, `WORDS.skillmd`; a cut text says "Cut here: the whole file is `<n>` bytes." |
 | – (details view buttons) | Enable / Disable, Update, Let hashstack look after it, Remove, Close; "In Unsaved changes" once its switch is there; "Reading its SKILL.md" while it loads; "Nothing to show" and "This skill isn't there any more." when its link is stale | Enable / Disable add to Unsaved changes; the rest ask first, with the steps |
+| – (Agents and rules) | The rules, Read / Hide, Refresh rules, Set up rules, Make profiles, Install, Install guide, More agents you can install | the page's headings and buttons, `WORDS.agents` (W6a); an agent's one status is its rules label, and "hashstack has no rules file for it" when it has none |
+| – (sign-in) | Signed in. / Signed out: run `<command>` to sign in. / Not found on your PATH. | from `agents --json`; nothing is said when the agent can't tell |
 
 Cut, not renamed (no data source; see decisions D20 to D23): "You've edited
 it", plugin "Update available", "N of M steps done".

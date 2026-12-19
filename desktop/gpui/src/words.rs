@@ -265,6 +265,37 @@ pub fn skillmd(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn agents(key: &str) -> Option<&'static str> {
+    match key {
+        "lede" => Some("hashstack writes its rules into each agent's rule file. Your personal rules go right after them, and updates never change them. Refreshing covers every agent here."),
+        "refresh" => Some("Refresh rules"),
+        "current" => Some("Every agent here already has the current rules."),
+        "noRulesFile" => Some("hashstack has no rules file for it"),
+        "signedIn" => Some("Signed in."),
+        "signedOut" => Some("Signed out: run"),
+        "toSignIn" => Some("to sign in."),
+        "notOnPath" => Some("Not found on your PATH."),
+        "rules" => Some("The rules"),
+        "read" => Some("Read"),
+        "hide" => Some("Hide"),
+        "file" => Some("The file:"),
+        "everyAgent" => Some("the same for every agent"),
+        "afterThem" => Some("added after hashstack's rules"),
+        "noPersonal" => Some("None yet. Write your own in the file below, then refresh the rules."),
+        "noCore" => Some("The file isn't there yet; refreshing the rules writes it."),
+        "notInstalled" => Some("Agents you haven't installed yet"),
+        "notInstalledNote" => Some("Writes their rule files now, so they start with the rules. Your files are backed up first."),
+        "setUp" => Some("Set up rules"),
+        "ownRules" => Some("Keep your own rules apart"),
+        "ownRulesNote" => Some("Some of your rule files already hold rules of your own. Save them as one profile and give hashstack's rules another; you can switch at any time."),
+        "makeProfiles" => Some("Make profiles"),
+        "more" => Some("More agents you can install"),
+        "install" => Some("Install"),
+        "guide" => Some("Install guide"),
+        _ => None,
+    }
+}
+
 pub fn secret_label(key: &str) -> Option<&'static str> {
     match key {
         "env" => Some("Env variable"),

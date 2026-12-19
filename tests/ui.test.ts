@@ -109,6 +109,25 @@ test("/api/skill returns JSON text for an id and for a ref", async () => {
   }
 });
 
+test("/api/rules runs rules show and refuses any other name", async () => {
+  const personal = join(HOME, ".config", "hashstack", "overlay", "AGENTS.md");
+  mkdirSync(join(personal, ".."), { recursive: true });
+  writeFileSync(personal, "# Mine\n<b>as text</b>\n");
+  try {
+    for (const which of ["core", "personal"]) {
+      const r = await call(`/api/rules?which=${which}`);
+      assert.deepEqual([r.status, r.headers["content-type"]], [200, "application/json"], which);
+      assert.deepEqual(JSON.parse(r.body), await cliJson("rules", "show", which, "--json"), which);
+    }
+    assert.equal(JSON.parse((await call("/api/rules?which=personal")).body).text, "# Mine\n<b>as text</b>\n");
+  } finally {
+    rmSync(personal);
+  }
+  assert.equal(JSON.parse((await call("/api/rules?which=personal")).body).exists, false, "no personal rules is an answer, not an error");
+  for (const q of ["", "?which=", "?which=--json", "?which=../../etc/passwd", "?which=constructor"]) assert.equal((await call(`/api/rules${q}`)).status, 400, q);
+  assert.equal((await call("/api/rules?which=core", { token: null })).status, 403);
+});
+
 test("a request with another Host is refused (DNS rebinding)", async () => {
   assert.equal((await call("/api/state", { host: `evil.example:${ui.port}` })).status, 421);
   assert.equal((await call("/", { host: `localhost:${ui.port}` })).status, 421);
