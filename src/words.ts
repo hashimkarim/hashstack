@@ -137,11 +137,12 @@ export const WORDS = {
     cancel: "Cancel",
     cancelAll: "Cancel all",
     nothingWritten: "Nothing is written until you apply.",
+    choicesOnly: "This saves your choices; no skill is installed, enabled or disabled.",
     keepThisOne: "Keep this one",
   },
   /** A same-folder pair an Enable resolved (`Steps.kept`), after `conflict.samePlace` in an Apply's steps, with the CLI's reason. */
   batch: {
-    kept: (kept: string, dropped: string, why: string) => `kept ${kept}, not ${dropped}. ${why}`,
+    kept: (kept: string, dropped: string, why: string) => `${kept} will be on and ${dropped} off. ${why}`,
   },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */
   secret: {

@@ -73,9 +73,11 @@ export function ConfirmSteps({ previews, empty }: { previews: Steps[]; empty?: s
         </ol>
       )}
       {[...new Set(notes)].map((w) => (
-        <p key={w} className="flex gap-1.5 text-left text-warn">
-          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-          {w}
+        <p key={w} className="grid grid-cols-[24px_minmax(0,1fr)] gap-3 pt-1 text-left text-warn">
+          <CircleAlert className="mt-0.5 size-4 justify-self-center" />
+          <span className="min-w-0">
+            <Wrapped text={w} />
+          </span>
         </p>
       ))}
       {excluded.length > 0 && (
@@ -97,7 +99,7 @@ export function ConfirmDialog() {
   const ok = () => settle(pending?.input ? name.trim() : "")
   return (
     <AlertDialog open={Boolean(pending)} onOpenChange={(o) => !o && settle(null)}>
-      <AlertDialogContent id="confirm" className="sm:max-w-md">
+      <AlertDialogContent id="confirm" className="data-[size=default]:max-w-[calc(100%-1.5rem)] data-[size=default]:sm:max-w-[560px]">
         <form
           className="contents"
           onSubmit={(e) => {
@@ -105,10 +107,10 @@ export function ConfirmDialog() {
             ok()
           }}
         >
-          <AlertDialogHeader>
+          <AlertDialogHeader className="place-items-stretch text-left">
             <AlertDialogTitle id="confirm-title">{pending?.title}</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div id="confirm-body" className="flex flex-col gap-2 text-sm text-muted-foreground [&_pre]:font-mono [&_code]:font-mono">
+              <div id="confirm-body" className="flex max-h-[65svh] flex-col gap-2 overflow-y-auto text-sm text-muted-foreground [&_pre]:font-mono [&_code]:font-mono">
                 {typeof pending?.body === "string" ? <p>{pending.body}</p> : pending?.body}
                 {pending?.steps && <ConfirmSteps previews={pending.steps} empty={pending.empty} />}
               </div>

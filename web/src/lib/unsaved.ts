@@ -26,14 +26,5 @@ export const unsaved = {
   clear: () => set([]),
 }
 
-// Scaffolding until W2's category page makes changes (removed there, BW3-3):
-// the Tauri e2e and the drawer's shots add intents through this.
-declare global {
-  interface Window {
-    hashstackUnsaved?: typeof unsaved
-  }
-}
-window.hashstackUnsaved = unsaved
-
 /** The unsaved intents, in order; the top bar shows how many. */
 export const useUnsaved = () => useSyncExternalStore(subscribe, () => intents)

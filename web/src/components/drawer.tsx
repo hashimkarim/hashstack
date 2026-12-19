@@ -35,23 +35,25 @@ export function UnsavedDrawer({ open, onOpenChange }: { open: boolean; onOpenCha
     }
   }, [open, intents, running, onOpenChange])
 
+  const current = previewed?.of === intents
   const label = (intent: Intent) => {
+    // A refused batch has no labels; the ids its error names tell which change to cancel.
+    if (current && previewed.error && !previewed.steps) return "ref" in intent ? intent.ref : "id" in intent ? intent.id : "source" in intent ? intent.source : intent.category
     const i = previewed?.of.indexOf(intent) ?? -1
     return i >= 0 ? previewed?.steps?.intents?.[i]?.label : undefined
   }
-  const current = previewed?.of === intents
   const apply = async () => {
     const sent = intents
     const exit = await act(
       { action: "changes-apply", intents: [...sent] },
-      { ok: WORDS.ui.applyChanges, failed: (error) => setPreviewed((p) => p && { ...p, error }), confirmed: () => onOpenChange(false) },
+      { ok: WORDS.ui.applyChanges, empty: WORDS.ui.choicesOnly, failed: (error) => setPreviewed((p) => p && { ...p, error }), confirmed: () => onOpenChange(false) },
     )
     if (exit === 0) unsaved.drop(sent)
   }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent id="drawer" className="w-[380px] gap-0 max-[440px]:w-full sm:max-w-[380px]">
+      <SheetContent id="drawer" className="gap-0 data-[side=right]:w-[380px] max-[440px]:data-[side=right]:w-full data-[side=right]:sm:max-w-[380px]">
         <SheetHeader className="border-b border-border px-[18px] py-4">
           <SheetTitle className="text-base font-semibold">{WORDS.ui.unsavedChanges}</SheetTitle>
         </SheetHeader>
@@ -67,7 +69,7 @@ export function UnsavedDrawer({ open, onOpenChange }: { open: boolean; onOpenCha
             {intents.map((intent, i) => (
               <li key={i} className="flex items-center gap-2.5 py-3.5 [&+&]:border-t [&+&]:border-border">
                 <span className="min-w-0 flex-1 text-[13.5px] break-words">{label(intent)}</span>
-                <Button variant="ghost" size="sm" onClick={() => unsaved.remove(i)}>
+                <Button variant="ghost" size="sm" className="-mr-2.5 text-muted-foreground" onClick={() => unsaved.remove(i)}>
                   {WORDS.ui.cancel}
                 </Button>
               </li>
@@ -75,7 +77,7 @@ export function UnsavedDrawer({ open, onOpenChange }: { open: boolean; onOpenCha
           </ul>
         </div>
         <div className="flex justify-end gap-2 border-t border-border px-[18px] py-3.5">
-          <Button variant="ghost" onClick={unsaved.clear}>
+          <Button variant="ghost" className="text-muted-foreground" onClick={unsaved.clear}>
             {WORDS.ui.cancelAll}
           </Button>
           <Button id="drawer-apply" disabled={!current || !previewed.steps || running} onClick={apply}>

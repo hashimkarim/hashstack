@@ -202,6 +202,7 @@ pub fn ui(key: &str) -> Option<&'static str> {
         "cancel" => Some("Cancel"),
         "cancelAll" => Some("Cancel all"),
         "nothingWritten" => Some("Nothing is written until you apply."),
+        "choicesOnly" => Some("This saves your choices; no skill is installed, enabled or disabled."),
         "keepThisOne" => Some("Keep this one"),
         _ => None,
     }

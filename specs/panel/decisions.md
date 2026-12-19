@@ -1636,6 +1636,94 @@ generated fixtures.
   server refuses; reading it at start lets one test prove set and unset.
 - **Slice:** W1a. **Verdict:** taken.
 
+### BW3-1. The e2e adds its changes through a seeded copy of the panel, until W2
+- **Decision:** no page makes an intent yet, so
+  `desktop/tauri/test/seeded-panel.ts` builds a throwaway copy of the
+  checkout whose `unsaved.ts` ends with one more line (the store on
+  `window`), and the e2e runs the app on it through `HASHSTACK_CLI`. The
+  e2e does the rest through the page: the rail, the count, the labels,
+  Cancel, the steps, the run and the fresh state. With `EXPECT_CLI` (an
+  app that must run its own bundled CLI) the drawer's steps are left out.
+- **To remove in W2:** click the preset on the Academic page instead of
+  calling `window.unsaved.add`, then delete `seeded-panel.ts` and the
+  `SEEDED` switch. Until then the e2e needs `npm ci` in `web/`, which CI's
+  desktop job doesn't run; the lane lands after W2 (D30).
+- **Why:** nothing test-only ships, and the steps stay when the seed goes.
+- **Alternative:** a global on the shipped page (test code for users);
+  keeping unsaved changes in sessionStorage so a test can write them (a
+  feature nobody asked for).
+- **Slice:** W3. **Verdict:** taken; removed in W2.
+
+### BW3-2. "Cancel" and "Cancel all", not the slice's "Discard" or C2's "Undo"
+- **Decision:** each change has Cancel, the footer has Cancel all, and an
+  emptied drawer closes.
+- **Why:** words.md already says Cancel drops a change before it is
+  applied.
+- **Slice:** W3. **Verdict:** taken.
+
+### BW3-3. The drawer shows only the CLI's labels: no category line, token change or total
+- **Decision:** one line per change from `Steps.intents`. C2's line above
+  each change, its token difference and "Loaded into every session after"
+  are left out. When the CLI refuses the batch there are no labels, so each
+  row shows its raw id (the ids the error names) and Apply is off.
+- **Why:** `Steps` carries no such figures and the client computes none
+  (D40).
+- **Alternative:** token figures in `Steps.intents` (a data.md change the
+  human can ask for).
+- **Slice:** W3. **Verdict:** taken; permitted difference against C2.
+
+### BW3-4. Drawer 380 px, full width below 440 px; the confirm stacks on it
+- **Decision:** the confirm opens over the drawer, so cancelling it returns
+  to the list; confirming closes both and the output shows. Every confirm
+  is now C2's dialog: 560 px, round step numbers, divided rows, and a body
+  that scrolls past 65% of the window's height (Enable all on a large
+  source is one long step).
+- **Why:** delegated; the old class never won over the primitive's 384 px.
+- **Slice:** W3. **Verdict:** taken.
+
+### BW3-5. Apply previews once more for the confirm
+- **Decision:** the drawer previews for its labels and `act` previews
+  again when Apply is pressed; the confirm shows that second answer.
+- **Why:** `act` is the one owner of preview, ask and run, and the steps
+  asked about are read at the moment of asking.
+- **Alternative:** hand the drawer's preview to `act` (one request fewer, a
+  second path through it).
+- **Slice:** W3. **Verdict:** taken.
+
+### BW3-6. A failed run keeps the changes; an apply without steps says so
+- **Decision:** the store drops the changes it sent only on exit 0, so
+  Apply retries after a failure; changes made while it ran stay. When the
+  changes need no step, the confirm says it only saves your choices.
+- **Why:** the config and the disk may be half way; applying the same
+  changes again finishes them.
+- **Slice:** W3. **Verdict:** taken.
+
+### BW3-7. No step of a batch is marked destructive
+- **Decision:** the confirm marks a destructive step red and its button
+  too, but no plan step sets `destructive`: an Apply disables (kept, can be
+  enabled again) and installs. Remove is its own action, not an intent.
+- **Why:** the CLI owns the mark; C2's "Remove the copy" row isn't a batch
+  change.
+- **Slice:** W3. **Verdict:** taken; permitted difference against C2.
+
+### BW3-8. The kept line says what will be on and what off
+- **Decision:** "These two can't both be on: X will be on and Y off.", then
+  the CLI's reason, in place of the slice's "kept X".
+- **Why:** the unprimed critique couldn't tell whether "kept X, not Y" was
+  already settled, and X is often only now being installed.
+- **Slice:** W3. **Verdict:** taken.
+
+### BW3-9. What else differs from C2's drawer and Apply dialog
+- **Decision:** the dialog's title is the CLI's ("Apply these changes?"),
+  with no count and no "backs up your rule files" line (a batch doesn't
+  write them); a warning is an amber line aligned with the steps, not a
+  filled box, as in every confirm; the drawer closes with the shared
+  sheet's X; the steps start at the dialog's edge, not C2's leftover list
+  indent; at 400 px the dialog's two buttons stack. Skill names aren't in
+  monospace, since a step is one line of text.
+- **Why:** the CLI owns the words, and the shared primitives own the rest.
+- **Slice:** W3. **Verdict:** taken; permitted differences against C2.
+
 ### B07a-1. In 07a, `plugins` reads unavailable and `needs` is empty
 - **Decision:** `health --json` has the full `Health` shape now, but
   doesn't start `claude` (07c is the only slice that does), so `plugins`
