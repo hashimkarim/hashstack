@@ -51,6 +51,11 @@ pub fn closing(window: &Window) -> impl FnOnce(&mut App) + 'static {
 
 /// A dialog's layout: the title, what scrolls, and the buttons at the end.
 pub fn frame(title: Option<SharedString>, body: impl IntoElement, buttons: Vec<AnyElement>, window: &Window, cx: &App) -> Div {
+    frame_with(title, body, None, buttons, window, cx)
+}
+
+/// `frame` with something between what scrolls and the buttons, so it shows wherever the rest is scrolled.
+pub fn frame_with(title: Option<SharedString>, body: impl IntoElement, above_buttons: Option<AnyElement>, buttons: Vec<AnyElement>, window: &Window, cx: &App) -> Div {
     let border = cx.theme().border;
     div()
         .flex()
@@ -58,6 +63,7 @@ pub fn frame(title: Option<SharedString>, body: impl IntoElement, buttons: Vec<A
         .max_h(window.viewport_size().height * 0.88)
         .children(title.map(|t| div().flex_none().px_5().py_4().border_b_1().border_color(border).text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(t)))
         .child(div().id("dialog-body").min_h_0().overflow_y_scroll().child(body))
+        .children(above_buttons.map(|x| div().flex_none().px_5().border_t_1().border_color(border).child(x)))
         .child(div().flex_none().flex().justify_end().gap_2().px_5().py_3().border_t_1().border_color(border).children(buttons))
 }
 

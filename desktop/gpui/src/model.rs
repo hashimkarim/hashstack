@@ -412,7 +412,7 @@ pub fn matches(pattern: &str, text: &str) -> bool {
     regex::RegexBuilder::new(pattern).unicode(false).build().expect("the CLI's patterns mean the same in Rust (tests/model.rs)").is_match(text)
 }
 
-// ---------------------------------------------------------------- profile show, backup list
+// ---------------------------------------------------------------- profile show, backup list, deploy show
 
 /// `profile show <name> --json`: what a profile holds; `stack` is None for rule files only.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -464,6 +464,13 @@ pub struct BackupListed {
     pub id: String,
     pub created: String,
     pub files: Vec<String>,
+}
+
+/// `deploy show <name> --json`: the target as agents read it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeployShown {
+    pub name: String,
+    pub text: String,
 }
 
 // ---------------------------------------------------------------- steps

@@ -99,6 +99,9 @@ G3a. Merged-slice notes:
   `panel::RowRead` (a `--json` read per list row), `dialog::hint`, `model::matches` (the CLI's patterns);
   for tests `press` and `input` in `common::window`, and `=text` and `^key` presses in `tests/screenshots.rs`.
 
+- **G4c:** `deploy.rs`; `check` there is the web form's `check`, message for message, so a pasted secret is refused before any command is built.
+  New and shared: `Command::shown` (the command line the output names: a saved target's fields aren't in it), `dialog::frame_with`.
+
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
   every status read; W6e reuses it). The ruler adds `health.plugins.cost`
@@ -270,7 +273,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [ ] [G3c](slices/G3c-plugins-and-connected-apps.md) gpui plugins and Connected apps
 - [x] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
 - [x] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles and backups, projects, Try
-- [ ] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
+- [x] [G4c](slices/G4c-deploy-targets.md) gpui deploy targets
 - [ ] [G4d](slices/G4d-setup.md) gpui first-run setup
 - [ ] [G4e](slices/G4e-updates.md) gpui updates and health
 - [ ] [G5](slices/G5-search-palette.md) gpui search palette (Ctrl K)

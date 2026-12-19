@@ -10,6 +10,7 @@ use gpui_kit::{
 use crate::agents::AgentsPage;
 use crate::category::{CategoryPage, with};
 use crate::confirm;
+use crate::deploy::DeployPage;
 use crate::details;
 use crate::drawer;
 use crate::home::Home;
@@ -65,6 +66,7 @@ fn page(panel: Entity<Panel>, route: &str, window: &mut Window, cx: &mut Context
         HOME => cx.new(|cx| Home::new(panel, cx)).into(),
         "agents" => cx.new(|cx| AgentsPage::new(panel, cx)).into(),
         "profiles" => cx.new(|cx| ProfilesPage::new(panel, window, cx)).into(),
+        "deploy" => cx.new(|cx| DeployPage::new(panel, cx)).into(),
         _ => {
             let category = route.strip_prefix("cat-")?;
             cx.new(|cx| CategoryPage::new(panel, category, cx)).into()

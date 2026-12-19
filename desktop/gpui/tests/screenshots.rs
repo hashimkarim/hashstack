@@ -59,6 +59,8 @@ mod shots {
     const RESTORE: &[&str] = &["restore-2026-12-19T13-41-00-000Z"];
     const TRY: &[&str] = &["project-try-0", "try-choice", "^up", "^enter", "pick-anthropic-skills:frontend-design", "pick-unslop:unslop"];
 
+    const REFUSED: &[&str] = &["deploy-add", "=api", "secret-add", "secret-name-1", "=API_TOKEN", "secret-at-1", "=not a name", "target-save"];
+
     pub fn run() {
         let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "screenshots".into()));
         std::fs::create_dir_all(&out).unwrap();
@@ -143,6 +145,14 @@ mod shots {
             ("profiles-restore-1400-light", "populated-more", Light, (1400., 1000.), Then::Go("profiles", RESTORE)),
             ("profiles-try-1400-dark", "populated-more", Dark, (1400., 1257.), Then::Go("profiles", TRY)),
             ("profiles-try-1400-light", "populated-more", Light, (1400., 1257.), Then::Go("profiles", TRY)),
+            ("deploy-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("deploy", &["target-read-docs-site"])),
+            ("deploy-1400-light", "populated-more", Light, (1400., 1000.), Then::Go("deploy", &["target-read-docs-site"])),
+            ("deploy-form-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("deploy", &["target-edit-docs-site"])),
+            ("deploy-form-1400-light", "populated-more", Light, (1400., 1000.), Then::Go("deploy", &["target-edit-docs-site"])),
+            ("deploy-refused-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("deploy", REFUSED)),
+            ("deploy-refused-1400-light", "populated-more", Light, (1400., 1000.), Then::Go("deploy", REFUSED)),
+            ("deploy-save-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("deploy", &["target-edit-docs-site", "target-save"])),
+            ("deploy-remove-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("deploy", &["target-remove-docs-site"])),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();

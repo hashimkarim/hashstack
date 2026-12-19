@@ -516,7 +516,7 @@ impl Panel {
         let Ask { confirmed, ended, .. } = ask;
         cx.defer(move |cx| confirmed((), cx));
         let args = [command.args.clone(), vec!["--yes".into()]].concat();
-        self.output = Some(Output { command: format!("hashstack {}", args.join(" ")), code: None, text: String::new() });
+        self.output = Some(Output { command: command.shown(), code: None, text: String::new() });
         let cli = self.cli.clone();
         cx.spawn(async move |this, cx| {
             let (command, ran) = cx

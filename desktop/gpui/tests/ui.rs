@@ -195,7 +195,7 @@ fn the_rail_opens_every_page(cx: &mut TestAppContext) {
     for route in rail.iter().rev() {
         ui.click(cx, &format!("nav-{route}"));
         assert_eq!(ui.route(cx), *route);
-        let built = ["home", "agents", "profiles"].contains(&route.as_str()) || categories.contains(route);
+        let built = ["home", "agents", "profiles", "deploy"].contains(&route.as_str()) || categories.contains(route);
         // A page a later slice builds says so in one line.
         assert_eq!(ui.label(cx, "not-built").as_deref(), (!built).then(|| words::window("notBuilt").unwrap()), "{route}");
     }

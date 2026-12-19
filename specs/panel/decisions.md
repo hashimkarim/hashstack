@@ -3046,3 +3046,23 @@ generated fixtures.
   with `chrono`. It and `regex` (the CLI's own patterns) were already locked
   by gpui-kit, so no version changed.
 - **Slice:** G4b. **Verdict:** taken.
+
+### BG4c-1. The form refuses with the CLI's rules, before the CLI is asked
+- **Decision:** as W6c: `status.deployRules` and the messages of `words`,
+  checked in `deploy.rs`, so a value shaped like a secret never reaches a
+  command line, where other programs could read it. What the form lets
+  through the CLI's dry run checks again; its own message shows in the form.
+- **Alternative:** let `deploy add --dry-run` refuse it, which would put the
+  value on a command line first.
+- **Slice:** G4c. **Verdict:** taken.
+
+### BG4c-2. A refused input's red edge replaces its focus ring
+- **Decision:** the refused input has the focus, and gpui-component would
+  draw its blue ring over the red edge; the ring is off while it is refused.
+- **Slice:** G4c. **Verdict:** taken.
+
+### BG4c-3. A secret of an unknown kind is listed by its name alone
+- **Decision:** the web adds "(reference)" from `secretLabel`'s fallback,
+  which isn't among the generated words. The CLI stores only the four known
+  kinds, so neither shows today.
+- **Slice:** G4c. **Verdict:** taken.

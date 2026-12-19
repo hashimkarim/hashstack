@@ -73,13 +73,15 @@ for (const scenario of ["populated", "conflicts"] as const) {
 // ---- G4a to G4c: a set-up machine with more agents and personal rules, as the web's own shots of these pages have it.
 {
   const b = build("populated");
+  const docsSite = ["deploy", "add", "docs-site", "--replace", "--kind", "static", "--host", "docs.example.com", "--user", "deploy", "--url", "https://docs.example.com", "--notes", "npm run build, then rsync dist/ over ssh", "--port", "2222", "--secret", "SSH_KEY=file:~/.ssh/docs-site"];
+  await ask(b, [...docsSite, "--yes"]);
   for (const dir of [".gemini", ".cursor"]) mkdirSync(join(b.home, dir));
   mkdirSync(join(b.home, ".config", "hashstack", "overlay"), { recursive: true });
   writeFileSync(join(b.home, ".config", "hashstack", "overlay", "AGENTS.md"), "# My rules\n\n- Ask before adding a dependency.\n- Write commit messages in the imperative.\n- Tests use `pnpm test`.\n");
   const said: Record<string, string> = {};
   const say = async (args: string[]) => (said[args.join(" ")] = normalise(await ask(b, args), b.home));
-  for (const args of [["status"], ["agents"], ["rules", "show", "core"], ["rules", "show", "personal"], ...["work", "spare", "minimal"].map((name) => ["profile", "show", name])]) await say([...args, "--json"]);
-  for (const args of [["profile", "use", "minimal"], ["profile", "save", "spare"]]) await say([...args, "--dry-run", "--json"]);
+  for (const args of [["status"], ["agents"], ["rules", "show", "core"], ["rules", "show", "personal"], ...["work", "spare", "minimal"].map((name) => ["profile", "show", name]), ["deploy", "show", "docs-site"]]) await say([...args, "--json"]);
+  for (const args of [["profile", "use", "minimal"], ["profile", "save", "spare"], docsSite, ["deploy", "remove", "docs-site"]]) await say([...args, "--dry-run", "--json"]);
   // Each backup keeps a time of its own, which the window shows and asks for it by.
   await ask(b, ["backup"]);
   const backups = JSON.parse(await ask(b, ["backup", "list", "--json"])) as BackupListed[];

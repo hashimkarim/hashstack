@@ -89,6 +89,9 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         ("projects-remove", json!({ "dir": project })),
         ("try", json!({ "category": "design", "preset": "astryx", "project": project })),
         ("try", json!({ "category": "design", "picks": ["unslop:unslop", "astryx:astryx"], "project": project })),
+        ("deploy-save", json!({ "target": { "name": "web", "kind": "vps", "host": "example.com", "user": "deploy", "port": "22", "url": "https://example.com", "notes": "Two\nlines", "secrets": [{ "key": "SSH_KEY", "ref": "file:~/.ssh/id" }, { "key": "TOKEN", "ref": "env:TOKEN" }] } })),
+        ("deploy-save", json!({ "target": { "name": "bare", "kind": "", "host": "", "user": "", "port": "", "url": "", "notes": "", "secrets": [] } })),
+        ("deploy-remove", json!({ "name": "web" })),
         ("skill-update-all", json!({})),
         ("skill-update", json!({ "id": "abcdefabcdef" })),
         ("stack-manage", json!({ "id": "abcdefabcdef" })),
@@ -112,7 +115,7 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         let with = |more: &[&str]| json!(ours.args.iter().map(String::as_str).chain(more.iter().copied()).collect::<Vec<_>>());
         let input: Value = ours.input.as_deref().map_or(Value::Null, |x| serde_json::from_str(x).unwrap());
         // This app always answers yes; these commands never ask, and ignore it.
-        let asks = !["backup", "profile-save", "profile-new", "profile-remove"].contains(id);
+        let asks = !["backup", "profile-save", "profile-new", "profile-remove", "deploy-remove"].contains(id);
         assert_eq!(json!({ "run": with(if asks { &["--yes"] } else { &[] }), "preview": with(&["--dry-run", "--json"]), "input": input }), theirs, "{id}");
     }
     assert_eq!(Command::of("hook-install", &Default::default()), None, "an action this app doesn't send");

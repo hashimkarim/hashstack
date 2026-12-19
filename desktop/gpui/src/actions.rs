@@ -39,6 +39,8 @@ impl Command {
                 };
                 plain(&[&["try", text("category")?], what.as_slice(), &["--project", text("project")?]].concat())
             }
+            "deploy-save" => Self::deploy_save(body.get("target")?),
+            "deploy-remove" => plain(&["deploy", "remove", text("name")?]),
             "skill-update-all" => plain(&["skill", "update", "--all"]),
             "skill-update" => plain(&["skill", "update", body.get("id")?.as_str()?]),
             "stack-manage" => plain(&["stack", "manage", body.get("id")?.as_str()?]),
@@ -58,6 +60,29 @@ impl Command {
         Self {
             args: ["stack", "apply", "--changes", "-"].map(String::from).to_vec(),
             input: Some(serde_json::to_string(&Changes::new(intents)).expect("intents serialize")),
+        }
+    }
+
+    /// Replaces the whole target: every field that isn't empty, then where each secret lives.
+    fn deploy_save(target: &Value) -> Option<Self> {
+        let text = |of: &Value, key: &str| of.get(key)?.as_str().map(String::from);
+        let mut args: Vec<String> = vec!["deploy".into(), "add".into(), text(target, "name")?, "--replace".into()];
+        for key in ["kind", "host", "user", "url", "notes", "port"] {
+            if let Some(value) = text(target, key).filter(|v| !v.is_empty()) {
+                args.extend([format!("--{key}"), value]);
+            }
+        }
+        for secret in target.get("secrets")?.as_array()? {
+            args.extend(["--secret".into(), format!("{}={}", text(secret, "key")?, text(secret, "ref")?)]);
+        }
+        Some(Self { args, input: None })
+    }
+
+    /// The command line the window shows: a saved target's fields aren't echoed.
+    pub fn shown(&self) -> String {
+        match self.args.as_slice() {
+            [deploy, add, name, ..] if deploy == "deploy" && add == "add" => format!("hashstack deploy add {name}"),
+            args => format!("hashstack {} --yes", args.join(" ")),
         }
     }
 

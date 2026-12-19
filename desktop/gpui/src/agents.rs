@@ -70,7 +70,7 @@ pub fn rules_status(id: impl Into<ElementId>, state: Option<&str>, label: impl I
         .into_any_element()
 }
 
-fn code(text: impl Into<SharedString>) -> Div {
+pub(crate) fn code(text: impl Into<SharedString>) -> Div {
     div().min_w_0().font_family(MONO).text_size(px(12.5)).child(text.into())
 }
 
