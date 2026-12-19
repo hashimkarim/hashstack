@@ -458,11 +458,12 @@ package so the CLI keeps zero dependencies.
   gets no access to Tauri or Node, can show only the local panel, and the
   server exits with the window even if the app is killed.
 - **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
-  that reads `hashstack status --json` and runs the same CLI commands. It
-  covers the session stack, each category (title, current choice, and a
-  switch between its recommended preset and Off) and connected apps. Presets
-  beyond the recommended one, single skills and deploy targets stay in the
-  web panel.
+  over the same CLI commands, with no server or browser. Home shows what
+  every session loads and what needs you, each with its fix, and each
+  category has its page of choices and skills. Every change shows its steps
+  first. The other pages are still being built; until then use
+  `hashstack ui` for connected apps, plugins, profiles, deploy targets and
+  single skills outside a category.
 
 **Installers.** The release workflow builds both apps from a version tag:
 the Tauri app as `hashstack-app` (Linux `.deb`, `.rpm`, AppImage; Windows

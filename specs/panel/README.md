@@ -9,8 +9,8 @@ and step.
 
 **Status (2026-12-19):** done on `main`: all CLI/functionality slices
 (00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
-waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `panel/web`: W1a,
-W1b, W2, W3, W4a, W4b, W6a and W6e done. Merged-slice notes:
+waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `main` too: every
+web slice (W1a to W6e). On `panel/gpui`: G1. Merged-slice notes:
 
 - **W2:** `components/category.tsx` asks one question and lists presets,
   Pick my own and Off, then skills by source, one switch each, including a
@@ -41,6 +41,32 @@ W1b, W2, W3, W4a, W4b, W6a and W6e done. Merged-slice notes:
   titles are matched in the client (BW5-1, BW5-3).
 - **Tauri e2e without Xvfb:** run it on a fresh `Xvnc :<n>`; on a covered
   live window the close animations never end.
+
+- **G1:** what G2a to G5 build on, all in `desktop/gpui/src`:
+  - `panel.rs`: one `Panel` entity, the twin of `lib/panel.tsx`: `status()`,
+    `health()`, `route()`, `go(route)`, `unsaved`, and `act(command, ask,
+    cx)`, the only way to write. It previews, opens the confirm, runs with
+    `--yes` on a yes, then rereads. A press while `acting()` is ignored.
+    `Ask` is the button's label, the line for "no steps", and `ended`
+    (`Refused(why)`, or `Ran(code)`; nothing on Cancel). Health is asked
+    only while Home is open: G2a needs `Health.needs`, so let `check` run
+    for `cat-` routes too.
+  - `unsaved.rs`: `Unsaved` holds `Intent`s: `intents()`, `add`,
+    `forget(id)`. No undo or replace yet: G2a adds what its choices need
+    (as `lib/unsaved.ts` does). The top bar's count reads it; call
+    `cx.notify()` on the panel after a change. `Command::changes(intents)`
+    is the batch to pass to `act`; G2b sends it and opens from the count.
+  - `confirm.rs`: opens by itself for any pending `act`; nothing to call.
+  - `ui.rs`: `Page` has a variant per built page; add yours there and in
+    `Shell::open`. An unbuilt page shows `WORDS.window.notBuilt`.
+  - `category.rs` is still the G0 page on that shell: its draft is its own,
+    isn't in the count and goes when you leave the page. G2a replaces it.
+  - `actions.rs` names the command of each action a fix can carry; a test
+    holds it to `src/actions.ts`.
+  - Tests: `common::record(&iso, canned)` logs every CLI call and answers
+    from goldens or the real CLI; `cx.executor().tick()` steps one task.
+  - `node tests/panel-fixture.ts <scenario>` deletes its HOME when it
+    exits, so a demo HOME needs `--serve` running beside the app.
 
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
@@ -137,7 +163,7 @@ W1b, W2, W3, W4a, W4b, W6a and W6e done. Merged-slice notes:
   same change. The Design page (`desktop/gpui/src/category.rs`) sends one
   batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
 
-**Your next pickup:** every web slice is built on `panel/web`: the whole-lane review, then the human's "push to main" (D30), then G1 to G5. Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
+**Your next pickup:** G2a, on `panel/gpui` (the web lane is on `main`; G1 is built there, its two visual-gate skills and the human's look still open). Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
 `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
@@ -206,7 +232,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [W6c](slices/W6c-deploy-targets.md) deploy targets
 - [x] [W6d](slices/W6d-setup.md) first-run setup
 - [x] [W6e](slices/W6e-updates.md) Updates and Health check pages
-- [ ] [G1](slices/G1-home.md) gpui Home
+- [x] [G1](slices/G1-home.md) gpui Home
 - [ ] [G2a](slices/G2a-category-page.md) gpui category page (H4)
 - [ ] [G2b](slices/G2b-drawer.md) gpui drawer
 - [ ] [G3a](slices/G3a-details-view.md) gpui details view

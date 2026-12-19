@@ -2855,3 +2855,75 @@ generated fixtures.
 - **Decision:** "Remove from list" waits like Use and Save do: a switch of a
   skill in that folder would name a skill no longer read.
 - **Verdict:** taken (whole-lane review).
+
+### BG1-1. One `Panel` entity, one `act`, and a `Page` per built page
+- **Decision:** `panel.rs` holds what the web keeps in `lib/panel.tsx`: the
+  last status and health, the open page, the unsaved intents and `act`.
+  `ui.rs` is the shell; each page is its own view over the panel.
+- **Why:** one owner for "one action at a time" and for dropping late
+  answers: each read carries its number, and only the newest one counts.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-2. The app names the command of each action, checked against the CLI's list
+- **Decision:** health's fixes name an action of `src/actions.ts`, which only
+  the web server turns into a command. `actions.rs` does it for the five
+  actions a fix carries today. `every_action_runs_what_the_web_panels_server_runs`
+  compares both, and `every_fix_the_cli_offers_has_a_command` fails when
+  health starts to offer another. An unknown action gets no button.
+- **Alternative:** a CLI command that runs an action by id; a new CLI surface,
+  which this slice may not add.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-3. The category page goes through `act`; its draft stays its own until G2a
+- **Decision:** the G0 page lost its own preview, output and status read. Its
+  draft isn't in the unsaved count and goes when you leave the page.
+- **Alternative:** move it onto `unsaved.rs` now; that is G2a.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-4. What the old window did that no page does yet
+- **Decision:** with the old list gone, a connected app can't be switched
+  from this app until G3c. Its page says in one line that it isn't here yet
+  and names `hashstack ui`. A HOME that was never set up opens Home, not
+  Setup, until G4d.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-5. The top bar has no search box, and the unsaved count isn't a button
+- **Decision:** both would do nothing. G5 brings the search, G2b the drawer.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-6. The web's colours, following the system's light or dark
+- **Decision:** `theme.json` holds the web's palette. The app follows the
+  system until the theme button is pressed; that choice isn't kept after the
+  app closes, since the app writes no settings of its own.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-7. Lettered agent marks
+- **Decision:** an agent shows the lettered tile the web falls back to, not
+  its logo: the app makes no network request. Attention items use a warning
+  or info icon where the web draws a diamond.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-8. The rail stays at every width; the window has a smallest size
+- **Decision:** the web hides the rail behind a menu on a phone. A desktop
+  window stops at 760 by 480 instead, and Home is one column under 900.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-9. A kept pair shows the CLI's reason, without the web's sentence
+- **Decision:** the web fills the template `batch.kept`. `words.rs` carries
+  plain labels, not templates, so the confirm shows `conflict.samePlace` and
+  the CLI's `why`.
+- **Alternative:** generate templates too; worth it when a second one is
+  needed.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-10. Two word groups for the window
+- **Decision:** `window` (reading, unread, notBuilt) and `activity` (running,
+  finished, stopped, close). The activity labels repeat what the web's
+  activity panel says in its own file, which this lane may not touch.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-11. Shots come from the CLI's goldens
+- **Decision:** the harness runs the real window over a recorder that answers
+  with the scenarios' goldens, so a shot can't show a state the CLI doesn't
+  send. `set_*` hooks for screenshots are gone.
+- **Slice:** G1. **Verdict:** taken.
