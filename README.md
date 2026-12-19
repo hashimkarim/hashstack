@@ -190,7 +190,8 @@ Every category starts off.
   offline. Nothing is deleted by a change of choice; `remove` is the only way
   to remove a skill.
 - **Two skills that install into the same folder can't both be on.** The
-  plan warns, and the panel unticks one when you tick the other.
+  plan warns, the panel says so on both skills, and enabling one in a category
+  switches the other off there.
 - **A command-line tool a skill needs is installed too**, as one more
   step, when hashstack knows its package (the Astryx CLI through npm, the
   Scrapling CLI through uv) and that package manager is on your PATH. It
@@ -220,12 +221,12 @@ Every category starts off.
   would install from it at the pinned commit (`add <url> -l`), and your own mix
   accepts any of them: `stack enable design open-design:<name>`. The
   listing is fetched once per pinned commit and cached in
-  `~/.cache/hashstack/upstream/`; nothing else fetches it, so `status` and
-  apply stay offline. A name is accepted only if it is in that cached listing.
+  `~/.cache/hashstack/upstream/`; only this command and opening the category
+  in the panel fetch it, so `status` and apply stay offline. A name is accepted only if it is in that cached listing.
   If the listing can't be fetched, the curated skills still work.
 - **Compare.** `hashstack compare design` puts a category's presets side by
-  side: their skills, their always-on token cost (known only for skills
-  already on disk; the rest are counted as unknown), what they need, licence
+  side: their skills, their always-on token cost ("about" for a skill known
+  only from its source's listing, unknown without one), what they need, licence
   and credit, when and at which commit they were checked, and what each would
   warn about next to your other picks. Apps that aren't skills are listed
   greyed out.

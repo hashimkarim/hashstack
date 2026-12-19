@@ -275,7 +275,7 @@ export function CategoryPage({ s, c }: { s: State; c: Category }) {
   const { health, error } = useHealth()
   const [comparing, setComparing] = useState(false)
   return (
-    <section id={`page-cat-${c.id}`} aria-labelledby="page-title" className="max-w-[860px]">
+    <section id={`page-cat-${c.id}`} aria-labelledby="page-title" className="max-w-[980px]">
       <h1 id="page-title" className="text-2xl leading-tight font-semibold">
         {c.title}
       </h1>

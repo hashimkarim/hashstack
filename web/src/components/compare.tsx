@@ -49,7 +49,7 @@ function Table({ c, compared, needs }: { c: Category; compared: Compared; needs:
       <tbody>
         {rows.map(([label, cell]) => (
           <tr key={label} className="border-t border-border">
-            <th scope="row" className="sticky left-0 z-10 w-36 min-w-28 bg-popover px-4 py-3 align-top font-medium text-muted-foreground max-[760px]:static">
+            <th scope="row" className="sticky left-0 z-10 w-36 min-w-28 bg-popover pr-4 pl-5 py-3 align-top font-medium text-muted-foreground max-[760px]:static">
               {label}
             </th>
             {compared.presets.map((p) => (

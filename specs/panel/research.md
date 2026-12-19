@@ -299,8 +299,13 @@ unauthenticated GETs.
   `stack apply --changes -` batch (stdin in `Cli`, the intent types in
   `model.rs`, intent labels on the page) took one more short pass and about
   90 changed lines; it belongs to the foundation, not to W2's comparison.
-- **Ratio against W2:** pending; computed when W2 is done on the
-  web-lane branch (H2). Compare the page figures only.
+- **Ratio against W2 (2026-12-19):** gpui to web is about 0.75 in time and
+  0.87 in lines. W2's page took about 0.8 h of wall time (first line to
+  final shots, on a machine at load 60 to 100, so the time is soft) and
+  about 610 lines: `category.tsx` 327, `compare.tsx` 104, `lib/category.ts`
+  70, `skill-row.tsx` 54, labels and wiring about 55. W2's page does more
+  than the spike's: Compare, needs, notes with fixes, and the whole-source
+  list. Left out of both: the CLI additions, tests and docs.
 - **Feeds:** H2; G1 to G5.
 
 ## Findings from the code

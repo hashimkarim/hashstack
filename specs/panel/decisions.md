@@ -2287,3 +2287,86 @@ generated fixtures.
   is known, as when GitHub can't be reached. The shots show both states;
   the uninstalled one has its SKILL.md in the demo's cache.
 - **Slice:** W4a. **Verdict:** taken.
+
+### BW2a. A need is one sentence from the CLI, and it says who installs it
+- **Decision:** `NeedResult` gains `line` (the whole sentence, from
+  `WORDS.needLine`) and `installs` (apply installs it: `notFound`, with a
+  recipe whose package manager is on PATH). `src/needs.ts` owns both;
+  Home's "Install it" fix reads `installs`, and `hashstack health` prints
+  `line`. The page shows "How to set it up" only for a need you must meet
+  yourself. Until health answers, the line reads "Needs `<label>`".
+- **Why:** a client can't see the recipe or the package manager, and told
+  people to install by hand what apply installs.
+- **Alternative:** the panel composes the sentence from `state` and `why`.
+- **Slice:** W2. **Verdict:** taken. G2a shows `line` as it is.
+
+### BW2b. `CardSkill.toggle`: a card's switch is the details view's
+- **Decision:** each card skill carries `SkillDescription.toggle`, or, where
+  that is empty (two categories offer the skill, say), this category's own
+  `skill` intent. The switch shows the opposite of `toggle[0].on`.
+- **Why:** BW4a-2 compares intents as JSON, and a chosen skill disabled by
+  hand needs a `disk` intent, which a page can't work out.
+- **Alternative:** the page always adds a `skill` intent (does nothing for a
+  skill disabled by hand, and the details button never matches).
+- **Slice:** W2. **Verdict:** taken.
+
+### BW2c. The page reads unsaved changes back; it never resolves them
+- **Decision:** `web/src/lib/category.ts` reads the intents in order: the
+  last choice, or "Pick my own" after any switch; a row is on when the last
+  intent about it says so (a choice by its `picks`, a source by its name).
+  It computes no same-folder pair and no saved mix: those are the CLI's.
+  A new choice replaces the category's earlier changes, going back to what
+  is saved leaves none, and Enable all replaces that source's switches.
+  "Pick my own" chosen after another unsaved choice keeps it, as its start.
+- **Why:** a list that ignored the choice above it looked broken, and
+  appending every press left "on, off, on" in the drawer.
+- **Alternative:** import `src/selection.ts`'s `toggle` and simulate the
+  result in the page.
+- **Slice:** W2. **Verdict:** taken.
+
+### BW2d. One question, seven quiet cards, no grid
+- **Decision:** the page opens with "What do you want from `<category>`?";
+  the manifest's "Do you build user interfaces?" is left to setup (W6d).
+  No breadcrumb (the rail says where you are). A source is named by its
+  repo, since the manifest has no shorter title. A source repeats its needs
+  only once one of its skills is on and the need isn't met. Order is the
+  manifest's; "Everything this source offers" starts closed.
+- **Alternative:** C2's two questions in a row, and every need twice.
+- **Slice:** W2. **Verdict:** taken; H4 (the human's look at the shots) is still
+  to come.
+
+### BW2e. Listings are read one at a time, each once per window
+- **Decision:** opening a category asks `/api/upstream` for its first source
+  that isn't cached, re-reads `status`, then asks for the next. A source that
+  couldn't be read isn't asked again until the window reloads, and says so.
+  The e2e counts the requests in the web view (`performance`), since the
+  request log holds only preview and action bodies (D41).
+- **Why:** parallel runs of `npx` race on a cold npm cache; the descriptions
+  still fill in source by source.
+- **Alternative:** log GET requests too (a change to the server for one
+  assertion).
+- **Slice:** W2. **Verdict:** taken.
+
+### BW2f. Enable all reaches past the skills shown
+- **Decision:** unchanged from 04: Enable all takes the source's whole cached
+  listing, and opening the page caches it. Once pressed, the source's count
+  becomes the whole listing's ("170 of 170 enabled" for open-design), and
+  the opened list shows each one On and Unsaved.
+- **Why:** the count said "3 of 3" while the steps installed 170.
+- **Alternative:** Enable all means the skills shown only. Calmer, but it
+  changes 04's contract and its tests: the human's call.
+- **Slice:** W2. **Verdict:** taken; open question for the human.
+
+### BW2g. H2: the category page costs about as much in both apps
+- **Decision:** continue gpui (BG0h's default). R10 holds the figures.
+- **Slice:** W2. **Verdict:** taken.
+
+### BW2h. Critique points kept as they are
+- **Decision:** the badge counts unsaved changes, not the rows they move (one
+  choice moves several); a conflict shows on its skill's row and on Home, not
+  also at the top of the page; a compared table scrolls sideways at 400 px;
+  a choice's skill count is its own, a source's is everything offered; at
+  400 px a changed row keeps its blue bar and drops the word "Unsaved"
+  (still read out). Changed after the critique: skill names are underlined,
+  the same-folder note names both sides, descriptions are wider.
+- **Slice:** W2. **Verdict:** taken.
