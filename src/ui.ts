@@ -7,7 +7,7 @@
  * /api/preview) succeeded for the same body in this session, so every write
  * shows its steps first (src/actions.ts lists the actions). State comes only from `hashstack status --json`,
  * `agents --json`, `health --json`, `skills --json` (with its search, sort, state and scope flags), `plugin list --json` and
- * `skills show <id> --json` `rules show core|personal --json` and, when a person asks, `update --check --json`.
+ * `skills show <id> --json`, `rules show core|personal --json` and, when a person asks, `update --check --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
