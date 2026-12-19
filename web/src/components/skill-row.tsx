@@ -27,10 +27,10 @@ export function SkillRow(props: {
       className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-6 px-5 py-4 max-[760px]:gap-3.5 max-[760px]:px-4 max-[760px]:py-3.5 [&+&]:border-t [&+&]:border-border", unsaved && "shadow-[inset_3px_0_0_var(--primary)]")}
     >
       <div className="min-w-0">
-        <a href={href} className="font-mono text-sm font-medium underline-offset-3 wrap-anywhere hover:text-primary hover:underline">
+        <a href={href} className="font-mono text-sm font-medium underline decoration-muted-foreground/50 underline-offset-4 wrap-anywhere hover:text-primary hover:decoration-primary">
           {name}
         </a>
-        {text && <p className="mt-0.5 line-clamp-2 max-w-[66ch] text-[13.5px] text-muted-foreground">{text}</p>}
+        {text && <p className="mt-0.5 line-clamp-2 max-w-[80ch] text-[13.5px] text-muted-foreground">{text}</p>}
         {notes.map((n) => (
           <p key={n.text} className={cn("mt-1.5 text-[13px] wrap-anywhere", n.warn ? "text-warn" : "text-muted-foreground")}>
             <span className="pr-2">{n.text}</span>

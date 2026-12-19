@@ -232,6 +232,7 @@ export const WORDS = {
     compareTitle: (category: string) => `Compare ${category} choices`,
     nothingFrom: (category: string) => `Nothing from ${category} is loaded.`,
     enabled: (on: number, of: number) => `${on} of ${of} enabled`,
+    notBoth: (other: string) => `This and ${other} can't both be on.`,
     similar: (names: string) => `Similar to ${names}`,
     testedVersion: (commit: string, checked: string | null) => `${commit.slice(0, 7)}${checked ? `, checked ${checked}` : ""}`,
     truncated: (bytes: number) => `Cut here: the whole file is ${bytes.toLocaleString("en")} bytes.`,

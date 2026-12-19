@@ -67,7 +67,7 @@ it stays only for categories and connected apps.
 | – | Keep `<ref>` | conflict fix on `stack.conflicts` (`ConflictView.fix.label`) |
 | plan, dry run, preview | the steps | Apply changes shows them, numbered |
 | upstream, show everything upstream | Everything this source offers | |
-| same-folder pair | These two can't both be on | in the steps: "These two can't both be on: X will be on and Y off." and the CLI's reason |
+| same-folder pair | These two can't both be on | on a skill's row: "This and `<ref>` can't both be on." (`WORDS.figure.notBoth`); in the steps: "These two can't both be on: X will be on and Y off." and the CLI's reason |
 | near-duplicate | Similar to X | |
 | duplicate | Installed twice | |
 | token bill, context bill | Loaded into every session | Home's title, over the ruler (`WORDS.home.loaded`) |

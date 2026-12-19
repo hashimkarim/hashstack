@@ -116,8 +116,8 @@ function notesOf(c: Category, skill: CardSkill, conflicts: ConflictView[], inten
   }
   const byHand = skill.state === "disabled" && c.picks.includes(skill.ref)
   return [
-    ...conflicts.filter((x) => x.refs.includes(skill.ref) && willBeOn(c, skill, intents)).map((x): Note => ({ text: x.kind === "samePlace" ? `${x.label}: ${others(x.refs)}` : `${x.label}: ${x.plugin ?? others(x.refs)}. ${x.why}`, warn: true, fix: fixOf(x.fix, intents) })),
-    ...c.pairs.filter((x) => x.refs.includes(skill.ref) && x.refs.every(on)).map((x): Note => ({ text: `${x.label}: ${others(x.refs)}`, warn: true, fix: fixOf(x.keep[skill.ref], intents) })),
+    ...conflicts.filter((x) => x.refs.includes(skill.ref) && willBeOn(c, skill, intents)).map((x): Note => ({ text: x.kind === "samePlace" ? WORDS.figure.notBoth(others(x.refs)) : `${x.label}: ${x.plugin ?? others(x.refs)}. ${x.why}`, warn: true, fix: fixOf(x.fix, intents) })),
+    ...c.pairs.filter((x) => x.refs.includes(skill.ref) && x.refs.every(on)).map((x): Note => ({ text: WORDS.figure.notBoth(others(x.refs)), warn: true, fix: fixOf(x.keep[skill.ref], intents) })),
     ...(skill.state === "outsideHashstack" ? [{ text: WORDS.card.outsideHashstack }] : []),
     ...(byHand ? [{ text: W.disabledByHand }] : []),
     ...(skill.installedTwice.length ? [{ text: W.installedTwice, warn: true }] : []),
