@@ -58,12 +58,14 @@ for (const scenario of ["populated", "conflicts"] as const) {
   const b = build(scenario);
   const said: Record<string, string> = {};
   const say = async (args: string[], input?: string) => (said[args.join(" ")] = normalise(await ask(b, args, input), b.home));
-  const sources = ((JSON.parse(await ask(b, ["status", "--json"])) as State).stack.categories).flatMap((c) => c.sources.filter((s) => s.kind === "skills-cli").map((s) => s.id));
+  const status = JSON.parse(await ask(b, ["status", "--json"])) as State;
+  const sources = [...status.stack.categories.flatMap((c) => c.sources), ...status.connectors.map((c) => c.source)].filter((s) => s.kind === "skills-cli").map((s) => s.id);
   for (const id of new Set(sources)) await say(["sources", id, "--all", "--json"]);
   await say(["status", "--json"]);
   await say(["health", "--json"]);
   await say(["compare", "design", "--json"]);
   await say(["skills", "--sort", "tokens", "--json"]);
+  await say(["plugin", "list", "--json"]);
   const skills = (JSON.parse(await ask(b, ["skills", "--json"])) as { name: string; id: string; state: string }[]).filter((x) => ["write-spec", "review", "release-notes"].includes(x.name));
   for (const skill of [...skills.map((x) => x.id), "open-design:design-brief", "open-design:frontend-design"]) await say(["skills", "show", skill, "--json"]);
   if (BATCH[scenario]) await say(["stack", "apply", "--changes", "-", "--dry-run", "--json"], JSON.stringify({ version: 1, intents: BATCH[scenario] }));

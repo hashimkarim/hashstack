@@ -22,6 +22,7 @@ impl Command {
             "rules-refresh" => plain(&["rules", "refresh"]),
             "skill-update-all" => plain(&["skill", "update", "--all"]),
             "skill-update" => plain(&["skill", "update", body.get("id")?.as_str()?]),
+            "plugin-update" => plain(&["plugin", "update", body.get("id")?.as_str()?]),
             "stack-manage" => plain(&["stack", "manage", body.get("id")?.as_str()?]),
             "skill-restore" => plain(&["restore", body.get("backup")?.as_str()?]),
             "skill-remove" => plain(&["remove", body.get("id")?.as_str()?]),

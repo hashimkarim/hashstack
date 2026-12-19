@@ -10,12 +10,14 @@ use gpui_kit::{
 use crate::all_skills::AllSkills;
 use crate::category::{CategoryPage, with};
 use crate::confirm;
+use crate::connected_apps::ConnectedApps;
 use crate::details;
 use crate::drawer;
 use crate::home::Home;
 use crate::model::{Category, Status};
 use crate::page::on_off;
 use crate::panel::{HOME, Panel};
+use crate::plugins::Plugins;
 use crate::unsaved::{category_switch, turn_category};
 use crate::words;
 
@@ -62,6 +64,8 @@ pub(crate) fn turn(id: SharedString, c: &Category, panel: &Entity<Panel>, cx: &A
 fn page(panel: Entity<Panel>, route: &str, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyView> {
     Some(match route {
         HOME => cx.new(|cx| Home::new(panel, cx)).into(),
+        "plugins" => cx.new(|cx| Plugins::new(panel, cx)).into(),
+        "connectors" => cx.new(|cx| ConnectedApps::new(panel, cx)).into(),
         "skills" => cx.new(|cx| AllSkills::new(panel, window, cx)).into(),
         _ => {
             let category = route.strip_prefix("cat-")?;

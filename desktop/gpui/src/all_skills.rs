@@ -398,7 +398,6 @@ impl AllSkills {
                 .small()
                 .h(px(28.))
                 .px_2p5()
-                .text_size(px(13.))
                 .label(say("restore"))
                 .accessibility_label(format!("{} {}", say("restore"), r.origin_display))
                 .disabled(acting)

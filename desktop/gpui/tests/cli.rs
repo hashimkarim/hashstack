@@ -80,6 +80,7 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         ("stack-manage", json!({ "id": "abcdefabcdef" })),
         ("skill-remove", json!({ "id": "abcdefabcdef" })),
         ("skill-restore", json!({ "backup": "2026-01-01T00-00-00-000Z-35de1bb4a963" })),
+        ("plugin-update", json!({ "id": "fixture-plugin@fixture-mkt" })),
         ("changes-apply", json!({ "intents": [{ "kind": "plugin", "id": "a@b", "on": false }, { "kind": "disk", "id": "abcdefabcdef", "on": true }] })),
     ];
     // src/actions.ts, asked for the same bodies: the command and its stdin.

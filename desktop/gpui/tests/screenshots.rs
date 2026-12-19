@@ -131,6 +131,14 @@ mod shots {
             ("all-skills-unsaved-1400-dark", "populated", Dark, (1400., 1127.), Then::Go("skills", &["toggle-eb84c511a842", "toggle-4c8b9643209b"])),
             ("all-skills-filter-1400-dark", "populated", Dark, (1400., 1127.), Then::Go("skills", &["skills-scope"])),
             ("all-skills-populated-760-dark", "populated", Dark, (760., 1400.), Then::Go("skills", &[])),
+            // Claude plugins and Connected apps
+            ("plugins-1400-dark", "conflicts", Dark, (1400., 1000.), Then::Go("plugins", &[])),
+            ("plugins-1400-light", "conflicts", Light, (1400., 1000.), Then::Go("plugins", &[])),
+            ("plugins-unsaved-1400-dark", "conflicts", Dark, (1400., 1000.), Then::Go("plugins", &["fix-frontend-design@claude-plugins-official"])),
+            ("plugins-760-dark", "conflicts", Dark, (760., 800.), Then::Go("plugins", &[])),
+            ("connected-apps-1400-dark", "populated", Dark, (1400., 1128.), Then::Go("connectors", &[])),
+            ("connected-apps-1400-light", "populated", Light, (1400., 1128.), Then::Go("connectors", &[])),
+            ("connected-apps-unsaved-1400-dark", "populated", Dark, (1400., 1128.), Then::Go("connectors", &["app-switch-android-agent-lab", "app-switch-themespace"])),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();

@@ -3043,3 +3043,24 @@ generated fixtures.
 - **Decision:** as the web does on a narrow screen, at Home's own width
   (BG1-8): no headings, each fact under the name.
 - **Slice:** G3b. **Verdict:** taken.
+
+### BG3c-1. An app's switch is two functions in `unsaved.rs`
+- **Decision:** `app_on` and `turn_app`, the web's `appOn` and
+  `useAppSwitch`, so Setup (G4d) uses the same switch (BW-M2).
+- **Slice:** G3c. **Verdict:** taken.
+
+### BG3c-2. An app's uncached source rereads the status too
+- **Decision:** `Panel::uncached` looked only at the categories' sources. It
+  now also looks at the apps', so their skills get their descriptions.
+- **Slice:** G3c. **Verdict:** taken.
+
+### BG3c-3. "How to set it up" and a conflict's fix sit on their own line
+- **Decision:** gpui can't run a link or a button on at the end of a
+  wrapped text as the web does; a short text still has its fix beside it.
+  As on the category page.
+- **Slice:** G3c. **Verdict:** taken.
+
+### BG3c-4. A changed app's bar ends before the card's corners
+- **Decision:** gpui doesn't clip a child to rounded corners, so the bar
+  stops short of them at both ends; the web's follows the curve.
+- **Slice:** G3c. **Verdict:** taken.

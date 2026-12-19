@@ -368,7 +368,8 @@ impl Panel {
 
     /// Whether the status still says a source's listing isn't cached.
     fn uncached(&self, source: &str) -> bool {
-        self.status.iter().flat_map(|s| &s.stack.categories).flat_map(|c| &c.sources).any(|s| s.id() == source && s.uncached())
+        let Some(s) = &self.status else { return false };
+        s.stack.categories.iter().flat_map(|c| &c.sources).chain(s.connectors.iter().map(|app| &app.source)).any(|s| s.id() == source && s.uncached())
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
