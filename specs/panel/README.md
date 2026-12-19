@@ -9,8 +9,23 @@ and step.
 
 **Status (2026-12-19):** done on `main`: all CLI/functionality slices
 (00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
-waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `panel/web`: W1a
-W1b, W3 and W4a done. Merged-slice notes:
+waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `panel/web`: W1a,
+W1b, W2, W3, W4a, W4b, W6a and W6e done. Merged-slice notes:
+
+- **W2:** `components/category.tsx` asks one question and lists presets,
+  Pick my own and Off, then skills by source, one switch each, including a
+  source no preset picks. What a choice needs is one CLI sentence
+  (`NeedResult.line`, BW2a). `skill-row.tsx` is the one skill row (W4c
+  reuses it). Open for the human: Enable all covers a source's whole
+  listing (BW2f).
+- **W4b:** `skills --json` rows carry `toggle`, `ownerLabel`, `stateLabel`
+  and `indicators` (G3b reads those). `isUnsaved` and `unsaved.undo` in
+  `lib/unsaved.ts` are the shared switch helpers. `/api/skills` still
+  answers `{ skills, plugins }`; W4c decides the split.
+- **W6a, W6e:** list pages reuse `components/page.tsx` and
+  `useRead(path)` (`lib/panel.tsx`). `/api/update-check` is called only on
+  a press. Live sync has no control yet: no JSON field says whether its
+  hooks are on (BW6a-1).
 
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
@@ -20,9 +35,7 @@ W1b, W3 and W4a done. Merged-slice notes:
   follow manifest order (BW1b-4).
 - **W3:** `components/drawer.tsx` applies the unsaved intents as one
   `changes-apply`; `confirm-steps.tsx` is the numbered dialog for every
-  confirm. **W2 must** replace the e2e's `window.unsaved.add` with clicks,
-  then delete `desktop/tauri/test/seeded-panel.ts`, its import and
-  `SEEDED`: CI's desktop job fails until then (no `npm ci` in `web/`).
+  confirm.
 - **W4a:** `components/details.tsx` opens over any page by
   `#<page>/<id or ref>` (BW4a-1); link with a plain `<a href>`. A page adds
   exactly the intents in `SkillDescription.toggle`, keys in the same
@@ -69,8 +82,7 @@ W1b, W3 and W4a done. Merged-slice notes:
   `/api/skills` still answers `{ skills, plugins }` until W1a (B08-1).
   07a counts only global rows for `updateAvailable`; W6e offers
   `hashstack-update` only when `update --check` says `install: "clone"`;
-  W6a builds `/api/rules` on `rules show`. Known bug: `update` ignores a
-  failed `git pull` and exits 0.
+  W6a builds `/api/rules` on `rules show`.
 
 - **03a:** every writing command takes `--dry-run --json` and prints one
   `Steps`; `src/steps.ts` owns step text; `src/actions.ts` is the action
@@ -111,8 +123,7 @@ W1b, W3 and W4a done. Merged-slice notes:
   same change. The Design page (`desktop/gpui/src/category.rs`) sends one
   batch to `stack apply --changes -`. H2 ratio waits for W2 (BG0h).
 
-**Your next pickup:** on `panel/web`: W2, W4b, W6a and W6e; then W4c, W5,
-W6b, W6c, W6d. Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
+**Your next pickup:** on `panel/web`: W4c, W6b, W6c, W6d, W5. Run `node scripts/build.ts` before a local Tauri e2e. Demo HOME for any slice:
 `node tests/panel-fixture.ts <scenario> --serve`.
 
 Warnings before you start:
@@ -170,17 +181,17 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [G0](slices/G0-gpui-foundation.md) gpui foundation and budget spike (H2)
 - [x] [W1a](slices/W1a-shell.md) new shell and e2e rewrite
 - [x] [W1b](slices/W1b-home.md) Home (H4)
-- [ ] [W2](slices/W2-category-page.md) category page (H4)
+- [x] [W2](slices/W2-category-page.md) category page (H4)
 - [x] [W3](slices/W3-drawer-and-apply.md) unsaved-changes drawer and Apply
 - [x] [W4a](slices/W4a-details-view.md) skill details view
-- [ ] [W4b](slices/W4b-all-skills.md) All skills
+- [x] [W4b](slices/W4b-all-skills.md) All skills
 - [ ] [W4c](slices/W4c-plugins-and-connected-apps.md) Claude plugins and Connected apps
 - [ ] [W5](slices/W5-search-palette.md) search palette (Ctrl K)
-- [ ] [W6a](slices/W6a-agents-and-rules.md) agents and rules
+- [x] [W6a](slices/W6a-agents-and-rules.md) agents and rules
 - [ ] [W6b](slices/W6b-profiles-and-projects.md) profiles and backups, projects, Try
 - [ ] [W6c](slices/W6c-deploy-targets.md) deploy targets
 - [ ] [W6d](slices/W6d-setup.md) first-run setup
-- [ ] [W6e](slices/W6e-updates.md) Updates and Health check pages
+- [x] [W6e](slices/W6e-updates.md) Updates and Health check pages
 - [ ] [G1](slices/G1-home.md) gpui Home
 - [ ] [G2a](slices/G2a-category-page.md) gpui category page (H4)
 - [ ] [G2b](slices/G2b-drawer.md) gpui drawer

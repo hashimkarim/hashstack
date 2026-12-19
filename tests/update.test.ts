@@ -55,6 +55,12 @@ const row = (h: string, name: string) => {
   return r[0];
 };
 
+/** A saved config with these category choices, before anything is applied. */
+function save(h: string, categories: object) {
+  mkdirSync(join(h, ".config", "hashstack"), { recursive: true });
+  writeFileSync(join(h, ".config", "hashstack", "config.json"), JSON.stringify({ version: 3, categories }));
+}
+
 /** `skill update <id>`'s preview: its step lines; it runs nothing and writes nothing. */
 function previewUpdate(h: string, id: string): string[] {
   clear(h);
@@ -242,6 +248,22 @@ test("hashstack update counts the skills behind their pin and updates none of th
   assert.deepEqual(npxCalls(h), []);
   assert.equal(json(RECORD(h)).skills["unslop:unslop"].ref, OLD);
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
+});
+
+test("a failed git pull stops hashstack update: it exits 1 and nothing after it runs", () => {
+  const h = home();
+  save(h, { design: { preset: "frontend-design-unslop" } });
+  const git = fakeBin(["npx", "claude", "git"]);
+  const failed = cli(h, ["update", "--yes"], {}, git); // the fake git refuses to pull
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stderr, /git pull failed, so hashstack wasn't updated; your rules and skills weren't touched/);
+  assert.deepEqual(calls(h), [["git", "pull", "--ff-only"]]);
+  assert.ok(!existsSync(join(h, ".claude", "CLAUDE.md")), "no rule file was written");
+
+  clear(h);
+  assert.match(ok(cli(h, ["update", "--yes"], { HASHSTACK_FAKE_GIT_PULL: "1" }, git)), /Install frontend-design/);
+  assert.deepEqual(calls(h)[0], ["git", "pull", "--ff-only"]);
+  assert.ok(existsSync(join(h, ".claude", "CLAUDE.md")), "after a pull, the rules are refreshed");
 });
 
 test("two picks that share a folder: update moves the one in place, and its disabled partner keeps its own record", () => {

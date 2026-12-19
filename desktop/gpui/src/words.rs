@@ -139,7 +139,37 @@ pub fn need(key: &str) -> Option<&'static str> {
 
 pub fn health(key: &str) -> Option<&'static str> {
     match key {
+        "lede" => Some("This page only reads. Fixes are on"),
+        "again" => Some("Check again"),
+        "checks" => Some("Checks"),
+        "needs" => Some("What skills and apps need"),
+        "needsNote" => Some("Amber is missing for something you turned on. The rest matters only if you turn that skill or app on."),
+        "for" => Some("For"),
+        "ok" => Some("OK"),
+        "notOk" => Some("Needs a look"),
         "pluginsUnavailable" => Some("`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH"),
+        _ => None,
+    }
+}
+
+pub fn updates(key: &str) -> Option<&'static str> {
+    match key {
+        "lede" => Some("Each update shows its steps first. Edits you made to a skill are lost when it updates."),
+        "self" => Some("hashstack"),
+        "unchecked" => Some("hashstack looks online for a newer version only when you press the button."),
+        "check" => Some("Check for updates"),
+        "asking" => Some("Checking…"),
+        "newer" => Some("A newer version is available. Updating also refreshes your rules and applies your choices."),
+        "newerPackage" => Some("A newer version is available. Update it the way you installed it."),
+        "current" => Some("You have the newest version."),
+        "have" => Some("Installed"),
+        "latest" => Some("newest"),
+        "skills" => Some("Skills"),
+        "reading" => Some("Reading your skills…"),
+        "tested" => Some("the tested version is"),
+        "none" => Some("Every skill is at its tested version."),
+        "update" => Some("Update"),
+        "updateAll" => Some("Update all skills"),
         _ => None,
     }
 }
@@ -318,6 +348,38 @@ pub fn skillmd(key: &str) -> Option<&'static str> {
         "disabled" => Some("SKILL.md, from the disabled copy"),
         "cache" => Some("SKILL.md, at the tested version"),
         "fetched" => Some("SKILL.md, at the tested version"),
+        _ => None,
+    }
+}
+
+pub fn agents(key: &str) -> Option<&'static str> {
+    match key {
+        "lede" => Some("hashstack writes its rules into each agent's rule file. Your personal rules go right after them; updates never change yours. Refresh rules sets them up for every agent listed here."),
+        "refresh" => Some("Refresh rules"),
+        "current" => Some("Every agent here already has the current rules."),
+        "noRulesFile" => Some("hashstack has no rules file for it"),
+        "signedIn" => Some("Signed in."),
+        "signedOut" => Some("Signed out: run"),
+        "toSignIn" => Some("to sign in."),
+        "notOnPath" => Some("Its program isn't on your PATH."),
+        "rules" => Some("The rules"),
+        "read" => Some("Read"),
+        "hide" => Some("Hide"),
+        "file" => Some("The file:"),
+        "everyAgent" => Some("the same for every agent"),
+        "afterThem" => Some("added after hashstack's rules; press Read to see which file to edit"),
+        "noPersonal" => Some("None yet. Write your own in the file below, then refresh the rules."),
+        "noCore" => Some("The file isn't there yet; refreshing the rules writes it."),
+        "notInstalled" => Some("Set up their rules before you install them"),
+        "writesFor" => Some("Writes the rule file for"),
+        "notInstalledNote" => Some("so the rules load from the first run. Your files are backed up first."),
+        "setUp" => Some("Set up rules"),
+        "ownRules" => Some("Keep your own rules apart"),
+        "ownRulesNote" => Some("Some of your rule files already hold rules of your own. Save them as one profile and give hashstack's rules another; you can switch at any time."),
+        "makeProfiles" => Some("Make profiles"),
+        "more" => Some("More agents you can install"),
+        "install" => Some("Install"),
+        "guide" => Some("Install guide"),
         _ => None,
     }
 }

@@ -9,9 +9,12 @@ import { ActivitySheet } from "@/components/activity"
 import { AllSkills } from "@/components/all-skills"
 import { CategoryPage } from "@/components/category"
 import { ConfirmDialog } from "@/components/confirm-steps"
+import { AgentsPage } from "@/components/agents"
 import { SkillDetails } from "@/components/details"
 import { UnsavedDrawer } from "@/components/drawer"
+import { HealthPage } from "@/components/health"
 import { Home } from "@/components/home"
+import { UpdatesPage } from "@/components/updates"
 import { PanelProvider, useStatus } from "@/lib/panel"
 import { setTheme, useTheme } from "@/lib/theme"
 import { useUnsaved } from "@/lib/unsaved"
@@ -176,6 +179,12 @@ function Panel() {
           <CategoryPage key={category.id} s={s} c={category} />
         ) : page.route === "skills" ? (
           <AllSkills s={s} />
+        ) : page.route === "agents" ? (
+          <AgentsPage s={s} />
+        ) : page.route === "updates" ? (
+          <UpdatesPage s={s} />
+        ) : page.route === "health" ? (
+          <HealthPage />
         ) : (
           <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
             <h1 id="page-title" className="text-2xl leading-tight font-semibold">

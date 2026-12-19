@@ -7,7 +7,10 @@
  * which applies them after showing the steps, Compare opens, Home lists
  * what needs you and runs a fix only after its steps were shown, All
  * skills finds, reads, disables, enables, removes and restores a skill, a
- * skill's details open over a page, the window refuses to leave the local
+ * skill's details open over a page, Agents and rules shows your personal
+ * rules and refreshes every agent's after its steps, Updates asks for a
+ * newer hashstack only on a press and updates a skill, Health check lists
+ * its checks, the window refuses to leave the local
  * panel, the page can't reach Tauri, and quitting stops the server. Writes
  * screenshots to $SHOTS when set. Each page's own steps arrive with its
  * slice.
@@ -26,7 +29,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Attention, Intent } from "../../../src/contract.ts";
+import type { Attention, Health, Intent } from "../../../src/contract.ts";
 import { idOf } from "../../../src/inventory.ts";
 import { lockPath } from "../../../src/lock.ts";
 import { WORDS } from "../../../src/words.ts";
@@ -49,13 +52,13 @@ writeFileSync(OWN, "---\nname: e2e-own\ndescription: Counts the swallows over th
 
 let session = "";
 // The app finds Node through HASHSTACK_NODE; the CLI runs npx from beside that Node, so the fake wins.
-const fakes = fakeBin(["npx"]);
+const fakes = fakeBin(["npx", "claude", "git"]);
 // A PATH entry under home, as a shell's has: without one, a missing program reads "check this yourself".
 const USER_BIN = join(HOME, ".local", "bin");
 const LOG = join(HOME, "fake.log");
 // The server appends each preview and action body the page sends here (D41).
 const REQUESTS = join(HOME, "requests.log");
-const env = { ...isolatedEnv(HOME, { prepend: [fakes.dir, USER_BIN].join(delimiter) }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS };
+const env = { ...isolatedEnv(HOME, { prepend: [fakes.dir, USER_BIN].join(delimiter) }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS, HASHSTACK_FAKE_GIT_HEAD: "a".repeat(40), HASHSTACK_FAKE_GIT_REMOTE: "b".repeat(40) };
 /** What the page sent, in order: `{ path, body }` per preview or action. */
 const sent = (): { path: string; body: Record<string, unknown> }[] => readFileSync(REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l));
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
@@ -370,6 +373,95 @@ try {
     assert.ok(!existsSync(NOTES), "Remove left the skill in place");
     assert.equal(await run(`return document.querySelector("#skill-details") === null && location.hash`), "#skills", "the details close so the output shows");
     await click(`//button[@id="activity-close"]`);
+  }
+
+  {
+    // Agents and rules: your personal rules read as text, and Refresh rules previews every agent's file, then writes them.
+    const personal = "# Mine\n\n<b>Shown as text.</b>\n";
+    mkdirSync(join(HOME, ".config", "hashstack", "overlay"), { recursive: true });
+    writeFileSync(join(HOME, ".config", "hashstack", "overlay", "AGENTS.md"), personal);
+    // The sign-in check runs the first codex on PATH: this one, never a real one.
+    if (process.platform === "win32") writeFileSync(join(USER_BIN, "codex.cmd"), "@exit /b 1\r\n");
+    else writeFileSync(join(USER_BIN, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const ours = ["claude", "codex", "gemini"];
+    const statuses = (): Promise<string[]> => run(`return ${JSON.stringify(ours)}.map((a) => document.querySelector('#agents-list [data-agent="' + a + '"] [data-status]')?.textContent)`);
+    const before = sent().length;
+    await click(`//a[@id="nav-agents"]`);
+    await until("the agents page never showed the sign-in states", () => run(`return document.querySelector('#agents-list [data-agent="codex"]')?.textContent.includes("codex login")`));
+    assert.ok(!(await statuses()).includes(WORDS.rules.setUp), "no agent has the rules yet");
+
+    const read = `//li[@data-rules="personal"]//button`;
+    await until("your personal rules never loaded", () => run(`return Boolean(document.querySelector('[data-rules="personal"] button'))`));
+    await click(read);
+    assert.equal(await text(`//pre[@id="rules-personal"]`), personal);
+    assert.equal(await run(`return document.querySelector("#rules-personal").childElementCount`), 0, "rule text was rendered as HTML");
+    await click(read);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-agents.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+
+    await run(`window.scrollTo(0, 0); return true`); // Read scrolled the page, and the button would sit under the sticky top bar
+    await click(`//button[@id="rules-refresh"]`);
+    await until("Refresh rules never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
+    const planned = (await run(`return [...document.querySelectorAll("#confirm #steps li")].map((li) => li.textContent)`)) as string[];
+    for (const f of ["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md", "~/.gemini/GEMINI.md"]) assert.ok(planned.some((x) => x.includes(f)), `no step for ${f}: ${planned.join(" | ")}`);
+    assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "rules-refresh" } }]);
+    assert.ok(!existsSync(join(HOME, ".codex", "AGENTS.md")), "the rules were written before the steps were confirmed");
+    await click(`//button[@id="confirm-ok"]`);
+    await until("the rows never said the rules are set up", async () => (await statuses()).every((x) => x === WORDS.rules.setUp));
+    assert.deepEqual(sent().slice(before).map((x) => x.path), ["/api/preview", "/api/action"]);
+    assert.ok(readFileSync(join(HOME, ".codex", "AGENTS.md"), "utf8").includes("<b>Shown as text.</b>"), "Codex's file holds your personal rules too");
+    await click(`//button[@id="activity-close"]`);
+  }
+
+  {
+    // Updates: a skill recorded at an older commit is listed and updates after its steps; hashstack's own version waits for a press.
+    const record = join(HOME, ".config", "hashstack", "installed.json");
+    const installed = JSON.parse(readFileSync(record, "utf8")) as { skills: Record<string, { ref: string }> };
+    const pin = installed.skills["unslop:unslop"].ref;
+    installed.skills["unslop:unslop"].ref = "0123456789abcdef0123456789abcdef01234567";
+    writeFileSync(record, JSON.stringify(installed, null, 2));
+    const gitCalls = () => readFileSync(LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l).argv as string[]).filter((a) => a[0] === "git").map((a) => a.join(" "));
+    const names = () => run(`return [...document.querySelectorAll("#updates-list [data-skill]")].map((li) => li.dataset.skill)`) as Promise<string[]>;
+    const before = sent().length;
+    await click(`//a[@id="nav-updates"]`);
+    await until("the skill with an update never showed", async () => (await names()).length > 0);
+    assert.deepEqual(await names(), ["unslop"]);
+    assert.deepEqual(gitCalls(), [], "the version was asked for without a press");
+
+    // A bundled CLI is a package: it would ask the real npm, so only a checkout's check is driven.
+    const checkout = !process.env.EXPECT_CLI;
+    if (checkout) {
+      await click(`//button[@id="check-updates"]`);
+      await until("the check never found the newer version", () => run(`return Boolean(document.querySelector("#hashstack-update"))`));
+      assert.ok(gitCalls().includes("git ls-remote origin HEAD"));
+      if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-updates.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+      await click(`//button[@id="hashstack-update"]`);
+      await until("hashstack's update never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
+      assert.match(await text(`//ol[@id="steps"]/li[1]`), /git pull --ff-only/);
+      await click(`//*[@id="confirm"]//button[text()="${WORDS.ui.cancel}"]`);
+      await until("the confirm never closed", () => run(`return !document.querySelector("#confirm")`));
+    }
+
+    await click(`//li[@data-skill="unslop"]//button`);
+    await until("the skill's update never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
+    await click(`//button[@id="confirm-ok"]`);
+    await until("the updated skill never left the list", async () => (await names()).length === 0 && (await text(`//*[@id="activity-title"]`)) === "Finished");
+    assert.equal((JSON.parse(readFileSync(record, "utf8")) as typeof installed).skills["unslop:unslop"].ref, pin);
+    assert.deepEqual(sent().slice(before).map((x) => [x.path, x.body.action]), [...(checkout ? [["/api/preview", "hashstack-update"]] : []), ["/api/preview", "skill-update"], ["/api/action", "skill-update"]]);
+    assert.ok(!gitCalls().some((c) => c.includes("pull")), "a cancelled update pulled");
+    await click(`//button[@id="activity-close"]`);
+
+    // Health check: every check and need the CLI lists, and nothing to press but the re-check.
+    await click(`//a[@id="nav-health"]`);
+    await until("the health check never answered", () => run(`return document.querySelector("#check-health")?.disabled === false && Boolean(document.querySelector("#needs-list li"))`));
+    const h = JSON.parse(cli(["health", "--json"]).stdout) as Health;
+    assert.deepEqual(await run(`return [...document.querySelectorAll("#checks-list li")].map((li) => li.textContent)`), h.checks.map((c) => c.label + c.detail));
+    assert.deepEqual(await run(`return [...document.querySelectorAll("#needs-list li")].map((li) => li.dataset.state)`), h.needs.map((n) => n.state));
+    // Amber is only for what you turned on: Wokwi's too-old program, and any other missing one health raised.
+    const amber = (await run(`return [...document.querySelectorAll('#needs-list [data-mark="warn"]')].map((li) => li.textContent)`)) as string[];
+    assert.equal(amber.length, h.attention.filter((a) => a.kind === "needMissing").length);
+    assert.ok(amber.some((x) => x.startsWith("wokwi-cli")), amber.join(" | "));
+    assert.equal(await run(`return document.querySelectorAll("#page-health button").length`), 1);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-health.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
   }
 
   // The narrow layout, drawn by the system web view: the rail becomes one scrolling row.

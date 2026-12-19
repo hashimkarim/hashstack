@@ -424,7 +424,9 @@ test("connect installs a connector's skills through the plan, disconnect disable
 test("update applies the categories that are set", () => {
   const h = home();
   save(h, { categories: { design: { preset: "frontend-design-unslop" } }, showAll: {}, disabled: [], plugins: {}, projects: [] });
-  const r = ok(cli(h, ["update", "--yes"]));
+  // A pull that succeeds, by the fake git: the real one would reach this checkout's origin.
+  const git = fakeBin(["npx", "git"]);
+  const r = ok(spawnSync(git.node, [CLI, "update", "--yes"], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(h, { prepend: git.dir }), HASHSTACK_FAKE_LOG: join(h, "fake.log"), HASHSTACK_FAKE_GIT_PULL: "1" } }));
   assert.match(r, /Install frontend-design/);
   assert.deepEqual(readdirSync(AGENTS(h)).sort(), ["frontend-design", "unslop"]);
 });

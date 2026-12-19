@@ -60,6 +60,25 @@ export function useStatus(): { status: State | null; error: string | null; reloa
   return { status: state, error, reload }
 }
 
+/** A GET from the local server, asked again after each status read. */
+export function useRead<T>(path: string): { data: T | null; error: string | null } {
+  const { state } = usePanel()
+  const [read, setRead] = useState<{ data: T | null; error: string | null }>({ data: null, error: null })
+  useEffect(() => {
+    let stale = false
+    api(path)
+      .then((r) => r.json() as Promise<T>)
+      .then(
+        (data) => !stale && setRead({ data, error: null }),
+        (e: Error) => !stale && setRead({ data: null, error: e.message }),
+      )
+    return () => {
+      stale = true
+    }
+  }, [path, state])
+  return read
+}
+
 /** The last health answer and the status it was asked after, kept across pages. */
 let checked: { after: State; health: Health } | null = null
 /**

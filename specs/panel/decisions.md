@@ -2430,3 +2430,101 @@ generated fixtures.
 - **Why:** disabling a skill found by a word in its description made it
   vanish from that search.
 - **Slice:** W4b (at the merge). **Verdict:** taken.
+
+### BW6a-1. No On/Off control for live sync yet: no read says whether the hooks are on
+- **Decision:** Agents and rules has no control for `hook-install` and
+  `hook-uninstall`. Neither `status --json` nor `health --json` carries the
+  hooks' state. It is a gap for a later slice: a field in `status` (a file
+  read, so it stays fast), then one switch here through the confirm.
+- **Why:** inferring it from a dry run's `nothingToDo` would be a client
+  rule, and that is also true when no agent is found.
+- **Slice:** W6a. **Verdict:** taken; reported as a gap.
+
+### BW6a-2. Who is listed, and the one status
+- **Decision:** the list holds `status.agents` that are found, then catalog
+  agents that are installed and not among them ("hashstack has no rules
+  file for it"). The status is `rulesLabel`; the rule file's path and the
+  sign-in words are plain text beside it. An agent found only by its folder
+  says its program isn't on your PATH, and carries its Install. The other catalog
+  agents sit under "More agents you can install": Install for the three with
+  an installer, the rest folded with their install guide.
+- **Alternative:** C2's "See all in Setup", a page that isn't built yet.
+- **Slice:** W6a. **Verdict:** taken.
+
+### BW6a-3. When Set up rules and Make profiles show
+- **Decision:** Refresh rules is the page's action and covers every agent
+  here; the per-agent button is gone. "Set up rules" (`rules-setup`) ends
+  the installable agents, naming the agents whose rule files it can write
+  before they are installed, and goes when there are none. "Make profiles" (`rules-profiles`) shows when a
+  file holds your own rules (`rules.files[].own`), hashstack's aren't in it
+  and no profile is active, as the old setup offered it.
+- **Slice:** W6a. **Verdict:** taken.
+
+### BW6a-4. Rules open in the row, as plain text
+- **Decision:** Read opens the text under its row with the file's path,
+  which a click selects. `GET /api/rules?which=core|personal` is `rules
+  show --json`; any other name is a 400 before the CLI runs. C2's Edit
+  button goes (D8).
+- **Alternative:** a dialog like the skill details.
+- **Slice:** W6a. **Verdict:** taken.
+
+### BW6a-5. `components/page.tsx` holds what the list pages share
+- **Decision:** the title row, a titled block, the bordered list and its
+  row, for Agents and rules, Updates and Health check.
+- **Slice:** W6a. **Verdict:** taken.
+
+### BW6a-6. The unprimed critique of the shots
+- **Decision:** fixed: which button sets up an agent already listed (the
+  lede says it), where "Set up rules" sat and whom it covers, the status
+  text 1 px low, the PATH words, and where to edit personal rules. Kept:
+  Gemini's logo is Antigravity's (W1b's `logoId`), the 400 px rail cut at
+  the edge (BW1a-3), "Unsaved changes 0" (BW1a-4), C2's quiet buttons.
+- **Slice:** W6a. **Verdict:** taken.
+
+### BW6e-1. A failed `git pull` stops `hashstack update`
+- **Decision:** it says hashstack wasn't updated and that your rules and
+  skills weren't touched, exits 1 and runs nothing after the pull. The pull
+  goes through the Runner, in the checkout as its working directory.
+- **Why:** it went on and exited 0, so the panel would say "Finished" for an
+  update that didn't happen.
+- **Alternative:** refresh and apply anyway, then exit 1. That mixes the old
+  hashstack's plan into a failed update; `rules refresh` and `stack apply`
+  do it on request.
+- **Tests:** "update applies the categories that are set" ran the real
+  `git pull` on this checkout and passed because its failure was ignored.
+  It now uses the fake `git`, whose `pull --ff-only` succeeds only when
+  `HASHSTACK_FAKE_GIT_PULL` is set.
+- **Slice:** W6e. **Verdict:** taken.
+
+### BW6e-2. `GET /api/update-check` is the one route that reaches a remote
+- **Decision:** it answers `update --check --json`, and only the "Check for
+  updates" button asks it. The answer isn't kept when you leave the page.
+  Update shows only for a clone with a newer version; for a package the row
+  says to update it the way it was installed.
+- **Slice:** W6e. **Verdict:** taken.
+
+### BW6e-3. Updates lists global skills; Update all skills sits by their heading
+- **Decision:** rows are `skills --json --scope global` with
+  `updateAvailable`, the ones `skill update --all` moves (B08-5). "Update
+  all skills" shows from two rows on and doesn't include hashstack, unlike
+  C2's "Update all 3": they are two actions. Each name opens its details.
+- **Slice:** W6e. **Verdict:** taken.
+
+### BW6e-4. Health check marks a missing need amber only when health raised it
+- **Decision:** `health.checks`, then `health.needs`, in the CLI's order. A
+  missing need is amber when `attention` holds its `needMissing` item and
+  grey otherwise, so a skill you never turned on doesn't read as a problem.
+  A program too old shows only its `why`. Nothing here is a fix.
+- **Slice:** W6e. **Verdict:** taken.
+
+### BW6e-5. The unprimed critique of the shots
+- **Decision:** fixed: Update all's scope, "Checking…" over skills nobody
+  asked to check, the unexplained "tested", a too-old program said to be not
+  installed, which missing needs matter, and the lede. Kept: the CLI's tick
+  beside an agent that isn't found (`checks[].ok` is its answer), no link on
+  a warning row (the page stays read-only), no mark for a skill you edited
+  (D20), and the 400 px rail (BW1a-3).
+- **Slice:** W6e. **Verdict:** taken.
+- **Last pass, on the final shots of the three pages:** reworded the row
+  for agents not installed yet and the personal rules note. Its other points
+  are the ones kept above and in BW6a-6.
