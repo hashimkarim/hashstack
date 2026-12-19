@@ -231,6 +231,30 @@ pub fn ui(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn skills(key: &str) -> Option<&'static str> {
+    match key {
+        "about" => Some("Every skill your agents can see on this computer, including ones you added yourself and ones from Claude plugins."),
+        "search" => Some("Search skills"),
+        "show" => Some("Show"),
+        "everything" => Some("Everything"),
+        "folder" => Some("Folder"),
+        "everyFolder" => Some("Every folder"),
+        "global" => Some("Global"),
+        "sort" => Some("Sort"),
+        "byTokens" => Some("Most tokens first"),
+        "byName" => Some("Name"),
+        "name" => Some("Skill"),
+        "source" => Some("Comes from"),
+        "tokens" => Some("Tokens"),
+        "status" => Some("Status"),
+        "none" => Some("No skill matches."),
+        "failed" => Some("Couldn't list your skills"),
+        "removed" => Some("Removed skills"),
+        "restore" => Some("Restore"),
+        _ => None,
+    }
+}
+
 pub fn details(key: &str) -> Option<&'static str> {
     match key {
         "status" => Some("Status"),

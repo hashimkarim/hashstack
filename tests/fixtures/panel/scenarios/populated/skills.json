@@ -48,6 +48,18 @@
       }
     ],
     "removeRefused": "this skill comes with the connector android-agent-lab, so apply would install it again; turn off android-agent-lab first",
+    "ownerLabel": "Android Agent Lab",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Similar to android-agent-lab-projects"
+    ],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "c38955753c18",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -99,6 +111,18 @@
       }
     ],
     "removeRefused": "this skill comes with the connector android-agent-lab, so apply would install it again; turn off android-agent-lab first",
+    "ownerLabel": "Android Agent Lab",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Similar to adb-coordination"
+    ],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "1cd3727da2b2",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -145,6 +169,17 @@
     "installedTwice": [],
     "similar": [],
     "removeRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Design",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "anthropic-skills:frontend-design",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -174,6 +209,18 @@
       "29c104deca02"
     ],
     "similar": [],
+    "ownerLabel": "Added by you",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Installed twice"
+    ],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "47002f201d83",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -226,6 +273,19 @@
       }
     ],
     "removeRefused": "dzhng-skills:review is picked in coding, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Coding workflow",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Similar to write-spec"
+    ],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "coding",
+        "ref": "dzhng-skills:review",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -253,6 +313,16 @@
     "state": "enabled",
     "installedTwice": [],
     "similar": [],
+    "ownerLabel": "Added by you",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "eb84c511a842",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -299,6 +369,17 @@
     "installedTwice": [],
     "similar": [],
     "removeRefused": "unslop:unslop is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Design",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "unslop:unslop",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -351,6 +432,19 @@
       }
     ],
     "removeRefused": "dzhng-skills:write-spec is picked in coding, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Coding workflow",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Similar to review"
+    ],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "coding",
+        "ref": "dzhng-skills:write-spec",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -379,6 +473,16 @@
     "state": "enabled",
     "installedTwice": [],
     "similar": [],
+    "ownerLabel": "Claude plugin fixture-plugin",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "bb2c6d32eda5",
+        "on": false
+      }
+    ],
     "update": "plugin"
   },
   {
@@ -408,6 +512,10 @@
     "installedTwice": [],
     "similar": [],
     "disableRefused": "disabling is not supported for this plugin; disable the plugin instead",
+    "ownerLabel": "Claude plugin inline-plugin",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [],
     "update": "plugin"
   },
   {
@@ -432,6 +540,18 @@
       "47002f201d83"
     ],
     "similar": [],
+    "ownerLabel": "Added by you",
+    "stateLabel": "Disabled by hand",
+    "indicators": [
+      "Installed twice"
+    ],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "29c104deca02",
+        "on": true
+      }
+    ],
     "update": null
   }
 ]

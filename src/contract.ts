@@ -94,6 +94,14 @@ export type ListedRow = Omit<SkillRow, "where"> & {
   disableRefused?: string;
   /** Why remove would refuse it: a category picks it, or a connected connector brings it. */
   removeRefused?: string;
+  /** Where it comes from: its category's or connected app's title, its Claude plugin, or WORDS.owner's words. */
+  ownerLabel: string;
+  /** Its state's label, or "Disabled by hand" when config holds the switch. */
+  stateLabel: string;
+  /** What else a list says about it, in order: Update available, Installed twice, Similar to X. */
+  indicators: string[];
+  /** What its switch adds to Unsaved changes, as `SkillDescription.toggle`; empty when it has no switch. */
+  toggle: SkillSwitch[];
   /** What Update runs, when it would change something: to the pin, through skills update, or through claude plugin update. */
   update: "pin" | "unpinned" | "plugin" | null;
 };

@@ -546,6 +546,15 @@ type UpdateCheck = { install: "clone" | "package"; have: string; latest: string 
   global|<project folder>` (a listed project folder) beside `--state`,
   `--agent`, `--owner`, `--duplicates` and `--updates`. A flag's value is
   never read as another flag.
+- Each row of `skills --json` (`ListedRow`) also carries what All skills
+  shows and sends (W4b):
+
+  ```ts
+  ownerLabel: string;                   // where it comes from: the category's or connected app's title, "Claude plugin <name>", or WORDS.owner's words
+  stateLabel: string;                   // WORDS.state's label, or "Disabled by hand" when config's `disabled` holds it
+  indicators: string[];                 // in order: Update available, Installed twice, Similar to X (and N more)
+  toggle: SkillSwitch[];                // what its switch adds to Unsaved changes: SkillDescription.toggle's intents, empty when it has no switch
+  ```
 - `GET /api/skills?search=&sort=&state=&scope=` passes exactly those four
   through as `skills --json` flags and answers `{ skills, plugins }`:
   `skills` is that command's output, `plugins` is `plugin list --json`

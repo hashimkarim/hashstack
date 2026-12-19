@@ -45,6 +45,19 @@
     ],
     "similar": [],
     "removeRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Design",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Installed twice"
+    ],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "anthropic-skills:frontend-design",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -74,6 +87,18 @@
       "29c104deca02"
     ],
     "similar": [],
+    "ownerLabel": "Added by you",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Installed twice"
+    ],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "47002f201d83",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -120,6 +145,17 @@
     "installedTwice": [],
     "similar": [],
     "removeRefused": "unslop:unslop is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Design",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "unslop:unslop",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -161,6 +197,18 @@
       "47002f201d83"
     ],
     "similar": [],
+    "ownerLabel": "Added by you",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Installed twice"
+    ],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "29c104deca02",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -189,6 +237,16 @@
     "state": "enabled",
     "installedTwice": [],
     "similar": [],
+    "ownerLabel": "Claude plugin fixture-plugin",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "bb2c6d32eda5",
+        "on": false
+      }
+    ],
     "update": "plugin"
   },
   {
@@ -218,6 +276,10 @@
     "installedTwice": [],
     "similar": [],
     "disableRefused": "disabling is not supported for this plugin; disable the plugin instead",
+    "ownerLabel": "Claude plugin inline-plugin",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [],
     "update": "plugin"
   },
   {
@@ -248,6 +310,18 @@
       "69f98f967ec2"
     ],
     "similar": [],
+    "ownerLabel": "Claude plugin frontend-design",
+    "stateLabel": "Enabled",
+    "indicators": [
+      "Installed twice"
+    ],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "1fe97645470e",
+        "on": false
+      }
+    ],
     "update": "plugin"
   }
 ]

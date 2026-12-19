@@ -43,6 +43,17 @@
     "installedTwice": [],
     "similar": [],
     "removeRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Design",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "anthropic-skills:frontend-design",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -70,6 +81,16 @@
     "state": "enabled",
     "installedTwice": [],
     "similar": [],
+    "ownerLabel": "Added by you",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "disk",
+        "id": "eb84c511a842",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -116,6 +137,17 @@
     "installedTwice": [],
     "similar": [],
     "removeRefused": "unslop:unslop is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Design",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "unslop:unslop",
+        "on": false
+      }
+    ],
     "update": null
   },
   {
@@ -145,6 +177,10 @@
     "installedTwice": [],
     "similar": [],
     "disableRefused": "`claude plugin list` didn't answer, so hashstack can't tell where Claude reads fixture-plugin@fixture-mkt from; disabling a plugin skill needs `claude` on your PATH",
+    "ownerLabel": "Claude plugin fixture-plugin",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [],
     "update": null
   }
 ]
