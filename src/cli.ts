@@ -22,8 +22,8 @@ import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
 import type { AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
 import { describe, text as skillText, TEXT_LIMIT } from "./describe.ts";
 import { fetcher } from "./fetch.ts";
-import { changesOf, commit, intend, intentsFor, labelsOf } from "./changes.ts";
-import { offerOf, type SkillRef } from "./manifest.ts";
+import { changesOf, commit, intend, intentsFor, labelsOf, switchOf } from "./changes.ts";
+import { allSources, offerOf, type SkillRef } from "./manifest.ts";
 import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
 import { configDir, stampId } from "./store.ts";
@@ -32,7 +32,7 @@ import { keyLabel, planInto, recordKey } from "./plan.ts";
 import { say, step, stepsOf, stepText, toSteps } from "./steps.ts";
 import { adapters, apply } from "./apply.ts";
 import { managed, managedIn, record, type InstalledSkill } from "./install-record.ts";
-import { checkPick, compareState, removeRefusal, listedRow, manualChanges, offerInLock, ownersRecord, disableRefusal, pinsOf, planOf, readState, sourceListings, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
+import { checkPick, compareState, removeRefusal, listedRow, manualChanges, offerInLock, ownersRecord, pinsOf, planOf, readState, sourceListings, stackState, cardSource, layers, type Place, type StackPlan } from "./stack-state.ts";
 import { spawnRunner } from "./run.ts";
 import { checkForUpdate } from "./update-check.ts";
 import { installed as installedPlugins, update as updatePlugin } from "./plugins.ts";
@@ -422,8 +422,8 @@ function cmdSkills(rest: string[]) {
     console.log(`        read by: ${r.readers.map((x) => (x.confidence === "documented" ? x.agent : `${x.agent} (${x.confidence})`)).join(", ") || "no agent"}`);
     if (r.updateAvailable) console.log(`        installed at ${r.updateAvailable.have.slice(0, 12)}, tested version ${r.updateAvailable.pin.slice(0, 12)} (hashstack skill update ${r.id})`);
     else if (r.tracked) console.log(`        from ${r.tracked.source}, not held to a tested version by hashstack (hashstack skill update ${r.id} runs skills update)`);
-    const why = disableRefusal(HOME, r, records);
-    if (why && r.owner.kind === "plugin") console.log(`        ${why}${why === NOT_DISABLABLE ? ` (hashstack plugin disable ${r.owner.plugin})` : ""}`);
+    const { refused } = switchOf(read, { id: r.id, ref: null, state: r.state });
+    if (refused) console.log(`        ${refused}${refused === NOT_DISABLABLE && r.owner.kind === "plugin" ? ` (hashstack plugin disable ${r.owner.plugin})` : ""}`);
   }
 }
 
@@ -1168,19 +1168,21 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * `sources [<id>] [--all] [--json]`: each source's curated skills, or with
  * `--all` every skill the pinned skills CLI finds in it at the pin, fetched
  * once and cached. A source that can't be listed says why; the others, and
- * its curated skills, still show.
+ * its curated skills, still show. A connected app's source is listed only by
+ * name (its id is the app's).
  */
 function cmdSources(rest: string[]) {
   const [id] = rest.filter((a) => !a.startsWith("-"));
   const all = rest.includes("--all");
   const manifest = loadManifest(ROOT);
-  const ids = Object.keys(manifest.sources).filter((sid) => manifest.sources[sid].kind === "skills-cli");
+  const sources = allSources(manifest, loadConnectors(ROOT, manifest));
+  const ids = Object.keys(sources).filter((sid) => sources[sid].kind === "skills-cli");
   if (id !== undefined && !ids.includes(id)) {
     console.error(`unknown source: ${id}. Sources: ${ids.join(", ")}`);
     process.exitCode = 1;
     return;
   }
-  const listings = sourceListings(HOME, manifest, id ? [id] : ids, all ? spawnRunner : undefined);
+  const listings = sourceListings(HOME, sources, id ? [id] : ids.filter((sid) => Object.hasOwn(manifest.sources, sid)), all ? spawnRunner : undefined);
   if (rest.includes("--json")) return console.log(JSON.stringify(id ? listings[0] : listings, null, 2));
   for (const l of listings) {
     const curated = l.skills.filter((x) => x.curated);

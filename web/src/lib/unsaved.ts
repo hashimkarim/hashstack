@@ -29,6 +29,8 @@ export const unsaved = {
   remove: (index: number) => set(intents.filter((_, i) => i !== index)),
   /** After an apply: drops the changes it sent, keeping any made while it ran. */
   drop: (sent: readonly Intent[]) => set(intents.filter((x) => !sent.includes(x))),
+  /** After a skill was removed: drops its own switch, which would have the whole batch refused. */
+  forget: (id: string) => set(intents.filter((x) => !(x.kind === "disk" && x.id === id))),
   /** Cancel all. */
   clear: () => set([]),
 }

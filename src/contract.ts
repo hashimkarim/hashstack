@@ -90,7 +90,7 @@ export type ListedRow = Omit<SkillRow, "where"> & {
     link?: string;
     linkDisplay?: string;
   };
-  /** Why disable would refuse it; set only for plugin skills. */
+  /** Why its switch is locked (`toggle` is empty): what `disable <id>`, or `enable <id>` for a disabled skill, refuses with. */
   disableRefused?: string;
   /** Why remove would refuse it: a category picks it, or a connected connector brings it. */
   removeRefused?: string;
@@ -105,7 +105,7 @@ export type ListedRow = Omit<SkillRow, "where"> & {
   /** What Update runs, when it would change something: to the pin, through skills update, or through claude plugin update. */
   update: "pin" | "unpinned" | "plugin" | null;
 };
-/** One row of `plugin list --json`. `enabled` is "unknown" when `claude` couldn't answer. */
+/** One row of `plugin list --json`. `enabled` is "unknown" when `claude` couldn't answer. `disableRefused`: why its skills can't be disabled one by one. */
 export type PluginListed = { id: string; version: string; enabled: boolean | "unknown"; disableRefused?: string };
 
 // ---------------------------------------------------------------- describe (skills show)
@@ -135,7 +135,7 @@ export type SkillDescription = {
   similar: Similar[];
   /** What the details view may offer; `changes-apply` only when `toggle` holds a switch. */
   actions: ActionId[];
-  /** What its Enable or Disable adds to Unsaved changes, all with the same `on`; empty when it has no switch (src/changes.ts `toggleOf`). */
+  /** What its Enable or Disable adds to Unsaved changes, all with the same `on`; empty when it has no switch (src/changes.ts `switchOf`). */
   toggle: SkillSwitch[];
 };
 /** A SKILL.md as plain text, never rendered as HTML anywhere. `bytes` is the whole file's size; past 256 KB the text is cut and `truncated` set. */

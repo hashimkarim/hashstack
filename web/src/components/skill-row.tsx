@@ -1,6 +1,7 @@
 // The one skill row: its name (a link to its details), one short description,
 // one On/Off switch, and any notes under it, each with at most one button.
-// Used by the category page and anywhere else a skill is switched.
+// Used by the category page, and by Connected apps without the switch: an
+// app's skills turn on and off with the app.
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
@@ -24,11 +25,12 @@ export function SkillRow(props: {
   /** Where its details open: `#<page>/<id or ref>`. */
   href: string
   text: string | null
-  on: boolean
+  on?: boolean
   /** Its switch differs from what is applied. */
-  unsaved: boolean
+  unsaved?: boolean
   notes: Note[]
-  onSwitch: (on: boolean) => void
+  /** Without it the row has no switch. */
+  onSwitch?: (on: boolean) => void
 }) {
   const { name, href, text, on, unsaved, notes, onSwitch } = props
   return (
@@ -52,10 +54,12 @@ export function SkillRow(props: {
           </p>
         ))}
       </div>
-      <div className="flex items-center gap-2.5 pt-0.5">
-        {unsaved && <span className="text-xs text-primary max-[440px]:sr-only">{WORDS.category.unsaved}</span>}
-        <OnOff label={name} on={on} onSwitch={onSwitch} />
-      </div>
+      {onSwitch && (
+        <div className="flex items-center gap-2.5 pt-0.5">
+          {unsaved && <span className="text-xs text-primary max-[440px]:sr-only">{WORDS.category.unsaved}</span>}
+          <OnOff label={name} on={on ?? false} onSwitch={onSwitch} />
+        </div>
+      )}
     </li>
   )
 }

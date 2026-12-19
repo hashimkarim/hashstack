@@ -2608,3 +2608,95 @@ generated fixtures.
 - **Alternative:** the mark first, so the installs' output stays; the list
   would then open with bookkeeping.
 - **Slice:** W6d. **Verdict:** taken.
+
+### BW4c-1. `/api/plugins` is its own read; `/api/skills` answers `{ skills }`
+- **Decision:** `GET /api/plugins` answers `plugin list --json`, and
+  `/api/skills` drops its `plugins` half.
+- **Why:** it settles BW1a-2. Only Claude plugins needs the list, and asking
+  Claude is the slow half of the old answer.
+- **Alternative:** answer a bare array from `/api/skills`; it changes every
+  reader of it for no gain.
+- **Slice:** W4c. **Verdict:** taken.
+
+### BW4c-2. One function says whether a skill can be switched, and why not
+- **Decision:** `switchOf` gives a skill's switches, or the sentence
+  `skills disable` refuses with. `describe`, `skills` and `disableRefused`
+  all read it, so a category skill a connected app also brings now gives the
+  CLI's reason on its row.
+- **Why:** the row had a locked switch with no reason (left open by W4b).
+- **Alternative:** write the reason in the panel; rules belong to the CLI.
+- **Slice:** W4c. **Verdict:** taken.
+
+### BW4c-3. A connected app's source can be listed before it is on
+- **Decision:** `sources <id>` and `/api/upstream` also take a connected
+  app's id, so an Off app shows its skills' descriptions and tokens.
+  `sources` with no id still lists the manifest's own.
+- **Alternative:** names only until the app is on; the choice is made before
+  that.
+- **Slice:** W4c. **Verdict:** taken.
+
+### BW4c-4. Every connected app has the same On / Off switch
+- **Decision:** an app you set up by hand has the switch too, not C2's "I've
+  set it up". The row says hashstack installs nothing for it. An app's skills
+  show no switch of their own.
+- **Why:** both record the same choice through the same plan, and the CLI
+  turns an app's skills on or off only together.
+- **Slice:** W4c. **Verdict:** taken.
+
+### BW4c-5. What a plugin row shows
+- **Decision:** the full id with its marketplace muted; skills and tokens for
+  an enabled plugin (health counts no others); the version. A plugin that
+  duplicates a category skill shows Home's finding and its fix, which adds
+  the disable to Unsaved changes. When Claude doesn't answer, the page says
+  why once and the rows have no switch or Update.
+- **Slice:** W4c. **Verdict:** taken.
+
+### BW4c-6. The unprimed critique of the shots
+- **Decision:** fixed: the duplicate-plugin row had no way out, the lede
+  didn't say where a switch goes or that Update asks first, the sentence
+  about a plugin's skills went in a circle, and "installs nothing" came last
+  in small grey under a lede that contradicted it. Kept: Update on every row
+  (D21: no newer version is known before asking), the 400 px rail (BW1a-3)
+  and "Unsaved changes 0" (BW1a-4).
+- **Slice:** W4c. **Verdict:** taken.
+
+### BW6c-1. The target form sends every field and stays open under the steps
+- **Decision:** saving replaces the target, so the form carries all of it.
+  It stays open under the confirm: Cancel or a refusal loses nothing. A
+  refused field is named and marked; no message repeats its value. Two
+  secrets with one name are refused rather than merged.
+- **Alternative:** send only what changed and let the CLI merge; a merge can't
+  clear a field or drop a secret.
+- **Slice:** W6c. **Verdict:** taken.
+
+### BW6c-2. `GET /api/deploy?name=` answers the text agents read
+- **Decision:** Read shows `deploy show --json`'s text, plain, in the row. A
+  bad name is 400 and an unknown one 404, with fixed sentences.
+- **Slice:** W6c. **Verdict:** taken.
+
+### BW6c-3. "Where secrets go" is on the page, not only in the form
+- **Decision:** the page names the tools that keep a secret and says never to
+  paste one into an AI chat; the form says hashstack can't tell a plain
+  password from a name.
+- **Why:** the CLI refuses what looks like a secret, and can't catch the rest.
+- **Slice:** W6c. **Verdict:** taken.
+
+### BW6c-4. The unprimed critique of the shots
+- **Decision:** fixed: the page didn't say agents read it or that hashstack
+  deploys nothing, the form didn't say only the name is required, and Notes
+  was one line. Kept: a secret row's three fields have names for screen
+  readers and placeholders, not visible labels, and Remove looks like its
+  neighbours, since its steps show before anything goes.
+- **Slice:** W6c. **Verdict:** taken.
+
+### BW-M1. Removing a skill takes its own unsaved switch with it
+- **Decision:** once `skill-remove` worked, its `disk` intent leaves Unsaved
+  changes. It stayed before, and the CLI refused the whole batch for it.
+- **Alternative:** have the CLI skip an intent whose skill is gone; a typo in
+  a hand-written batch would then pass in silence.
+- **Slice:** merge of W4c and W6d. **Verdict:** taken.
+
+### BW-M2. One hook switches a connected app
+- **Decision:** `useAppSwitch` in `connected-apps.tsx` serves its page and
+  Setup; switching an app back leaves nothing unsaved in either.
+- **Slice:** merge of W4c and W6d. **Verdict:** taken.

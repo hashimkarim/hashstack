@@ -75,8 +75,9 @@ function call(path: string, opts: { method?: string; token?: string | null; body
   });
 }
 type Row = { id: string; name: string; state: string; where: { path: string }; owner: { kind: string; plugin?: string }; disableRefused?: string };
-const listing = async () => JSON.parse((await call("/api/skills")).body) as { skills: Row[]; plugins: { id: string; enabled: boolean; disableRefused?: string }[] };
-const rows = async (name: string) => (await listing()).skills.filter((r) => r.name === name);
+const listing = async () => JSON.parse((await call("/api/skills")).body).skills as Row[];
+const pluginList = async () => JSON.parse((await call("/api/plugins")).body) as { id: string; enabled: boolean; disableRefused?: string }[];
+const rows = async (name: string) => (await listing()).filter((r) => r.name === name);
 const one = async (name: string) => {
   const r = await rows(name);
   assert.equal(r.length, 1, `${name}: ${r.length} rows`);
@@ -103,7 +104,9 @@ const state = async () => JSON.parse((await call("/api/state")).body);
 test("the skills list is the CLI's, with every plugin and why a plugin skill can't be disabled; it needs the token", async () => {
   assert.equal((await call("/api/skills", { token: null })).status, 403);
   assert.equal((await call("/api/skill?id=000000000000", { token: null })).status, 403);
-  const { skills, plugins } = await listing();
+  assert.equal((await call("/api/plugins", { token: null })).status, 403);
+  const skills = await listing();
+  const plugins = await pluginList();
   assert.deepEqual(skills.map((r) => r.name).sort(), ["alpha", "big", "gamma", "release-notes", "release-notes", "sql-review"]);
   assert.equal(skills.find((r) => r.name === "gamma")?.disableRefused, "disabling is not supported for this plugin; disable the plugin instead");
   assert.equal(skills.find((r) => r.name === "alpha")?.disableRefused, undefined);
@@ -196,12 +199,10 @@ test("delete keeps a backup that state lists, and restore puts the skill back", 
 
 test("a plugin switched off still lists, without its skills, and switches on again", async () => {
   assert.equal(await act(plugin(PLUGIN, false)), 0);
-  let l = await listing();
-  assert.equal(l.plugins.find((p) => p.id === PLUGIN)?.enabled, false);
-  assert.ok(!l.skills.some((r) => r.name === "alpha"));
+  assert.equal((await pluginList()).find((p) => p.id === PLUGIN)?.enabled, false);
+  assert.ok(!(await listing()).some((r) => r.name === "alpha"));
   assert.equal(await act(plugin(PLUGIN, true)), 0);
-  l = await listing();
-  assert.equal(l.plugins.find((p) => p.id === PLUGIN)?.enabled, true);
+  assert.equal((await pluginList()).find((p) => p.id === PLUGIN)?.enabled, true);
   assert.equal((await one("alpha")).state, "enabled");
 });
 

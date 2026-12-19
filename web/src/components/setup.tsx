@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Check } from "lucide-react"
 import { AgentsList, hasOwnRules, MoreAgents, OwnRules, RulesStatus, useAgents } from "@/components/agents"
 import { Choices, Need } from "@/components/category"
+import { appOn, useAppSwitch } from "@/components/connected-apps"
 import { useApplyChanges } from "@/components/drawer"
 import { List, Page, Problem, Row } from "@/components/page"
 import { OnOff } from "@/components/skill-row"
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { choiceOf, choose } from "@/lib/category"
 import { plural } from "@/lib/hashstack"
 import { useHealth, usePanel, type Ask, type Body } from "@/lib/panel"
-import { unsaved, useUnsaved } from "@/lib/unsaved"
+import { useUnsaved } from "@/lib/unsaved"
 import { cn } from "@/lib/utils"
 import type { CatalogAgent, Category, Connector, Intent, NeedResult, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
@@ -75,15 +76,8 @@ function CategoryRow({ c, needs, open, setOpen }: { c: Category; needs: NeedResu
 
 // ---------------------------------------------------------------- connected apps
 
-const appOn = (x: Connector, intents: readonly Intent[]) => intents.flatMap((i) => (i.kind === "connector" && i.id === x.name ? [i.on] : [])).at(-1) ?? x.on
-
 function AppRow({ x, needs }: { x: Connector; needs: NeedResult[] | undefined }) {
-  const intents = useUnsaved()
-  const on = appOn(x, intents)
-  const turn = (next: boolean) => {
-    const rest = intents.filter((i) => !(i.kind === "connector" && i.id === x.name))
-    unsaved.set(next === x.on ? rest : [...rest, { kind: "connector", id: x.name, on: next }])
-  }
+  const { on, turn } = useAppSwitch(x)
   return (
     <Row
       data-app={x.name}

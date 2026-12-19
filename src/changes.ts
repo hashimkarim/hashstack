@@ -207,20 +207,21 @@ function offeredIn(read: StackRead, ref: SkillRef): string | undefined {
 }
 
 /**
- * What the details view's Enable or Disable adds (`SkillDescription.toggle`):
- * for a skill on disk or disabled, what `enable|disable <id>` sends; for one
- * not installed, a switch in the one category that offers it. Empty when
- * there is no switch, or when `intend` would refuse it.
+ * A skill's switch. `toggle` is what its Enable or Disable adds: for a skill
+ * on disk or disabled, what `enable|disable <id>` sends; for one not
+ * installed, a switch in the one category that offers it. Empty when there is
+ * no switch, or when `intend` would refuse it: then `refused` is its reason.
  */
-export function toggleOf(read: StackRead, s: { id: string | null; ref: SkillRef | null; state: SkillRow["state"] | "notInstalled" }): SkillSwitch[] {
-  if (s.state === "missing") return [];
+export function switchOf(read: StackRead, s: { id: string | null; ref: SkillRef | null; state: SkillRow["state"] | "notInstalled" }): { toggle: SkillSwitch[]; refused?: string } {
+  if (s.state === "missing") return { toggle: [] };
   const category = s.ref && offeredIn(read, s.ref);
   const intents: SkillSwitch[] = s.id
     ? intentsFor(read, s.id, s.state === "disabled")
     : s.ref && category
       ? [{ kind: "skill", category, ref: s.ref, on: !picksOf(read.cfg.categories[category], read.manifest.categories[category]).includes(s.ref) }]
       : [];
-  return intend(read.cfg, read, intents).refused.length ? [] : intents;
+  const [refusal] = intend(read.cfg, read, intents).refused;
+  return refusal ? { toggle: [], refused: refusal.why } : { toggle: intents };
 }
 
 /** One plain label per intent, in order: the drawer and the CLI show these, so no client composes prose. */

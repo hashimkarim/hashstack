@@ -232,9 +232,9 @@ const asked = new Set<string>()
  * re-reads the status after each, so its descriptions fill in. Returns the
  * sources still to answer.
  */
-function useListings(c: Category): string[] {
+export function useListings(sources: CardSource[]): string[] {
   const { reload } = useStatus()
-  const missing = c.sources.filter((s) => s.listing === "notCached").map((s) => s.id)
+  const missing = sources.filter((s) => s.listing === "notCached").map((s) => s.id)
   const [, done] = useState(0)
   const next = missing.find((id) => !asked.has(id))
   const [now, setNow] = useState<string | null>(null)
@@ -251,7 +251,7 @@ function useListings(c: Category): string[] {
 }
 
 function Skills({ s: state, c, health }: { s: State; c: Category; health: Health | null }) {
-  const reading = useListings(c)
+  const reading = useListings(c.sources)
   const conflicts = [...state.stack.conflicts, ...(health?.plugins.state === "ok" ? health.plugins.conflicts : [])]
   return (
     <section aria-labelledby="skills-title">

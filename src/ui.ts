@@ -6,8 +6,8 @@
  * page shows its output. An action runs only after its dry run (POST
  * /api/preview) succeeded for the same body in this session, so every write
  * shows its steps first (src/actions.ts lists the actions). State comes only from `hashstack status --json`,
- * `agents --json`, `health --json`, `skills --json` (with its search, sort, state and scope flags), `plugin list --json` and
- * `skills show <id> --json`, `rules show core|personal --json` and, when a person asks, `update --check --json`.
+ * `agents --json`, `health --json`, `skills --json` (with its search, sort, state and scope flags), `plugin list --json`,
+ * `skills show <id> --json`, `rules show core|personal --json`, `deploy show <name> --json` and, when a person asks, `update --check --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
@@ -22,6 +22,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { actionOf } from "./actions.ts";
+import { NAME as DEPLOY_NAME } from "./deploy.ts";
 import { DISABLED_ID } from "./disable.ts";
 import { MANIFEST_ID, SKILL_NAME, splitRef } from "./manifest.ts";
 
@@ -68,8 +69,9 @@ function runCli(args: string[], onOut?: (chunk: string) => void, input?: string)
   });
 }
 
-type CategoryState = { id: string; comingSoon: boolean; presets: { id: string }[]; sources: { id: string; repo?: string }[] };
-async function readState(): Promise<{ stack: { categories: CategoryState[] } }> {
+type SourceState = { id: string; repo?: string };
+type CategoryState = { id: string; comingSoon: boolean; presets: { id: string }[]; sources: SourceState[] };
+async function readState(): Promise<{ stack: { categories: CategoryState[] }; connectors: { source: SourceState }[] }> {
   const { out, code } = await runCli(["status", "--json"]);
   if (code !== 0) throw new Error(out);
   return JSON.parse(out);
@@ -136,11 +138,11 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
       if (req.method === "GET" && (path === "/api/upstream" || path === "/api/compare")) {
         // Ids only, checked against status --json before the CLI runs.
         const q = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
-        const categories = (await readState()).stack.categories;
+        const { stack: { categories }, connectors } = await readState();
         let args: string[];
         if (path === "/api/upstream") {
           const source = q.get("source");
-          if (!categories.some((c) => c.sources.some((s) => s.id === source && s.repo))) return send(res, 400, "unknown source\n");
+          if (![...categories.flatMap((c) => c.sources), ...connectors.map((c) => c.source)].some((s) => s.id === source && s.repo)) return send(res, 400, "unknown source\n");
           args = ["sources", source!, "--all", "--json"];
         } else {
           const c = categories.find((x) => x.id === q.get("category"));
@@ -155,10 +157,20 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         // Only these four reach the CLI, as its own flags (it reads each value as a value, never as a flag); the CLI does every match and sort.
         const q = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
         const filters = SKILL_FILTERS.flatMap((f) => (q.get(f) ? [`--${f}`, q.get(f)!] : []));
-        const [skills, plugins] = await Promise.all([runCli(["skills", "--json", ...filters]), runCli(["plugin", "list", "--json"])]);
-        if (skills.code !== 0 && filters.length) return send(res, 400, "unknown filter value\n");
-        if (skills.code !== 0 || plugins.code !== 0) return send(res, 500, "couldn't list skills\n");
-        return send(res, 200, JSON.stringify({ skills: JSON.parse(skills.stdout), plugins: JSON.parse(plugins.stdout) }), "application/json");
+        const { stdout, code } = await runCli(["skills", "--json", ...filters]);
+        if (code !== 0) return filters.length ? send(res, 400, "unknown filter value\n") : send(res, 500, "couldn't list skills\n");
+        return send(res, 200, JSON.stringify({ skills: JSON.parse(stdout) }), "application/json");
+      }
+      if (req.method === "GET" && path === "/api/plugins") {
+        const { stdout, code } = await runCli(["plugin", "list", "--json"]);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, "couldn't list plugins\n");
+      }
+      if (req.method === "GET" && path === "/api/deploy") {
+        // One target as agents read it: references only, as a JSON string, never HTML.
+        const name = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("name") ?? "";
+        if (!DEPLOY_NAME.test(name)) return send(res, 400, "unknown deploy target\n");
+        const { stdout, code } = await runCli(["deploy", "show", name, "--json"]);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 404, "no such deploy target\n");
       }
       if (req.method === "GET" && path === "/api/skill") {
         // `skills show --json` as is: SKILL.md travels as a JSON string, never as HTML; errors are fixed strings, so nothing read from disk leaks through them.

@@ -5,7 +5,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { idOf } from "../src/inventory.ts";
-import type { ListedRow, SkillShown } from "../src/contract.ts";
+import type { ListedRow, SkillShown, Steps } from "../src/contract.ts";
 import { WORDS } from "../src/words.ts";
 import { CLI, fakeBin, isolatedEnv, ROOT, tempHome } from "./helpers.ts";
 
@@ -373,12 +373,37 @@ test("deploy targets: a secret-shaped value in any field is refused, never echoe
   assert.notEqual(garbled.status, 200);
 });
 
+test("saving a target previews the personal-rules line and the refresh", async () => {
+  // Before any target is saved: Claude is here, with no personal rules yet.
+  mkdirSync(join(HOME, ".claude"), { recursive: true });
+  const personal = join(HOME, ".config", "hashstack", "overlay", "AGENTS.md");
+  const claude = join(HOME, ".claude", "CLAUDE.md");
+  const was = existsSync(claude) ? readFileSync(claude, "utf8") : null;
+  assert.ok(!existsSync(personal));
+  const r = await call("/api/preview", { method: "POST", body: { action: "deploy-save", target: target() } });
+  assert.equal(r.status, 200, r.body);
+  const [save, pointer, ...refresh] = (JSON.parse(r.body) as Steps).steps.map((x) => x.text);
+  assert.equal(save, "Save the deploy target web");
+  assert.match(pointer, /^Add one line to your personal rules \(~\/\.config\/hashstack\/overlay\/AGENTS\.md\)/);
+  assert.ok(refresh.some((x) => x.includes("~/.claude/CLAUDE.md")), `no step refreshes Claude's rules: ${refresh.join(" | ")}`);
+  assert.equal(deployFile(), "", "the preview saved the target");
+  assert.ok(!existsSync(personal), "the preview wrote the personal rules");
+  assert.equal(existsSync(claude) ? readFileSync(claude, "utf8") : null, was, "the preview wrote a rule file");
+});
+
 test("deploy targets: save, edit (replacing, not merging) and remove through the page", async () => {
   const save = await act({ action: "deploy-save", target: target() });
   const lines = save.body.trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines[0].command, "hashstack deploy add web", "the shown command carries no field values");
   assert.equal(lines.at(-1).exit, 0, save.body);
   assert.match(deployFile(), /file:~\/\.ssh\/id_ed25519/);
+
+  const shown = await call("/api/deploy?name=web");
+  assert.deepEqual([shown.status, shown.headers["content-type"]], [200, "application/json"]);
+  assert.deepEqual(JSON.parse(shown.body), await cliJson("deploy", "show", "web", "--json"), "as agents read it");
+  assert.equal((await call("/api/deploy?name=web", { token: null })).status, 403);
+  assert.equal((await call("/api/deploy?name=nope")).status, 404);
+  for (const q of ["", "?name=", "?name=--json", "?name=../web"]) assert.equal((await call(`/api/deploy${q}`)).status, 400, q);
 
   const edit = await act({ action: "deploy-save", target: target({ notes: "", secrets: [{ key: "API", ref: "env:API_TOKEN" }] }) });
   assert.equal(JSON.parse(edit.body.trim().split("\n").at(-1)!).exit, 0);
@@ -484,8 +509,7 @@ test("/api/skills passes only search, sort, state and scope to skills --json", a
   assert.deepEqual(await skills("search=searchable&owner=plugin&agent=codex&updates=1"), await cliJson("skills", "--json", "--search", "searchable"));
   assert.deepEqual(await skills("search=--updates"), [], "a search for the text --updates");
   for (const bad of ["sort=size", "state=nope", "scope=/nowhere"]) assert.equal((await call(`/api/skills?${bad}`)).status, 400, bad);
-  const all = JSON.parse((await call("/api/skills")).body);
-  assert.ok(Array.isArray(all.plugins), "plugin list --json rides along until W4c (B08-1)");
+  assert.deepEqual(Object.keys(JSON.parse((await call("/api/skills")).body)), ["skills"]);
 });
 
 test("/api/skills?search= returns what skills --search returns", async () => {

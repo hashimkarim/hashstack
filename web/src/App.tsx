@@ -10,11 +10,14 @@ import { AllSkills } from "@/components/all-skills"
 import { CategoryPage } from "@/components/category"
 import { ConfirmDialog } from "@/components/confirm-steps"
 import { AgentsPage } from "@/components/agents"
+import { ConnectedAppsPage } from "@/components/connected-apps"
+import { DeployPage } from "@/components/deploy-targets"
 import { SkillDetails } from "@/components/details"
 import { UnsavedDrawer } from "@/components/drawer"
 import { HealthPage } from "@/components/health"
 import { Home } from "@/components/home"
 import { SetupPage } from "@/components/setup"
+import { PluginsPage } from "@/components/plugins"
 import { UpdatesPage } from "@/components/updates"
 import { PanelProvider, useStatus } from "@/lib/panel"
 import { setTheme, useTheme } from "@/lib/theme"
@@ -186,6 +189,12 @@ function Panel() {
           <CategoryPage key={category.id} s={s} c={category} />
         ) : page.route === "skills" ? (
           <AllSkills s={s} />
+        ) : page.route === "plugins" ? (
+          <PluginsPage />
+        ) : page.route === "connectors" ? (
+          <ConnectedAppsPage s={s} />
+        ) : page.route === "deploy" ? (
+          <DeployPage s={s} />
         ) : page.route === "agents" ? (
           <AgentsPage s={s} />
         ) : page.route === "updates" ? (

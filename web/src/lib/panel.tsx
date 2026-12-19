@@ -5,6 +5,7 @@
 // in run order (components/confirm-steps.tsx).
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, previewAction, streamAction, stripAnsi, TOKEN } from "@/lib/hashstack"
+import { unsaved } from "@/lib/unsaved"
 import type { Health, State, Steps } from "../../../src/contract.ts"
 
 export type Activity = { title: string; command: string; log: string; status: "running" | "ok" | "failed" }
@@ -146,6 +147,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
         setActivity((a) => a && { ...a, log: `${a.log}\n${(err as Error).message}\n` })
       }
       setActivity((a) => a && { ...a, title: exit === 0 ? "Finished" : `Stopped with exit code ${exit}`, status: exit === 0 ? "ok" : "failed" })
+      if (exit === 0 && body.action === "skill-remove") unsaved.forget(String(body.id))
       busy.current = false
       setRunning(false)
       await reload()
