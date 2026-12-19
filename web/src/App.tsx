@@ -14,6 +14,7 @@ import { SkillDetails } from "@/components/details"
 import { UnsavedDrawer } from "@/components/drawer"
 import { HealthPage } from "@/components/health"
 import { Home } from "@/components/home"
+import { SetupPage } from "@/components/setup"
 import { UpdatesPage } from "@/components/updates"
 import { PanelProvider, useStatus } from "@/lib/panel"
 import { setTheme, useTheme } from "@/lib/theme"
@@ -155,8 +156,14 @@ function Rail({ s, current }: { s: State; current: string }) {
 
 function Panel() {
   const { status: s, error } = useStatus()
-  const [route, skill] = useRoute().split("/")
+  const [hash, skill] = useRoute().split("/")
   const [drawer, setDrawer] = useState(false)
+  // The first run opens Setup, and pins it in the URL: `setup.done` turns true at setup's first write, and must not close it.
+  const firstRun = hash === "" && s?.setup.done === false
+  useEffect(() => {
+    if (firstRun) location.replace("#setup")
+  }, [firstRun])
+  const route = firstRun ? "setup" : hash
   const fatal = error && (
     <p id="fatal" role="alert" className="m-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
       <CircleAlert className="size-4 shrink-0" />
@@ -185,6 +192,8 @@ function Panel() {
           <UpdatesPage s={s} />
         ) : page.route === "health" ? (
           <HealthPage />
+        ) : page.route === "setup" ? (
+          <SetupPage s={s} />
         ) : (
           <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
             <h1 id="page-title" className="text-2xl leading-tight font-semibold">

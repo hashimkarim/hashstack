@@ -79,19 +79,20 @@ function ChoiceRow(props: { to: To; title: string; say: string; facts?: string; 
 const factsOf = (p: Preset) =>
   [plural(p.picks.length, WORDS.home.skill), p.tokens && WORDS.figure.tokens(p.tokens.value, p.tokens.exact)].filter(Boolean).join(" · ")
 
-function Choices({ c, needs }: { c: Category; needs: NeedResult[] | undefined }) {
+/** A category's choices. `labelledBy` is the id of the question they answer; without `pickOwn` there is no "Pick my own" (setup has no skill list to pick from). */
+export function Choices({ c, needs, labelledBy = "question", pickOwn = true }: { c: Category; needs: NeedResult[] | undefined; labelledBy?: string; pickOwn?: boolean }) {
   const intents = useUnsaved()
   const selected = choiceOf(c, intents)
   const all: To[] = [...c.presets.map((p) => ({ preset: p.id })), "ownMix", "off"]
   const row = (to: To) => ({ to, selected: keyOf(to) === keyOf(selected), saved: keyOf(to) === keyOf(c.mode), changed: keyOf(selected) !== keyOf(c.mode) })
   return (
-    <RadioGroup id="choices" aria-labelledby="question" value={keyOf(selected)} onValueChange={(v) => choose(c, all.find((to) => keyOf(to) === v)!, intents)}>
+    <RadioGroup id="choices" aria-labelledby={labelledBy} value={keyOf(selected)} onValueChange={(v) => choose(c, all.find((to) => keyOf(to) === v)!, intents)}>
       {c.presets.map((p) => (
         <ChoiceRow key={p.id} {...row({ preset: p.id })} title={p.title} say={p.about} facts={factsOf(p)} recommended={p.recommended}>
           {p.requires.length > 0 && p.requires.map((r) => <Need key={r.label} of={r} needs={needs} />)}
         </ChoiceRow>
       ))}
-      <ChoiceRow {...row("ownMix")} title={WORDS.ui.pickMyOwn} say={W.ownMixSay} />
+      {pickOwn && <ChoiceRow {...row("ownMix")} title={WORDS.ui.pickMyOwn} say={W.ownMixSay} />}
       <ChoiceRow {...row("off")} title={WORDS.mode.off} say={WORDS.figure.nothingFrom(c.title)} />
     </RadioGroup>
   )

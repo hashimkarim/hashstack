@@ -1,6 +1,8 @@
 /**
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
- * (WebDriver; Linux and Windows only): the panel loads with mockup C2's rail
+ * (WebDriver; Linux and Windows only): the panel opens on Setup, whose last
+ * step shows the steps of everything chosen and writes nothing before they
+ * are confirmed, the panel has mockup C2's rail
  * and its routes, one change applies through the CLI (the fake skills CLI,
  * no network) and the server's request log shows what the page sent, a
  * category page's choices and switches reach the Unsaved-changes drawer,
@@ -10,7 +12,7 @@
  * skill's details open over a page, Agents and rules shows your personal
  * rules and refreshes every agent's after its steps, Updates asks for a
  * newer hashstack only on a press and updates a skill, Health check lists
- * its checks, the window refuses to leave the local
+ * its checks, Setup opens again and applies a category, the window refuses to leave the local
  * panel, the page can't reach Tauri, and quitting stops the server. Writes
  * screenshots to $SHOTS when set. Each page's own steps arrive with its
  * slice.
@@ -61,6 +63,8 @@ const REQUESTS = join(HOME, "requests.log");
 const env = { ...isolatedEnv(HOME, { prepend: [fakes.dir, USER_BIN].join(delimiter) }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS, HASHSTACK_FAKE_GIT_HEAD: "a".repeat(40), HASHSTACK_FAKE_GIT_REMOTE: "b".repeat(40) };
 /** What the page sent, in order: `{ path, body }` per preview or action. */
 const sent = (): { path: string; body: Record<string, unknown> }[] => readFileSync(REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+/** The skills CLI's installs so far: its listings and the sign-in check, which only read, are in the log too. */
+const installs = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter((l) => { const { argv } = JSON.parse(l); return argv.slice(0, 2).join(" ") !== "claude auth" && !argv.includes("-l"); }) : []);
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function wd(method: string, path: string, body?: unknown) {
@@ -108,7 +112,7 @@ try {
   await run(`window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(e.violatedDirective + " " + e.blockedURI)); return true`);
 
   // The rail lists mockup C2's groups and items in order: the categories in manifest order, each page by its route.
-  const manifest = JSON.parse(readFileSync(join(ROOT, "stack", "manifest.json"), "utf8")) as { categories: Record<string, { title: string; presets: object }> };
+  const manifest = JSON.parse(readFileSync(join(ROOT, "stack", "manifest.json"), "utf8")) as { categories: Record<string, { title: string; question: string; presets: object }> };
   const want = [
     ["home", WORDS.page.home],
     ["agents", WORDS.page.agents],
@@ -118,6 +122,67 @@ try {
   const rail = (await run(`return [...document.querySelectorAll("#rail a")].map((a) => [a.id, a.firstElementChild.textContent])`)) as string[][];
   assert.deepEqual(rail, want.map(([route, label]) => [`nav-${route}`, label]));
   assert.deepEqual(await run(`return [...document.querySelectorAll("#rail > div > div")].map((d) => d.textContent)`), [WORDS.rail.categories, WORDS.rail.computer, WORDS.rail.upkeep]);
+
+  // The first run opens Setup by itself. Walk it: a category and an app become one batch at the last step, and nothing is written without a confirm.
+  const W = WORDS.setup;
+  const inSetup = async (what: string, js: string) => {
+    for (let i = 0; !(await run(`return Boolean(${js})`)); i++) {
+      if (i > 150) throw new Error(`Setup: never: ${what}: ${await text(`//main`)}`);
+      await sleep(200);
+    }
+  };
+  const atStep = (title: string) => inSetup(title, `document.querySelector("#setup-title")?.textContent === ${JSON.stringify(title)}`);
+  const setupAction = (label: string) => click(`//*[@id="setup-actions"]//button[text()="${label}"]`);
+  // Presses through the page: a row may sit under the sticky top bar, where WebDriver's click is refused.
+  const turn = (row: string) => run(`document.querySelector('${row} [role="switch"]').click(); return true`);
+  const CONFIG = join(HOME, ".config", "hashstack", "config.json");
+  {
+    await atStep(W.agents);
+    assert.equal(await text(`//a[@aria-current="page"]/span`), WORDS.page.setup);
+    assert.equal(await run(`return window.scrollY`), 0, "Setup opened scrolled past its title");
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-setup.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+    await setupAction(W.next);
+    await atStep(W.rules);
+    await setupAction(W.skip);
+    await atStep(W.categories);
+    assert.deepEqual(await run(`return [...document.querySelectorAll("#setup [data-category] [id^=ask-]")].map((x) => x.textContent)`), Object.values(manifest.categories).map((c) => c.question));
+    await turn(`[data-category="documents"]`);
+    await setupAction(W.next);
+    await atStep(W.apps);
+    await turn(`[data-app="themespace"]`);
+    await setupAction(W.next);
+    await atStep(W.ready);
+    assert.ok(!existsSync(REQUESTS), "setup sent something before its last step");
+
+    // Turning on categories in setup shows the steps first: one batch, then the mark that setup is done.
+    await setupAction(WORDS.ui.applyChanges);
+    await inSetup("the steps", `document.querySelector("#confirm #steps li")`);
+    const planned = (await run(`return [...document.querySelectorAll("#confirm #steps li")].map((li) => li.textContent)`)) as string[];
+    assert.match(planned[0], /^1Install convert-pdfs-to-markdown/);
+    assert.match(planned.at(-1)!, /Mark first-run setup done$/);
+    const intents = [{ kind: "choose", category: "documents", to: { preset: Object.keys(manifest.categories.documents.presets)[0] } }, { kind: "connector", id: "themespace", on: true }] satisfies Intent[];
+    assert.deepEqual(sent().map((x) => JSON.stringify(x)).sort(), [{ path: "/api/preview", body: { action: "changes-apply", intents } }, { path: "/api/preview", body: { action: "setup-done" } }].map((x) => JSON.stringify(x)).sort());
+    await click(`//*[@id="confirm"]//button[text()="${WORDS.ui.cancel}"]`);
+    await inSetup("the confirm closed", `!document.querySelector("#confirm")`);
+    assert.ok(!existsSync(CONFIG), "setup saved a choice without a confirm");
+    assert.deepEqual(installs(), [], "setup installed something without a confirm");
+
+    // Back keeps what was chosen; putting the switches back leaves no change. Skip setup asks too, then goes Home.
+    await setupAction(W.back);
+    await atStep(W.apps);
+    await turn(`[data-app="themespace"]`);
+    await setupAction(W.back);
+    await atStep(W.categories);
+    await turn(`[data-category="documents"]`);
+    await inSetup("no unsaved change", `document.querySelector("#unsaved-count").textContent === "0"`);
+    await run(`window.scrollTo(0, 0); return true`);
+    await click(`//button[@id="setup-skip"]`);
+    await inSetup("Skip setup asks", `document.querySelector("#confirm #steps li")`);
+    await click(`//button[@id="confirm-ok"]`);
+    await inSetup("Home after Skip setup", `document.querySelector("#page-home") && document.querySelector("#activity-title")?.textContent === "Finished"`);
+    await click(`//button[@id="activity-close"]`);
+    assert.equal(JSON.parse(readFileSync(CONFIG, "utf8")).setupDone, true);
+  }
   assert.equal(await text(`//a[@aria-current="page"]/span`), WORDS.page.home);
 
   // A route is the URL fragment: a rail link opens its page.
@@ -132,6 +197,7 @@ try {
   // One change through the server and the CLI, as the page sends it: its preview, then the action.
   // themespace is set up by hand, so this never reaches npx.
   const body = { action: "changes-apply", intents: [{ kind: "connector", id: "themespace", on: true } satisfies Intent] };
+  const unsent = sent().length;
   const ran = (await runAsync(`const done = arguments[arguments.length - 1];
     const post = (path) => fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-hashstack-token": sessionStorage.getItem("hashstack-token") }, body: ${JSON.stringify(JSON.stringify(body))} });
     post("/api/preview").then((r) => r.json()).then((p) => post("/api/action").then((r) => r.text()).then((out) => done([p.action, out]))).catch((e) => done(["failed", String(e)]));`)) as [string, string];
@@ -139,9 +205,9 @@ try {
   const lines = ran[1].trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines[0].command, "hashstack stack apply --changes - --yes");
   assert.equal(lines.at(-1).exit, 0, ran[1]);
-  assert.deepEqual(sent(), [{ path: "/api/preview", body }, { path: "/api/action", body }]);
+  assert.deepEqual(sent().slice(unsent), [{ path: "/api/preview", body }, { path: "/api/action", body }]);
   assert.ok(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).connected.includes("themespace"));
-  assert.ok(!existsSync(LOG), "a connector set up by hand ran the skills CLI");
+  assert.deepEqual(installs(), [], "a connector set up by hand ran the skills CLI");
 
   // The Academic page: its source isn't cached, so the page reads its listing once; then Enable all, a switch and a choice, applied through the drawer.
   {
@@ -154,7 +220,6 @@ try {
     const count = () => text(`//*[@id="unsaved-count"]`);
     const rows = (sel: string) => run(`return [...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => x.textContent)`) as Promise<string[]>;
     const ready = () => run(`return document.querySelector("#drawer-apply")?.disabled === false`) as Promise<boolean>;
-    const installs = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter((l) => !JSON.parse(l).argv.includes("-l")) : []);
     const before = sent().length;
 
     // Descriptions fill in from the listing, asked for once and never again by coming back to the page.
@@ -462,6 +527,37 @@ try {
     assert.ok(amber.some((x) => x.startsWith("wokwi-cli")), amber.join(" | "));
     assert.equal(await run(`return document.querySelectorAll("#page-health button").length`), 1);
     if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-health.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+  }
+
+  {
+    // Setup opens again from the rail, says what is in place, and applies a category as one changes-apply.
+    // The details' block left a switch of a skill it then removed: cancel it, or the batch is refused for it.
+    await click(`//button[@id="unsaved"]`);
+    await inSetup("the drawer", `document.querySelector("#drawer-changes li")`);
+    await click(`//*[@id="drawer"]//button[text()="${WORDS.ui.cancelAll}"]`);
+    await inSetup("the drawer closed", `!document.querySelector("#drawer")`);
+    const before = sent().length;
+    await click(`//a[@id="nav-setup"]`);
+    await atStep(W.agents);
+    await setupAction(W.next);
+    await atStep(W.rules);
+    await setupAction(W.next); // the rules are set up, so there is nothing to skip
+    await atStep(W.categories);
+    await turn(`[data-category="documents"]`);
+    await setupAction(W.next);
+    await atStep(W.apps);
+    await setupAction(W.next);
+    await atStep(W.ready);
+    await setupAction(WORDS.ui.applyChanges);
+    await inSetup("the steps", `document.querySelector("#confirm #steps li")`);
+    await click(`//button[@id="confirm-ok"]`);
+    await inSetup("Home after the apply", `document.querySelector("#page-home") && /^(Finished|Stopped)/.test(document.querySelector("#activity-title")?.textContent)`);
+    assert.equal(await text(`//*[@id="activity-title"]`), "Finished", await text(`//*[@id="activity-log"]`));
+    const body = { action: "changes-apply", intents: [{ kind: "choose", category: "documents", to: { preset: Object.keys(manifest.categories.documents.presets)[0] } } satisfies Intent] };
+    assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body }, { path: "/api/action", body }]);
+    assert.equal(await text(`//*[@id="unsaved-count"]`), "0");
+    assert.ok(existsSync(join(HOME, ".agents", "skills", "convert-pdfs-to-markdown", "SKILL.md")), "the category's skill wasn't installed");
+    await click(`//button[@id="activity-close"]`);
   }
 
   // The narrow layout, drawn by the system web view: the rail becomes one scrolling row.
