@@ -550,6 +550,9 @@ type UpdateCheck = { install: "clone" | "package"; have: string; latest: string 
   through as `skills --json` flags and answers `{ skills, plugins }`:
   `skills` is that command's output, `plugins` is `plugin list --json`
   (W4c may split it, B08-1, BW1a-2).
+- `GET /api/update-check` answers `update --check --json`. It is the one
+  route that reaches a remote, so the panel asks it only when a person
+  presses "Check for updates" (D22).
 - `update --check`: a clone compares `git ls-remote origin HEAD` with its
   own `HEAD`, and `newer` is true only when the remote commit is not
   already in the local history (`git merge-base --is-ancestor`), so a

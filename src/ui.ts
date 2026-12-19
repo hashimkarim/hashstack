@@ -7,7 +7,7 @@
  * /api/preview) succeeded for the same body in this session, so every write
  * shows its steps first (src/actions.ts lists the actions). State comes only from `hashstack status --json`,
  * `agents --json`, `health --json`, `skills --json` (with its search, sort, state and scope flags), `plugin list --json` and
- * `skills show <id> --json` and `rules show core|personal --json`.
+ * `skills show <id> --json` `rules show core|personal --json` and, when a person asks, `update --check --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
@@ -180,6 +180,11 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
       if (req.method === "GET" && path === "/api/agents") {
         const { out, code } = await runCli(["agents", "--json"]);
         return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, "couldn't list agents\n");
+      }
+      if (req.method === "GET" && path === "/api/update-check") {
+        // The one route that reaches a remote (git or npm, through the CLI): the page asks only on a press (D22).
+        const { stdout, code } = await runCli(["update", "--check", "--json"]);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, "couldn't check for updates\n");
       }
       if (req.method === "GET" && path === "/api/health") {
         // What needs you, asked after first paint: slower than status, and never part of it.

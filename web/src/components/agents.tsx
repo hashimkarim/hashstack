@@ -2,35 +2,17 @@
 // they load (read-only), and the agents that can be installed. The labels and
 // states are the CLI's (`status`, `agents --json`, `rules show --json`); each
 // button previews its action first.
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Logo } from "@/components/logo"
 import { Block, List, Page, Problem, Row } from "@/components/page"
-import { api, logoId } from "@/lib/hashstack"
-import { usePanel, type Ask, type Body } from "@/lib/panel"
+import { logoId } from "@/lib/hashstack"
+import { usePanel, useRead, type Ask, type Body } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 import type { CatalogAgent, RulesText, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 
 const W = WORDS.agents
-
-/** A GET from the local server, asked again after each status read. */
-function useRead<T>(path: string, s: State): { data: T | null; error: string | null } {
-  const [read, setRead] = useState<{ data: T | null; error: string | null }>({ data: null, error: null })
-  useEffect(() => {
-    let stale = false
-    api(path)
-      .then((r) => r.json() as Promise<T>)
-      .then(
-        (data) => !stale && setRead({ data, error: null }),
-        (e: Error) => !stale && setRead({ data: null, error: e.message }),
-      )
-    return () => {
-      stale = true
-    }
-  }, [path, s])
-  return read
-}
 
 /** An agent on this computer. `rules` and `signIn` come from different commands, so either may be missing. */
 function AgentRow({ s, name, label, rules, agent, install }: { s: State; name: string; label: string; rules: State["agents"][number] | undefined; agent: CatalogAgent | undefined; install: (a: CatalogAgent) => void }) {
@@ -76,7 +58,7 @@ function AgentRow({ s, name, label, rules, agent, install }: { s: State; name: s
 /** One set of rules: its size, and its text as plain text when asked for. The panel never writes it. */
 function Rules({ s, which }: { s: State; which: "core" | "personal" }) {
   const [open, setOpen] = useState(false)
-  const { data, error } = useRead<RulesText>(`/api/rules?which=${which}`, s)
+  const { data, error } = useRead<RulesText>(`/api/rules?which=${which}`)
   const layer = s.layers.find((l) => l.kind === (which === "core" ? "core" : "overlay"))
   const note = which === "core" ? W.everyAgent : W.afterThem
   return (
@@ -113,7 +95,7 @@ function Rules({ s, which }: { s: State; which: "core" | "personal" }) {
 
 export function AgentsPage({ s }: { s: State }) {
   const { act, running } = usePanel()
-  const { data: catalog, error } = useRead<CatalogAgent[]>("/api/agents", s)
+  const { data: catalog, error } = useRead<CatalogAgent[]>("/api/agents")
   const [refused, setRefused] = useState<string | null>(null)
   const run = (body: Body, ask: Ask) => {
     setRefused(null)

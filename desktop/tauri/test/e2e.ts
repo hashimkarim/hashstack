@@ -6,7 +6,9 @@
  * Unsaved-changes drawer applies a preset after showing its steps, Home
  * lists what needs you and runs a fix only after its steps were shown, a
  * skill's details open over a page, Agents and rules shows your personal
- * rules and refreshes every agent's after its steps, the window refuses to leave the local
+ * rules and refreshes every agent's after its steps, Updates asks for a
+ * newer hashstack only on a press and updates a skill, Health check lists
+ * its checks, the window refuses to leave the local
  * panel, the page can't reach Tauri, and quitting stops the server. Writes
  * screenshots to $SHOTS when set. Each page's own steps arrive with its
  * slice.
@@ -25,7 +27,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Attention, Intent } from "../../../src/contract.ts";
+import type { Attention, Health, Intent } from "../../../src/contract.ts";
 import { idOf } from "../../../src/inventory.ts";
 import { lockPath } from "../../../src/lock.ts";
 import { WORDS } from "../../../src/words.ts";
@@ -44,13 +46,13 @@ writeFileSync(NOTES, "---\nname: e2e-notes\ndescription: A skill of your own, fo
 
 let session = "";
 // The app finds Node through HASHSTACK_NODE; the CLI runs npx from beside that Node, so the fake wins.
-const fakes = fakeBin(["npx", "claude"]);
+const fakes = fakeBin(["npx", "claude", "git"]);
 // A PATH entry under home, as a shell's has: without one, a missing program reads "check this yourself".
 const USER_BIN = join(HOME, ".local", "bin");
 const LOG = join(HOME, "fake.log");
 // The server appends each preview and action body the page sends here (D41).
 const REQUESTS = join(HOME, "requests.log");
-const env = { ...isolatedEnv(HOME, { prepend: [fakes.dir, USER_BIN].join(delimiter) }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS };
+const env = { ...isolatedEnv(HOME, { prepend: [fakes.dir, USER_BIN].join(delimiter) }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS, HASHSTACK_FAKE_GIT_HEAD: "a".repeat(40), HASHSTACK_FAKE_GIT_REMOTE: "b".repeat(40) };
 // No page makes changes until W2, so the drawer's steps add them through a seeded copy of the panel.
 // With EXPECT_CLI the app must run the CLI it bundles, so the drawer's steps are left out.
 const SEEDED = !process.env.EXPECT_CLI;
@@ -307,6 +309,53 @@ try {
     assert.deepEqual(sent().slice(before).map((x) => x.path), ["/api/preview", "/api/action"]);
     assert.ok(readFileSync(join(HOME, ".codex", "AGENTS.md"), "utf8").includes("<b>Shown as text.</b>"), "Codex's file holds your personal rules too");
     await click(`//button[@id="activity-close"]`);
+  }
+
+  {
+    // Updates: a skill recorded at an older commit is listed and updates after its steps; hashstack's own version waits for a press.
+    const record = join(HOME, ".config", "hashstack", "installed.json");
+    const installed = JSON.parse(readFileSync(record, "utf8")) as { skills: Record<string, { ref: string }> };
+    const pin = installed.skills["unslop:unslop"].ref;
+    installed.skills["unslop:unslop"].ref = "0123456789abcdef0123456789abcdef01234567";
+    writeFileSync(record, JSON.stringify(installed, null, 2));
+    const gitCalls = () => readFileSync(LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l).argv as string[]).filter((a) => a[0] === "git").map((a) => a.join(" "));
+    const names = () => run(`return [...document.querySelectorAll("#updates-list [data-skill]")].map((li) => li.dataset.skill)`) as Promise<string[]>;
+    const before = sent().length;
+    await click(`//a[@id="nav-updates"]`);
+    await until("the skill with an update never showed", async () => (await names()).length > 0);
+    assert.deepEqual(await names(), ["unslop"]);
+    assert.deepEqual(gitCalls(), [], "the version was asked for without a press");
+
+    // A bundled CLI is a package: it would ask the real npm, so only a checkout's check is driven.
+    const checkout = !process.env.EXPECT_CLI;
+    if (checkout) {
+      await click(`//button[@id="check-updates"]`);
+      await until("the check never found the newer version", () => run(`return Boolean(document.querySelector("#hashstack-update"))`));
+      assert.ok(gitCalls().includes("git ls-remote origin HEAD"));
+      if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-updates.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
+      await click(`//button[@id="hashstack-update"]`);
+      await until("hashstack's update never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
+      assert.match(await text(`//ol[@id="steps"]/li[1]`), /git pull --ff-only/);
+      await click(`//*[@id="confirm"]//button[text()="${WORDS.ui.cancel}"]`);
+      await until("the confirm never closed", () => run(`return !document.querySelector("#confirm")`));
+    }
+
+    await click(`//li[@data-skill="unslop"]//button`);
+    await until("the skill's update never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
+    await click(`//button[@id="confirm-ok"]`);
+    await until("the updated skill never left the list", async () => (await names()).length === 0 && (await text(`//*[@id="activity-title"]`)) === "Finished");
+    assert.equal((JSON.parse(readFileSync(record, "utf8")) as typeof installed).skills["unslop:unslop"].ref, pin);
+    assert.deepEqual(sent().slice(before).map((x) => [x.path, x.body.action]), [...(checkout ? [["/api/preview", "hashstack-update"]] : []), ["/api/preview", "skill-update"], ["/api/action", "skill-update"]]);
+    assert.ok(!gitCalls().some((c) => c.includes("pull")), "a cancelled update pulled");
+    await click(`//button[@id="activity-close"]`);
+
+    // Health check: every check and need the CLI lists, and nothing to press but the re-check.
+    await click(`//a[@id="nav-health"]`);
+    await until("the health check never answered", () => run(`return document.querySelector("#check-health")?.disabled === false && Boolean(document.querySelector("#needs-list li"))`));
+    const h = JSON.parse(cli(["health", "--json"]).stdout) as Health;
+    assert.deepEqual(await run(`return [...document.querySelectorAll("#checks-list li")].map((li) => li.textContent)`), h.checks.map((c) => c.label + c.detail));
+    assert.deepEqual(await run(`return [...document.querySelectorAll("#needs-list li")].map((li) => li.dataset.state)`), h.needs.map((n) => n.state));
+    assert.equal(await run(`return document.querySelectorAll("#page-health button").length`), 1);
   }
 
   // The narrow layout, drawn by the system web view: the rail becomes one scrolling row.

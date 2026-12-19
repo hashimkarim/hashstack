@@ -121,7 +121,7 @@ Run `hashstack` with no command for every flag.
 | `try` | Install a preset or a mix into one project only; your global setup is untouched |
 | `connector` | List connected apps, or turn one on or off ([below](#connected-apps)) |
 | `deploy` | Your deploy targets and where their secrets live ([below](#deploy-targets)) |
-| `update` | Pull hashstack, refresh rule files, apply your categories and connected apps, count skills with an update available; `--check` only asks whether a newer hashstack is out |
+| `update` | Pull hashstack, refresh rule files, apply your categories and connected apps, count skills with an update available; a pull that fails stops it there, with exit code 1; `--check` only asks whether a newer hashstack is out |
 | `rules refresh`, `rules setup`, `rules show` | Refresh rule files after editing your personal rules; `setup` also writes them for agents not installed yet; `show core\|personal` prints hashstack's rules or yours |
 | `backup`, `restore` | Back up your agents' rule and settings files; `restore` puts back a backup or a removed skill |
 | `disable`, `enable`, `remove` | Turn a skill off without losing it, bring it back, or remove it with a backup first ([below](#disabling-and-removing-skills)) |

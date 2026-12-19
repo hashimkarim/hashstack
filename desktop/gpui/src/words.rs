@@ -139,7 +139,35 @@ pub fn need(key: &str) -> Option<&'static str> {
 
 pub fn health(key: &str) -> Option<&'static str> {
     match key {
+        "lede" => Some("This only reads. What needs you, with its fix, is on"),
+        "again" => Some("Check again"),
+        "checks" => Some("Checks"),
+        "needs" => Some("What skills and apps need"),
+        "needsNote" => Some("Only what you turned on has to be here."),
+        "ok" => Some("OK"),
+        "notOk" => Some("Needs a look"),
         "pluginsUnavailable" => Some("`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH"),
+        _ => None,
+    }
+}
+
+pub fn updates(key: &str) -> Option<&'static str> {
+    match key {
+        "lede" => Some("Each update shows its steps first. Edits you made to a skill are lost when it updates."),
+        "self" => Some("hashstack"),
+        "unchecked" => Some("Checking asks this hashstack's own source online, only when you press it."),
+        "check" => Some("Check for updates"),
+        "asking" => Some("Checking…"),
+        "newer" => Some("A newer version is available. Updating also refreshes your rules and applies your choices."),
+        "newerPackage" => Some("A newer version is available. Update it the way you installed it."),
+        "current" => Some("You have the newest version."),
+        "have" => Some("installed"),
+        "latest" => Some("newest"),
+        "skills" => Some("Skills"),
+        "tested" => Some("tested"),
+        "none" => Some("Every skill is at its tested version."),
+        "update" => Some("Update"),
+        "updateAll" => Some("Update all"),
         _ => None,
     }
 }

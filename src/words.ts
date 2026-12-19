@@ -105,8 +105,35 @@ export const WORDS = {
     npmAccess: "npm can't write to its global folder (EACCES). Point npm's prefix at a folder you own (https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally); hashstack never uses sudo",
     notOnPath: (bin: string, docs: string | undefined) => `installed, but ${bin} isn't on your PATH: npm's global bin folder or uv's tool folder may be missing from it${docs ? ` (${docs})` : ""}`,
   },
-  /** `health --json` text outside the attention items: why there are no Claude plugin facts (`plugins.reason`). */
-  health: { pluginsUnavailable: "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH" },
+  /** The Health check page (W6e), and `health --json`'s text outside the attention items: why there are no Claude plugin facts (`plugins.reason`). */
+  health: {
+    lede: "This only reads. What needs you, with its fix, is on",
+    again: "Check again",
+    checks: "Checks",
+    needs: "What skills and apps need",
+    needsNote: "Only what you turned on has to be here.",
+    ok: "OK",
+    notOk: "Needs a look",
+    pluginsUnavailable: "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH",
+  },
+  /** Updates (W6e). hashstack's own version is asked for only on a press (D22). */
+  updates: {
+    lede: "Each update shows its steps first. Edits you made to a skill are lost when it updates.",
+    self: "hashstack",
+    unchecked: "Checking asks this hashstack's own source online, only when you press it.",
+    check: "Check for updates",
+    asking: "Checking…",
+    newer: "A newer version is available. Updating also refreshes your rules and applies your choices.",
+    newerPackage: "A newer version is available. Update it the way you installed it.",
+    current: "You have the newest version.",
+    have: "installed",
+    latest: "newest",
+    skills: "Skills",
+    tested: "tested",
+    none: "Every skill is at its tested version.",
+    update: "Update",
+    updateAll: "Update all",
+  },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */

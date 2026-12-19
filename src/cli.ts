@@ -537,7 +537,8 @@ function cmdHealth(json: boolean) {
 
 /**
  * `update`: pull hashstack (a clone), refresh the rules, make the disk match
- * your choices, then count skill updates. `--check` only asks whether a newer
+ * your choices, then count skill updates. A failed pull stops it: nothing
+ * after it runs, so it never reports an update that didn't happen. `--check` only asks whether a newer
  * hashstack exists; `--dry-run` previews the steps.
  */
 async function cmdUpdate(rest: string[], mode: Mode) {
@@ -545,7 +546,12 @@ async function cmdUpdate(rest: string[], mode: Mode) {
   if (dryRun(updateSteps(), mode)) return;
   const assumeYes = mode.assumeYes;
   if (existsSync(join(ROOT, ".git")) && (await confirm(`git pull hashstack at ${ROOT}?`, assumeYes))) {
-    spawnSync("git", ["-C", ROOT, "pull", "--ff-only"], { stdio: "inherit" });
+    // In the checkout as the working directory, never as an argument (the Runner uses a shell on Windows).
+    if (spawnRunner("git", ["pull", "--ff-only"], { cwd: ROOT, stream: true }).code !== 0) {
+      console.error("git pull failed, so hashstack wasn't updated; your rules and skills weren't touched");
+      process.exitCode = 1;
+      return;
+    }
     rulesWritten = true; // a clone's agents import its core in place
   }
   await setUpRules(assumeYes); // refresh embedded core and personal-rules blocks

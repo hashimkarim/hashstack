@@ -1,12 +1,12 @@
 import { strict as assert } from "node:assert";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { idOf } from "../src/inventory.ts";
 import { WORDS } from "../src/words.ts";
-import { CLI, isolatedEnv, ROOT, tempHome } from "./helpers.ts";
+import { CLI, fakeBin, isolatedEnv, ROOT, tempHome } from "./helpers.ts";
 
 // The server's CLI children inherit this process's environment: give it a
 // throwaway HOME with the XDG and agent-home variables cleared, so no test can
@@ -493,6 +493,44 @@ test("/api/skills?search= returns what skills --search returns", async () => {
     const r = await call(`/api/skills?search=${encodeURIComponent(text)}`);
     assert.equal(r.status, 200, r.body);
     assert.deepEqual(JSON.parse(r.body).skills, await cliJson("skills", "--json", "--search", text), text);
+  }
+});
+
+test("Check for updates is the only call that reaches update --check", async () => {
+  // A server of its own, whose git is the fake: its log says what the CLI asked git, and no remote is reached.
+  const home = tempHome();
+  const bin = fakeBin(["npx", "claude", "git"]);
+  const log = join(home, "fake.log");
+  const [have, latest] = ["a".repeat(40), "b".repeat(40)];
+  const child = spawn(bin.node, [CLI, "ui", "--no-open", "--exit-with-stdin"], {
+    env: { ...isolatedEnv(home, { prepend: bin.dir }), HASHSTACK_FAKE_LOG: log, HASHSTACK_FAKE_GIT_HEAD: have, HASHSTACK_FAKE_GIT_REMOTE: latest },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  try {
+    const [, origin, token] = await new Promise<RegExpExecArray>((resolve, reject) => {
+      let out = "";
+      child.stdout.setEncoding("utf8").on("data", (c: string) => {
+        const m = /(http:\/\/127\.0\.0\.1:\d+)\/#t=(\S+)/.exec((out += c));
+        if (m) resolve(m);
+      });
+      child.on("exit", (code) => reject(new Error(`the server exited with ${code}`)));
+    });
+    const ask = (path: string, body?: unknown) =>
+      fetch(origin + path, { headers: { "x-hashstack-token": token, "content-type": "application/json" }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+    const gitCalls = (): string[][] => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).argv).filter((a: string[]) => a[0] === "git") : []);
+
+    // Everything the panel reads by itself, and both updates' previews.
+    for (const path of ["/api/state", "/api/health", "/api/skills?scope=global", "/api/agents", "/api/rules?which=core"]) assert.equal((await ask(path)).status, 200, path);
+    for (const action of ["skill-update-all", "hashstack-update"]) assert.equal((await ask("/api/preview", { action })).status, 200, action);
+    assert.deepEqual(gitCalls(), []);
+
+    const checked = await ask("/api/update-check");
+    assert.equal(checked.status, 200);
+    assert.deepEqual(await checked.json(), { install: "clone", have, latest, newer: true, why: null });
+    assert.ok(gitCalls().some((a) => a.join(" ") === "git ls-remote origin HEAD"), JSON.stringify(gitCalls()));
+    assert.equal((await fetch(`${origin}/api/update-check`)).status, 403, "no token, no check");
+  } finally {
+    child.kill();
   }
 });
 
