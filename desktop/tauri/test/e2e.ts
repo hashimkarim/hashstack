@@ -39,7 +39,7 @@ import type { Attention, Health, Intent } from "../../../src/contract.ts";
 import { idOf } from "../../../src/inventory.ts";
 import { lockPath } from "../../../src/lock.ts";
 import { WORDS } from "../../../src/words.ts";
-import { CLI, fakeBin, isolatedEnv, ROOT } from "../../../tests/helpers.ts";
+import { fakeBin, isolatedEnv, ROOT } from "../../../tests/helpers.ts";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = process.env.HASHSTACK_APP ?? join(APP, "target", "debug", process.platform === "win32" ? "hashstack-app.exe" : "hashstack-app");
@@ -96,11 +96,12 @@ try {
     await sleep(200);
   }
   const origin = new URL(await wd("GET", `${s}/url`)).origin;
-  if (process.env.EXPECT_CLI) {
-    const servers = execFileSync("ps", ["-eo", "args"], { encoding: "utf8" }).split("\n").filter((l) => l.includes("ui --no-open --exit-with-stdin"));
-    assert.ok(servers.length > 0 && servers.every((l) => l.includes(process.env.EXPECT_CLI!)), `server ran: ${servers.join(" | ")}`);
-    console.log(`  server: ${servers[0]}`);
-  }
+  // The CLI the app runs: the one it bundles, or this checkout's. Every question below goes to the same one.
+  const started = `${fakes.node} --no-warnings `;
+  const [server] = execFileSync("ps", ["-eo", "args"], { encoding: "utf8" }).split("\n").filter((l) => l.startsWith(started));
+  const served = server?.slice(started.length).split(" ui --no-open")[0];
+  assert.ok(served?.includes(process.env.EXPECT_CLI ?? ""), `server ran: ${server}`);
+  console.log(`  server: ${served}`);
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.equal(await wd("GET", `${s}/title`), "hashstack");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
@@ -358,7 +359,7 @@ try {
   for (const dir of [USER_BIN, ...[".claude", ".codex", ".gemini"].map((d) => join(HOME, d))]) mkdirSync(dir, { recursive: true });
   if (process.platform === "win32") writeFileSync(join(USER_BIN, "wokwi-cli.cmd"), "@echo off\r\necho wokwi-cli 0.28.0\r\n");
   else writeFileSync(join(USER_BIN, "wokwi-cli"), "#!/bin/sh\necho wokwi-cli 0.28.0\n", { mode: 0o755 });
-  const cli = (args: string[], more: NodeJS.ProcessEnv = {}) => spawnSync(fakes.node, [CLI, ...args], { cwd: ROOT, env: { ...env, ...more }, encoding: "utf8" });
+  const cli = (args: string[], more: NodeJS.ProcessEnv = {}) => spawnSync(fakes.node, [served, ...args], { cwd: ROOT, env: { ...env, ...more }, encoding: "utf8" });
   const wokwi = cli(["stack", "set", "hardware", "wokwi", "--yes"]);
   assert.equal(wokwi.status, 0, wokwi.stdout + wokwi.stderr);
   cli(["stack", "set", "design", "frontend-design-unslop", "--yes"], { HASHSTACK_FAKE_KILL_PARENT: "1" });
@@ -538,7 +539,7 @@ try {
     assert.deepEqual(gitCalls(), [], "the version was asked for without a press");
 
     // A bundled CLI is a package: it would ask the real npm, so only a checkout's check is driven.
-    const checkout = !process.env.EXPECT_CLI;
+    const checkout = served.endsWith("cli.ts");
     if (checkout) {
       await click(`//button[@id="check-updates"]`);
       await until("the check never found the newer version", () => run(`return Boolean(document.querySelector("#hashstack-update"))`));
