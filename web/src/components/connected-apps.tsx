@@ -53,13 +53,13 @@ function App({ app, needs, reading }: { app: Connector; needs: NeedResult[] | un
         <p className="max-w-[80ch] text-[13.5px] text-muted-foreground">{app.description}</p>
         {source.kind === "manual" && (
           <>
+            <p className="max-w-[80ch] text-[13.5px]">{W.byHand}</p>
             <p className="max-w-[80ch] text-[13.5px] text-muted-foreground wrap-anywhere">
               {source.note}{" "}
               <a href={source.url} target="_blank" rel="noreferrer" className="whitespace-nowrap text-primary underline-offset-3 hover:underline">
                 {WORDS.category.howTo}
               </a>
             </p>
-            <p className="max-w-[80ch] text-[13px] text-muted-foreground">{W.byHand}</p>
           </>
         )}
         {source.requires.map((r) => (

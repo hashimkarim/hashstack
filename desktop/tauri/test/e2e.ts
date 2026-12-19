@@ -475,8 +475,20 @@ try {
     const entry = { version: "1.0.0", scope: "user", installPath };
     writeFileSync(join(plugins, "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [id]: [entry] } }));
     writeFileSync(join(HOME, ".claude", "fake-plugin-list.json"), JSON.stringify([{ id, enabled: true, ...entry }]));
+    const cancelAll = async () => {
+      await click(`//*[@id="drawer"]//button[text()="${WORDS.ui.cancelAll}"]`);
+      await until("the drawer never closed", () => run(`return !document.querySelector("#drawer") && document.querySelector("#unsaved-count").textContent === "0"`));
+    };
+    // The switch for the skill removed above is still waiting, and would have the whole batch refused.
+    const waiting = sent().length;
+    await click(`//button[@id="unsaved"]`);
+    await until("the drawer never asked about the switch left", async () => sent().length > waiting);
+    await cancelAll();
     const before = sent().length;
 
+    // Installed outside the panel: Check again, on the page still open, reads it.
+    await click(`//button[@id="check-health"]`);
+    await until("the health check never ran again", () => run(`return document.querySelector("#check-health")?.disabled === false`));
     await click(`//a[@id="nav-plugins"]`);
     await until("the plugin never showed its cost", () => run(`return /^1 skill, /.test(document.querySelector('[data-plugin="${id}"] .tabular-nums')?.textContent)`));
     await click(`//li[@data-plugin="${id}"]//button[@role="switch"]`);
@@ -493,8 +505,7 @@ try {
     await until("the drawer never previewed the two switches", () => run(`return document.querySelector("#drawer-apply")?.disabled === false`));
     const intents = [{ kind: "plugin", id, on: false }, { kind: "connector", id: "themespace", on: false }] satisfies Intent[];
     assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "changes-apply", intents } }]);
-    await click(`//*[@id="drawer"]//button[text()="${WORDS.ui.cancelAll}"]`);
-    await until("the drawer never closed", () => run(`return !document.querySelector("#drawer") && document.querySelector("#unsaved-count").textContent === "0"`));
+    await cancelAll();
   }
 
   {

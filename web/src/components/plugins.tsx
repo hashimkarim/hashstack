@@ -21,8 +21,8 @@ function PluginRow({ p, health, failed }: { p: PluginListed; health: Health | nu
   const known = p.enabled !== "unknown"
   const on = (p.enabled === true) !== added
   const cost = health?.plugins.state === "ok" ? health.plugins.cost.find((x) => x.plugin === p.id) : undefined
-  // The same finding Home shows; the switch here is its fix.
-  const conflict = on ? health?.attention.find((a) => a.key === `pluginConflict:${p.id}`) : undefined
+  // The same finding Home shows, while it is on now: its fix is this row's own switch.
+  const conflict = p.enabled === true && on ? health?.attention.find((a) => a.key === `pluginConflict:${p.id}`) : undefined
   const at = p.id.indexOf("@")
   const facts = [cost && (cost.skills ? `${plural(cost.skills, WORDS.home.skill)}, ${WORDS.figure.tokens(cost.tokens, true)}` : W.noSkills), `${W.version} ${p.version}`]
   return (
@@ -39,7 +39,12 @@ function PluginRow({ p, health, failed }: { p: PluginListed; health: Health | nu
           <span className="block tabular-nums">{facts.filter(Boolean).join(" · ")}</span>
           {conflict && (
             <span className="block text-warn">
-              {conflict.title}. {conflict.detail}
+              <span className="pr-2">{`${conflict.title}. ${conflict.detail}`}</span>
+              {conflict.fix && (
+                <Button variant="link" size="sm" className="h-auto p-0 text-[13px]" onClick={() => toggle.forEach(unsaved.add)}>
+                  {conflict.fix.label}
+                </Button>
+              )}
             </span>
           )}
           {/* With Claude silent, the page says why once, over the list. */}

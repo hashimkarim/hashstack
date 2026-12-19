@@ -324,21 +324,21 @@ export const WORDS = {
   },
   /** Claude plugins (W4c). `oneByOne` is followed by the CLI's reason (`PluginListed.disableRefused`). */
   plugins: {
-    lede: "Plugins installed in Claude Code. Disabling one stops its skills loading in Claude.",
+    lede: "Plugins installed in Claude Code. Disabling one stops its skills loading in Claude. A switch goes to Unsaved changes; Update shows its steps, then asks Claude for a newer version.",
     version: "Version",
     noSkills: "No skills",
-    oneByOne: "Its skills can't be disabled one by one:",
+    oneByOne: "Its skills one by one:",
     unknown: "Claude didn't say whether it is enabled, so it can't be switched here.",
     none: "Claude Code has no plugins installed.",
   },
   /** Connected apps (W4c). */
   apps: {
-    lede: "Apps that plug into your agents. Turning one on goes to Unsaved changes; its steps show before anything is installed.",
+    lede: "Apps that plug into your agents. A switch goes to Unsaved changes, and its steps show before anything happens.",
     byHand: "hashstack installs nothing for this one. Set it up yourself, then turn it on to record that you did.",
   },
   /** Deploy targets (W6c): the page, the form, and what a refused field says (never its value). */
   deploy: {
-    lede: "Where your projects deploy, and where each secret lives. hashstack stores only where to find a secret, never the secret.",
+    lede: "Where your projects deploy, for your agents to read. hashstack itself deploys nothing, and stores only where to find a secret, never the secret.",
     none: "No deploy targets yet. Add one so your agents stop asking where things deploy.",
     add: "Add target",
     edit: "Edit",
@@ -346,8 +346,8 @@ export const WORDS = {
     noAddress: "No address yet",
     removeNote: "Agents stop seeing this target. No secret is stored here, so none is deleted.",
     secretsGo: "Where secrets go",
-    secretsGoNote: "Put each secret in the tool that keeps it: gh secret set for GitHub Actions, your OS keychain on this computer, or ~/.ssh for keys. Then write here where it is. Never paste a secret into an AI chat.",
-    formNote: "Write down where things deploy and where each secret lives, never the secrets themselves.",
+    secretsGoNote: "Put each secret in the tool that keeps it: GitHub Actions secrets (gh secret set), your OS keychain, or ~/.ssh for keys. Then write here where it is. Never paste a secret into an AI chat.",
+    formNote: "Write down where things deploy and where each secret lives, never the secrets themselves. Only the name is required.",
     name: "Name",
     kind: "Kind",
     host: "Host",

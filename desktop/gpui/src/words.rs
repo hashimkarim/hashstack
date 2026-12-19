@@ -386,10 +386,10 @@ pub fn agents(key: &str) -> Option<&'static str> {
 
 pub fn plugins(key: &str) -> Option<&'static str> {
     match key {
-        "lede" => Some("Plugins installed in Claude Code. Disabling one stops its skills loading in Claude."),
+        "lede" => Some("Plugins installed in Claude Code. Disabling one stops its skills loading in Claude. A switch goes to Unsaved changes; Update shows its steps, then asks Claude for a newer version."),
         "version" => Some("Version"),
         "noSkills" => Some("No skills"),
-        "oneByOne" => Some("Its skills can't be disabled one by one:"),
+        "oneByOne" => Some("Its skills one by one:"),
         "unknown" => Some("Claude didn't say whether it is enabled, so it can't be switched here."),
         "none" => Some("Claude Code has no plugins installed."),
         _ => None,
@@ -398,7 +398,7 @@ pub fn plugins(key: &str) -> Option<&'static str> {
 
 pub fn apps(key: &str) -> Option<&'static str> {
     match key {
-        "lede" => Some("Apps that plug into your agents. Turning one on goes to Unsaved changes; its steps show before anything is installed."),
+        "lede" => Some("Apps that plug into your agents. A switch goes to Unsaved changes, and its steps show before anything happens."),
         "byHand" => Some("hashstack installs nothing for this one. Set it up yourself, then turn it on to record that you did."),
         _ => None,
     }
@@ -406,7 +406,7 @@ pub fn apps(key: &str) -> Option<&'static str> {
 
 pub fn deploy(key: &str) -> Option<&'static str> {
     match key {
-        "lede" => Some("Where your projects deploy, and where each secret lives. hashstack stores only where to find a secret, never the secret."),
+        "lede" => Some("Where your projects deploy, for your agents to read. hashstack itself deploys nothing, and stores only where to find a secret, never the secret."),
         "none" => Some("No deploy targets yet. Add one so your agents stop asking where things deploy."),
         "add" => Some("Add target"),
         "edit" => Some("Edit"),
@@ -414,8 +414,8 @@ pub fn deploy(key: &str) -> Option<&'static str> {
         "noAddress" => Some("No address yet"),
         "removeNote" => Some("Agents stop seeing this target. No secret is stored here, so none is deleted."),
         "secretsGo" => Some("Where secrets go"),
-        "secretsGoNote" => Some("Put each secret in the tool that keeps it: gh secret set for GitHub Actions, your OS keychain on this computer, or ~/.ssh for keys. Then write here where it is. Never paste a secret into an AI chat."),
-        "formNote" => Some("Write down where things deploy and where each secret lives, never the secrets themselves."),
+        "secretsGoNote" => Some("Put each secret in the tool that keeps it: GitHub Actions secrets (gh secret set), your OS keychain, or ~/.ssh for keys. Then write here where it is. Never paste a secret into an AI chat."),
+        "formNote" => Some("Write down where things deploy and where each secret lives, never the secrets themselves. Only the name is required."),
         "name" => Some("Name"),
         "kind" => Some("Kind"),
         "host" => Some("Host"),

@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Block, List, Page, Problem, Row } from "@/components/page"
 import { usePanel, useRead } from "@/lib/panel"
-import { cn } from "@/lib/utils"
 import type { DeployShown, State, Target } from "../../../src/contract.ts"
 import { secretLabel, WORDS, type SecretKind } from "../../../src/words.ts"
 
@@ -85,10 +84,10 @@ function TargetForm({ s, editing, close }: { s: State; editing: Target | null; c
     "aria-invalid": invalid?.field === name || undefined,
     "aria-describedby": invalid?.field === name ? "target-error" : undefined,
   })
-  const field = (f: Field, props: React.ComponentProps<typeof Input> = {}) => (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", f === "notes" && "col-span-full")}>
+  const field = (f: Exclude<Field, "notes">, props: React.ComponentProps<typeof Input> = {}) => (
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={`target-${f}`}>{W[f]}</Label>
-      <Input id={`target-${f}`} value={values[f]} onChange={(e) => set(f, e.target.value)} {...input(f)} {...props} />
+      <Input id={`target-${f}`} value={values[f]} onChange={(e) => set(f, e.target.value)} {...input(f)} {...props} className="read-only:text-muted-foreground" />
     </div>
   )
   return (
@@ -107,7 +106,19 @@ function TargetForm({ s, editing, close }: { s: State; editing: Target | null; c
               {field("user", { placeholder: "deploy" })}
               {field("port", { placeholder: "22", inputMode: "numeric" })}
               {field("url", { placeholder: "https://example.com" })}
-              {field("notes", { placeholder: W.notesHint })}
+              {/* Notes may hold several lines, which a one-line input would drop. */}
+              <div className="col-span-full flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor="target-notes">{W.notes}</Label>
+                <textarea
+                  id="target-notes"
+                  rows={2}
+                  value={values.notes}
+                  onChange={(e) => set("notes", e.target.value)}
+                  placeholder={W.notesHint}
+                  className="min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm dark:bg-input/30"
+                  {...input("notes")}
+                />
+              </div>
             </div>
             <fieldset className="flex min-w-0 flex-col gap-2.5">
               <legend className="mb-1 text-sm font-medium">{W.secrets}</legend>
