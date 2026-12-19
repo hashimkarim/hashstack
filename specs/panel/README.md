@@ -415,10 +415,10 @@ table), rows of the same kind in one test file.
 | `src/needs.ts` (needs met, PATH lookup) | `src/needs.ts` | 07b | `locate()` (moved out of `src/cli.ts` with detection in 07a) |
 | `stack/summaries.json` | parse `src/manifest.ts`, load `src/stack-files.ts` | 05b2 | – |
 | golden fixtures | `tests/panel-fixture.ts` + `tests/panel-contract.test.ts` | 01 | `desktop/gpui/tests/fixtures/state.json` |
-| client unsaved store | `web/src/lib/unsaved.ts`; gpui `unsaved.rs` | W1a; G1 | – |
+| client unsaved store, a category read through it | `web/src/lib/unsaved.ts`, `category.ts`; gpui `unsaved.rs` | W1a, W2; G1, G2a | – |
 | confirm with steps | `web/src/components/confirm-steps.tsx`; gpui `confirm.rs` | W1a; G1 | `overlays.tsx` confirm; gpui `confirm_text`, `verb`, `state_label`, `command`, `Entry`, `Kind` in `model.rs` |
 | skill listing filters | `skills --json --search/--sort/--state/--scope`; `GET /api/skills` in `src/ui.ts` | 08 | the old explorer's client-side filters |
-| skill row | `web/src/components/skill-row.tsx` | W2 | the old card checklist rows |
+| skill row | `web/src/components/skill-row.tsx`; gpui `skill_row.rs` | W2; G2a | the old card checklist rows |
 | rule text | `hashstack rules show` | 08 | – (no file reads in the server) |
 | similarity | the near-duplicate function in `src/inventory.ts` | 09 (input widened) | – (no second copy for listings) |
 

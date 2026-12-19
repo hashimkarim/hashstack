@@ -47,9 +47,10 @@ const ask = (b: Built, args: string[], input?: string) =>
 const BATCH: Partial<Record<Scenario, Intent[]>> = {
   populated: [
     { kind: "choose", category: "design", to: { preset: "astryx" } },
-    { kind: "skill", category: "coding", ref: "dzhng-skills:write-spec", on: false },
+    { kind: "skill", category: "coding", ref: "dzhng-skills:review", on: false },
     { kind: "choose", category: "academic", to: { preset: "thesis-skills" } },
   ],
+  conflicts: [{ kind: "skill", category: "design", ref: "open-design:frontend-design", on: true }],
 };
 
 const all: Record<string, Record<string, string>> = {};
@@ -62,8 +63,8 @@ for (const scenario of ["populated", "conflicts"] as const) {
   await say(["status", "--json"]);
   await say(["health", "--json"]);
   await say(["compare", "design", "--json"]);
-  const skills = (JSON.parse(await ask(b, ["skills", "--json"])) as { name: string; id: string; state: string }[]).filter((x) => ["write-spec", "release-notes"].includes(x.name));
-  for (const skill of [...skills.map((x) => x.id), "open-design:design-brief"]) await say(["skills", "show", skill, "--json"]);
+  const skills = (JSON.parse(await ask(b, ["skills", "--json"])) as { name: string; id: string; state: string }[]).filter((x) => ["write-spec", "review", "release-notes"].includes(x.name));
+  for (const skill of [...skills.map((x) => x.id), "open-design:design-brief", "open-design:frontend-design"]) await say(["skills", "show", skill, "--json"]);
   if (BATCH[scenario]) await say(["stack", "apply", "--changes", "-", "--dry-run", "--json"], JSON.stringify({ version: 1, intents: BATCH[scenario] }));
   all[scenario] = said;
 }

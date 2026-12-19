@@ -41,7 +41,7 @@ mod shots {
     /// What is done after the window opened, before the picture.
     enum Then {
         Nothing,
-        /// Open this route (`<page>/<skill>` with a skill's details), then press each of these and read what it brings.
+        /// Open this route (`<page>/<skill>` with a skill's details), then press each of these (or open it, after a `#`) and read what it brings.
         Go(&'static str, &'static [&'static str]),
         /// Preview this command, with its golden steps.
         Ask(&'static [&'static str]),
@@ -49,10 +49,12 @@ mod shots {
         Fail(&'static str),
     }
 
-    const UNSAVED: &[&str] = &["choice-preset-astryx", "toggle-open-design:design-brief"];
+    const UNSAVED: &[&str] = &["choice-preset-open-design", "toggle-open-design:reference-design-contract", "toggle-ui-ux-pro-max:ui-ux-pro-max"];
     /// The batch `tests/shots.ts` previews.
-    const DRAWER: &[&str] = &["choice-preset-astryx", "nav-cat-coding", "toggle-b430a2e6beb6", "nav-home", "switch-academic", "nav-cat-design", "unsaved"];
-    const APPLY: &[&str] = &["choice-preset-astryx", "nav-cat-coding", "toggle-b430a2e6beb6", "nav-home", "switch-academic", "nav-cat-design", "unsaved", "drawer-apply"];
+    const DRAWER: &[&str] = &["choice-preset-astryx", "#cat-design/4c8b9643209b", "skill-toggle", "skill-close", "nav-home", "switch-academic", "nav-cat-design", "unsaved"];
+    const APPLY: &[&str] = &["choice-preset-astryx", "#cat-design/4c8b9643209b", "skill-toggle", "skill-close", "nav-home", "switch-academic", "nav-cat-design", "unsaved", "drawer-apply"];
+
+    const KEPT: &[&str] = &["skill-toggle", "skill-close", "unsaved", "drawer-apply"];
 
     pub fn run() {
         let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "screenshots".into()));
@@ -99,7 +101,10 @@ mod shots {
             ("unsaved-design-1400-light", "populated", Light, (1400., 3776.), Then::Go("cat-design", UNSAVED)),
             ("conflicts-design-1400-dark", "conflicts", Dark, (1400., 3852.), Then::Go("cat-design", &[])),
             ("conflicts-design-1400-light", "conflicts", Light, (1400., 3852.), Then::Go("cat-design", &[])),
+            ("conflicts-hardware-1400-dark", "conflicts", Dark, (1400., 3051.), Then::Go("cat-hardware", &[])),
+            ("conflicts-hardware-1400-light", "conflicts", Light, (1400., 3051.), Then::Go("cat-hardware", &[])),
             ("everything-design-1400-dark", "populated", Dark, (1400., 2400.), Then::Go("cat-design", &["everything-anthropic-skills"])),
+            ("everything-design-1400-light", "populated", Light, (1400., 2400.), Then::Go("cat-design", &["everything-anthropic-skills"])),
             ("populated-hardware-1400-dark", "populated", Dark, (1400., 3051.), Then::Go("cat-hardware", &[])),
             ("populated-hardware-1400-light", "populated", Light, (1400., 3051.), Then::Go("cat-hardware", &[])),
             ("compare-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design", &["compare-open"])),
@@ -108,12 +113,16 @@ mod shots {
             ("drawer-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design", DRAWER)),
             ("confirm-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design", APPLY)),
             ("confirm-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design", APPLY)),
+            ("confirm-kept-1400-dark", "conflicts", Dark, (1400., 1000.), Then::Go("cat-design/open-design:frontend-design", KEPT)),
             ("details-installed-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-coding/b430a2e6beb6", &[])),
             ("details-installed-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-coding/b430a2e6beb6", &[])),
             ("details-disabled-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-coding/29c104deca02", &[])),
             ("details-disabled-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-coding/29c104deca02", &[])),
-            ("details-uninstalled-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &["skill-toggle"])),
-            ("details-uninstalled-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &["skill-toggle"])),
+            ("details-uninstalled-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &[])),
+            ("details-uninstalled-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &[])),
+            ("details-added-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &["skill-toggle"])),
+            ("details-unavailable-1400-dark", "offline", Dark, (1400., 1000.), Then::Go("cat-design/unslop:unslop", &[])),
+            ("details-unavailable-1400-light", "offline", Light, (1400., 1000.), Then::Go("cat-design/unslop:unslop", &[])),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();
@@ -126,6 +135,7 @@ mod shots {
                 ("health --json", golden(&format!("{scenario}/health"))),
                 (restoring.as_str(), golden("populated/steps-backup-restore")),
                 (applying.as_str(), golden("interrupted/steps-apply")),
+                ("skills show unslop:unslop --json", golden("offline/show-uncached")),
             ];
             if let (Then::Go(..), Some(more)) = (&then, said.get(scenario)) {
                 answers.extend(more.iter().map(|(args, out)| (args.as_str(), out.clone())));
@@ -156,6 +166,11 @@ mod shots {
                     cx.update(|cx| panel.update(cx, |p, cx| p.go(route, cx)));
                     cx.run_until_parked();
                     for id in presses {
+                        if let Some(route) = id.strip_prefix('#') {
+                            cx.update(|cx| panel.update(cx, |p, cx| p.go(route.to_owned(), cx)));
+                            cx.run_until_parked();
+                            continue;
+                        }
                         let id = gpui_kit::SharedString::from(*id);
                         cx.update_window(window, |_, w, cx| {
                             w.render_frame(cx);

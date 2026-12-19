@@ -333,7 +333,7 @@ impl CategoryPage {
         let border = theme.border;
         card(cx)
             .id(SharedString::from(format!("source-{id}")))
-            .aria_label(format!("{repo}: {enabled}"))
+            .aria_label(repo.clone())
             .mt_4()
             .child(
                 div()
@@ -347,7 +347,7 @@ impl CategoryPage {
                             .flex_1()
                             .min_w_0()
                             .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(repo.clone()))
-                            .child(small(enabled, theme.muted_foreground))
+                            .child(small(enabled.clone(), theme.muted_foreground).id(SharedString::from(format!("enabled-{id}"))).aria_label(enabled).test_support())
                             .children(reading.then(|| small(say("reading").into(), theme.muted_foreground)))
                             .children((s.uncached() && !reading).then(|| small(say("unread").into(), theme.warning)))
                             .children(unmet.into_iter().flatten()),

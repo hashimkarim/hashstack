@@ -462,22 +462,22 @@ fn enable_all_adds_the_skills_shown(cx: &mut TestAppContext) {
     let ui = open(cx);
     ui.settle(cx);
     ui.click(cx, "nav-cat-design");
-    let enabled = |cx: &mut TestAppContext| ui.label(cx, "source-open-design").unwrap();
-    assert_eq!(enabled(cx), "nexu-io/open-design: 0 of 3 enabled");
+    let enabled = |cx: &mut TestAppContext| ui.label(cx, "enabled-open-design").unwrap();
+    assert_eq!(enabled(cx), "0 of 3 enabled");
     ui.click(cx, "enable-all-open-design");
     let skill = |name: &str| json!({ "kind": "skill", "category": "design", "ref": format!("open-design:{name}"), "on": true });
     let shown = json!([skill("design-brief"), skill("reference-design-contract"), skill("pptx-html-fidelity-audit")]);
     assert_eq!(ui.unsaved(cx), shown, "the 3 on the page, not the whole source");
-    assert_eq!(enabled(cx), "nexu-io/open-design: 3 of 3 enabled");
+    assert_eq!(enabled(cx), "3 of 3 enabled");
     assert!(recorder.args().iter().all(|a| !a.starts_with("sources")), "the whole list is read only when it is opened");
 
     ui.click(cx, "everything-open-design");
     ui.settle(cx);
-    assert_eq!(enabled(cx), "nexu-io/open-design: 3 of 5 enabled", "Enable all reached skills that weren't shown");
+    assert_eq!(enabled(cx), "3 of 5 enabled", "Enable all reached skills that weren't shown");
     assert!(!ui.on(cx, "toggle-open-design:extra-one"));
     ui.click(cx, "enable-all-open-design");
     assert_eq!(ui.unsaved(cx), json!([{ "kind": "source", "category": "design", "source": "open-design", "on": true }]), "with the whole list open it is one change");
-    assert_eq!(enabled(cx), "nexu-io/open-design: 5 of 5 enabled");
+    assert_eq!(enabled(cx), "5 of 5 enabled");
     ui.click(cx, "disable-all-open-design");
     assert_eq!(ui.unsaved(cx), json!([{ "kind": "source", "category": "design", "source": "open-design", "on": false }]));
     ui.click(cx, "toggle-open-design:extra-two");
