@@ -4,7 +4,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -607,4 +607,40 @@ test("installed twice lists both row ids", () => {
     [idOf({ root: "agents", name: "frontend-design" }), idOf({ root: "claude", name: "frontend-design" })].sort(),
   );
   assert.match(ok(cli(h, ["stack"])), /anthropic-skills:frontend-design: Installed twice/);
+});
+
+test("a source only category.sources lists, that no preset picks, has its card and switches, and one switch or Enable all installs from it", () => {
+  // A copy of the package whose Coding workflow lists thesis-skills, with nothing else offering it.
+  const root = mkdtempSync(join(tmpdir(), "hs-package-"));
+  for (const part of ["package.json", "src", "stack", "core"]) cpSync(join(ROOT, part), join(root, part), { recursive: true });
+  const file = join(root, "stack", "manifest.json");
+  const manifest = json(file);
+  delete manifest.categories.academic;
+  manifest.categories.coding.sources = ["thesis-skills"];
+  writeFileSync(file, JSON.stringify(manifest));
+  const h = home();
+  const run = (args: string[]) => ok(spawnSync(fakeBin(["npx"]).node, [join(root, "src", "cli.ts"), ...args], { cwd: root, encoding: "utf8", env: isolatedEnv(h) }));
+  const coding = () => JSON.parse(run(["stack", "--json"])).categories.find((c: { id: string }) => c.id === "coding");
+  const source = () => coding().sources.find((x: { id: string }) => x.id === "thesis-skills");
+  const apply = (intent: object) => {
+    writeFileSync(join(h, "changes.json"), JSON.stringify({ version: 1, intents: [intent] }));
+    run(["stack", "apply", "--changes", join(h, "changes.json"), "--yes"]);
+  };
+  const names = manifest.sources["thesis-skills"].offer.map((o: { name: string }) => o.name);
+
+  assert.ok(coding().presets.every((x: { picks: string[] }) => !x.picks.some((r) => r.startsWith("thesis-skills:"))), "no preset picks from it");
+  assert.deepEqual(source().skills.map((x: { name: string }) => x.name), names);
+  const on = { kind: "skill", category: "coding", ref: "thesis-skills:thesis-writing", on: true };
+  const writing = () => source().skills.find((x: { ref: string }) => x.ref === on.ref);
+  assert.deepEqual(writing().toggle, [on]);
+
+  apply(writing().toggle[0]);
+  assert.deepEqual(coding().mode, "ownMix");
+  assert.deepEqual([writing().state, writing().toggle], ["enabled", [{ ...on, on: false }]]);
+  assert.deepEqual(readdirSync(AGENTS(h)), ["thesis-writing"]);
+
+  apply({ kind: "source", category: "coding", source: "thesis-skills", on: true });
+  assert.deepEqual(readdirSync(AGENTS(h)).sort(), [...names].sort());
+  apply({ kind: "source", category: "coding", source: "thesis-skills", on: false });
+  assert.ok(source().skills.every((x: { state: string }) => x.state === "disabled"));
 });
