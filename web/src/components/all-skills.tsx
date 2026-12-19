@@ -74,13 +74,14 @@ function Row({ row }: { row: ListedRow }) {
         {fmt(row.tokens)}
         <span className="min-[761px]:hidden"> {WORDS.home.tokens}</span>
       </td>
-      <td className={cn(cell, rest)}>
+      <td className={cn(cell, rest, "max-[760px]:basis-full")}>
         {[row.stateLabel, ...row.indicators].join(" · ")}
         {added && <span className="block text-primary">{WORDS.details.added}</span>}
+        {row.disableRefused && <span className="block text-xs text-muted-foreground">{row.disableRefused}</span>}
       </td>
       <td className={cn(cell, "text-right max-[760px]:order-2 max-[760px]:ml-auto")}>
         {/* A broken link is neither on nor off; its details offer Remove. */}
-        {row.state !== "missing" && <Switch className="mt-0.5" checked={on} disabled={row.toggle.length === 0} title={row.disableRefused} aria-label={row.name} onCheckedChange={flip} />}
+        {row.state !== "missing" && <Switch className="mt-0.5" checked={on} disabled={row.toggle.length === 0} aria-label={row.name} onCheckedChange={flip} />}
       </td>
     </tr>
   )
@@ -199,7 +200,7 @@ export function AllSkills({ s }: { s: State }) {
         </p>
         {/* The removed skills sit under a list that can be long. */}
         {s.removed.length > 0 && (
-          <button type="button" className="underline-offset-[3px] hover:text-foreground hover:underline" onClick={() => removed.current?.scrollIntoView({ block: "start" })}>
+          <button type="button" className="underline underline-offset-[3px] hover:text-foreground" onClick={() => removed.current?.scrollIntoView({ block: "start" })}>
             {W.removed} ({s.removed.length})
           </button>
         )}
