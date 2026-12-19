@@ -18,6 +18,8 @@ const subscribe = (l: () => void) => {
 
 export const unsaved = {
   add: (intent: Intent) => set([...intents, intent]),
+  /** A page's rewrite of the list: a later choice or switch takes the place of the one it undoes. */
+  set,
   /** Drops one change (its Cancel in the drawer). */
   remove: (index: number) => set(intents.filter((_, i) => i !== index)),
   /** After an apply: drops the changes it sent, keeping any made while it ran. */

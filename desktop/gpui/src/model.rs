@@ -320,6 +320,8 @@ pub struct CardSkill {
     pub similar: Vec<Similar>,
     #[serde(rename = "installedTwice")]
     pub installed_twice: Vec<String>,
+    /// What its switch adds, all with the same `on`.
+    pub toggle: Vec<Intent>,
 }
 
 /// `kind` is a `words::conflict` key; `label` its words.
@@ -763,6 +765,10 @@ pub struct NeedResult {
     pub found: Option<NeedFound>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Apply installs it.
+    pub installs: bool,
+    /// The whole sentence a choice shows.
+    pub line: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

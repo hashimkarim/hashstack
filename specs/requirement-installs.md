@@ -86,8 +86,11 @@ everything except an `install` the user confirmed in a preview.
 - Health (`src/health.ts`): a `needMissing` item whose requirement has a
   usable recipe gets the fix `stack-apply` ("Install it") instead of the docs
   link; without one, the docs link as today.
-- `stack compare` and the panel's need list are unchanged: a need is still
-  its label, docs and state.
+- A choice's needs line on the panel's category page reads "Needs the Astryx
+  CLI, which hashstack installs when you apply" when apply can install it, with
+  no docs link; `health --json` carries the sentence (`NeedResult.line`) and
+  `installs`, so a choice you haven't made says it too. `hashstack compare`
+  lists labels only.
 
 ## Running it
 

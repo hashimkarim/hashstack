@@ -527,9 +527,7 @@ function cmdHealth(json: boolean) {
   }
   if (h.needs.length) console.log("\nneeds:");
   for (const n of h.needs) {
-    const words = WORDS.need[n.state];
-    const why = n.why && n.why !== words ? ` (${n.why})` : "";
-    console.log(`  ${n.state === "met" ? "ok" : n.state === "notFound" ? "!!" : "? "}  Needs ${n.label}, ${words}${why}`);
+    console.log(`  ${n.state === "met" ? "ok" : n.state === "notFound" ? "!!" : "? "}  ${n.line}`);
   }
   console.log("\nchecks:");
   for (const c of h.checks) console.log(`  ${c.ok ? "ok" : "!!"}  ${c.label.padEnd(20)} ${c.detail}`);
@@ -1199,7 +1197,7 @@ function cmdCompare(rest: string[]) {
       const current = typeof cmp.current === "object" && cmp.current.preset === p.id;
       console.log(`${p.title}${p.recommended ? " (recommended)" : ""}${current ? "  [your choice]" : ""}`);
       console.log(`  skills    ${p.skills.map((x) => x.ref).join(", ") || "none"}${p.manual.length ? `  (+ by hand: ${p.manual.join(", ")})` : ""}`);
-      console.log(`  tokens    ${p.tokens ? `${p.tokens.exact ? "" : "about "}${p.tokens.value}` : "unknown until installed or listed"}`);
+      console.log(`  tokens    ${p.tokens ? WORDS.figure.tokens(p.tokens.value, p.tokens.exact) : "unknown until installed or listed"}`);
       if (p.requires.length) console.log(`  needs     ${p.requires.map((r) => r.label).join("; ")}`);
       if (p.skills.length) console.log(`  licence   ${[...new Set(p.skills.map((x) => x.licence))].join(", ")}`);
       if (p.check) console.log(`  checked   ${p.check.date} at ${Object.entries(p.check.commits).map(([sid, sha]) => `${sid}@${sha.slice(0, 7)}`).join(", ")}: ${p.check.note}`);

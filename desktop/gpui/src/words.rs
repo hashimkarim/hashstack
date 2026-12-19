@@ -144,6 +144,14 @@ pub fn health(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn switch(key: &str) -> Option<&'static str> {
+    match key {
+        "on" => Some("On"),
+        "off" => Some("Off"),
+        _ => None,
+    }
+}
+
 pub fn verb(key: &str) -> Option<&'static str> {
     match key {
         "enable" => Some("Enable"),
@@ -227,6 +235,34 @@ pub fn ui(key: &str) -> Option<&'static str> {
         "nothingWritten" => Some("Nothing is written until you apply."),
         "choicesOnly" => Some("This saves your choices; no skill is installed, enabled or disabled."),
         "keepThisOne" => Some("Keep this one"),
+        _ => None,
+    }
+}
+
+pub fn category(key: &str) -> Option<&'static str> {
+    match key {
+        "compare" => Some("Compare choices"),
+        "recommended" => Some("Recommended"),
+        "inUse" => Some("In use until you apply"),
+        "unsaved" => Some("Unsaved"),
+        "skills" => Some("Skills"),
+        "skillsNote" => Some("Open a skill to read it before you enable it."),
+        "howTo" => Some("How to set it up"),
+        "everything" => Some("Everything this source offers"),
+        "reading" => Some("Reading what this source offers…"),
+        "unread" => Some("Couldn't read what this source offers."),
+        "nothingElse" => Some("Nothing else."),
+        "disabledByHand" => Some("Disabled by hand"),
+        "updateAvailable" => Some("Update available"),
+        "installedTwice" => Some("Installed twice"),
+        "ownMixSay" => Some("Enable and disable skills one by one in the list below."),
+        "alsoKnow" => Some("Also worth knowing"),
+        "gives" => Some("What it gives you"),
+        "needs" => Some("Needs"),
+        "tested" => Some("Last tested"),
+        "notes" => Some("Notes"),
+        "nothingExtra" => Some("Nothing extra"),
+        "notKnown" => Some("Not known yet"),
         _ => None,
     }
 }

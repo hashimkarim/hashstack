@@ -143,13 +143,25 @@ test("stack --json carries each card: presets with checks, sources with credit, 
     ref: "anthropic-skills:frontend-design", name: "frontend-design", dir: "frontend-design",
     licence: "Apache-2.0 (per skill)", credit: "Anthropic skills (Apache-2.0) — https://github.com/anthropics/skills", state: "enabled", curated: true,
     id: idOf({ root: "agents", name: "frontend-design" }), description: fd.description, summary: null, tokens: fd.tokens, updateAvailable: null,
-    similar: [], installedTwice: [],
+    similar: [], installedTwice: [], toggle: [{ kind: "skill", category: "design", ref: "anthropic-skills:frontend-design", on: false }],
   });
   assert.match(fd.description, /design-judgment/, "its own description, from the SKILL.md on disk");
   assert.equal(fd.tokens.exact, true);
   assert.ok(d.sources.every((x: { listing: string }) => x.listing === "notCached"), "no listing is cached");
   assert.equal(skill("stitch", "stitch::generate-design").dir, "stitch-generate-design");
   assert.equal(skill("open-design", "design-brief").state, "notInstalled");
+  // Each card skill's switch is the details view's, so a page that adds it reads "In Unsaved changes" there.
+  assert.deepEqual(skill("open-design", "design-brief").toggle, [{ kind: "skill", category: "design", ref: "open-design:design-brief", on: true }]);
+  for (const ref of ["anthropic-skills:frontend-design", "open-design:design-brief"]) {
+    const { toggle } = JSON.parse(ok(cli(h, ["skills", "show", ref, "--json"]))).description;
+    assert.deepEqual(skill(ref.split(":")[0], ref.split(":")[1]).toggle, toggle, ref);
+  }
+  // A chosen skill disabled by hand: only releasing it brings it back, so that is its switch.
+  const byHand = join(h, "by-hand.json");
+  const id = idOf({ root: "agents", name: "frontend-design" });
+  writeFileSync(byHand, JSON.stringify({ version: 1, intents: [{ kind: "disk", id, on: false }] }));
+  ok(cli(h, ["stack", "apply", "--changes", byHand, "--yes"]));
+  assert.deepEqual(skill("anthropic-skills", "frontend-design").toggle, [{ kind: "disk", id, on: true }]);
   assert.equal(d.listed[0].title, "Open Design app");
   assert.deepEqual(d.pairs, [], "no two design skills share a folder");
   ok(cli(h, ["stack", "set", "design", "off", "--yes"]));

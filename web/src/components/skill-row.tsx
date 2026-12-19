@@ -1,0 +1,54 @@
+// The one skill row: its name (a link to its details), one short description,
+// one On/Off switch, and any notes under it, each with at most one button.
+// Used by the category page and anywhere else a skill is switched.
+import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
+import { cn } from "@/lib/utils"
+import { WORDS } from "../../../src/words.ts"
+
+/** Something to know about a skill, with its one fix when there is one. */
+export type Note = { text: string; warn?: boolean; fix?: { label: string; done: boolean; run: () => void } }
+
+export function SkillRow(props: {
+  name: string
+  /** Where its details open: `#<page>/<id or ref>`. */
+  href: string
+  text: string | null
+  on: boolean
+  /** Its switch differs from what is applied. */
+  unsaved: boolean
+  notes: Note[]
+  onSwitch: (on: boolean) => void
+}) {
+  const { name, href, text, on, unsaved, notes, onSwitch } = props
+  return (
+    <li
+      data-skill={name}
+      className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-6 px-5 py-4 max-[760px]:gap-3.5 max-[760px]:px-4 max-[760px]:py-3.5 [&+&]:border-t [&+&]:border-border", unsaved && "shadow-[inset_3px_0_0_var(--primary)]")}
+    >
+      <div className="min-w-0">
+        <a href={href} className="font-mono text-sm font-medium underline-offset-3 wrap-anywhere hover:text-primary hover:underline">
+          {name}
+        </a>
+        {text && <p className="mt-0.5 line-clamp-2 max-w-[66ch] text-[13.5px] text-muted-foreground">{text}</p>}
+        {notes.map((n) => (
+          <p key={n.text} className={cn("mt-1.5 text-[13px] wrap-anywhere", n.warn ? "text-warn" : "text-muted-foreground")}>
+            {n.text}
+            {n.fix && (
+              <Button variant="link" size="sm" className="ml-2 h-auto p-0 text-[13px]" disabled={n.fix.done} onClick={n.fix.run}>
+                {n.fix.done ? WORDS.details.added : n.fix.label}
+              </Button>
+            )}
+          </p>
+        ))}
+      </div>
+      <div className="flex items-center gap-2.5 pt-0.5">
+        {unsaved && <span className="text-xs text-primary max-[440px]:sr-only">{WORDS.category.unsaved}</span>}
+        <Switch aria-label={name} checked={on} onCheckedChange={onSwitch} />
+        <span aria-hidden="true" className="w-6 text-[13px] text-muted-foreground">
+          {on ? WORDS.switch.on : WORDS.switch.off}
+        </span>
+      </div>
+    </li>
+  )
+}

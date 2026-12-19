@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { CircleAlert, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActivitySheet } from "@/components/activity"
+import { CategoryPage } from "@/components/category"
 import { ConfirmDialog } from "@/components/confirm-steps"
 import { SkillDetails } from "@/components/details"
 import { UnsavedDrawer } from "@/components/drawer"
@@ -160,6 +161,7 @@ function Panel() {
   )
   if (!s) return fatal
   const page = pageOf(route, s)
+  const category = s.stack.categories.find((c) => `cat-${c.id}` === page.route)
   return (
     <div className="grid min-h-svh grid-cols-[224px_minmax(0,1fr)] text-[14.5px] leading-[1.55] grid-rows-[56px_1fr] max-[760px]:grid-cols-[minmax(0,1fr)] max-[760px]:grid-rows-[auto_auto_1fr]">
       <TopBar openDrawer={() => setDrawer(true)} />
@@ -169,6 +171,8 @@ function Panel() {
         {/* Each page lands with its own slice (W2 to W6e); until then its route shows its title. */}
         {page.route === "home" ? (
           <Home s={s} />
+        ) : category ? (
+          <CategoryPage key={category.id} s={s} c={category} />
         ) : (
           <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
             <h1 id="page-title" className="text-2xl leading-tight font-semibold">

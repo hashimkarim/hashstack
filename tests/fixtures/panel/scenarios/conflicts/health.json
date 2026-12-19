@@ -48,63 +48,81 @@
       "label": "The Astryx CLI",
       "docs": "https://github.com/meta/astryx",
       "state": "cantCheck",
-      "why": "This app may not see your terminal's PATH; check this in a terminal"
+      "why": "This app may not see your terminal's PATH; check this in a terminal",
+      "installs": false,
+      "line": "Needs the Astryx CLI. This app may not see your terminal's PATH; check this in a terminal."
     },
     {
       "source": "ui-ux-pro-max",
       "label": "Python 3 on PATH",
       "docs": "https://www.python.org/downloads/",
       "state": "cantCheck",
-      "why": "This app may not see your terminal's PATH; check this in a terminal"
+      "why": "This app may not see your terminal's PATH; check this in a terminal",
+      "installs": false,
+      "line": "Needs Python 3 on PATH. This app may not see your terminal's PATH; check this in a terminal."
     },
     {
       "source": "stitch",
       "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
       "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
       "state": "cantCheck",
-      "why": "check this yourself"
+      "why": "check this yourself",
+      "installs": false,
+      "line": "Needs the Stitch MCP server and a Stitch API key, set up in your agent: check this yourself"
     },
     {
       "source": "wokwi",
       "label": "wokwi-cli 0.29 or newer",
       "docs": "https://wokwi.com/dashboard/ci",
       "state": "cantCheck",
-      "why": "This app may not see your terminal's PATH; check this in a terminal"
+      "why": "This app may not see your terminal's PATH; check this in a terminal",
+      "installs": false,
+      "line": "Needs wokwi-cli 0.29 or newer. This app may not see your terminal's PATH; check this in a terminal."
     },
     {
       "source": "wokwi",
       "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
       "docs": "https://wokwi.com/dashboard/ci",
       "state": "cantCheck",
-      "why": "check this yourself"
+      "why": "check this yourself",
+      "installs": false,
+      "line": "Needs a WOKWI_CLI_TOKEN set in your shell, for build checks: check this yourself"
     },
     {
       "source": "convert-pdfs-to-markdown",
       "label": "Python 3.10 or newer",
       "docs": "https://www.python.org/downloads/",
       "state": "cantCheck",
-      "why": "This app may not see your terminal's PATH; check this in a terminal"
+      "why": "This app may not see your terminal's PATH; check this in a terminal",
+      "installs": false,
+      "line": "Needs Python 3.10 or newer. This app may not see your terminal's PATH; check this in a terminal."
     },
     {
       "source": "convert-pdfs-to-markdown",
       "label": "uv, for uvx",
       "docs": "https://docs.astral.sh/uv/getting-started/installation/",
       "state": "cantCheck",
-      "why": "This app may not see your terminal's PATH; check this in a terminal"
+      "why": "This app may not see your terminal's PATH; check this in a terminal",
+      "installs": false,
+      "line": "Needs uv, for uvx. This app may not see your terminal's PATH; check this in a terminal."
     },
     {
       "source": "scrapling",
       "label": "Python 3.10 or newer",
       "docs": "https://www.python.org/downloads/",
       "state": "cantCheck",
-      "why": "This app may not see your terminal's PATH; check this in a terminal"
+      "why": "This app may not see your terminal's PATH; check this in a terminal",
+      "installs": false,
+      "line": "Needs Python 3.10 or newer. This app may not see your terminal's PATH; check this in a terminal."
     },
     {
       "source": "scrapling",
       "label": "The Scrapling CLI",
       "docs": "https://github.com/D4Vinci/Scrapling",
       "state": "cantCheck",
-      "why": "This app may not see your terminal's PATH; check this in a terminal"
+      "why": "This app may not see your terminal's PATH; check this in a terminal",
+      "installs": false,
+      "line": "Needs the Scrapling CLI. This app may not see your terminal's PATH; check this in a terminal."
     }
   ],
   "plugins": {

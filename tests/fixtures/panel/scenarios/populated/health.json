@@ -6,7 +6,9 @@
       "source": "astryx",
       "label": "The Astryx CLI",
       "docs": "https://github.com/meta/astryx",
-      "state": "notFound"
+      "state": "notFound",
+      "installs": false,
+      "line": "Needs the Astryx CLI, which isn't installed. Installing it needs npm on your PATH."
     },
     {
       "source": "ui-ux-pro-max",
@@ -16,14 +18,18 @@
       "found": {
         "bin": "python3",
         "path": "~/.local/bin/python3"
-      }
+      },
+      "installs": false,
+      "line": "Needs Python 3 on PATH, which you have"
     },
     {
       "source": "stitch",
       "label": "The Stitch MCP server and a Stitch API key, set up in your agent",
       "docs": "https://stitch.withgoogle.com/docs/mcp/setup/",
       "state": "cantCheck",
-      "why": "check this yourself"
+      "why": "check this yourself",
+      "installs": false,
+      "line": "Needs the Stitch MCP server and a Stitch API key, set up in your agent: check this yourself"
     },
     {
       "source": "wokwi",
@@ -35,14 +41,18 @@
         "path": "~/.local/bin/wokwi-cli",
         "version": "0.28.0"
       },
-      "why": "0.28.0 is installed; this needs 0.29 or newer."
+      "why": "0.28.0 is installed; this needs 0.29 or newer.",
+      "installs": false,
+      "line": "Needs wokwi-cli 0.29 or newer. 0.28.0 is installed; this needs 0.29 or newer."
     },
     {
       "source": "wokwi",
       "label": "A WOKWI_CLI_TOKEN set in your shell, for build checks",
       "docs": "https://wokwi.com/dashboard/ci",
       "state": "cantCheck",
-      "why": "check this yourself"
+      "why": "check this yourself",
+      "installs": false,
+      "line": "Needs a WOKWI_CLI_TOKEN set in your shell, for build checks: check this yourself"
     },
     {
       "source": "convert-pdfs-to-markdown",
@@ -53,13 +63,17 @@
         "bin": "python3",
         "path": "~/.local/bin/python3",
         "version": "3.12.3"
-      }
+      },
+      "installs": false,
+      "line": "Needs Python 3.10 or newer, which you have"
     },
     {
       "source": "convert-pdfs-to-markdown",
       "label": "uv, for uvx",
       "docs": "https://docs.astral.sh/uv/getting-started/installation/",
-      "state": "notFound"
+      "state": "notFound",
+      "installs": false,
+      "line": "Needs uv, for uvx, which isn't installed"
     },
     {
       "source": "scrapling",
@@ -70,7 +84,9 @@
         "bin": "python3",
         "path": "~/.local/bin/python3",
         "version": "3.12.3"
-      }
+      },
+      "installs": false,
+      "line": "Needs Python 3.10 or newer, which you have"
     },
     {
       "source": "scrapling",
@@ -80,7 +96,9 @@
       "found": {
         "bin": "scrapling",
         "path": "~/.local/bin/scrapling"
-      }
+      },
+      "installs": false,
+      "line": "Needs the Scrapling CLI, which you have"
     }
   ],
   "plugins": {

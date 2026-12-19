@@ -268,7 +268,15 @@
                 },
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "anthropic-skills:frontend-design",
+                    "on": false
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -296,7 +304,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "unslop:unslop",
+                    "on": false
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -324,7 +340,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "open-design:design-brief",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "open-design:reference-design-contract",
@@ -340,7 +364,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "open-design:reference-design-contract",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "open-design:pptx-html-fidelity-audit",
@@ -356,7 +388,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "open-design:pptx-html-fidelity-audit",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -398,7 +438,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "astryx:astryx",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -436,7 +484,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "ui-ux-pro-max:ui-ux-pro-max",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "ui-ux-pro-max:design-system",
@@ -452,7 +508,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "ui-ux-pro-max:design-system",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "ui-ux-pro-max:ui-styling",
@@ -468,7 +532,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "ui-ux-pro-max:ui-styling",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "ui-ux-pro-max:banner-design",
@@ -484,7 +556,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "ui-ux-pro-max:banner-design",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -518,7 +598,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "stitch:stitch::generate-design",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "stitch:stitch::manage-design-system",
@@ -534,7 +622,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "stitch:stitch::manage-design-system",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "stitch:design-md",
@@ -550,7 +646,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "stitch:design-md",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "stitch:enhance-prompt",
@@ -566,7 +670,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "stitch:enhance-prompt",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "stitch:stitch-loop",
@@ -582,7 +694,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "stitch:stitch-loop",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "stitch:stitch::react-components",
@@ -598,7 +718,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "design",
+                    "ref": "stitch:stitch::react-components",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -679,7 +807,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:write-spec",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:implement-spec",
@@ -695,7 +831,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:implement-spec",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:close-spec",
@@ -711,7 +855,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:close-spec",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:review",
@@ -727,7 +879,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:review",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:code-review",
@@ -743,7 +903,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:code-review",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:refactor-change",
@@ -759,7 +927,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:refactor-change",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:write-docs",
@@ -775,7 +951,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:write-docs",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:write-tests",
@@ -791,7 +975,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:write-tests",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:explore-unknowns",
@@ -807,7 +999,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:explore-unknowns",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:screenshot-critique",
@@ -823,7 +1023,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:screenshot-critique",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "dzhng-skills:compare-screenshots",
@@ -839,7 +1047,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "coding",
+                    "ref": "dzhng-skills:compare-screenshots",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -1004,7 +1220,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:kicad",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:datasheets",
@@ -1020,7 +1244,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:datasheets",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:bom",
@@ -1036,7 +1268,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:bom",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:emc",
@@ -1052,7 +1292,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:emc",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:spice",
@@ -1068,7 +1316,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:spice",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:jlcpcb",
@@ -1084,7 +1340,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:jlcpcb",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:lcsc",
@@ -1100,7 +1364,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:lcsc",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:pcbway",
@@ -1116,7 +1388,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:pcbway",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:digikey",
@@ -1132,7 +1412,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:digikey",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:mouser",
@@ -1148,7 +1436,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:mouser",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "kicad-happy:element14",
@@ -1164,7 +1460,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "kicad-happy:element14",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -1213,7 +1517,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "wokwi:debug-esp32-firmware",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "wokwi:find-memory-leaks",
@@ -1229,7 +1541,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "wokwi:find-memory-leaks",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "wokwi:test-lvgl-ui",
@@ -1245,7 +1565,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "wokwi:test-lvgl-ui",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "wokwi:verify-esp-idf-build",
@@ -1261,7 +1589,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "hardware",
+                    "ref": "wokwi:verify-esp-idf-build",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -1341,7 +1677,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "academic",
+                    "ref": "thesis-skills:thesis-writing",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "thesis-skills:thesis-research",
@@ -1357,7 +1701,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "academic",
+                    "ref": "thesis-skills:thesis-research",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "thesis-skills:thesis-literature-review",
@@ -1373,7 +1725,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "academic",
+                    "ref": "thesis-skills:thesis-literature-review",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "thesis-skills:thesis-citations",
@@ -1389,7 +1749,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "academic",
+                    "ref": "thesis-skills:thesis-citations",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "thesis-skills:thesis-latex",
@@ -1405,7 +1773,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "academic",
+                    "ref": "thesis-skills:thesis-latex",
+                    "on": true
+                  }
+                ]
               },
               {
                 "ref": "thesis-skills:thesis-presentation",
@@ -1421,7 +1797,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "academic",
+                    "ref": "thesis-skills:thesis-presentation",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -1536,7 +1920,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "documents",
+                    "ref": "convert-pdfs-to-markdown:convert-pdfs-to-markdown",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -1669,7 +2061,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "scraping",
+                    "ref": "scrapling:scrapling-official",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -1734,7 +2134,15 @@
                 "tokens": null,
                 "updateAvailable": null,
                 "similar": [],
-                "installedTwice": []
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "release",
+                    "ref": "ci-optimization:ci-optimization",
+                    "on": true
+                  }
+                ]
               }
             ],
             "listing": "notCached"
@@ -1802,7 +2210,8 @@
             "tokens": null,
             "updateAvailable": null,
             "similar": [],
-            "installedTwice": []
+            "installedTwice": [],
+            "toggle": []
           },
           {
             "ref": "android-agent-lab:android-agent-lab-projects",
@@ -1818,7 +2227,8 @@
             "tokens": null,
             "updateAvailable": null,
             "similar": [],
-            "installedTwice": []
+            "installedTwice": [],
+            "toggle": []
           }
         ],
         "listing": "notCached"

@@ -95,6 +95,9 @@ it stays only for categories and connected apps.
 | – (Home states) | Checking…, Nothing needs you., Couldn't check, N more, No agents found., Coming later, Profile | while health hasn't answered, an empty attention list, a failed health read, the folded items, no agent found, a category not released yet (its tile), the active profile |
 | – (new need reason) | This app may not see your terminal's PATH; check this in a terminal | a need's `cantCheck` reason when a `bin` isn't found and PATH looks like a desktop default: no entry under the home folder (B05a3-2, research.md R9) |
 | – (details view facts) | Status, Comes from, Licence, Tested version, Loaded into every session, Read by, hashstack's summary | the skill details view's fact labels, `WORDS.details` (W4a); a token figure of a skill that isn't enabled is followed by ", once enabled"; a reader the CLI marks `unconfirmed` is followed by "(not confirmed)" |
+| – (category page) | What do you want from `<category>`?, Compare choices, Recommended, In use until you apply, Unsaved, Skills, Open a skill to read it before you enable it. | `WORDS.category` and `WORDS.figure` (W2); "In use until you apply" marks the saved choice while another is unsaved |
+| – (category page, a source) | `<n>` of `<m>` enabled, Set up by hand, How to set it up, Reading what this source offers…, Couldn't read what this source offers., Nothing else. | "How to set it up" is the docs link of a need you must meet yourself and of a source set up by hand |
+| – (Compare) | Compare `<category>` choices, What it gives you, Skills, Loaded into every session, Needs, Licence, Last tested, Notes, Nothing extra, Not known yet | the optional side-by-side dialog |
 | token figure | `<n>` tokens / about `<n>` tokens | one template, `WORDS.figure.tokens`, for `skills show` and the clients; "about" when the figure is an estimate (`Tokens.exact` false) |
 | – (details view text heading) | SKILL.md, as installed / SKILL.md, from the disabled copy / SKILL.md, at the tested version | by `SkillText.from`, `WORDS.skillmd`; a cut text says "Cut here: the whole file is `<n>` bytes." |
 | – (details view buttons) | Enable / Disable, Update, Let hashstack look after it, Remove, Close; "In Unsaved changes" once its switch is there; "Reading its SKILL.md" while it loads; "Nothing to show" and "This skill isn't there any more." when its link is stale | Enable / Disable add to Unsaved changes; the rest ask first, with the steps |
@@ -244,14 +247,20 @@ When Claude doesn't answer, `plugins.reason` reads: `` `claude plugin list` didn
 
 ## Needs (`health --json` `needs`, slice 07b)
 
-A need reads "Needs `<label>`, `<state words>`", the state words from
-`WORDS.need` (B07b-6):
+A need is one sentence, `NeedResult.line`, from `WORDS.needLine`; the state
+words are `WORDS.need`'s (B07b-6). A label's leading "The" or "A" reads in
+lower case mid-sentence.
 
-| State | Words |
+| Need | Sentence |
 |---|---|
-| `met` | which you have |
-| `notFound` | which isn't installed |
-| `cantCheck` | check this yourself |
+| `met` | Needs `<label>`, which you have |
+| `notFound`, and apply can install it | Needs `<label>`, which hashstack installs when you apply |
+| `notFound` | Needs `<label>`, which isn't installed |
+| `notFound`, its program too old | Needs `<label>`; you have `<version>` |
+| `notFound`, its recipe's package manager missing | the line above, then: Installing it needs `<npm\|uv>` on your PATH. |
+| `cantCheck` | Needs `<label>`: check this yourself |
+| `cantCheck`, a desktop-like PATH | Needs `<label>`. This app may not see your terminal's PATH; check this in a terminal. |
+| before health answers | Needs `<label>` |
 
 A `cantCheck` need's `why` is "check this yourself", or the desktop-PATH
 reason above. A `notFound` need whose program is too old has the

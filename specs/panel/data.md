@@ -131,6 +131,7 @@ type CardSkill = {
   updateAvailable: { have: string; pin: string } | null;
   similar: Similar[];                                // slice 09; same meaning as SkillRow.similar
   installedTwice: string[];                          // every duplicate row id for this skill's name (empty unless 2+ rows share the name), slice 09
+  toggle: SkillSwitch[];                             // what its switch on the category page adds, all with the same `on` (so the switch now shows the opposite): SkillDescription.toggle, or when that is empty this category's own `skill` intent; empty for a connected app's skill (W2)
 };
 
 type ConflictView = {
@@ -374,6 +375,8 @@ type NeedResult = {
   state: "met" | "notFound" | "cantCheck";
   found?: { bin: string; path: string; version?: string };   // the first bin, when every bin was found (with the version its probe printed)
   why?: string;                         // cantCheck: "check this yourself", or the desktop-PATH reason; notFound: the version found and the min
+  installs: boolean;                    // apply installs it: notFound, with a recipe whose package manager is on PATH (W2)
+  line: string;                         // the whole sentence a choice shows (words.md "Needs"), so no client composes it (W2)
 };
 ```
 

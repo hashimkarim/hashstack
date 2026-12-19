@@ -7,7 +7,7 @@
  */
 import type { ActionId, Kept, Op, Step, StepKind, Steps, Warning } from "./contract.ts";
 import { keyLabel } from "./plan.ts";
-import { WORDS } from "./words.ts";
+import { lowerArticle, WORDS } from "./words.ts";
 
 const TITLES: Record<ActionId, string> = WORDS.action;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -27,8 +27,7 @@ export function stepText(op: Op, origin: (disabledId: string) => string | undefi
       const { label, install, check } = op.requirement;
       const how = "npm" in install ? `npm (${install.npm}@${install.version})` : `uv (${install.uv}==${install.version})`;
       const then = "then" in install ? (install.then ?? []).map((args) => `, then run ${check.bin[0]} ${args.join(" ")}`).join("") : "";
-      // Labels read "The Astryx CLI"; mid-sentence that is "the Astryx CLI".
-      return `Install ${label.replace(/^The /, "the ")} with ${how}${then}`;
+      return `Install ${lowerArticle(label)} with ${how}${then}`;
     }
     case "manual": return `Set up by hand: ${op.source}: ${op.note}`;
   }

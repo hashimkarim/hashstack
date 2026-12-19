@@ -106,13 +106,12 @@ export function health(read: StackRead, deps: HealthDeps): Health {
     if (n.state !== "notFound" || !inUse.has(n.source)) continue;
     // A program too old already says so in `why` (the same words as the detail).
     const detail = n.why ?? W.needMissing.detail();
-    // A recipe whose package manager is on PATH: apply installs it (planOf's tool step).
-    const r = sources[n.source].requires?.find((x) => x.label === n.label);
-    const manager = r && isInstallable(r) ? managerOf(r.install) : undefined;
-    if (manager && find(manager)) {
+    if (n.installs) {
       act.push({ kind: "needMissing", key: `needMissing:${n.source}:${n.label}`, title: W.needMissing.title(n.label), detail, severity: "act", fix: action("stack-apply", {}, W.needMissing.install) });
       continue;
     }
+    const r = sources[n.source].requires?.find((x) => x.label === n.label);
+    const manager = r && isInstallable(r) ? managerOf(r.install) : undefined;
     // Without a docs link there is nothing to press, so it is info.
     const why = manager ? `${detail} ${W.needMissing.needsManager(manager)}` : detail;
     (n.docs ? act : info).push({ kind: "needMissing", key: `needMissing:${n.source}:${n.label}`, title: W.needMissing.title(n.label), detail: why, severity: n.docs ? "act" : "info", fix: n.docs ? { docs: n.docs, label: W.needMissing.fix } : null });

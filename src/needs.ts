@@ -11,9 +11,9 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, isAbsolute, join, relative, resolve } from "node:path";
 import type { NeedResult } from "./contract.ts";
-import type { Requirement, Source } from "./manifest.ts";
+import { isInstallable, managerOf, type Requirement, type Source } from "./manifest.ts";
 import { viaShell, type Runner } from "./run.ts";
-import { WORDS } from "./words.ts";
+import { lowerArticle, WORDS } from "./words.ts";
 
 /** How long a version probe may run before it counts as no answer. */
 const PROBE_TIMEOUT_MS = 5000;
@@ -79,6 +79,9 @@ function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+/** What a check finds, before its sentence. */
+type Checked = Omit<NeedResult, "installs" | "line">;
+
 /**
  * Every requirement of every source, in source order. `locate` finds a
  * program on PATH; `run` starts a version probe; `at` is the PATH `locate`
@@ -105,9 +108,9 @@ export function needs(sources: Record<string, Source>, locate: (bin: string) => 
     return null;
   };
 
-  const check = (source: string, r: Requirement): NeedResult => {
+  const check = (source: string, r: Requirement): Checked => {
     const base = { source, label: r.label, docs: r.docs ?? null };
-    const cantCheck = (why: string = WORDS.need.cantCheck, found?: NeedResult["found"]): NeedResult => ({ ...base, state: "cantCheck", ...(found && { found }), why });
+    const cantCheck = (why: string = WORDS.need.cantCheck, found?: NeedResult["found"]): Checked => ({ ...base, state: "cantCheck", ...(found && { found }), why });
     if (r.check === undefined || r.check === "by-hand") return cantCheck();
     const located = r.check.bin.map(find);
     if (located.some((l) => l === null)) return desktop ? cantCheck(WORDS.need.desktopPath) : { ...base, state: "notFound" };
@@ -122,5 +125,20 @@ export function needs(sources: Record<string, Source>, locate: (bin: string) => 
     return { ...base, state: "met", found };
   };
 
-  return Object.entries(sources).flatMap(([id, s]) => (s.requires ?? []).map((r) => check(id, r)));
+  /** The check, whether apply installs it, and the sentence that says both. */
+  const result = (source: string, r: Requirement): NeedResult => {
+    const n = check(source, r);
+    const manager = n.state === "notFound" && isInstallable(r) ? managerOf(r.install) : undefined;
+    const installs = manager !== undefined && locate(manager) !== null;
+    const label = lowerArticle(r.label);
+    const L = WORDS.needLine;
+    const line =
+      n.state === "met" ? L.met(label)
+      : installs ? L.installs(label)
+      : n.state === "cantCheck" ? (n.why === WORDS.need.desktopPath ? L.desktopPath(label) : L.cantCheck(label))
+      : `${n.found?.version ? L.tooOld(label, n.found.version) : L.notFound(label)}${manager ? `. ${WORDS.attention.needMissing.needsManager(manager)}` : ""}`;
+    return { ...n, installs, line };
+  };
+
+  return Object.entries(sources).flatMap(([id, s]) => (s.requires ?? []).map((r) => result(id, r)));
 }

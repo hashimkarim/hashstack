@@ -98,6 +98,16 @@ export const WORDS = {
     cantCheck: "check this yourself",
     desktopPath: "This app may not see your terminal's PATH; check this in a terminal",
   },
+  /** A need as one sentence (`NeedResult.line`; words.md "Needs"). `label` is a requirement's, made mid-sentence with `lowerArticle`. */
+  needLine: {
+    bare: (label: string) => `Needs ${label}`,
+    met: (label: string) => `Needs ${label}, which you have`,
+    notFound: (label: string) => `Needs ${label}, which isn't installed`,
+    tooOld: (label: string, version: string) => `Needs ${label}; you have ${version}`,
+    installs: (label: string) => `Needs ${label}, which hashstack installs when you apply`,
+    cantCheck: (label: string) => `Needs ${label}: check this yourself`,
+    desktopPath: (label: string) => `Needs ${label}. This app may not see your terminal's PATH; check this in a terminal.`,
+  },
   /** Why an install step failed (src/apply.ts; words.md "Install steps"). */
   tool: {
     noManager: (manager: string) => `${manager} isn't on your PATH`,
@@ -107,6 +117,8 @@ export const WORDS = {
   },
   /** `health --json` text outside the attention items: why there are no Claude plugin facts (`plugins.reason`). */
   health: { pluginsUnavailable: "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH" },
+  /** What a switch shows beside it. */
+  switch: { on: "On", off: "Off" },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
   /** The always-on layers that aren't a category or a connector. */
@@ -164,6 +176,31 @@ export const WORDS = {
   batch: {
     kept: (kept: string, dropped: string, why: string) => `${kept} will be on and ${dropped} off. ${why}`,
   },
+  /** A category's page (W2) and its Compare dialog. */
+  category: {
+    compare: "Compare choices",
+    recommended: "Recommended",
+    inUse: "In use until you apply",
+    unsaved: "Unsaved",
+    skills: "Skills",
+    skillsNote: "Open a skill to read it before you enable it.",
+    howTo: "How to set it up",
+    everything: "Everything this source offers",
+    reading: "Reading what this source offers…",
+    unread: "Couldn't read what this source offers.",
+    nothingElse: "Nothing else.",
+    disabledByHand: "Disabled by hand",
+    updateAvailable: "Update available",
+    installedTwice: "Installed twice",
+    ownMixSay: "Enable and disable skills one by one in the list below.",
+    alsoKnow: "Also worth knowing",
+    gives: "What it gives you",
+    needs: "Needs",
+    tested: "Last tested",
+    notes: "Notes",
+    nothingExtra: "Nothing extra",
+    notKnown: "Not known yet",
+  },
   /** The skill details view: its fact labels, the one sentence about disabling (said here and nowhere else), and its buttons. */
   details: {
     status: "Status",
@@ -191,6 +228,11 @@ export const WORDS = {
   figure: {
     /** A `Tokens` value: "about" when it is an estimate. */
     tokens: (value: number, exact: boolean) => `${exact ? "" : "about "}${value.toLocaleString("en")} tokens`,
+    question: (category: string) => `What do you want from ${category}?`,
+    compareTitle: (category: string) => `Compare ${category} choices`,
+    nothingFrom: (category: string) => `Nothing from ${category} is loaded.`,
+    enabled: (on: number, of: number) => `${on} of ${of} enabled`,
+    similar: (names: string) => `Similar to ${names}`,
     testedVersion: (commit: string, checked: string | null) => `${commit.slice(0, 7)}${checked ? `, checked ${checked}` : ""}`,
     truncated: (bytes: number) => `Cut here: the whole file is ${bytes.toLocaleString("en")} bytes.`,
   },
@@ -205,6 +247,9 @@ export const WORDS = {
 
 /** The one agent id union: the catalog's ids (D32). */
 export type AgentName = keyof typeof WORDS.agent;
+/** A requirement's label inside a sentence: "The Astryx CLI" reads "the Astryx CLI". */
+export const lowerArticle = (label: string): string => label.replace(/^(The|An?) /, (a) => a.toLowerCase());
+
 export type SecretKind = keyof typeof WORDS.secret;
 
 /** What a secret reference (`env:NAME`, `gh:NAME`…) points at, in words. */

@@ -61,6 +61,7 @@ test("a version below min is notFound and says which version was found", () => {
   assert.equal(n.state, "notFound");
   assert.equal(n.found?.version, "0.28.4");
   assert.equal(n.why, "0.28.4 is installed; this needs 0.29 or newer.");
+  assert.equal(n.line, "Needs wokwi-cli 0.29 or newer; you have 0.28.4");
 
   // Parts compare as numbers: 3.9 is older than 3.10, 3.10.0 is new enough.
   const py = (out: string) => needs(source([{ label: "Python", check: { bin: ["python3"], version: { args: ["--version"], min: "3.10" } } }]), on("python3"), runner(out), SHELL_PATH)[0].state;
@@ -106,6 +107,7 @@ test("the desktop-PATH wording from 05a3 is used when PATH is a desktop default"
   const python: Requirement = { label: "Python 3", check: { bin: ["python3"] } };
   const [miss] = needs(source([python]), on(), never, DESKTOP_PATH);
   assert.deepEqual([miss.state, miss.why], ["cantCheck", WORDS.need.desktopPath]);
+  assert.equal(miss.line, "Needs Python 3. This app may not see your terminal's PATH; check this in a terminal.");
   // A found program is met whatever the PATH; one too old may have a newer copy a terminal finds.
   assert.equal(needs(source([python]), on("python3"), never, DESKTOP_PATH)[0].state, "met");
   const old = needs(source([{ label: "Python 3.10+", check: { bin: ["python3"], version: { args: ["--version"], min: "3.10" } } }]), on("python3"), runner("Python 3.9.18"), DESKTOP_PATH)[0];
@@ -116,6 +118,21 @@ test("the desktop-PATH wording from 05a3 is used when PATH is a desktop default"
   assert.equal(looksLikeDesktopPath(SHELL_PATH.path, HOME), false);
   assert.equal(looksLikeDesktopPath(HOME, HOME), false, "home itself is inside home");
   assert.equal(looksLikeDesktopPath(`${HOME}-other${delimiter}/usr/bin`, HOME), true, "a sibling sharing the prefix isn't inside");
+});
+
+test("a need's sentence says who installs it: hashstack when it has a recipe and its package manager, else you", () => {
+  const tool: Requirement = { label: "The Tool CLI", docs: "https://example.com", check: { bin: ["tool"] }, install: { npm: "tool", version: "1.2.3" } };
+  const say = (r: Requirement, ...bins: string[]) => {
+    const [n] = needs(source([r]), on(...bins), never, SHELL_PATH);
+    return [n.installs, n.line];
+  };
+  assert.deepEqual(say(tool, "npm"), [true, "Needs the Tool CLI, which hashstack installs when you apply"]);
+  assert.deepEqual(say(tool), [false, "Needs the Tool CLI, which isn't installed. Installing it needs npm on your PATH."]);
+  assert.deepEqual(say(tool, "npm", "tool"), [false, "Needs the Tool CLI, which you have"]);
+  assert.deepEqual(say({ label: "The Tool CLI", check: { bin: ["tool"] } }, "npm"), [false, "Needs the Tool CLI, which isn't installed"]);
+  assert.deepEqual(say({ label: "A Tool API key", check: "by-hand" }), [false, "Needs a Tool API key: check this yourself"]);
+  // Never installed from a PATH that can't see your tools.
+  assert.equal(needs(source([tool]), on("npm"), never, DESKTOP_PATH)[0].installs, false);
 });
 
 test("on Windows a missing python3 is looked for as python", () => {

@@ -12,7 +12,8 @@ import { loadConnectors, loadManifest, loadSummaries } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
 import { NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
-import type { CardSkill, CardSource, Compared, ConflictView, Fix, Intent, Layer, ListedRow, Op, SkillRow, SourceListing, StackView, Warning } from "./contract.ts";
+import type { CardSkill, CardSource, Compared, ConflictView, Fix, Intent, Layer, ListedRow, Op, SkillRow, SkillSwitch, SourceListing, StackView, Warning } from "./contract.ts";
+import { toggleOf } from "./changes.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
 import { inPlace, disabledStatus, pluginDisableRefusal, readDisabledStore } from "./disable.ts";
 import { plan, type Want } from "./plan.ts";
@@ -229,21 +230,28 @@ export function manualChanges(read: Pick<StackRead, "manifest" | "connectors">, 
  * skill with where it stands, its own description, summary and tokens
  * (src/describe.ts, from disk and the cached listing only). Current picks
  * from it that aren't offered (show all) follow, `curated: false`, so they
- * can always be unticked.
+ * can always be unticked. `category` is the card's, for each skill's switch; a
+ * connected app's skills have none.
  */
-export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[] = []): CardSource {
+export function cardSource(p: StackPlan, id: string, s: Source, picks: SkillRef[] = [], category?: string): CardSource {
   if (s.kind === "manual") return { id, kind: s.kind, url: s.url, note: s.note, credit: s.credit, licence: s.licence ?? null, requires: s.requires ?? [], listing: null };
   const extra = picks.map(splitRef).filter((r) => r.source === id && !s.offer.some((o) => o.name === r.name)).map((r) => ({ name: r.name }));
   const globalRows = p.read.rows().filter((r) => r.where.scope === "global");
   const skill = (o: { name: string; licence?: string; credit?: string }, curated: boolean): CardSkill => {
     const f = findRef(p.read, refOf(id, o.name));
     const dupes = globalRows.filter((r) => r.name === o.name);
+    const rowId = f.row?.id ?? f.stored?.disabledId ?? null;
+    const state = cardState(p.read, f);
+    // The details view's switch; where it has none (two categories offer the skill, say), this category's own.
+    const shared = category === undefined ? [] : toggleOf(p.read, { id: rowId, ref: f.ref, state: f.row?.state ?? (state === "disabled" ? "disabled" : "notInstalled") });
+    const toggle: SkillSwitch[] = category === undefined || shared.length ? shared : [{ kind: "skill", category, ref: refOf(id, o.name), on: !picks.includes(refOf(id, o.name)) }];
     return {
-      ref: refOf(id, o.name), name: o.name, dir: folderOf(o.name), licence: o.licence ?? s.licence, credit: o.credit ?? s.credit, state: cardState(p.read, f), curated,
-      id: f.row?.id ?? f.stored?.disabledId ?? null, description: own(p.read, f).own, summary: summaryOf(p.read, f), tokens: tokensFor(p.read, f),
+      ref: refOf(id, o.name), name: o.name, dir: folderOf(o.name), licence: o.licence ?? s.licence, credit: o.credit ?? s.credit, state, curated,
+      id: rowId, description: own(p.read, f).own, summary: summaryOf(p.read, f), tokens: tokensFor(p.read, f),
       updateAvailable: f.row?.updateAvailable ?? null,
       similar: similarFor(p.read, f),
       installedTwice: dupes.length > 1 ? dupes.map((r) => r.id) : [],
+      toggle,
     };
   };
   return {
@@ -313,7 +321,7 @@ export function stackState(p: StackPlan): StackView {
       const picks = picksOf(p.cfg.categories[id], c);
       // Its sources, then any an own-mix pick reaches into.
       const ids = [...new Set([...sourcesOf(c), ...picks.map((r) => splitRef(r).source)])];
-      const sources = ids.flatMap((sid) => (p.manifest.sources[sid] ? [cardSource(p, sid, p.manifest.sources[sid], picks)] : []));
+      const sources = ids.flatMap((sid) => (p.manifest.sources[sid] ? [cardSource(p, sid, p.manifest.sources[sid], picks, id)] : []));
       const offered = sources.flatMap((src) => ("skills" in src ? src.skills.map((sk) => ({ ref: sk.ref, name: sk.name, repo: src.repo, pin: src.ref })) : []));
       return {
         id,

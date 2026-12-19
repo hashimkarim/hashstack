@@ -195,6 +195,8 @@ export type CardSkill = {
   similar: Similar[];
   /** Every duplicate row id for this skill's name (empty unless 2+ rows share the name). */
   installedTwice: string[];
+  /** What its switch on the category page adds, all with the same `on`: the switch now shows the opposite. Empty for a connected app's skill. */
+  toggle: SkillSwitch[];
 };
 /** A source as a card shows it: credit, licence, needs, and each offered skill with where it stands. `listing`: whether its listing at the pin is cached. */
 export type CardSource =
@@ -352,6 +354,10 @@ export type NeedResult = {
   state: "met" | "notFound" | "cantCheck";
   found?: { bin: string; path: string; version?: string };
   why?: string;
+  /** Apply installs it: `notFound`, with a recipe whose package manager is on PATH. */
+  installs: boolean;
+  /** The whole sentence, from src/words.ts `needLine`. */
+  line: string;
 };
 /** A warning with its one fix: disable the plugin for a plugin conflict, else keep refs[0] by disabling the other(s). */
 export type ConflictView = { kind: Warning["kind"]; refs: SkillRef[]; plugin?: string; why: string; label: string; fix: Fix | null };
