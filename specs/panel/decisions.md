@@ -2287,3 +2287,45 @@ generated fixtures.
   is known, as when GitHub can't be reached. The shots show both states;
   the uninstalled one has its SKILL.md in the demo's cache.
 - **Slice:** W4a. **Verdict:** taken.
+
+### BW6a-1. No On/Off control for live sync yet: no read says whether the hooks are on
+- **Decision:** Agents and rules has no control for `hook-install` and
+  `hook-uninstall`. Neither `status --json` nor `health --json` carries the
+  hooks' state. It is a gap for a later slice: a field in `status` (a file
+  read, so it stays fast), then one switch here through the confirm.
+- **Why:** inferring it from a dry run's `nothingToDo` would be a client
+  rule, and that is also true when no agent is found.
+- **Slice:** W6a. **Verdict:** taken; reported as a gap.
+
+### BW6a-2. Who is listed, and the one status
+- **Decision:** the list holds `status.agents` that are found, then catalog
+  agents that are installed and not among them ("hashstack has no rules
+  file for it"). The status is `rulesLabel`; the rule file's path and the
+  sign-in words are plain text beside it. An agent found only by its folder
+  says "Not found on your PATH." and carries its Install. The other catalog
+  agents sit under "More agents you can install": Install for the three with
+  an installer, the rest folded with their install guide.
+- **Alternative:** C2's "See all in Setup", a page that isn't built yet.
+- **Slice:** W6a. **Verdict:** taken.
+
+### BW6a-3. When Set up rules and Make profiles show
+- **Decision:** Refresh rules is the page's action and covers every agent
+  here; the per-agent button is gone. "Set up rules" (`rules-setup`) shows
+  as "Agents you haven't installed yet" while a rule file belongs to an
+  agent that isn't found. "Make profiles" (`rules-profiles`) shows when a
+  file holds your own rules (`rules.files[].own`), hashstack's aren't in it
+  and no profile is active, as the old setup offered it.
+- **Slice:** W6a. **Verdict:** taken.
+
+### BW6a-4. Rules open in the row, as plain text
+- **Decision:** Read opens the text under its row with the file's path,
+  which a click selects. `GET /api/rules?which=core|personal` is `rules
+  show --json`; any other name is a 400 before the CLI runs. C2's Edit
+  button goes (D8).
+- **Alternative:** a dialog like the skill details.
+- **Slice:** W6a. **Verdict:** taken.
+
+### BW6a-5. `components/page.tsx` holds what the list pages share
+- **Decision:** the title row, a titled block, the bordered list and its
+  row, for Agents and rules, Updates and Health check.
+- **Slice:** W6a. **Verdict:** taken.

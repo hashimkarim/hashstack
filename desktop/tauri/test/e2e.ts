@@ -295,6 +295,7 @@ try {
     await click(read);
     if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri-agents.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
 
+    await run(`window.scrollTo(0, 0); return true`); // Read scrolled the page, and the button would sit under the sticky top bar
     await click(`//button[@id="rules-refresh"]`);
     await until("Refresh rules never showed its steps", () => run(`return Boolean(document.querySelector("#confirm #steps li"))`));
     const planned = (await run(`return [...document.querySelectorAll("#confirm #steps li")].map((li) => li.textContent)`)) as string[];
