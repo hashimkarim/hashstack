@@ -618,7 +618,7 @@ test("a source only category.sources lists, that no preset picks, has its card a
   const file = join(root, "stack", "manifest.json");
   const manifest = json(file);
   delete manifest.categories.academic;
-  manifest.categories.coding.sources = ["thesis-skills"];
+  manifest.categories.coding.sources.push("thesis-skills");
   writeFileSync(file, JSON.stringify(manifest));
   const h = home();
   const run = (args: string[]) => ok(spawnSync(fakeBin(["npx"]).node, [join(root, "src", "cli.ts"), ...args], { cwd: root, encoding: "utf8", env: isolatedEnv(h) }));
