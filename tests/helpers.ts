@@ -2,11 +2,21 @@
 // does it under a temp HOME through isolatedEnv(), so nothing can reach the
 // real profile, and through fakeBin() when it needs npx or claude.
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnRunner, type Runner } from "../src/run.ts";
+
+// Every temp folder a test process makes, and every child's, lands under one
+// folder that goes when the process ends. The suite makes thousands per run.
+const SHARED_TMP = tmpdir();
+const RUN_TMP = mkdtempSync(join(SHARED_TMP, "hs-run-"));
+for (const k of ["TMPDIR", "TEMP", "TMP"]) process.env[k] = RUN_TMP;
+process.on("exit", () => {
+  try { rmSync(RUN_TMP, { recursive: true, force: true, maxRetries: 3 }); }
+  catch { /* a child still holds a file (Windows); never turn a pass into a failure */ }
+});
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const CLI = join(ROOT, "src", "cli.ts");
@@ -58,7 +68,7 @@ export function tempHome(scenario?: string): string {
 // npx from beside its own Node (withOwnNodeFirst), so a fake npx can only win
 // by sitting beside a copy of Node, never by being first on PATH.
 function nodeCopy(): string {
-  const dir = join(tmpdir(), `hashstack-test-node-${process.version}-${statSync(process.execPath).size}`);
+  const dir = join(SHARED_TMP, `hashstack-test-node-${process.version}-${statSync(process.execPath).size}`);
   const node = join(dir, basename(process.execPath));
   if (!existsSync(node)) {
     mkdirSync(dir, { recursive: true });

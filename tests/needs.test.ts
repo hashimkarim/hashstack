@@ -10,6 +10,7 @@ import type { Requirement, Source } from "../src/manifest.ts";
 import { locate, looksLikeDesktopPath, namesOf, needs } from "../src/needs.ts";
 import type { Runner } from "../src/run.ts";
 import { WORDS } from "../src/words.ts";
+import "./helpers.ts"; // its self-cleaning temp folder
 
 const HOME = join(tmpdir(), "hs-needs-home");
 /** A PATH with an entry under home: a miss is a real miss. */
