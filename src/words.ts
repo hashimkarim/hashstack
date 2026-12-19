@@ -126,7 +126,7 @@ export const WORDS = {
     newer: "A newer version is available. Updating also refreshes your rules and applies your choices.",
     newerPackage: "A newer version is available. Update it the way you installed it.",
     current: "You have the newest version.",
-    have: "installed",
+    have: "Installed",
     latest: "newest",
     skills: "Skills",
     tested: "tested",

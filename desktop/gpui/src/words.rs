@@ -161,7 +161,7 @@ pub fn updates(key: &str) -> Option<&'static str> {
         "newer" => Some("A newer version is available. Updating also refreshes your rules and applies your choices."),
         "newerPackage" => Some("A newer version is available. Update it the way you installed it."),
         "current" => Some("You have the newest version."),
-        "have" => Some("installed"),
+        "have" => Some("Installed"),
         "latest" => Some("newest"),
         "skills" => Some("Skills"),
         "tested" => Some("tested"),

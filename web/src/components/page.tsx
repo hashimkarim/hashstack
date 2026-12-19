@@ -22,12 +22,15 @@ export function Page({ route, title, lede, action, children }: { route: string; 
   )
 }
 
-export function Block({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Block({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="mt-8">
-      <h2 id={`${id}-title`} className="mb-2.5 text-base font-semibold">
-        {title}
-      </h2>
+      <div className="mb-2.5 flex items-center justify-between gap-3">
+        <h2 id={`${id}-title`} className="text-base font-semibold">
+          {title}
+        </h2>
+        {action}
+      </div>
       {children}
     </section>
   )

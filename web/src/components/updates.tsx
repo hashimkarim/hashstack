@@ -65,7 +65,7 @@ function Hashstack({ run }: { run: (body: Body, ask: Ask) => Promise<number | nu
         }
         action={
           check?.newer && check.install === "clone" ? (
-            <Button id="hashstack-update" size="sm" disabled={running} onClick={update}>
+            <Button id="hashstack-update" variant="outline" size="sm" disabled={running} onClick={update}>
               {W.update}
             </Button>
           ) : (
@@ -90,21 +90,20 @@ export function UpdatesPage({ s }: { s: State }) {
   }
   const rows = data?.skills.filter((r) => r.updateAvailable)
   return (
-    <Page
-      route="updates"
-      title={WORDS.page.updates}
-      lede={W.lede}
-      action={
-        rows && rows.length > 1 ? (
-          <Button id="skill-update-all" disabled={running} onClick={() => run({ action: "skill-update-all" }, { ok: W.updateAll })}>
-            {W.updateAll}
-          </Button>
-        ) : undefined
-      }
-    >
+    <Page route="updates" title={WORDS.page.updates} lede={W.lede}>
       {refused && <Problem text={refused} />}
       <Hashstack run={run} />
-      <Block id="updates-skills" title={W.skills}>
+      <Block
+        id="updates-skills"
+        title={W.skills}
+        action={
+          rows && rows.length > 1 ? (
+            <Button size="sm" id="skill-update-all" disabled={running} onClick={() => run({ action: "skill-update-all" }, { ok: W.updateAll })}>
+              {W.updateAll}
+            </Button>
+          ) : undefined
+        }
+      >
         {error ? (
           <Problem text={`${WORDS.home.couldntCheck}: ${error}`} />
         ) : (
@@ -120,7 +119,7 @@ export function UpdatesPage({ s }: { s: State }) {
                 }
                 sub={
                   <>
-                    {from(s, r.owner)}, {W.have} <code>{short(r.updateAvailable!.have)}</code>, {W.tested} <code>{short(r.updateAvailable!.pin)}</code>
+                    {from(s, r.owner)}. {W.have} <code>{short(r.updateAvailable!.have)}</code>, {W.tested} <code>{short(r.updateAvailable!.pin)}</code>
                   </>
                 }
                 action={
