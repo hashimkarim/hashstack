@@ -106,7 +106,18 @@ try {
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tauri.png"), Buffer.from(await wd("GET", `${s}/screenshot`), "base64"));
 
   const find = async (xpath: string) => Object.values(await wd("POST", `${s}/element`, { using: "xpath", value: xpath }))[0] as string;
-  const click = async (xpath: string) => wd("POST", `${s}/element/${await find(xpath)}/click`, {});
+  // A dialog that is fading out still covers the page for a moment; wait for it as a person would. What stays covered fails.
+  const clickElement = async (el: string) => {
+    for (let i = 0; ; i++) {
+      try {
+        return await wd("POST", `${s}/element/${el}/click`, {});
+      } catch (e) {
+        if (i > 25 || !(e as Error).message.includes("element click intercepted")) throw e;
+        await sleep(200);
+      }
+    }
+  };
+  const click = async (xpath: string) => clickElement(await find(xpath));
   // textContent, not WebDriver's rendered text, which WebKitWebDriver returned empty here.
   const text = (xpath: string): Promise<string> =>
     run(`return document.evaluate(${JSON.stringify(xpath)}, document, null, 9, null).singleNodeValue?.textContent ?? ""`);
@@ -219,9 +230,9 @@ try {
 
   // The Academic page: its source isn't cached, so the page reads its listing once; then Enable all, a switch and a choice, applied through the drawer.
   {
-    const until = async (what: string, is: () => Promise<boolean>) => {
+    const until = async (what: string, is: () => Promise<boolean>, tries = 150) => {
       for (let i = 0; !(await is()); i++) {
-        if (i > 150) throw new Error(`never happened: ${what}: ${await text(`//main`)}`);
+        if (i > tries) throw new Error(`never happened: ${what}: ${await text(`//main`)}`);
         await sleep(200);
       }
     };
@@ -274,7 +285,7 @@ try {
     await enableAll();
     await until("the 3 skills shown are on", async () => (await count()) === "3" && (await enabled()) === WORDS.figure.enabled(3, 3));
     await run(`document.querySelector("#source-open-design details").open = true; return true`);
-    await until("the whole list", () => run(`return document.querySelectorAll("#source-open-design [data-skill]").length > 100`));
+    await until("the whole list", () => run(`return document.querySelectorAll("#source-open-design [data-skill]").length > 100`), 900); // it is read after the sources above it, one at a time
     const many = (await rows("#source-open-design [data-skill]")).length;
     assert.equal(await enabled(), WORDS.figure.enabled(3, many), "Enable all reached skills that weren't shown");
     await enableAll();
@@ -679,7 +690,7 @@ try {
     const press = async (sel: string) => {
       await run(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: "center" }); return true`);
       const el = Object.values(await wd("POST", `${s}/element`, { using: "css selector", value: sel }))[0];
-      await wd("POST", `${s}/element/${el}/click`, {});
+      await clickElement(el as string);
     };
     const asks = (what: string) => is(`${what} asks`, `document.querySelector("#confirm #steps li")`);
     const runs = async (what: string) => {
