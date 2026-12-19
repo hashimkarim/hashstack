@@ -97,7 +97,7 @@ fn check_for_updates_runs_only_on_click(cx: &mut TestAppContext) {
 fn update_all_previews_each_skill(cx: &mut TestAppContext) {
     let iso = common::isolate("ui-update-all");
     std::fs::create_dir_all(iso.home.join(".claude")).unwrap();
-    let set = Cli::from_env().run(&["stack", "set", "design", "frontend-design-unslop", "--yes"].map(String::from), None);
+    let set = Cli::from_env().run(&["stack", "set", "design", "frontend-design-unslop", "--yes"].map(String::from), None, |_| {});
     assert_eq!(set.code, 0, "{}", set.output);
     // Both recorded at an older commit than the one hashstack tested.
     let record = iso.home.join(".config/hashstack/installed.json");
@@ -352,6 +352,20 @@ fn finish_stops_at_the_first_action_that_fails(cx: &mut TestAppContext) {
     let after = recorder.args()[before..].to_vec();
     assert_eq!(after[..5], ["stack apply --changes - --dry-run --json", "init --done --dry-run --json", "stack apply --changes - --yes", "init --done", "status --json"], "{after:?}");
     assert_eq!((ui.route(cx).as_str(), ui.setup_done(cx)), ("home", true));
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn a_refused_finish_says_why(cx: &mut TestAppContext) {
+    let (iso, _) = first_run("ui-setup-refused");
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.press(cx, "setup-step-4");
+    let gone = serde_json::from_value(json!({ "kind": "disk", "id": "abcdefabcdef", "on": false })).unwrap();
+    ui.panel.update(cx, |p, cx| p.edit(|_, _| vec![gone], cx));
+    ui.press(cx, "setup-finish");
+    assert_eq!(ui.label(cx, "confirm-ok"), None);
+    assert!(ui.label(cx, "setup-refused").is_some_and(|why| !why.is_empty()), "the page says why");
     done(iso);
 }
 

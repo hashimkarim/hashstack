@@ -72,7 +72,7 @@ mod shots {
         // SAFETY: `iso` holds the environment's turn, and nothing else runs yet.
         unsafe { std::env::set_var("HASHSTACK_FAKE_FAIL_REPO", "heydamir/unslop") };
         unsafe { std::env::set_var("TZ", "UTC") }; // a backup's time is shown in this computer's zone
-        let failed = Cli::from_env().run(&["stack", "set", "design", "frontend-design-unslop", "--yes"].map(String::from), None);
+        let failed = Cli::from_env().run(&["stack", "set", "design", "frontend-design-unslop", "--yes"].map(String::from), None, |_| {});
         assert_ne!(failed.code, 0, "{}", failed.output);
         let mut cx = HeadlessAppContext::with_platform(
             gpui_kit::platform::current_platform(true).text_system(),

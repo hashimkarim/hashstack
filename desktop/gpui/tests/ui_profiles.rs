@@ -10,7 +10,7 @@ use hashstack_desktop::words;
 use serde_json::Value;
 
 fn run(args: &[&str]) {
-    let ran = Cli::from_env().run(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), None);
+    let ran = Cli::from_env().run(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), None, |_| {});
     assert_eq!(ran.code, 0, "{args:?}: {}", ran.output);
 }
 

@@ -13,9 +13,13 @@ use crate::panel::{Ask, Panel};
 use crate::ui::word;
 use crate::words;
 
-/// Opens the dialog for the panel's pending action. Escape and Cancel answer no; Enter and the action's button answer yes.
+/// Opens the dialog for the panel's pending action. Only the action's button
+/// answers yes; Escape and Cancel answer no. Cancel has the focus, as on the
+/// web, so an Enter still held from before answers no.
 pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
     let panel = panel.downgrade();
+    let on_cancel = cx.focus_handle();
+    let first = on_cancel.clone();
     window.open_alert_dialog(cx, move |dialog, _, cx| {
         let Some(open) = panel.upgrade() else { return dialog };
         let Some(pending) = open.read(cx).pending() else { return dialog };
@@ -26,7 +30,7 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
                 let _ = panel.update(cx, |p, cx| p.settle(yes, cx));
             }
         };
-        let (ok, cancel, yes, no) = (settle(true), settle(false), settle(true), settle(false));
+        let (cancel, yes, no) = (settle(false), settle(true), settle(false));
         dialog
             .width(px(560.))
             .p(px(20.))
@@ -35,9 +39,9 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
             .entrance(DialogEntrance::None)
             .title(pending.steps.title.clone())
             .child(body(&pending.steps, &pending.ask, cx))
-            .on_ok(move |_, _, cx| {
-                ok(cx);
-                true
+            .on_ok(|_, _, cx| {
+                cx.propagate(); // Enter is for the button that has the focus
+                false
             })
             .on_cancel(move |_, _, cx| {
                 cancel(cx);
@@ -45,7 +49,7 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
             })
             .footer(
                 DialogFooter::new()
-                    .child(Button::new("confirm-cancel").outline().label(word(words::ui("cancel"))).on_click(move |_, window, cx| {
+                    .child(Button::new("confirm-cancel").track_focus(&on_cancel).outline().label(word(words::ui("cancel"))).on_click(move |_, window, cx| {
                         no(cx);
                         window.close_dialog(cx);
                     }))
@@ -60,6 +64,7 @@ pub fn open(panel: &Entity<Panel>, window: &mut Window, cx: &mut App) {
                     ),
             )
     });
+    first.focus(window, cx);
 }
 
 fn body(steps: &Steps, ask: &Ask, cx: &App) -> impl IntoElement {

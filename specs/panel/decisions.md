@@ -3211,3 +3211,28 @@ generated fixtures.
 - **Why:** the screenshot harness registered them itself, so every shot had
   icons and the installed app had none. Found by opening a real window.
 - **Verdict:** sound.
+
+### B10-5. Only the action's own button says yes
+- **Decision:** in the confirm, Enter presses the button that has the focus,
+  and Cancel has it first, as on the web. In a form, Enter submits from a text
+  field only.
+- **Why:** the toolkit's dialog took every Enter as a yes, so Enter on a
+  focused Cancel ran the action. Found by the whole-feature review.
+- **Verdict:** sound.
+
+### B10-6. A window asked to close waits for the running action
+- **Decision:** closing is refused while the CLI runs and the output panel
+  says "Running, then this window closes". It closes by itself when the
+  action worked and stays open, with the output, when it failed.
+- **Why:** closing ended the CLI halfway: the choice was saved and its
+  second skill never installed. The web's server outlives its tab.
+- **Alternative:** let the CLI go on without the window; nobody would see it fail.
+- **Verdict:** taken; unsaved changes are still dropped without a question
+  when nothing runs, as on the web.
+
+### B10-7. Node is looked for by the first command, and again until it is found
+- **Decision:** the native window opens first; the first CLI call finds Node
+  off the main thread, and a failure isn't kept, so "Check again" works after
+  installing one. The 5 s limit on the login shell stays, shared with the
+  Tauri app, which waits for it before it has a window.
+- **Verdict:** sound.

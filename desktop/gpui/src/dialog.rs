@@ -14,7 +14,8 @@ use crate::ui::word;
 use crate::words;
 
 /// Shows a view as a dialog, centred. `cancel` answers Escape and a press
-/// outside it, and says whether that closes it; `enter` answers Enter.
+/// outside it, and says whether that closes it; `enter` answers Enter in a text
+/// field, and anywhere else Enter presses what has the focus.
 pub fn show<V: Render>(
     view: &Entity<V>,
     width: Pixels,
@@ -52,7 +53,11 @@ pub fn show_at<V: Render>(
             .child(view.clone())
             .on_cancel(move |_, window, cx| cancel(window, cx))
             .on_ok(move |_, window, cx| {
-                enter(window, cx);
+                if window.context_stack().iter().any(|c| c.contains("Input")) {
+                    enter(window, cx);
+                } else {
+                    cx.propagate();
+                }
                 false
             })
     });

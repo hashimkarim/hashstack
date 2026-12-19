@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use futures::{StreamExt as _, channel::mpsc};
 use gpui_kit::{App, AppContext as _, Context, Entity, SharedString, WeakEntity};
 use serde::de::DeserializeOwned;
 
@@ -16,6 +17,7 @@ use crate::words;
 pub const HOME: &str = "home";
 
 /// How an action that wasn't cancelled ended.
+#[derive(Clone)]
 pub enum Ended {
     /// Its preview was refused, with the CLI's message; nothing ran.
     Refused(String),
@@ -59,23 +61,24 @@ impl Ask {
     }
 
     /// Keeps why its steps couldn't be read where `at` finds it in the view that asked, for the page to show.
-    pub fn refused_in<V: 'static>(mut self, view: WeakEntity<V>, at: fn(&mut V) -> &mut Option<String>) -> Self {
-        let then = self.ended;
-        self.ended = Box::new(move |ended, cx| {
-            if let Ended::Refused(why) = &ended {
+    pub fn refused_in<V: 'static>(self, view: WeakEntity<V>, at: fn(&mut V) -> &mut Option<String>) -> Self {
+        self.ended(move |ended, cx| {
+            if let Ended::Refused(why) = ended {
                 let _ = view.update(cx, |v, cx| {
-                    *at(v) = Some(why.clone());
+                    *at(v) = Some(why);
                     cx.notify();
                 });
             }
-            then(ended, cx);
-        });
-        self
+        })
     }
 
-    /// Once it ended, unless it was cancelled. The view that asked may be gone by then.
+    /// Once it ended, unless it was cancelled; after what was asked for before. The view that asked may be gone by then.
     pub fn ended(mut self, then: impl FnOnce(Ended, &mut App) + 'static) -> Self {
-        self.ended = Box::new(then);
+        let before = self.ended;
+        self.ended = Box::new(move |ended, cx| {
+            before(ended.clone(), cx);
+            then(ended, cx);
+        });
         self
     }
 }
@@ -101,7 +104,7 @@ fn together(previews: Vec<Steps>) -> Option<Steps> {
     })
 }
 
-/// The running (or last) action's output; `code` is None while it runs.
+/// The running (or last) action's output so far; `code` is None while it runs.
 #[derive(Clone)]
 pub struct Output {
     pub command: String,
@@ -229,6 +232,8 @@ pub struct Panel {
     acting: bool,
     pending: Option<Pending>,
     output: Option<Output>,
+    /// Whether the window was asked to close while an action runs.
+    closing: bool,
 }
 
 impl Panel {
@@ -255,6 +260,7 @@ impl Panel {
             acting: false,
             pending: None,
             output: None,
+            closing: false,
         };
         panel.reload(cx);
         panel
@@ -300,6 +306,18 @@ impl Panel {
 
     pub fn output(&self) -> Option<&Output> {
         self.output.as_ref()
+    }
+
+    /// Whether the window closes once the running action worked.
+    pub fn closing(&self) -> bool {
+        self.closing
+    }
+
+    /// Whether the window may close now. Closing ends the CLI, so a running action finishes first.
+    pub fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
+        self.closing = self.output.as_ref().is_some_and(|o| o.code.is_none());
+        cx.notify();
+        !self.closing
     }
 
     /// The open page: a `words::page` key, or `cat-<category>`.
@@ -582,12 +600,22 @@ impl Panel {
         self.output = Some(Output { command: command.shown(), code: None, text: String::new() });
         let cli = self.cli.clone();
         cx.spawn(async move |this, cx| {
-            let (command, ran) = cx
-                .background_spawn(async move {
-                    let ran = cli.run(&args, command.input.as_deref());
-                    (command, ran)
-                })
-                .await;
+            let (said, mut heard) = mpsc::unbounded();
+            let running = cx.background_spawn(async move {
+                let ran = cli.run(&args, command.input.as_deref(), |text| {
+                    let _ = said.unbounded_send(text.to_owned());
+                });
+                (command, ran)
+            });
+            while let Some(text) = heard.next().await {
+                let _ = this.update(cx, |p, cx| {
+                    if let Some(out) = p.output.as_mut() {
+                        out.text.push_str(&text);
+                    }
+                    cx.notify();
+                });
+            }
+            let (command, ran) = running.await;
             let _ = this.update(cx, |p, cx| {
                 if let Some(out) = p.output.as_mut() {
                     out.code = Some(ran.code);
@@ -599,6 +627,9 @@ impl Panel {
                 cx.notify();
                 if ran.code == 0 && !commands.is_empty() {
                     return p.run(commands, ended, cx);
+                }
+                if ran.code != 0 {
+                    p.closing = false; // the window stays, to say what went wrong
                 }
                 // Before the reread: a button that looks ready has to answer.
                 p.acting = false;
@@ -627,7 +658,7 @@ mod tests {
     /// Answers arrive by hand: the CLI itself never runs.
     #[gpui_kit::test]
     fn a_late_answer_never_replaces_a_newer_one(cx: &mut TestAppContext) {
-        let cli = Cli { node: Err("no CLI in this test".into()), script: "/nonexistent".into() };
+        let cli = Cli::at("/nonexistent");
         let panel = cx.new(|cx| Panel::new(cli, cx));
         let status = |home: &str| Ok(Status { home: home.into(), ..serde_json::from_str(STATUS).unwrap() });
         let health = |at: &str| Ok(Health { checked_at: at.into(), ..serde_json::from_str(HEALTH).unwrap() });

@@ -28,7 +28,7 @@ fn main() {
     let command = Command::of(action, &body).unwrap_or_else(|| panic!("no command for {action}"));
     let cli = Cli::from_env();
     if what == "run" {
-        let ran = cli.run(&command.confirmed_args(), command.input.as_deref());
+        let ran = cli.run(&command.confirmed_args(), command.input.as_deref(), |_| {});
         print!("{}", ran.output);
         exit(ran.code);
     }

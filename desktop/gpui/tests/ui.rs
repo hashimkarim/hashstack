@@ -147,7 +147,7 @@ fn interrupted(iso: &Isolated) {
     std::fs::create_dir_all(iso.home.join(".claude")).unwrap();
     // SAFETY: `iso` holds the environment's turn.
     unsafe { std::env::set_var("HASHSTACK_FAKE_KILL_PARENT", "1") };
-    let killed = Cli::from_env().run(&["stack", "set", "design", "frontend-design-unslop", "--yes"].map(String::from), None);
+    let killed = Cli::from_env().run(&["stack", "set", "design", "frontend-design-unslop", "--yes"].map(String::from), None, |_| {});
     unsafe { std::env::remove_var("HASHSTACK_FAKE_KILL_PARENT") };
     assert_ne!(killed.code, 0, "the apply wasn't killed: {}", killed.output);
     std::fs::remove_file(iso.home.join(".config/hashstack/writer.lock")).expect("the killed apply's lock");
@@ -901,5 +901,62 @@ fn a_form_asks_its_steps_over_it(cx: &mut TestAppContext) {
     assert_eq!(ui.label(cx, "form-ok"), None, "a yes closes the form");
     assert_eq!(recorder.args().iter().filter(|a| **a == format!("projects add {folder} --yes")).count(), 1);
     assert_eq!(ui.panel.read_with(cx, |p, _| p.output().unwrap().code), Some(0));
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn enter_presses_the_button_that_has_the_focus(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-enter");
+    let recorder = populated(&iso, json!([act("one", refresh_rules())]));
+    let ui = open(cx);
+    ui.settle(cx);
+    let ran = || recorder.args().iter().filter(|a| a.ends_with("--yes")).count();
+    let pending = |cx: &mut TestAppContext| ui.panel.read_with(cx, |p, _| p.pending().is_some());
+
+    ui.press(cx, "fix-one");
+    assert!(pending(cx));
+    ui.key(cx, "enter");
+    assert_eq!((pending(cx), ran()), (false, 0), "an Enter nobody aimed cancels: Cancel has the focus first");
+    ui.press(cx, "fix-one");
+    ui.key(cx, "tab");
+    ui.key(cx, "enter");
+    assert_eq!((pending(cx), ran()), (false, 1), "the next button is the action's");
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn closing_the_window_waits_for_the_running_action(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-closing");
+    let recorder = populated(&iso, json!([act("one", refresh_rules())]));
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.press(cx, "fix-one");
+    ui.click(cx, "confirm-ok");
+    let close = |cx: &mut TestAppContext| gpui_kit::VisualTestContext::from_window(ui.window, cx).simulate_close();
+    assert!(!close(cx), "the CLI is still writing");
+    assert_eq!(ui.label(cx, "activity"), words::activity("closing").map(String::from));
+    cx.run_until_parked();
+    assert_eq!(recorder.args().iter().filter(|a| *a == "rules refresh --yes").count(), 1);
+    assert!(cx.windows().is_empty(), "then it closes by itself");
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn a_window_asked_to_close_stays_when_the_action_fails(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-closing-fails");
+    common::record(&iso, &[]);
+    let ui = open(cx);
+    choice_and_switch(&ui, cx);
+    open_drawer(&ui, cx);
+    // SAFETY: `iso` holds the environment's turn.
+    unsafe { std::env::set_var("HASHSTACK_FAKE_FAIL_REPO", "hashimkarim/thesis-skills") };
+    ui.press(cx, "drawer-apply");
+    ui.click(cx, "confirm-ok");
+    let close = |cx: &mut TestAppContext| gpui_kit::VisualTestContext::from_window(ui.window, cx).simulate_close();
+    assert!(!close(cx));
+    ui.settle(cx);
+    unsafe { std::env::remove_var("HASHSTACK_FAKE_FAIL_REPO") };
+    assert!(ui.label(cx, "activity").unwrap().starts_with(words::activity("stopped").unwrap()));
+    assert!(close(cx), "with nothing running it closes at once");
     done(iso);
 }

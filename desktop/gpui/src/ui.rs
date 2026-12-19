@@ -103,6 +103,9 @@ pub struct Shell {
     /// Why the steps of an action picked in the palette couldn't be read.
     refused: Option<String>,
     _palette_key: Subscription,
+    /// The output's scroll, and how much of it was shown: new lines bring its end into view.
+    log: ScrollHandle,
+    logged: usize,
     /// Follows the system's light or dark, until the theme button picks one.
     system: Option<Subscription>,
 }
@@ -119,7 +122,9 @@ impl Shell {
                 cx.stop_propagation();
             }
         });
-        Self { page: page(panel.clone(), &route, window, cx), panel, route, skill: None, drawer: false, asking: false, palette: false, refused: None, _palette_key, system: None }
+        let closing = panel.downgrade();
+        window.on_window_should_close(cx, move |_, cx| closing.update(cx, |p, cx| p.may_close(cx)).unwrap_or(true));
+        Self { page: page(panel.clone(), &route, window, cx), panel, route, skill: None, drawer: false, asking: false, palette: false, refused: None, _palette_key, log: ScrollHandle::new(), logged: 0, system: None }
     }
 
     pub fn follow_system_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -143,6 +148,15 @@ impl Shell {
     /// newest dialog: it opens over the details and closes itself first.
     fn panel_changed(&mut self, panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) {
         let p = panel.read(cx);
+        let running = p.output().is_some_and(|o| o.code.is_none());
+        if p.closing() && !running {
+            return window.remove_window();
+        }
+        let logged = p.output().map_or(0, |o| o.text.len());
+        if logged != self.logged {
+            self.logged = logged;
+            self.log.scroll_to_bottom();
+        }
         let (route, skill, drawer, palette, pending) = (p.route().clone(), p.skill().cloned(), p.drawer(), p.palette(), p.pending().is_some());
         if palette != self.palette {
             self.palette = palette;
@@ -328,9 +342,10 @@ impl Shell {
     /// The output of the action that is running, or ran last. The page stays usable behind it.
     fn activity(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let out = self.panel.read(cx).output()?.clone();
+        let running = if self.panel.read(cx).closing() { "closing" } else { "running" };
         let theme = cx.theme();
         let (icon, title, color) = match out.code {
-            None => (IconName::LoaderCircle, word(words::activity("running")).to_owned(), theme.muted_foreground),
+            None => (IconName::LoaderCircle, word(words::activity(running)).to_owned(), theme.muted_foreground),
             Some(0) => (IconName::CircleCheck, word(words::activity("finished")).to_owned(), theme.success),
             Some(code) => (IconName::CircleX, format!("{} {code}", word(words::activity("stopped"))), theme.danger),
         };
@@ -375,6 +390,7 @@ impl Shell {
                         .min_h(px(96.))
                         .max_h(px(240.))
                         .overflow_y_scroll()
+                        .track_scroll(&self.log)
                         .px_4()
                         .py_3()
                         .text_xs()

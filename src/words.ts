@@ -215,7 +215,7 @@ export const WORDS = {
     unread: "Couldn't read your stack",
   },
   /** The output of the action that is running or ran last; `stopped` is followed by the exit code. */
-  activity: { running: "Running", finished: "Finished", stopped: "Stopped with exit code", close: "Close" },
+  activity: { running: "Running", closing: "Running, then this window closes", finished: "Finished", stopped: "Stopped with exit code", close: "Close" },
   /** The search palette (Ctrl K, W5): its groups and what it says when there is nothing to list. */
   palette: {
     how: "Type to search, then choose with the arrow keys and Enter.",

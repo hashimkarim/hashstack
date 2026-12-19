@@ -291,6 +291,7 @@ pub fn window(key: &str) -> Option<&'static str> {
 pub fn activity(key: &str) -> Option<&'static str> {
     match key {
         "running" => Some("Running"),
+        "closing" => Some("Running, then this window closes"),
         "finished" => Some("Finished"),
         "stopped" => Some("Stopped with exit code"),
         "close" => Some("Close"),

@@ -2,8 +2,6 @@
 //! HOME, with the fake skills CLI first, so nothing touches the real config,
 //! skills or rule files and nothing reaches the network.
 mod common;
-use std::path::PathBuf;
-
 use hashstack_desktop::actions::Command;
 use hashstack_desktop::cli::Cli;
 use hashstack_desktop::model::{CardSource, Category, Mode};
@@ -19,19 +17,19 @@ fn reads_state_and_runs_commands_through_the_real_cli() {
     assert!(categories().iter().any(|c| c.id == "coding"));
     assert!(categories().iter().all(off), "a fresh HOME has nothing on");
 
-    let on = cli.run(&["stack".into(), "set".into(), "academic".into(), "thesis-skills".into(), "--yes".into()], None);
+    let on = cli.run(&["stack".into(), "set".into(), "academic".into(), "thesis-skills".into(), "--yes".into()], None, |_| {});
     assert_eq!(on.code, 0, "{}", on.output);
     assert_eq!(common::npx_calls(&iso.log), 1, "the install ran through the fake skills CLI: {}", on.output);
     let academic = categories().into_iter().find(|c| c.id == "academic").unwrap();
     assert_eq!((&academic.mode, academic.mode_title.as_str()), (&Mode::Preset("thesis-skills".into()), "thesis-skills"));
     let states: Vec<&str> = academic.sources.iter().flat_map(|x| if let CardSource::SkillsCli { skills, .. } = x { skills.as_slice() } else { &[] }).filter(|k| academic.picks.contains(&k.skill)).map(|k| k.state.as_str()).collect();
     assert_eq!(states, ["enabled"; 6]);
-    let turned_off = cli.run(&["stack".into(), "set".into(), "academic".into(), "off".into(), "--yes".into()], None);
+    let turned_off = cli.run(&["stack".into(), "set".into(), "academic".into(), "off".into(), "--yes".into()], None, |_| {});
     assert_eq!(turned_off.code, 0, "{}", turned_off.output);
     assert!(turned_off.output.contains("\nDisable "), "turning it off disables: {}", turned_off.output);
     assert!(categories().iter().all(off));
 
-    let missing = Cli { node: cli.node.clone(), script: PathBuf::from("/nonexistent/cli.ts") };
+    let missing = Cli::at("/nonexistent/cli.ts");
     let err = missing.status().unwrap_err().0;
     assert!(err.contains("HASHSTACK_CLI"), "the error says how to fix it: {err}");
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
@@ -55,7 +53,7 @@ process.stderr.write("trailing noise ]\n");
 "#,
     )
     .unwrap();
-    let cli = Cli { script, ..Cli::from_env() };
+    let cli = Cli::at(script);
 
     let args: Vec<String> = cli.json(&["status".into(), "--json".into()], None).expect("stdout parses although stderr has text");
     assert_eq!(args, ["status", "--json"]);
@@ -68,13 +66,51 @@ process.stderr.write("trailing noise ]\n");
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
 
+/// The stand-in waits for a file that only appears once its first line was heard.
+#[test]
+fn output_is_heard_while_the_command_runs() {
+    let iso = common::isolate("cli-heard");
+    let (script, heard) = (iso.home.join("slow.mjs"), iso.home.join("heard"));
+    std::fs::write(
+        &script,
+        r#"import { existsSync } from "node:fs";
+console.log("one");
+for (let i = 0; i < 500 && !existsSync(process.argv[2]); i++) await new Promise((r) => setTimeout(r, 10));
+console.error(existsSync(process.argv[2]) ? "two" : "nobody heard it");
+process.exit(3);
+"#,
+    )
+    .unwrap();
+    let ran = Cli::at(script).run(&[heard.display().to_string()], None, |line| {
+        if line.trim_end() == "one" {
+            std::fs::write(&heard, "").unwrap();
+        }
+    });
+    assert_eq!((ran.code, ran.output.as_str()), (3, "one\ntwo\n"));
+    std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
+}
+
+#[test]
+fn a_node_installed_later_is_found_without_a_restart() {
+    let iso = common::isolate("cli-node");
+    let node = std::env::var_os("HASHSTACK_NODE").unwrap();
+    // SAFETY: `iso` holds the environment's turn.
+    unsafe { std::env::set_var("HASHSTACK_NODE", iso.home.join("missing")) };
+    let cli = Cli::from_env();
+    let why = cli.status().unwrap_err().0;
+    assert!(why.contains("hashstack needs Node.js"), "{why}");
+    unsafe { std::env::set_var("HASHSTACK_NODE", node) };
+    cli.status().expect("the next command looks again");
+    std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
+}
+
 /// What the CLI printed and what it was given both repeat a saved target's fields.
 #[test]
 fn an_unreadable_preview_never_shows_a_targets_fields() {
     let iso = common::isolate("cli-unreadable");
     let script = iso.home.join("broken.mjs");
     std::fs::write(&script, "process.stdout.write(JSON.stringify({ title: 1, steps: process.argv.slice(2).join(' ') }));").unwrap();
-    let cli = Cli { script, ..Cli::from_env() };
+    let cli = Cli::at(script);
     let target = json!({ "target": { "name": "web", "kind": "vps", "host": "example.com", "user": "deploy", "port": "", "url": "", "notes": "Two\nlines", "secrets": [{ "key": "SSH_KEY", "ref": "file:~/.ssh/id" }] } });
     let save = Command::send("deploy-save", target);
     let why = cli.preview(&save.args, None).unwrap_err().0;
@@ -87,7 +123,6 @@ fn an_unreadable_preview_never_shows_a_targets_fields() {
 #[test]
 fn every_action_runs_what_the_web_panels_server_runs() {
     let iso = common::isolate("cli-actions");
-    let cli = Cli::from_env();
     let project = iso.home.join("work").to_str().unwrap().to_owned();
     let actions = [
         ("stack-apply", json!({})),
@@ -129,7 +164,7 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         ),
     )
     .unwrap();
-    let theirs: Vec<Value> = Cli { script, ..cli.clone() }.json(&[], None).unwrap();
+    let theirs: Vec<Value> = Cli::at(script).json(&[], None).unwrap();
     for ((id, body), theirs) in actions.iter().zip(theirs) {
         let ours = Command::of(id, body.as_object().unwrap()).unwrap_or_else(|| panic!("{id} has no command"));
         let with = |more: &[&str]| json!(ours.args.iter().map(String::as_str).chain(more.iter().copied()).collect::<Vec<_>>());
