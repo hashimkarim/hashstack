@@ -6,17 +6,10 @@ import { Button } from "@/components/ui/button"
 import { Block, List, Page, Problem, Row } from "@/components/page"
 import { api, short } from "@/lib/hashstack"
 import { usePanel, useRead, type Ask, type Body } from "@/lib/panel"
-import type { ListedRow, State, UpdateCheck } from "../../../src/contract.ts"
+import type { ListedRow, UpdateCheck } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 
 const W = WORDS.updates
-
-/** Who brought a skill: its category's or connected app's title, else the owner's label. */
-function from(s: State, owner: ListedRow["owner"]): string {
-  if (owner.kind === "category") return s.stack.categories.find((c) => c.id === owner.category)?.title ?? WORDS.owner.category
-  if (owner.kind === "connector") return s.connectors.find((c) => c.name === owner.connector)?.title ?? WORDS.owner.connector
-  return WORDS.owner[owner.kind]
-}
 
 function Hashstack({ run }: { run: (body: Body, ask: Ask) => Promise<number | null> }) {
   const { running } = usePanel()
@@ -79,7 +72,7 @@ function Hashstack({ run }: { run: (body: Body, ask: Ask) => Promise<number | nu
   )
 }
 
-export function UpdatesPage({ s }: { s: State }) {
+export function UpdatesPage() {
   const { act, running } = usePanel()
   // Global skills only: Update all leaves a project's copy at the commit it was tried at (B08-5).
   const { data, error } = useRead<{ skills: ListedRow[] }>("/api/skills?scope=global")
@@ -119,7 +112,7 @@ export function UpdatesPage({ s }: { s: State }) {
                 }
                 sub={
                   <>
-                    {from(s, r.owner)}. {W.have} <code>{short(r.updateAvailable!.have)}</code>, {W.tested} <code>{short(r.updateAvailable!.pin)}</code>
+                    {r.ownerLabel}. {W.have} <code>{short(r.updateAvailable!.have)}</code>, {W.tested} <code>{short(r.updateAvailable!.pin)}</code>
                   </>
                 }
                 action={

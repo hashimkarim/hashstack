@@ -25,8 +25,6 @@ export const unsaved = {
   set,
   /** A switch put back before Apply: drops the intents it added. */
   undo: (of: readonly Intent[]) => set(intents.filter((x) => !isUnsaved(of, [x]))),
-  /** Drops one change (its Cancel in the drawer). */
-  remove: (index: number) => set(intents.filter((_, i) => i !== index)),
   /** After an apply: drops the changes it sent, keeping any made while it ran. */
   drop: (sent: readonly Intent[]) => set(intents.filter((x) => !sent.includes(x))),
   /** After a skill was removed: drops its own switch, which would have the whole batch refused. */

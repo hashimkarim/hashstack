@@ -2,7 +2,7 @@
 // by source, one switch each. Every choice and switch goes to Unsaved changes;
 // nothing is sent here. What a choice needs comes from `health`, so it fills
 // in after first paint.
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import { CircleAlert } from "lucide-react"
 import { CompareDialog } from "@/components/compare"
 import { SkillRow, type Note } from "@/components/skill-row"
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { choiceOf, choose, isOn, switchSkill, switchSource, willBeOn } from "@/lib/category"
 import { plural, upstream } from "@/lib/hashstack"
-import { useHealth, useStatus } from "@/lib/panel"
+import { useHealth, usePanel, useStatus } from "@/lib/panel"
 import { isUnsaved, unsaved, useUnsaved } from "@/lib/unsaved"
 import { cn } from "@/lib/utils"
 import type { CardSkill, CardSource, Category, ConflictView, Fix, Health, Intent, NeedResult, Preset, Requirement, SourceListing, State } from "../../../src/contract.ts"
@@ -82,11 +82,12 @@ const factsOf = (p: Preset) =>
 /** A category's choices. `labelledBy` is the id of the question they answer; without `pickOwn` there is no "Pick my own" (setup has no skill list to pick from). */
 export function Choices({ c, needs, labelledBy = "question", pickOwn = true }: { c: Category; needs: NeedResult[] | undefined; labelledBy?: string; pickOwn?: boolean }) {
   const intents = useUnsaved()
+  const { running } = usePanel()
   const selected = choiceOf(c, intents)
   const all: To[] = [...c.presets.map((p) => ({ preset: p.id })), "ownMix", "off"]
   const row = (to: To) => ({ to, selected: keyOf(to) === keyOf(selected), saved: keyOf(to) === keyOf(c.mode), changed: keyOf(selected) !== keyOf(c.mode) })
   return (
-    <RadioGroup id="choices" aria-labelledby={labelledBy} value={keyOf(selected)} onValueChange={(v) => choose(c, all.find((to) => keyOf(to) === v)!, intents)}>
+    <RadioGroup id="choices" aria-labelledby={labelledBy} value={keyOf(selected)} disabled={running} onValueChange={(v) => choose(c, all.find((to) => keyOf(to) === v)!, intents)}>
       {c.presets.map((p) => (
         <ChoiceRow key={p.id} {...row({ preset: p.id })} title={p.title} say={p.about} facts={factsOf(p)} recommended={p.recommended}>
           {p.requires.length > 0 && p.requires.map((r) => <Need key={r.label} of={r} needs={needs} />)}
@@ -138,6 +139,7 @@ const unlisted = (c: Category, s: SkillsSource, x: SourceListing["skills"][numbe
 
 function Source({ c, s, needs, conflicts, reading, unread }: { c: Category; s: SkillsSource; needs: NeedResult[] | undefined; conflicts: ConflictView[]; reading: boolean; unread: boolean }) {
   const intents = useUnsaved()
+  const { running } = usePanel()
   const [open, setOpen] = useState(false)
   const [listing, setListing] = useState<SourceListing | "failed" | null>(null)
   const allOn = intents.some((x) => x.kind === "source" && x.category === c.id && x.source === s.id && x.on)
@@ -187,10 +189,10 @@ function Source({ c, s, needs, conflicts, reading, unread }: { c: Category; s: S
           {on > 0 && needs && s.requires.filter((r) => needs.find((n) => n.label === r.label)?.state !== "met").map((r) => <Need key={r.label} of={r} needs={needs} />)}
         </div>
         <div className="-mx-2 flex">
-          <Button variant="ghost" size="sm" className="text-primary" disabled={on === all.length} onClick={() => switchSource(c, s.id, true, intents)}>
+          <Button variant="ghost" size="sm" className="text-primary" disabled={running || on === all.length} onClick={() => switchSource(c, s.id, true, intents)}>
             {WORDS.verb.enableAll}
           </Button>
-          <Button variant="ghost" size="sm" className="text-primary" disabled={on === 0} onClick={() => switchSource(c, s.id, false, intents)}>
+          <Button variant="ghost" size="sm" className="text-primary" disabled={running || on === 0} onClick={() => switchSource(c, s.id, false, intents)}>
             {WORDS.verb.disableAll}
           </Button>
         </div>
@@ -225,8 +227,18 @@ const ByHand = ({ s }: { s: Extract<CardSource, { kind: "manual" }> }) => (
   </section>
 )
 
-/** Sources asked for their listing while this window is open: each once, even when it couldn't be read. */
+/** Sources asked for their listing while this window is open: each once, even when it couldn't be read; and the one being read, whichever page asked. */
 const asked = new Set<string>()
+let readingNow: string | null = null
+const readers = new Set<() => void>()
+const onReading = (l: () => void) => {
+  readers.add(l)
+  return () => readers.delete(l)
+}
+function setReading(id: string | null) {
+  readingNow = id
+  for (const l of readers) l()
+}
 /**
  * Reads the listing of each source here that isn't cached, one at a time, and
  * re-reads the status after each, so its descriptions fill in. Returns the
@@ -234,18 +246,17 @@ const asked = new Set<string>()
  */
 export function useListings(sources: CardSource[]): string[] {
   const { reload } = useStatus()
+  const now = useSyncExternalStore(onReading, () => readingNow)
   const missing = sources.filter((s) => s.listing === "notCached").map((s) => s.id)
-  const [, done] = useState(0)
   const next = missing.find((id) => !asked.has(id))
-  const [now, setNow] = useState<string | null>(null)
   useEffect(() => {
-    if (now !== null || next === undefined) return
+    if (readingNow !== null || next === undefined) return
     asked.add(next)
-    setNow(next)
+    setReading(next)
     upstream(next)
       .then((l) => (l.state === "failed" ? null : reload()))
       .catch(() => null)
-      .finally(() => (setNow(null), done((n) => n + 1)))
+      .finally(() => setReading(null))
   }, [now, next, reload])
   return missing.filter((id) => id === now || !asked.has(id))
 }

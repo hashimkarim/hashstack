@@ -2,8 +2,9 @@
 // and whether a skill's switch is on. It only reads the intents back, in
 // order; what applying them does (a skill that takes another's place, what is
 // installed) is the CLI's, and the Apply steps show it.
-import { unsaved } from "@/lib/unsaved"
-import type { CardSkill, Category, Intent, SkillRef } from "../../../src/contract.ts"
+import { unsaved, useUnsaved } from "@/lib/unsaved"
+import { useStatus } from "@/lib/panel"
+import type { CardSkill, Category, Intent, SkillRef, SkillSwitch, State } from "../../../src/contract.ts"
 
 type To = Extract<Intent, { kind: "choose" }>["to"]
 type Inside = Extract<Intent, { category: string }>
@@ -46,10 +47,19 @@ export function willBeOn(c: Category, skill: CardSkill, intents: readonly Intent
   return on
 }
 
+const skillsOf = (c: Category) => c.sources.flatMap((x) => (x.kind === "skills-cli" ? x.skills : []))
+
+/** The changes without the ones `gone` picks in this category. A dropped switch takes its other half with it: the CLI refuses a skill's `disk` half alone. */
+function without(c: Category, intents: readonly Intent[], gone: (x: Inside) => boolean): Intent[] {
+  const refs = intents.flatMap((x) => (inside(c, x) && x.kind === "skill" && gone(x) ? [x.ref] : []))
+  const halves = skillsOf(c).flatMap((k) => (refs.includes(k.ref) ? k.toggle : []))
+  return intents.filter((x) => !(inside(c, x) && gone(x)) && !halves.some((h) => same(h, x)))
+}
+
 /** Chooses in a category. It replaces the category's other unsaved changes; going back to the saved choice leaves none. */
 export function choose(c: Category, to: To, intents: readonly Intent[]) {
   if (same(to, choiceOf(c, intents))) return
-  const rest = intents.filter((x) => !inside(c, x))
+  const rest = without(c, intents, () => true)
   if (same(to, c.mode)) return unsaved.set(rest)
   // Picking your own starts from what is on the page, so a choice made before it stays.
   unsaved.set([...(to === "ownMix" ? intents : rest), { kind: "choose", category: c.id, to }])
@@ -65,6 +75,33 @@ export function switchSkill(c: Category, skill: CardSkill, on: boolean, intents:
 
 /** Enable all or Disable all: one `source` intent, in place of the source's other switches. */
 export function switchSource(c: Category, source: string, on: boolean, intents: readonly Intent[]) {
-  const rest = intents.filter((x) => !(inside(c, x) && ((x.kind === "skill" && sourceOf(x.ref) === source) || (x.kind === "source" && x.source === source))))
+  const rest = without(c, intents, (x) => (x.kind === "skill" && sourceOf(x.ref) === source) || (x.kind === "source" && x.source === source))
   unsaved.set([...rest, { kind: "source", category: c.id, source, on }])
+}
+
+/** Cancels one change, with the other half of the switch it belongs to. */
+export function cancel(s: State, intent: Intent, intents: readonly Intent[]) {
+  const whole = s.stack.categories.flatMap(skillsOf).find((k) => k.toggle.length > 1 && k.toggle.some((t) => same(t, intent)))?.toggle ?? []
+  unsaved.set(intents.filter((x) => x !== intent && !whole.some((t) => same(t, x))))
+}
+
+/**
+ * A skill's switch away from its category's page (All skills, its details),
+ * `skill` being its row id or ref. A choice or "Disable all" made on a
+ * category's page counts here too, so every page shows the same switch.
+ */
+export function useSkillSwitch(skill: string | null, toggle: SkillSwitch[]): { on: boolean; unsaved: boolean; flip: () => void } {
+  const intents = useUnsaved()
+  const { status } = useStatus()
+  const was = toggle.length > 0 && !toggle[0].on
+  const cards = (status?.stack.categories ?? []).flatMap((c) => skillsOf(c).flatMap((k) => (k.toggle.length && (k.id === skill || k.ref === skill) ? [{ c, k }] : [])))
+  // While it is on, the categories that choose it keep it on; the others have no say.
+  const choosing = cards.filter(({ c, k }) => c.picks.includes(k.ref))
+  const deciding = was && choosing.length ? choosing : cards
+  const on = deciding.length ? deciding.some(({ c, k }) => willBeOn(c, k, intents)) : was !== (toggle.length > 0 && toggle.every((t) => intents.some((x) => same(x, t))))
+  const flip = () => {
+    if (deciding.length) switchSkill(deciding[0].c, deciding[0].k, !on, intents)
+    else unsaved.set(on === was ? [...intents, ...toggle] : intents.filter((x) => !toggle.some((t) => same(t, x))))
+  }
+  return { on, unsaved: on !== was, flip }
 }

@@ -60,8 +60,8 @@ export function Row({ lead, name, sub, action, below, ...data }: { lead?: ReactN
 }
 
 /** Why something couldn't be read or previewed. */
-export const Problem = ({ text }: { text: string }) => (
-  <p role="alert" className="my-3 text-[13px] text-destructive wrap-anywhere">
+export const Problem = ({ id, text }: { id?: string; text: string }) => (
+  <p id={id} role="alert" className="my-3 text-[13px] text-destructive wrap-anywhere">
     {text}
   </p>
 )

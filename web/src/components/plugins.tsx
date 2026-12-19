@@ -4,7 +4,7 @@
 // the list. A switch goes to Unsaved changes; Update asks first and runs.
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
+import { OnOff } from "@/components/skill-row"
 import { List, Page, Problem, Row } from "@/components/page"
 import { plural } from "@/lib/hashstack"
 import { useHealth, usePanel, useRead } from "@/lib/panel"
@@ -41,7 +41,7 @@ function PluginRow({ p, health, failed }: { p: PluginListed; health: Health | nu
             <span className="block text-warn">
               <span className="pr-2">{`${conflict.title}. ${conflict.detail}`}</span>
               {conflict.fix && (
-                <Button variant="link" size="sm" className="h-auto p-0 text-[13px]" onClick={() => toggle.forEach(unsaved.add)}>
+                <Button variant="link" size="sm" className="h-auto p-0 text-[13px]" disabled={running} onClick={() => toggle.forEach(unsaved.add)}>
                   {conflict.fix.label}
                 </Button>
               )}
@@ -64,10 +64,7 @@ function PluginRow({ p, health, failed }: { p: PluginListed; health: Health | nu
             >
               {WORDS.details.update}
             </Button>
-            <Switch aria-label={p.id} checked={on} onCheckedChange={() => (added ? unsaved.undo(toggle) : toggle.forEach(unsaved.add))} />
-            <span aria-hidden="true" className="w-6 text-[13px] text-muted-foreground">
-              {on ? WORDS.switch.on : WORDS.switch.off}
-            </span>
+            <OnOff label={p.id} on={on} onSwitch={() => (added ? unsaved.undo(toggle) : toggle.forEach(unsaved.add))} />
           </div>
         )
       }

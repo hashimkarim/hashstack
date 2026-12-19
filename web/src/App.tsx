@@ -206,7 +206,7 @@ function Panel() {
         ) : page.route === "profiles" ? (
           <ProfilesPage s={s} />
         ) : page.route === "updates" ? (
-          <UpdatesPage s={s} />
+          <UpdatesPage />
         ) : page.route === "health" ? (
           <HealthPage />
         ) : (

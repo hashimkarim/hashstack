@@ -665,6 +665,31 @@ try {
     };
     const both = (from: number, body: object) => assert.deepEqual(sent().slice(from), ["/api/preview", "/api/action"].map((path) => ({ path, body })));
 
+    // A category's choice shows on All skills too, and choosing back leaves nothing unsaved.
+    const ref = (sel: string) => `[...document.querySelectorAll('#skills-table[aria-busy="false"] tr')].find((r) => r.querySelector("a")?.textContent === "convert-pdfs-to-markdown")?.querySelector(${JSON.stringify(sel)})`;
+    await click(`//a[@id="nav-cat-documents"]`);
+    await is("the choices", `document.querySelector("#choices")`);
+    await run(`document.querySelector('#choices [role="radio"][value="off"]').click(); return true`); // its row's label covers it
+    await click(`//a[@id="nav-skills"]`);
+    await is("the skill going off", `${ref('[role="switch"]')}?.getAttribute("aria-checked") === "false"`);
+    await run(`${ref('[role="switch"]')}.click(); return true`);
+    await is("the skill back on", `${ref('[role="switch"]')}?.getAttribute("aria-checked") === "true"`);
+    await click(`//button[@id="unsaved"]`);
+    await is("the drawer", `document.querySelector("#drawer-changes li")`);
+    await click(`//*[@id="drawer"]//button[text()="${WORDS.ui.cancelAll}"]`);
+    await is("nothing unsaved", `!document.querySelector("#drawer") && document.querySelector("#unsaved-count").textContent === "0"`);
+
+    // Two presses before the first steps are in: one confirm, for the first.
+    await click(`//a[@id="nav-profiles"]`);
+    await is("Back up now", `document.querySelector("#backup")`);
+    const asked = sent().length;
+    await run(`document.querySelector("#backup").click(); document.querySelector('[data-profile="minimal"] button').click(); return true`);
+    await asks("Back up now");
+    await sleep(1500);
+    assert.deepEqual(sent().slice(asked), [{ path: "/api/preview", body: { action: "backup" } }]);
+    await press("#confirm button[type=button]");
+    await is("the confirm closed", `!document.querySelector("#confirm")`);
+
     // A switch waits for the unsaved changes: neither lost nor mixed into the other profile.
     await click(`//a[@id="nav-skills"]`);
     const own = `#skills-table[aria-busy="false"] tr[data-id="${idOf({ root: "claude", name: "e2e-own" })}"] button[role="switch"]`;

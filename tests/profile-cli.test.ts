@@ -4,7 +4,7 @@
 // example are the real ones.
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { installedFile } from "../src/plugins.ts";
@@ -268,8 +268,8 @@ test("restore puts back a skills folder that holds links, whatever is there now,
   ownSkill(h, "mine");
   for (const name of ["same", "gone", "replaced"]) (shared(name), link(name));
   const id = backupNow(h);
-  rmSync(live("gone"));
-  rmSync(live("replaced"));
+  unlinkSync(live("gone"));
+  unlinkSync(live("replaced"));
   ownSkill(h, "replaced");
   rmSync(live("mine"), { recursive: true });
   shared("elsewhere");

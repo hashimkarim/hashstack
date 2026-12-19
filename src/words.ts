@@ -419,7 +419,7 @@ export const WORDS = {
     nameHint: "Lowercase letters, digits and dashes, like work or client-x.",
     makeActive: "Use this profile from now on",
     makeActiveNote: "Later changes to your setup are saved into it when you switch away. Leave it off to keep only a copy.",
-    unsaved: "You have unsaved changes. Apply or cancel them from the top bar before you save or use a profile, because a profile holds only what is applied.",
+    unsaved: "You have unsaved changes. Apply or cancel them from the top bar before you save or use a profile, or take a project folder off the list.",
     inUse: "In use",
     use: "Use",
     useNote: "Your current setup is saved first, so you can switch back. Agents read the new rules from their next session.",

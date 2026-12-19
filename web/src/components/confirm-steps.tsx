@@ -2,7 +2,6 @@
 // what the CLI warned, kept or left out, and destructive steps marked. Every
 // immediate action asks through ConfirmDialog, and so does the Unsaved-changes
 // drawer's Apply (components/drawer.tsx) for its batch.
-import { useEffect, useState } from "react"
 import { CircleAlert } from "lucide-react"
 import {
   AlertDialog,
@@ -14,7 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Input } from "@/components/ui/input"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 import type { Steps } from "../../../src/contract.ts"
@@ -95,17 +93,14 @@ export function ConfirmSteps({ previews, empty }: { previews: Steps[]; empty?: s
 /** Every action asks first, listing its preview's steps. Resolves the panel's pending confirm. */
 export function ConfirmDialog() {
   const { pending, settle } = usePanel()
-  const [name, setName] = useState("")
-  useEffect(() => setName(""), [pending])
-  const ok = () => settle(pending?.input ? name.trim() : "")
   return (
-    <AlertDialog open={Boolean(pending)} onOpenChange={(o) => !o && settle(null)}>
+    <AlertDialog open={Boolean(pending)} onOpenChange={(o) => !o && settle(false)}>
       <AlertDialogContent id="confirm" className="data-[size=default]:max-w-[calc(100%-1.5rem)] data-[size=default]:sm:max-w-[560px]">
         <form
           className="contents"
           onSubmit={(e) => {
             e.preventDefault()
-            ok()
+            settle(true)
           }}
         >
           <AlertDialogHeader className="place-items-stretch text-left">
@@ -118,17 +113,6 @@ export function ConfirmDialog() {
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {pending?.input && (
-            <Input
-              autoFocus
-              aria-label={pending.input.label}
-              placeholder={pending.input.placeholder}
-              autoComplete="off"
-              spellCheck={false}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          )}
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -137,7 +121,7 @@ export function ConfirmDialog() {
               variant={pending?.destructive ? "destructive" : "default"}
               onClick={(e) => {
                 e.preventDefault()
-                ok()
+                settle(true)
               }}
             >
               {pending?.ok}

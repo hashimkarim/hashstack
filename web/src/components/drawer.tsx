@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 import { CircleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { cancel } from "@/lib/category"
 import { previewAction } from "@/lib/hashstack"
 import { usePanel, type Ask, type Body } from "@/lib/panel"
 import { unsaved, useUnsaved } from "@/lib/unsaved"
@@ -29,7 +30,7 @@ export function useApplyChanges(): (ask: Partial<Ask>, then?: Body[]) => Promise
 
 export function UnsavedDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const intents = useUnsaved()
-  const { running } = usePanel()
+  const { running, state: status } = usePanel()
   const applyChanges = useApplyChanges()
   const [previewed, setPreviewed] = useState<Previewed | null>(null)
 
@@ -74,7 +75,7 @@ export function UnsavedDrawer({ open, onOpenChange }: { open: boolean; onOpenCha
             {intents.map((intent, i) => (
               <li key={i} className="flex items-center gap-2.5 py-3.5 [&+&]:border-t [&+&]:border-border">
                 <span className="min-w-0 flex-1 text-[13.5px] break-words">{label(intent)}</span>
-                <Button variant="ghost" size="sm" className="-mr-2.5 text-muted-foreground" onClick={() => unsaved.remove(i)}>
+                <Button variant="ghost" size="sm" className="-mr-2.5 text-muted-foreground" disabled={running} onClick={() => status && cancel(status, intent, intents)}>
                   {WORDS.ui.cancel}
                 </Button>
               </li>
@@ -82,7 +83,7 @@ export function UnsavedDrawer({ open, onOpenChange }: { open: boolean; onOpenCha
           </ul>
         </div>
         <div className="flex justify-end gap-2 border-t border-border px-[18px] py-3.5">
-          <Button variant="ghost" className="text-muted-foreground" onClick={unsaved.clear}>
+          <Button variant="ghost" className="text-muted-foreground" disabled={running} onClick={unsaved.clear}>
             {WORDS.ui.cancelAll}
           </Button>
           <Button id="drawer-apply" disabled={!current || !previewed.steps || running} onClick={apply}>

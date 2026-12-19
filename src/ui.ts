@@ -207,7 +207,7 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
         return code === 0 ? send(res, 200, out, "application/json") : send(res, 500, "couldn't list agents\n");
       }
       if (req.method === "GET" && path === "/api/update-check") {
-        // The one route that reaches a remote (git or npm, through the CLI): the page asks only on a press (D22).
+        // Asks a remote whether hashstack itself is newer: the page asks only on a press (D22).
         const { stdout, code } = await runCli(["update", "--check", "--json"]);
         return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, "couldn't check for updates\n");
       }

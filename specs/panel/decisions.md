@@ -2823,3 +2823,34 @@ generated fixtures.
 - **Decision:** it does nothing while a confirm, a form, the details or the
   drawer is open, and closes the palette when that is open.
 - **Slice:** W5. **Verdict:** taken.
+
+### BW-R1. Backups and profiles follow a rule file or folder that is a link
+- **Decision:** a backup or a profile keeps what the link leads to, and
+  putting it back writes through the live link, so a dotfiles setup keeps its
+  link. Links inside a skills folder are still kept as links.
+- **Why:** a kept link held nothing: a restore left changed text in place, and
+  a profile switched back to lost its rules.
+- **Alternative:** replace the link with a file on restore; the dotfile would
+  keep the text the restore was meant to undo.
+- **Verdict:** taken (whole-lane review).
+
+### BW-R2. One `act` at a time, and no switch moves while one writes
+- **Decision:** a second press while steps are being read or asked is ignored,
+  so a confirm never changes under the pointer. Switches, choices and the
+  drawer's Cancel wait while an action runs.
+  Presses count again as soon as the last one ends, before the page rereads
+  its state: a button that looks ready answers.
+- **Alternative:** disable every button while steps are read; the pressed
+  button would lose the focus the dialog gives back.
+- **Verdict:** taken (whole-lane review).
+
+### BW-R3. Every page reads a skill's switch the same way
+- **Decision:** `useSkillSwitch` in `lib/category.ts` gives All skills and the
+  details the switch a category's page shows, choices and "Disable all"
+  included. Dropping half of a two-part switch drops the other half too.
+- **Verdict:** taken (whole-lane review).
+
+### BW-R4. A folder stays on the list while there are unsaved changes
+- **Decision:** "Remove from list" waits like Use and Save do: a switch of a
+  skill in that folder would name a skill no longer read.
+- **Verdict:** taken (whole-lane review).

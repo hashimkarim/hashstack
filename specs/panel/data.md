@@ -41,7 +41,6 @@ export const WORDS = {
   rules: { setUp: "Rules set up", notSetUp: "Rules not set up", missing: "No rules file", projectLevel: "Rules live in each project" },
   agent: { claude: "Claude Code", codex: "Codex", agy: "Antigravity", gemini: "Gemini", cursor: "Cursor", /* …one label per catalog id in src/agents.ts */ },
   mode: { off: "Off", ownMix: "Your own mix" },
-  choice: { ownMix: "Pick my own", ownMixSay: "Enable and disable skills one by one in the list below.", off: "Off", offSay: (category: string) => `Nothing from ${category} is loaded.` },
   step: { enable: "Enable", disable: "Disable", swap: "Switch skills", install: "Install", plugin: "Claude plugin", manual: "Set up by hand", write: "Write", run: "Run", backup: "Back up", restore: "Restore", remove: "Remove" },
   action: { "stack-apply": "Make the disk match your choices?", backup: "Back up your rule and settings files?", /* …one confirm title per ActionId (Steps.title) */ },
   attention: { /* one title template per AttentionKind, below */ },
@@ -572,9 +571,8 @@ type UpdateCheck = { install: "clone" | "package"; have: string; latest: string 
   checked against the profile-name pattern; 404 when it can't be read) and
   `GET /api/backups` answers `backup list --json` (W6b). Project folders
   need no route: `status` has `projects` and `projectsDisplay`.
-- `GET /api/update-check` answers `update --check --json`. It is the one
-  route that reaches a remote, so the panel asks it only when a person
-  presses "Check for updates" (D22).
+- `GET /api/update-check` answers `update --check --json`. The panel asks it only
+  when a person presses "Check for updates" (D22).
 - `update --check`: a clone compares `git ls-remote origin HEAD` with its
   own `HEAD`, and `newer` is true only when the remote commit is not
   already in the local history (`git merge-base --is-ancestor`), so a

@@ -2,7 +2,8 @@
 // one switch each, and the removed skills with Restore. The page matches,
 // sorts and filters nothing: it asks `/api/skills` and shows the answer.
 import { useEffect, useRef, useState } from "react"
-import { CircleAlert, Search } from "lucide-react"
+import { Search } from "lucide-react"
+import { Problem } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -10,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { api, fmt, plural } from "@/lib/hashstack"
 import { usePanel, useStatus } from "@/lib/panel"
-import { isUnsaved, unsaved, useUnsaved } from "@/lib/unsaved"
+import { useSkillSwitch } from "@/lib/category"
 import { cn } from "@/lib/utils"
 import type { ListedRow, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
@@ -45,18 +46,11 @@ export function useRows(query: Query) {
   return { rows: answer?.rows ?? null, error: answer?.error, busy }
 }
 
-const Problem = ({ id, text }: { id?: string; text: string }) => (
-  <p id={id} role="alert" className="flex gap-1.5 py-2 text-destructive">
-    <CircleAlert className="mt-0.5 size-4 shrink-0" />
-    {text}
-  </p>
-)
-
 /** One skill. Below 760 px the cells flow: the name and its switch, then the rest on the lines under them. */
 function Row({ row }: { row: ListedRow }) {
-  const added = isUnsaved(useUnsaved(), row.toggle)
-  const on = row.toggle.length ? row.toggle[0].on === added : row.state !== "disabled"
-  const flip = () => (added ? unsaved.undo(row.toggle) : row.toggle.forEach(unsaved.add))
+  const { running } = usePanel()
+  const change = useSkillSwitch(row.id, row.toggle)
+  const on = row.toggle.length ? change.on : row.state !== "disabled"
   const cell = "px-3.5 py-2.5 align-top max-[760px]:p-0"
   const rest = "max-[760px]:order-3 max-[760px]:text-muted-foreground"
   // A name alone can't tell two copies, or a project's skill, apart.
@@ -76,12 +70,12 @@ function Row({ row }: { row: ListedRow }) {
       </td>
       <td className={cn(cell, rest, "max-[760px]:basis-full")}>
         {[row.stateLabel, ...row.indicators].join(" · ")}
-        {added && <span className="block text-primary">{WORDS.details.added}</span>}
+        {change.unsaved && <span className="block text-primary">{WORDS.details.added}</span>}
         {row.disableRefused && <span className="block text-xs text-muted-foreground">{row.disableRefused}</span>}
       </td>
       <td className={cn(cell, "text-right max-[760px]:order-2 max-[760px]:ml-auto")}>
         {/* A broken link is neither on nor off; its details offer Remove. */}
-        {row.state !== "missing" && <Switch className="mt-0.5" checked={on} disabled={row.toggle.length === 0} aria-label={row.name} onCheckedChange={flip} />}
+        {row.state !== "missing" && <Switch className="mt-0.5" checked={on} disabled={row.toggle.length === 0 || running} aria-label={row.name} onCheckedChange={change.flip} />}
       </td>
     </tr>
   )

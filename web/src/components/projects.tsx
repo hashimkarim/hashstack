@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { usePanel, type Ask, type Body } from "@/lib/panel"
+import { useUnsaved } from "@/lib/unsaved"
 import type { SkillRef, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 
@@ -95,6 +96,8 @@ function TryDialog({ s, project, shown, onClose }: { s: State; project: string; 
 
 export function Projects({ s }: { s: State }) {
   const { act, running } = usePanel()
+  // A switch of a skill in the folder would be left pointing at nothing.
+  const unsaved = useUnsaved().length > 0
   const [dir, setDir] = useState("")
   const [trying, setTrying] = useState<number | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
@@ -116,7 +119,7 @@ export function Projects({ s }: { s: State }) {
                 <Button variant="outline" size="sm" aria-label={`${W.try}: ${s.projectsDisplay[i]}`} disabled={running} onClick={() => setTrying(i)}>
                   {W.try}
                 </Button>
-                <Button variant="ghost" size="sm" aria-label={`${W.remove} ${s.projectsDisplay[i]}`} disabled={running} onClick={() => run({ action: "projects-remove", dir: path }, { ok: W.remove })}>
+                <Button variant="ghost" size="sm" aria-label={`${W.remove} ${s.projectsDisplay[i]}`} disabled={running || unsaved} onClick={() => run({ action: "projects-remove", dir: path }, { ok: W.remove })}>
                   {W.remove}
                 </Button>
               </div>

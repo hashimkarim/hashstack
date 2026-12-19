@@ -85,7 +85,7 @@ with `--yes` once they agree. Offer them two ways:
 3. With their go-ahead, run `node src/cli.ts rules refresh --yes` to set up the rules,
    then `node src/cli.ts stack set <category> <preset> --yes` for each
    category they chose. Run each `stack set` with `--dry-run` first to see
-   its steps without changing anything (`rules refresh` has no dry run).
+   its steps without changing anything (`rules refresh` takes it too).
 4. `stack set` installs the preset's skills itself, through the pinned
    `npx skills add -g`. A preset that names a `manual` source only prints its
    steps. Show those steps to the user, and run them yourself only if they
@@ -145,8 +145,8 @@ the same name are flagged as installed twice; rows with very similar
 descriptions are flagged as similar, as a hint only. Where agents read skills is a
 table with a confidence mark per agent: documented, confirmed by probe, or
 unconfirmed. The command only reads. Disabled rows come from hashstack's
-own record, not from the disabled folder, so they show no description or
-cost. `status` adds up the always-on cost of enabled and re-enabled rows,
+own record; their description comes from the kept copy, and they cost
+nothing. `status` adds up the always-on cost of enabled and re-enabled rows,
 leaving out skills inside Claude plugins. A skill that can't be disabled (one
 inside some plugins, or one a connected app also brings) says why, in the
 list and as `disableRefused` in `--json`.
@@ -333,7 +333,7 @@ for you to clear, never taken over.
 ### Updating skills
 
 Versions move only when the curated manifest moves. Nothing updates on its
-own: `hashstack skills --updates` and the panel's "Update available" filter
+own: `hashstack skills --updates` and the panel's Updates page
 list the skills hashstack installed whose tested version has moved, `hashstack
 skill update <id>` updates one of them, and `skill update --all` updates
 every one of them after one question.
@@ -401,11 +401,15 @@ time under the same lock and with the same confirm, and shows its output.
   changes nothing on disk. **Apply** first shows the steps it will take,
   from the command's own `--dry-run --json`, and asks. Switching profiles
   and trying a preset in a project show their steps the same way.
-- **The only thing loaded from the internet is agent logos**, from
+- **The page itself loads only agent logos from the internet**, from
   [provider-icons](https://github.com/agenticdriver/provider-icons) on
   jsDelivr at the latest 1.x release, so new marks appear without a
   hashstack update. They load as images, which can't run code; without a
   connection the page shows lettered tiles instead.
+  The CLI behind it reads GitHub when you open a category or a skill you
+  don't have (its source's list of skills, its `SKILL.md`, at the tested
+  version), and looks for a newer hashstack only when you press Check for
+  updates.
 - **Secrets by reference only.** The deploy form takes secret references
   (an environment variable, GitHub secret, keychain entry or key file path)
   and checks them in the page with the CLI's rules; the server checks again
@@ -414,8 +418,8 @@ time under the same lock and with the same confirm, and shows its output.
   name belongs can't be told apart from a name, so the form says plainly
   not to.
 - **A skill's `SKILL.md` is shown as plain text**, never rendered.
-- **The sidebar's token count** covers the core, your overlay and installed
-  skill descriptions; plugin skills and MCP servers aren't counted.
+- **Home's token count** covers the core, your overlay, installed skill
+  descriptions and Claude plugins' skills; MCP servers aren't counted.
 
 **First run.** On a machine hashstack hasn't set up yet (no rules set up, no
 category on, nothing connected), the panel opens on **Setup**: your agents,

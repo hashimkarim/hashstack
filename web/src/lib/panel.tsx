@@ -13,8 +13,6 @@ export type ConfirmRequest = {
   title: string
   body: ReactNode
   ok: string
-  /** Ask for a name as well; the dialog then resolves to the trimmed text. */
-  input?: { label: string; placeholder: string }
   destructive?: boolean
   /** The previews of what OK runs: their steps are listed in run order. */
   steps?: Steps[]
@@ -23,7 +21,7 @@ export type ConfirmRequest = {
 }
 export type Body = { action: string } & Record<string, unknown>
 /** What `act` asks with: the dialog's words. The title defaults to the action's own (WORDS.action). */
-export type Ask = Omit<ConfirmRequest, "title" | "steps" | "input" | "body"> & {
+export type Ask = Omit<ConfirmRequest, "title" | "steps" | "body"> & {
   title?: string
   body?: ReactNode
   /** Where a refused preview's message goes; the panel's error line by default. */
@@ -31,7 +29,7 @@ export type Ask = Omit<ConfirmRequest, "title" | "steps" | "input" | "body"> & {
   /** Called once OK is pressed, before anything runs (a sheet closes, so the output shows). */
   confirmed?: () => void
 }
-type Pending = ConfirmRequest & { resolve: (v: string | null) => void }
+type Pending = ConfirmRequest & { resolve: (ok: boolean) => void }
 
 type Panel = {
   state: State | null
@@ -43,14 +41,13 @@ type Panel = {
   /**
    * Previews each body, asks once with every step listed, then runs them in
    * order, stopping at the first that fails. Resolves to the last exit code,
-   * or null when the preview failed or the person cancelled.
+   * or null when the preview failed, the person cancelled, or another `act`
+   * was still under way: one at a time, so no confirm can change under the pointer.
    */
   act: (bodies: Body | Body[], ask: Ask) => Promise<number | null>
-  /** Resolves to "" (or the typed name) on OK, null on cancel. */
-  confirm: (req: ConfirmRequest) => Promise<string | null>
   pending: Pending | null
-  settle: (v: string | null) => void
-  fail: (msg: string) => void
+  /** Answers the pending confirm. */
+  settle: (ok: boolean) => void
 }
 
 const Ctx = createContext<Panel | null>(null)
@@ -114,14 +111,18 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<Activity | null>(null)
   const [running, setRunning] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
-  const busy = useRef(false)
+  const acting = useRef(false)
+  const reads = useRef(0)
 
   const reload = useCallback(async () => {
+    const read = ++reads.current
     try {
       const s = (await (await api("/api/state")).json()) as State
-      setState(s)
+      // A read asked before a later one may answer after it, with what was true then.
+      if (read === reads.current) (setState(s), setError(null))
       return s
     } catch (err) {
+      if (read !== reads.current) return null
       setError(TOKEN ? `Couldn't read your stack: ${(err as Error).message}` : "This page needs the link that `hashstack ui` printed. Open that link instead.")
       return null
     }
@@ -133,10 +134,6 @@ export function PanelProvider({ children }: { children: ReactNode }) {
 
   const run = useCallback(
     async (body: Body) => {
-      // The server runs one action at a time (the skills lockfile and rule files aren't safe to write concurrently).
-      if (busy.current) return 1
-      busy.current = true
-      setRunning(true)
       setActivity({ title: "Running", command: "", log: "", status: "running" })
       let exit = 1
       try {
@@ -148,39 +145,48 @@ export function PanelProvider({ children }: { children: ReactNode }) {
       }
       setActivity((a) => a && { ...a, title: exit === 0 ? "Finished" : `Stopped with exit code ${exit}`, status: exit === 0 ? "ok" : "failed" })
       if (exit === 0 && body.action === "skill-remove") unsaved.forget(String(body.id))
-      busy.current = false
-      setRunning(false)
+      return exit
+    },
+    [],
+  )
+
+  const confirm = useCallback((req: ConfirmRequest) => new Promise<boolean>((resolve) => setPending({ ...req, resolve })), [])
+  const act = useCallback(
+    async (bodies: Body | Body[], ask: Ask) => {
+      // The server runs one action at a time (the skills lockfile and rule files aren't safe to write concurrently).
+      if (acting.current) return null
+      acting.current = true
+      setError(null)
+      const list = Array.isArray(bodies) ? bodies : [bodies]
+      let exit = 0
+      try {
+        let steps: Steps[]
+        try {
+          steps = await Promise.all(list.map(previewAction))
+        } catch (err) {
+          if (ask.failed) ask.failed((err as Error).message)
+          else setError(`Couldn't preview this: ${(err as Error).message}`)
+          return null
+        }
+        const destructive = ask.destructive ?? steps.some((p) => p.steps.some((x) => x.destructive))
+        const { failed: _f, confirmed: _c, ...words } = ask
+        if (!(await confirm({ ...words, title: ask.title ?? steps[0].title, body: ask.body ?? null, steps, destructive }))) return null
+        ask.confirmed?.()
+        setRunning(true)
+        for (const body of list) if ((exit = await run(body)) !== 0) break
+      } finally {
+        // Both before the reread: a button that looks ready has to answer.
+        acting.current = false
+        setRunning(false)
+      }
       await reload()
       return exit
     },
-    [reload],
-  )
-
-  const confirm = useCallback((req: ConfirmRequest) => new Promise<string | null>((resolve) => setPending({ ...req, resolve })), [])
-  const act = useCallback(
-    async (bodies: Body | Body[], ask: Ask) => {
-      const list = Array.isArray(bodies) ? bodies : [bodies]
-      let steps: Steps[]
-      try {
-        steps = await Promise.all(list.map(previewAction))
-      } catch (err) {
-        if (ask.failed) ask.failed((err as Error).message)
-        else setError(`Couldn't preview this: ${(err as Error).message}`)
-        return null
-      }
-      const destructive = ask.destructive ?? steps.some((p) => p.steps.some((x) => x.destructive))
-      const { failed: _f, confirmed: _c, ...words } = ask
-      if ((await confirm({ ...words, title: ask.title ?? steps[0].title, body: ask.body ?? null, steps, destructive })) == null) return null
-      ask.confirmed?.()
-      let exit = 0
-      for (const body of list) if ((exit = await run(body)) !== 0) break
-      return exit
-    },
-    [confirm, run],
+    [confirm, reload, run],
   )
   const settle = useCallback(
-    (v: string | null) => {
-      pending?.resolve(v)
+    (ok: boolean) => {
+      pending?.resolve(ok)
       setPending(null)
     },
     [pending],
@@ -188,7 +194,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ state, error, running, activity, closeActivity: () => setActivity(null), reload, act, confirm, pending, settle, fail: setError }}
+      value={{ state, error, running, activity, closeActivity: () => setActivity(null), reload, act, pending, settle }}
     >
       {children}
     </Ctx.Provider>

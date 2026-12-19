@@ -2,13 +2,13 @@
 // about it (`skills show --json`), what can be done with it, and its whole
 // SKILL.md as plain text. It opens over a page by the route `#<page>/<id or ref>`.
 import { useEffect, useState, type ReactNode } from "react"
-import { CircleAlert } from "lucide-react"
+import { Problem } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useSkillSwitch } from "@/lib/category"
 import { api } from "@/lib/hashstack"
 import { usePanel, useStatus } from "@/lib/panel"
-import { isUnsaved, unsaved, useUnsaved } from "@/lib/unsaved"
 import type { ActionId, SkillDescription, SkillShown } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 
@@ -66,13 +66,13 @@ function Facts({ d }: { d: SkillDescription }) {
 
 function Actions({ d, close }: { d: SkillDescription; close: () => void }) {
   const { act, running } = usePanel()
-  const added = isUnsaved(useUnsaved(), d.toggle)
+  const { unsaved: added, flip } = useSkillSwitch(d.id ?? d.ref, d.toggle)
   const [error, setError] = useState<string | null>(null)
   return (
     <>
       <div id="skill-actions" className="flex flex-wrap gap-2">
         {d.toggle.length > 0 && (
-          <Button id="skill-toggle" variant="outline" disabled={added} onClick={() => d.toggle.forEach(unsaved.add)}>
+          <Button id="skill-toggle" variant="outline" disabled={added || running} onClick={flip}>
             {added ? W.added : d.toggle[0].on ? WORDS.verb.enable : WORDS.verb.disable}
           </Button>
         )}
@@ -93,13 +93,6 @@ function Actions({ d, close }: { d: SkillDescription; close: () => void }) {
     </>
   )
 }
-
-const Problem = ({ text }: { text: string }) => (
-  <p role="alert" className="flex gap-1.5 text-destructive">
-    <CircleAlert className="mt-0.5 size-4 shrink-0" />
-    {text}
-  </p>
-)
 
 /** The details of `skill` (a row id or a ref), or nothing when it is undefined. */
 export function SkillDetails({ skill, close }: { skill: string | undefined; close: () => void }) {
