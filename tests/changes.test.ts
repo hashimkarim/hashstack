@@ -181,6 +181,7 @@ test("a disk intent disables a skill Added by you and records it in config disab
   assert.ok(!existsSync(join(h, ".agents", "skills", "alpha-one")));
   assert.deepEqual(load(h).disabled, [{ root: "agents", name: "alpha-one" }]);
   ok(batch(b, [{ kind: "disk", id, on: true }], "--yes"));
+  ok(batch(b, [{ kind: "disk", id, on: true }], "--yes")); // sent again after a batch that failed later on: already done
   assert.ok(existsSync(join(h, ".agents", "skills", "alpha-one", "SKILL.md")));
   assert.deepEqual(load(h).disabled, []);
   assert.deepEqual(load(h).releasing, [], "released once it is back");

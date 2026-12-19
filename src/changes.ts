@@ -146,7 +146,8 @@ function disk(next: StackConfig, read: StackRead, id: string, on: boolean): stri
   const entry = read.store.disabled.find((m) => m.disabledId === id);
   if (on) {
     const byHand = next.disabled.some((k) => idOf(k) === id);
-    if (!entry && !byHand) return `nothing is disabled as ${id}`;
+    // Already enabled: a batch that failed later on is sent again whole.
+    if (!entry && !byHand) return live(read.rows().find((r) => r.id === id)) ? null : `nothing is disabled as ${id}`;
     const ref = entry?.managed;
     if (ref && !("plugin" in entry.key) && !("project" in entry.key) && read.installRecord[ref] && !chosen(next, read, ref)) {
       return `no category chooses ${ref}, so apply would disable it again; enable it in a category instead (hashstack stack enable <category> ${ref})`;

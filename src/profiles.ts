@@ -9,7 +9,7 @@
 // sign-in tokens (.claude/.credentials.json, .codex/auth.json,
 // .gemini/oauth_creds.json), chat history or caches.
 
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseJson, stampId, writeJson } from "./store.ts";
 import { stackFields, type SavedChoice, type StackConfig, type StackFields } from "./stack-config.ts";
@@ -47,6 +47,21 @@ const copy = (from: string, to: string) => {
   mkdirSync(dirname(to), { recursive: true });
   cpSync(from, to, { recursive: true, force: true, verbatimSymlinks: true });
 };
+/**
+ * Keeps what a live file or folder holds. One that is itself a link (a
+ * dotfiles setup) is followed: a copy of the link would hold nothing. Links
+ * inside a folder stay links.
+ */
+const keep = (live: string, kept: string) => copy(realpathSync(live), kept);
+/** Puts a kept file or folder back, into what the live path links to when that is of the same type, so the link stays. */
+const putBack = (kept: string, live: string) => {
+  const then = lstatSync(kept);
+  const now = statSync(live, { throwIfNoEntry: false });
+  const through = now && ((then.isFile() && now.isFile()) || (then.isDirectory() && now.isDirectory()));
+  copy(kept, through ? realpathSync(live) : live);
+};
+/** Whether something was kept here. Older profiles and backups may hold a link that leads nowhere until it is put back. */
+const held = (p: string) => lstatSync(p, { throwIfNoEntry: false }) !== undefined;
 
 // ---------------------------------------------------------------- backups
 /** The backed-up paths that exist now: what a backup would copy. */
@@ -55,7 +70,7 @@ export const backedUpFiles = (home: string): string[] => BACKED_UP.filter((p) =>
 export function backup(home: string, dir: string): BackupManifest {
   const id = stampId(dir);
   const present = backedUpFiles(home);
-  for (const p of present) copy(join(home, p), join(dir, id, "files", p));
+  for (const p of present) keep(join(home, p), join(dir, id, "files", p));
   const m: BackupManifest = { id, created: new Date().toISOString(), present, absent: BACKED_UP.filter((p) => !present.includes(p)) };
   writeJson(join(dir, id, "manifest.json"), m);
   return m;
@@ -88,7 +103,7 @@ export function restorePlan(home: string, dir: string, id: string): { put: strin
 /** Puts a backup back, as restorePlan says. */
 export function restore(home: string, dir: string, id: string): void {
   const { put, removed } = restorePlan(home, dir, id);
-  for (const p of put) copy(join(dir, id, "files", p), join(home, p));
+  for (const p of put) putBack(join(dir, id, "files", p), join(home, p));
   for (const p of removed) rmSync(join(home, p));
 }
 
@@ -114,7 +129,7 @@ function snapshot(home: string, dir: string, name: string) {
   for (const rel of Object.values(RULE_FILES)) {
     const live = join(home, rel);
     const kept = join(dir, name, rel);
-    if (existsSync(live)) copy(live, kept);
+    if (existsSync(live)) keep(live, kept);
     else rmSync(kept, { force: true });
   }
 }
@@ -239,7 +254,7 @@ export function useProfile(home: string, dir: string, name: string, outgoing: St
   for (const rel of Object.values(RULE_FILES)) {
     const kept = join(dir, name, rel);
     const live = join(home, rel);
-    if (existsSync(kept)) copy(kept, live);
+    if (held(kept)) putBack(kept, live);
     else if (existsSync(live)) {
       rmSync(live);
       // An agent folder left empty would read as an installed agent.

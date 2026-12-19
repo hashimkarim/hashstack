@@ -286,6 +286,45 @@ test("restore puts back a skills folder that holds links, whatever is there now,
   assert.ok(existsSync(live("added")), "a skill added since stays");
 });
 
+for (const kind of ["relative", "absolute"]) {
+  test(`a linked rule file (${kind}): a backup and a profile hold its text, and putting it back writes the file the link names`, { skip: process.platform === "win32" }, () => {
+    const h = home();
+    const rules = join(h, ".claude", "CLAUDE.md");
+    const real = join(h, "dotfiles", "CLAUDE.md");
+    mkdirSync(join(h, "dotfiles"));
+    writeFileSync(real, "my dotfile\n");
+    rmSync(rules);
+    symlinkSync(kind === "relative" ? join("..", "dotfiles", "CLAUDE.md") : real, rules);
+
+    const id = backupNow(h);
+    const held = join(h, ".config", "hashstack", "backups", id, "files", ".claude", "CLAUDE.md");
+    assert.ok(lstatSync(held).isFile(), "the backup holds a file, not the link");
+    writeFileSync(real, "changed since\n");
+    ok(cli(h, ["restore", id, "--yes"]));
+    assert.equal(read(real), "my dotfile\n");
+    assert.ok(lstatSync(rules).isSymbolicLink(), "the link stays");
+
+    ok(cli(h, ["profile", "save", "work"]));
+    ok(cli(h, ["profile", "use", "minimal", "--yes"]));
+    assert.notEqual(read(rules), "my dotfile\n");
+    ok(cli(h, ["profile", "use", "work", "--yes"]));
+    assert.equal(read(rules), "my dotfile\n", "switching back brings the rules back");
+  });
+}
+
+test("a skills folder that is itself a link is backed up with what it holds", { skip: process.platform === "win32" }, () => {
+  const h = home();
+  mkdirSync(join(h, "dotfiles", "skills", "mine"), { recursive: true });
+  const skill = join(h, "dotfiles", "skills", "mine", "SKILL.md");
+  writeFileSync(skill, "then\n");
+  symlinkSync(join("..", "dotfiles", "skills"), join(h, ".claude", "skills"));
+  const id = backupNow(h);
+  writeFileSync(skill, "now\n");
+  ok(cli(h, ["restore", id, "--yes"]));
+  assert.equal(read(skill), "then\n");
+  assert.ok(lstatSync(join(h, ".claude", "skills")).isSymbolicLink(), "the link stays");
+});
+
 test("the restore preview lists the exclusion", () => {
   const h = home();
   writeFileSync(SETTINGS(h), '{"then":true}\n');
