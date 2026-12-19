@@ -16,10 +16,15 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l)
 }
 
+/** Whether a switch's intents are all unsaved already. JSON text compares them: the store holds the CLI's own objects. */
+export const isUnsaved = (list: readonly Intent[], of: readonly Intent[]) => of.length > 0 && of.every((x) => list.some((y) => JSON.stringify(y) === JSON.stringify(x)))
+
 export const unsaved = {
   add: (intent: Intent) => set([...intents, intent]),
   /** A page's rewrite of the list: a later choice or switch takes the place of the one it undoes. */
   set,
+  /** A switch put back before Apply: drops the intents it added. */
+  undo: (of: readonly Intent[]) => set(intents.filter((x) => !isUnsaved(of, [x]))),
   /** Drops one change (its Cancel in the drawer). */
   remove: (index: number) => set(intents.filter((_, i) => i !== index)),
   /** After an apply: drops the changes it sent, keeping any made while it ran. */

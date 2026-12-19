@@ -11,7 +11,7 @@ import { allSources, COMMIT, folderOf, isInstallable, managerOf, offerOf, refOf,
 import { loadConnectors, loadManifest, loadSummaries } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";
 import { displayMode, picksOf, resolve, sameName, type Resolved } from "./selection.ts";
-import { NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
+import { idOf, NO_PLUGINS, scan, tilde, tokensOf, type tokenBill, type PluginPort, type PluginRecord } from "./inventory.ts";
 import type { CardSkill, CardSource, Compared, ConflictView, Fix, Intent, Layer, ListedRow, Op, SkillRow, SkillSwitch, SourceListing, StackView, Warning } from "./contract.ts";
 import { toggleOf } from "./changes.ts";
 import { managed, type InstalledSkill } from "./install-record.ts";
@@ -151,8 +151,26 @@ function updateOf(row: SkillRow, records: PluginRecord[]): "pin" | "unpinned" | 
 /** Why disable would refuse a row; set only for plugin skills. */
 export const disableRefusal = (home: string, row: SkillRow, records: PluginRecord[]) => (row.owner.kind === "plugin" ? pluginDisableRefusal(home, row.owner.plugin, records) : null);
 
-/** A row as `skills --json` lists it: each path with its `~` form, and what each explorer action would do, decided here so the panel doesn't re-derive it. */
-export function listedRow(home: string, row: SkillRow, records: PluginRecord[]): ListedRow {
+/** Where a row comes from, in words. */
+function ownerLabel(read: StackRead, { owner }: SkillRow): string {
+  switch (owner.kind) {
+    case "category": return read.manifest.categories[owner.category].title;
+    case "connector": return read.connectors[owner.connector].title;
+    case "plugin": return WORDS.row.plugin(owner.plugin.split("@")[0]);
+    default: return WORDS.owner[owner.kind];
+  }
+}
+
+const indicators = (row: SkillRow): string[] => [
+  ...(row.updateAvailable ? [WORDS.row.updateAvailable] : []),
+  ...(row.installedTwice.length ? [WORDS.row.installedTwice] : []),
+  ...(row.similar.length ? [WORDS.row.similar(row.similar[0].name, row.similar.length - 1)] : []),
+];
+
+/** A row as `skills --json` lists it: each path with its `~` form, its labels, and what its switch and each action would do, decided here so the panel doesn't re-derive it. */
+export function listedRow(read: StackRead, row: SkillRow): ListedRow {
+  const home = read.place.home;
+  const records = read.records ?? [];
   const off = disableRefusal(home, row, records);
   const del = removeRefusal(row);
   const { scope, link } = row.where;
@@ -162,7 +180,12 @@ export function listedRow(home: string, row: SkillRow, records: PluginRecord[]):
     pathDisplay: tilde(home, row.where.path),
     ...(link === undefined ? {} : { linkDisplay: tilde(home, link) }),
   };
-  return { ...row, where, ...(off ? { disableRefused: off } : {}), ...(del ? { removeRefused: del } : {}), update: updateOf(row, records) };
+  const byHand = row.state === "disabled" && read.cfg.disabled.some((k) => idOf(k) === row.id);
+  return {
+    ...row, where, ...(off ? { disableRefused: off } : {}), ...(del ? { removeRefused: del } : {}),
+    ownerLabel: ownerLabel(read, row), stateLabel: byHand ? WORDS.row.disabledByHand : WORDS.state[row.state], indicators: indicators(row),
+    toggle: toggleOf(read, { id: row.id, ref: null, state: row.state }), update: updateOf(row, records),
+  };
 }
 
 // ---------------------------------------------------------------- the plan and the category cards

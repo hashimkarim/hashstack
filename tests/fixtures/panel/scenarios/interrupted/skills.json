@@ -43,6 +43,17 @@
     "installedTwice": [],
     "similar": [],
     "removeRefused": "anthropic-skills:frontend-design is picked in design, so apply would install it again; disable it first (that takes it out of your own mix), then remove it",
+    "ownerLabel": "Design",
+    "stateLabel": "Enabled",
+    "indicators": [],
+    "toggle": [
+      {
+        "kind": "skill",
+        "category": "design",
+        "ref": "anthropic-skills:frontend-design",
+        "on": false
+      }
+    ],
     "update": null
   }
 ]

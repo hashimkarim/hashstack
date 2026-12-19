@@ -252,9 +252,6 @@ pub fn category(key: &str) -> Option<&'static str> {
         "reading" => Some("Reading what this source offers…"),
         "unread" => Some("Couldn't read what this source offers."),
         "nothingElse" => Some("Nothing else."),
-        "disabledByHand" => Some("Disabled by hand"),
-        "updateAvailable" => Some("Update available"),
-        "installedTwice" => Some("Installed twice"),
         "ownMixSay" => Some("Enable and disable skills one by one in the list below."),
         "alsoKnow" => Some("Also worth knowing"),
         "gives" => Some("What it gives you"),
@@ -263,6 +260,30 @@ pub fn category(key: &str) -> Option<&'static str> {
         "notes" => Some("Notes"),
         "nothingExtra" => Some("Nothing extra"),
         "notKnown" => Some("Not known yet"),
+        _ => None,
+    }
+}
+
+pub fn skills(key: &str) -> Option<&'static str> {
+    match key {
+        "about" => Some("Every skill your agents can see on this computer, including ones you added yourself and ones from Claude plugins."),
+        "search" => Some("Search skills"),
+        "show" => Some("Show"),
+        "everything" => Some("Everything"),
+        "folder" => Some("Folder"),
+        "everyFolder" => Some("Every folder"),
+        "global" => Some("Global"),
+        "sort" => Some("Sort"),
+        "byTokens" => Some("Most tokens first"),
+        "byName" => Some("Name"),
+        "name" => Some("Skill"),
+        "source" => Some("Comes from"),
+        "tokens" => Some("Tokens"),
+        "status" => Some("Status"),
+        "none" => Some("No skill matches."),
+        "failed" => Some("Couldn't list your skills"),
+        "removed" => Some("Removed skills"),
+        "restore" => Some("Restore"),
         _ => None,
     }
 }

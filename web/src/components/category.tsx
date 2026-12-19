@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { choiceOf, choose, isOn, switchSkill, switchSource, willBeOn } from "@/lib/category"
 import { plural, upstream } from "@/lib/hashstack"
 import { useHealth, useStatus } from "@/lib/panel"
-import { unsaved, useUnsaved } from "@/lib/unsaved"
+import { isUnsaved, unsaved, useUnsaved } from "@/lib/unsaved"
 import { cn } from "@/lib/utils"
 import type { CardSkill, CardSource, Category, ConflictView, Fix, Health, Intent, NeedResult, Preset, Requirement, SourceListing, State } from "../../../src/contract.ts"
 import { lowerArticle, WORDS } from "../../../src/words.ts"
@@ -103,7 +103,7 @@ function Choices({ c, needs }: { c: Category; needs: NeedResult[] | undefined })
 function fixOf(fix: Fix | null | undefined, pending: readonly Intent[]): Note["fix"] {
   if (!fix || !("action" in fix) || fix.action !== "changes-apply") return undefined
   const add = fix.body.intents as Intent[]
-  const there = (x: Intent) => pending.some((p) => JSON.stringify(p) === JSON.stringify(x))
+  const there = (x: Intent) => isUnsaved(pending, [x])
   return { label: fix.label, done: add.every(there), run: () => unsaved.set([...pending, ...add.filter((x) => !there(x))]) }
 }
 
@@ -119,9 +119,9 @@ function notesOf(c: Category, skill: CardSkill, conflicts: ConflictView[], inten
     ...conflicts.filter((x) => x.refs.includes(skill.ref) && willBeOn(c, skill, intents)).map((x): Note => ({ text: x.kind === "samePlace" ? WORDS.figure.notBoth(others(x.refs)) : `${x.label}: ${x.plugin ?? others(x.refs)}. ${x.why}`, warn: true, fix: fixOf(x.fix, intents) })),
     ...c.pairs.filter((x) => x.refs.includes(skill.ref) && x.refs.every(on)).map((x): Note => ({ text: WORDS.figure.notBoth(others(x.refs)), warn: true, fix: fixOf(x.keep[skill.ref], intents) })),
     ...(skill.state === "outsideHashstack" ? [{ text: WORDS.card.outsideHashstack }] : []),
-    ...(byHand ? [{ text: W.disabledByHand }] : []),
-    ...(skill.installedTwice.length ? [{ text: W.installedTwice, warn: true }] : []),
-    ...(skill.updateAvailable ? [{ text: W.updateAvailable }] : []),
+    ...(byHand ? [{ text: WORDS.row.disabledByHand }] : []),
+    ...(skill.installedTwice.length ? [{ text: WORDS.row.installedTwice, warn: true }] : []),
+    ...(skill.updateAvailable ? [{ text: WORDS.row.updateAvailable }] : []),
     ...(skill.similar.length ? [{ text: WORDS.figure.similar(skill.similar.map((x) => x.name).join(", ")) }] : []),
   ]
 }

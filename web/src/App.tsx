@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { CircleAlert, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActivitySheet } from "@/components/activity"
+import { AllSkills } from "@/components/all-skills"
 import { CategoryPage } from "@/components/category"
 import { ConfirmDialog } from "@/components/confirm-steps"
 import { SkillDetails } from "@/components/details"
@@ -173,6 +174,8 @@ function Panel() {
           <Home s={s} />
         ) : category ? (
           <CategoryPage key={category.id} s={s} c={category} />
+        ) : page.route === "skills" ? (
+          <AllSkills s={s} />
         ) : (
           <section id={`page-${page.route}`} aria-labelledby="page-title" className="max-w-[980px]">
             <h1 id="page-title" className="text-2xl leading-tight font-semibold">

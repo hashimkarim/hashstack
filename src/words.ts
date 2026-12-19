@@ -9,6 +9,14 @@
 export const WORDS = {
   /** A skill on disk (`SkillRow.state`). */
   state: { enabled: "Enabled", disabled: "Disabled", reenabled: "Re-enabled by a plugin update", missing: "Broken link" },
+  /** What a list says about a skill beside its state and owner (`ListedRow.stateLabel`, `.indicators`, `.ownerLabel`). */
+  row: {
+    plugin: (name: string) => `Claude plugin ${name}`,
+    disabledByHand: "Disabled by hand",
+    updateAvailable: "Update available",
+    installedTwice: "Installed twice",
+    similar: (name: string, more: number) => `Similar to ${name}${more ? ` and ${more} more` : ""}`,
+  },
   /** A category card's skill (`CardSkill.state`). */
   card: { enabled: "Enabled", disabled: "Disabled", outsideHashstack: "Installed outside hashstack", notInstalled: "Not installed" },
   /** Who put a skill there (`SkillRow.owner.kind`). */
@@ -189,9 +197,6 @@ export const WORDS = {
     reading: "Reading what this source offers…",
     unread: "Couldn't read what this source offers.",
     nothingElse: "Nothing else.",
-    disabledByHand: "Disabled by hand",
-    updateAvailable: "Update available",
-    installedTwice: "Installed twice",
     ownMixSay: "Enable and disable skills one by one in the list below.",
     alsoKnow: "Also worth knowing",
     gives: "What it gives you",
@@ -200,6 +205,27 @@ export const WORDS = {
     notes: "Notes",
     nothingExtra: "Nothing extra",
     notKnown: "Not known yet",
+  },
+  /** All skills (W4b): its filters, table and removed skills. */
+  skills: {
+    about: "Every skill your agents can see on this computer, including ones you added yourself and ones from Claude plugins.",
+    search: "Search skills",
+    show: "Show",
+    everything: "Everything",
+    folder: "Folder",
+    everyFolder: "Every folder",
+    global: "Global",
+    sort: "Sort",
+    byTokens: "Most tokens first",
+    byName: "Name",
+    name: "Skill",
+    source: "Comes from",
+    tokens: "Tokens",
+    status: "Status",
+    none: "No skill matches.",
+    failed: "Couldn't list your skills",
+    removed: "Removed skills",
+    restore: "Restore",
   },
   /** The skill details view: its fact labels, the one sentence about disabling (said here and nowhere else), and its buttons. */
   details: {
@@ -235,6 +261,7 @@ export const WORDS = {
     notBoth: (other: string) => `This and ${other} can't both be on.`,
     similar: (names: string) => `Similar to ${names}`,
     testedVersion: (commit: string, checked: string | null) => `${commit.slice(0, 7)}${checked ? `, checked ${checked}` : ""}`,
+    removed: (date: string) => `Removed ${date}. A backup is kept.`,
     truncated: (bytes: number) => `Cut here: the whole file is ${bytes.toLocaleString("en")} bytes.`,
   },
   /** Where a deploy target's secret is kept: a reference names the kind, then where. */

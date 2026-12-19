@@ -2370,3 +2370,63 @@ generated fixtures.
   (still read out). Changed after the critique: skill names are underlined,
   the same-folder note names both sides, descriptions are wider.
 - **Slice:** W2. **Verdict:** taken.
+
+### BW4b-1. `ListedRow` carries its switch and its labels
+- **Decision:** `skills --json` rows gain `toggle` (the intents
+  `SkillDescription.toggle` holds, from the same `toggleOf`), `ownerLabel`,
+  `stateLabel` and `indicators`. A row without a switch (a plugin Claude
+  switches only as a whole) shows it locked, with `disableRefused` under its
+  status; a broken link has none.
+- **Why:** which intent a switch sends, what "Disabled by hand" means and
+  how an owner is called are the CLI's to say; G3b reads the same fields.
+- **Alternative:** one `skills show` per row, or the page deriving them.
+- **Slice:** W4b. **Verdict:** taken.
+
+### BW4b-2. The switch in a row can be put back
+- **Decision:** flipping a switch adds its intents; flipping it again
+  before Apply drops them (`unsaved.undo`), which is the drawer's Cancel.
+  The row says "In Unsaved changes" meanwhile and keeps the status on disk.
+  `isUnsaved` in `lib/unsaved.ts` is the one comparison, for the details
+  view too.
+- **Alternative:** a one-way switch, as the details' button.
+- **Slice:** W4b. **Verdict:** taken.
+
+### BW4b-3. Filters: the route's four, and nothing more
+- **Decision:** search, Show (the four states), Folder (Global and each
+  listed project; hidden when none is listed) and Sort, most tokens first
+  by default. C2's "Update available" and "Installed twice" options are
+  left out: `/api/skills` passes no such flag (D37). C2's "Project folders"
+  list belongs to W6b. The count is of the rows shown, with no "of N".
+- **Slice:** W4b. **Verdict:** taken.
+
+### BW4b-4. One CLI run per pause in typing, and no stale answer
+- **Decision:** the search is asked 250 ms after the last keystroke; an ask
+  that is replaced is aborted and its answer ignored. Until the new answer
+  is in, the old rows are dimmed and can't be switched, and the count reads
+  "Checking…". The list is asked again after each status read.
+- **Slice:** W4b. **Verdict:** taken.
+
+### BW4b-5. Columns, and what 400 px shows
+- **Decision:** Skill, Comes from, Tokens, Status and the switch, at fixed
+  widths so one long path doesn't squeeze the rest. Below 760 px each row
+  is the name and its switch, then source and tokens, then the status; no
+  column is dropped. The path shows only under a skill installed twice or
+  in a project. A link above the table jumps to Removed skills, which sit
+  under a list that can be long; a removed skill is named by its path.
+- **Measured against C2:** heading, lede, filter bar, table and cell boxes
+  match it to within a few pixels at both widths. What differs is the
+  count line above the table (C2's note is below it), the Tokens column and
+  switch the slice adds, a third line per row at 400 px for them, and
+  Removed skills at full width because Project folders isn't here.
+- **Critique points kept as they are:** copies of one name aren't adjacent
+  (sorting is the CLI's; Name puts them together), and a disabled skill's
+  0 tokens (what it loads now; its details say the figure once enabled).
+- **Slice:** W4b. **Verdict:** taken.
+
+### BW4b-6. A disabled skill is found by its description too
+- **Decision:** `skills` fills a disabled row's `description` from its
+  disabled copy, through `describe`, before it filters. The scan itself
+  still gives it none, so similarity never compares disabled skills.
+- **Why:** disabling a skill found by a word in its description made it
+  vanish from that search.
+- **Slice:** W4b (at the merge). **Verdict:** taken.

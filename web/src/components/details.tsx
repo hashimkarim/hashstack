@@ -8,8 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/hashstack"
 import { usePanel, useStatus } from "@/lib/panel"
-import { unsaved, useUnsaved } from "@/lib/unsaved"
-import type { ActionId, SkillDescription, SkillShown, SkillSwitch } from "../../../src/contract.ts"
+import { isUnsaved, unsaved, useUnsaved } from "@/lib/unsaved"
+import type { ActionId, SkillDescription, SkillShown } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 
 const W = WORDS.details
@@ -66,11 +66,8 @@ function Facts({ d }: { d: SkillDescription }) {
 
 function Actions({ d, close }: { d: SkillDescription; close: () => void }) {
   const { act, running } = usePanel()
-  const pending = useUnsaved()
+  const added = isUnsaved(useUnsaved(), d.toggle)
   const [error, setError] = useState<string | null>(null)
-  // JSON text compares them: the store holds the CLI's own objects.
-  const isPending = (s: SkillSwitch) => pending.some((x) => JSON.stringify(x) === JSON.stringify(s))
-  const added = d.toggle.every(isPending)
   return (
     <>
       <div id="skill-actions" className="flex flex-wrap gap-2">

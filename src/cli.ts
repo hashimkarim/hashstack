@@ -398,8 +398,10 @@ function cmdSkills(rest: string[]) {
     return;
   }
   const needle = search?.toLowerCase();
+  const read = stackRead(loadStack(HOME), claudePlugins);
   const records = claudePlugins.installed();
-  const rows = skillRows(claudePlugins).filter((r) =>
+  // The scan sees no file for a disabled skill; its description is in its disabled copy.
+  const rows = read.rows().map((r) => (r.state === "disabled" ? { ...r, description: describe(read, r.id).own ?? "" } : r)).filter((r) =>
     (agent === undefined || r.readers.some((x) => x.agent === (agent as AgentName))) &&
     (owner === undefined || r.owner.kind === owner) &&
     (state === undefined || r.state === state) &&
@@ -409,7 +411,7 @@ function cmdSkills(rest: string[]) {
     (!switches.has("--updates") || r.updateAvailable !== undefined));
   if (sort === "tokens") rows.sort((a, b) => b.tokens - a.tokens);
   else if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name));
-  if (switches.has("--json")) return console.log(JSON.stringify(rows.map((r) => listedRow(HOME, r, records)), null, 2));
+  if (switches.has("--json")) return console.log(JSON.stringify(rows.map((r) => listedRow(read, r)), null, 2));
   if (!rows.length) return console.log("no skills found");
   for (const r of rows) {
     const version = r.owner.kind === "plugin" ? records.find((p) => p.id === (r.owner as { plugin: string }).plugin)?.version : undefined;

@@ -5,6 +5,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { idOf } from "../src/inventory.ts";
+import type { ListedRow, SkillShown } from "../src/contract.ts";
 import { WORDS } from "../src/words.ts";
 import { CLI, isolatedEnv, ROOT, tempHome } from "./helpers.ts";
 
@@ -474,6 +475,37 @@ test("/api/skills?search= returns what skills --search returns", async () => {
     const r = await call(`/api/skills?search=${encodeURIComponent(text)}`);
     assert.equal(r.status, 200, r.body);
     assert.deepEqual(JSON.parse(r.body).skills, await cliJson("skills", "--json", "--search", text), text);
+  }
+});
+
+test("/api/skills with sort, state and scope returns what skills --json with the same flags returns", async () => {
+  apiSkill("api-off", "Switched off by hand.");
+  const project = tempHome();
+  for (const [name, text] of [["api-site-a", "Short."], ["api-site-b", "The longer of the two descriptions in this project."]]) {
+    mkdirSync(join(project, ".claude", "skills", name), { recursive: true });
+    writeFileSync(join(project, ".claude", "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: ${text}\n---\n`);
+  }
+  for (const args of [["projects", "add", project, "--yes"], ["disable", "claude:api-off", "--yes"]]) await new Promise((resolve, reject) => execFile(process.execPath, [CLI, ...args], (err) => (err ? reject(err) : resolve(null))));
+  const listed = async (query: Record<string, string>) => {
+    const r = await call(`/api/skills?${new URLSearchParams(query)}`);
+    assert.equal(r.status, 200, r.body);
+    const { skills } = JSON.parse(r.body) as { skills: ListedRow[] };
+    assert.deepEqual(skills, await cliJson("skills", "--json", ...Object.entries(query).flatMap(([k, v]) => [`--${k}`, v])), JSON.stringify(query));
+    return skills;
+  };
+  const here = { scope: project, state: "enabled" };
+  assert.deepEqual((await listed({ ...here, sort: "tokens" })).map((r) => r.name), ["api-site-b", "api-site-a"]);
+  assert.deepEqual((await listed({ ...here, sort: "name" })).map((r) => r.name), ["api-site-a", "api-site-b"]);
+  assert.deepEqual(await listed({ scope: project, state: "disabled" }), []);
+  const off = (await listed({ scope: "global", state: "disabled", sort: "name" })).find((r) => r.name === "api-off")!;
+  // A row carries its labels, and the same switch its details view offers.
+  assert.deepEqual([off.stateLabel, off.ownerLabel, off.toggle], [WORDS.row.disabledByHand, WORDS.owner.yours, [{ kind: "disk", id: off.id, on: true }]]);
+  // Its description comes from the disabled copy, so search still finds it.
+  assert.equal(off.description, "Switched off by hand.");
+  assert.deepEqual((await listed({ search: "switched off by" })).map((r) => r.name), ["api-off"]);
+  for (const row of await listed({})) {
+    const shown = JSON.parse((await call(`/api/skill?id=${row.id}`)).body) as SkillShown;
+    assert.equal(JSON.stringify(row.toggle), JSON.stringify(shown.description.toggle), row.name);
   }
 });
 

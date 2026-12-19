@@ -500,6 +500,11 @@ pub struct ListedRow {
     pub disable_refused: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove_refused: Option<String>,
+    pub owner_label: String,
+    pub state_label: String,
+    pub indicators: Vec<String>,
+    /// What its switch adds to Unsaved changes; empty when it has no switch.
+    pub toggle: Vec<Intent>,
     /// "pin", "unpinned" or "plugin": what Update runs, when it would change something.
     pub update: Option<String>,
 }
