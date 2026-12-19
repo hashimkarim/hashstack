@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { WORDS } from "../src/words.ts";
 import { CLI, isolatedEnv, tempHome } from "./helpers.ts";
 
 // The server's CLI children inherit this process's environment: give it a
@@ -238,6 +239,38 @@ test("changes-apply previews then runs one command", async () => {
   assert.equal(run.at(-1).exit, 0, off.body);
   assert.equal(config().categories.hardware, "off");
   assert.ok(config().connected.includes("themespace"));
+});
+
+/** The drawer's batch: changes from three pages, sent together. None has a step, so running it never reaches npx. */
+const drawerBatch = {
+  action: "changes-apply",
+  intents: [
+    { kind: "choose", category: "academic", to: "ownMix" },
+    { kind: "source", category: "scraping", source: "scrapling", on: false },
+    { kind: "connector", id: "android-agent-lab", on: false },
+  ],
+};
+
+test("a changes-apply preview labels each intent", async () => {
+  const labels = async (intents: unknown[]) => {
+    const r = await call("/api/preview", { method: "POST", body: { action: "changes-apply", intents } });
+    assert.equal(r.status, 200, r.body);
+    return JSON.parse(r.body).intents.map((i: { label: string }) => i.label);
+  };
+  const [academic, scraping, lab] = drawerBatch.intents;
+  const want = [`Academic / thesis: ${WORDS.mode.ownMix}`, "Disable all from scrapling in Web scraping & data", "Turn off Android Agent Lab"];
+  assert.deepEqual(await labels(drawerBatch.intents), want);
+  assert.deepEqual(await labels([lab, academic, scraping]), [want[2], want[0], want[1]], "in the order sent");
+  assert.deepEqual(await labels([academic, lab]), [want[0], want[2]], "and again after a Cancel");
+});
+
+test("the drawer's apply is one changes-apply action", async () => {
+  const r = await act(drawerBatch);
+  const lines = r.body.trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(lines.flatMap((l) => l.command ?? []), ["hashstack stack apply --changes - --yes"], "one command for every change");
+  assert.equal(lines.at(-1).exit, 0, r.body);
+  assert.deepEqual(config().categories.academic, { ownMix: [] });
+  assert.equal((await call("/api/action", { method: "POST", body: drawerBatch })).status, 409, "a preview unlocks one run");
 });
 
 const academicOff = { action: "changes-apply", intents: [{ kind: "choose", category: "academic", to: "off" }] };

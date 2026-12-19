@@ -2,7 +2,8 @@
  * Drives the real Tauri app under a throwaway HOME, through tauri-driver
  * (WebDriver; Linux and Windows only): the panel loads with mockup C2's rail
  * and its routes, one change applies through the CLI (the fake skills CLI,
- * no network) and the server's request log shows what the page sent, Home
+ * no network) and the server's request log shows what the page sent, the
+ * Unsaved-changes drawer applies a preset after showing its steps, Home
  * lists what needs you and runs a fix only after its steps were shown, the
  * window refuses to leave the local panel, the page can't reach Tauri, and
  * quitting stops the server. Writes screenshots to $SHOTS when set. Each
@@ -26,6 +27,7 @@ import type { Attention, Intent } from "../../../src/contract.ts";
 import { lockPath } from "../../../src/lock.ts";
 import { WORDS } from "../../../src/words.ts";
 import { CLI, fakeBin, isolatedEnv, ROOT } from "../../../tests/helpers.ts";
+import { seededPanel } from "./seeded-panel.ts";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = process.env.HASHSTACK_APP ?? join(APP, "target", "debug", process.platform === "win32" ? "hashstack-app.exe" : "hashstack-app");
@@ -41,6 +43,10 @@ const LOG = join(HOME, "fake.log");
 // The server appends each preview and action body the page sends here (D41).
 const REQUESTS = join(HOME, "requests.log");
 const env = { ...isolatedEnv(HOME, { prepend: [fakes.dir, USER_BIN].join(delimiter) }), HASHSTACK_NODE: fakes.node, HASHSTACK_FAKE_LOG: LOG, HASHSTACK_UI_REQUEST_LOG: REQUESTS };
+// No page makes changes until W2, so the drawer's steps add them through a seeded copy of the panel.
+// With EXPECT_CLI the app must run the CLI it bundles, so the drawer's steps are left out.
+const SEEDED = !process.env.EXPECT_CLI;
+if (SEEDED) Object.assign(env, { HASHSTACK_CLI: seededPanel() });
 /** What the page sent, in order: `{ path, body }` per preview or action. */
 const sent = (): { path: string; body: Record<string, unknown> }[] => readFileSync(REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l));
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
@@ -124,6 +130,59 @@ try {
   assert.deepEqual(sent(), [{ path: "/api/preview", body }, { path: "/api/action", body }]);
   assert.ok(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).connected.includes("themespace"));
   assert.ok(!existsSync(LOG), "a connector set up by hand ran the skills CLI");
+
+  // Choose a preset on the Academic page and apply it through the drawer. W2 makes the choice by clicking; until then the store is told.
+  if (SEEDED) {
+    const until = async (what: string, is: () => Promise<boolean>) => {
+      for (let i = 0; !(await is()); i++) {
+        if (i > 150) throw new Error(`never happened: ${what}`);
+        await sleep(200);
+      }
+    };
+    const count = () => text(`//*[@id="unsaved-count"]`);
+    const rows = (sel: string) => run(`return [...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => x.textContent)`) as Promise<string[]>;
+    const ready = () => run(`return document.querySelector("#drawer-apply")?.disabled === false`) as Promise<boolean>;
+    const before = sent().length;
+    const choice = { kind: "choose", category: "academic", to: { preset: "thesis-skills" } } satisfies Intent;
+    const dropped = { kind: "connector", id: "themespace", on: false } satisfies Intent;
+    await click(`//a[@id="nav-cat-academic"]`);
+    await run(`for (const x of ${JSON.stringify([choice, dropped])}) window.unsaved.add(x); return true`);
+    await until("the top bar counts two changes", async () => (await count()) === "2");
+
+    // The drawer shows the CLI's label for each change; Cancel drops one and previews what is left.
+    await click(`//button[@id="unsaved"]`);
+    await until("the drawer previewed both changes", ready);
+    assert.deepEqual(await rows("#drawer-changes li > span"), ["Academic / thesis: thesis-skills", "Turn off themespace"]);
+    await click(`//*[@id="drawer-changes"]/li[2]/button`);
+    await until("the drawer previewed the change that is left", async () => sent().length === before + 2 && (await ready()));
+    assert.deepEqual(await rows("#drawer-changes li > span"), ["Academic / thesis: thesis-skills"]);
+
+    // Apply changes shows the numbered steps; nothing runs until they are confirmed.
+    await click(`//button[@id="drawer-apply"]`);
+    await until("the confirm opened", async () => (await rows("#confirm")).length === 1);
+    const steps = await rows("#steps > li");
+    assert.equal(steps.length, 1, steps.join(" | "));
+    assert.match(steps[0], /^1Install thesis-writing, .* from hashimkarim\/thesis-skills@/);
+    assert.ok(!existsSync(LOG), "the skills CLI ran before the steps were confirmed");
+    await click(`//button[@id="confirm-ok"]`);
+    await until("the apply finished", async () => /^(Finished|Stopped)/.test(await text(`//*[@id="activity-title"]`)));
+    assert.equal(await text(`//*[@id="activity-title"]`), "Finished", await text(`//*[@id="activity-log"]`));
+    assert.equal(await text(`//*[@id="activity-command"]`), "hashstack stack apply --changes - --yes");
+    const one = { action: "changes-apply", intents: [choice] };
+    assert.deepEqual(sent().slice(before), [
+      { path: "/api/preview", body: { action: "changes-apply", intents: [choice, dropped] } },
+      { path: "/api/preview", body: one },
+      { path: "/api/preview", body: one }, // the confirm's own
+      { path: "/api/action", body: one },
+    ]);
+
+    // Fresh state: no change is left, the drawer is closed and the rail no longer says Off.
+    await until("the applied change left the store", async () => (await count()) === "0");
+    await until("the rail shows Academic on", async () => (await text(`//a[@id="nav-cat-academic"]`)) === manifest.categories.academic.title);
+    assert.deepEqual(await rows("#drawer"), []);
+    assert.deepEqual(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).categories.academic, { preset: "thesis-skills" });
+    assert.ok(existsSync(join(HOME, ".agents", "skills", "thesis-writing", "SKILL.md")), "the preset's skills weren't installed");
+  }
 
   assert.deepEqual(await run(`return window.__csp`), [], "the page tried to apply styles its CSP refuses");
 

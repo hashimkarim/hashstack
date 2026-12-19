@@ -1,7 +1,7 @@
 // The one confirm: any action's or batch's Steps, numbered in run order, with
 // what the CLI warned, kept or left out, and destructive steps marked. Every
-// immediate action asks through ConfirmDialog; the Unsaved-changes drawer (W3)
-// shows ConfirmSteps for its batch.
+// immediate action asks through ConfirmDialog, and so does the Unsaved-changes
+// drawer's Apply (components/drawer.tsx) for its batch.
 import { useEffect, useState } from "react"
 import { CircleAlert } from "lucide-react"
 import {
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input"
 import { usePanel } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 import type { Steps } from "../../../src/contract.ts"
+import { WORDS } from "../../../src/words.ts"
 
 /** Wraps at spaces only, so a hyphenated skill name never splits; a long path or repo@commit breaks after a slash rather than overflow. */
 function Wrapped({ text }: { text: string }) {
@@ -46,25 +47,37 @@ export function ConfirmSteps({ previews, empty }: { previews: Steps[]; empty?: s
   const steps = previews.flatMap((p) => p.steps)
   const notes = [
     ...previews.flatMap((p) => [...p.warnings, ...p.notices]),
-    ...previews.flatMap((p) => p.kept.map((k) => `Kept ${k.kept}, not ${k.dropped}: ${k.why}`)),
+    ...previews.flatMap((p) => p.kept.map((k) => `${WORDS.conflict.samePlace}: ${WORDS.batch.kept(k.kept, k.dropped, k.why)}`)),
   ]
   const excluded = [...new Set(previews.flatMap((p) => p.excluded))]
   return (
     <>
       {steps.length === 0 && empty && <p>{empty}</p>}
       {steps.length > 0 && (
-        <ol id="steps" className="list-decimal pl-5 text-left">
+        <ol id="steps" className="text-left text-foreground">
           {steps.map((x, i) => (
-            <li key={i} data-kind={x.kind} data-destructive={x.destructive || undefined} className={cn("break-words", x.destructive && "text-destructive")}>
-              <Wrapped text={x.text} />
+            <li
+              key={i}
+              data-kind={x.kind}
+              data-destructive={x.destructive || undefined}
+              className={cn("grid grid-cols-[24px_minmax(0,1fr)] items-start gap-3 py-3 [&+&]:border-t [&+&]:border-border", x.destructive && "text-destructive")}
+            >
+              <span aria-hidden="true" className={cn("grid size-6 place-items-center rounded-full border border-input text-xs tabular-nums", x.destructive && "border-destructive/60")}>
+                {i + 1}
+              </span>
+              <span className="min-w-0 pt-0.5 break-words">
+                <Wrapped text={x.text} />
+              </span>
             </li>
           ))}
         </ol>
       )}
       {[...new Set(notes)].map((w) => (
-        <p key={w} className="flex gap-1.5 text-left text-warn">
-          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-          {w}
+        <p key={w} className="grid grid-cols-[24px_minmax(0,1fr)] gap-3 pt-1 text-left text-warn">
+          <CircleAlert className="mt-0.5 size-4 justify-self-center" />
+          <span className="min-w-0">
+            <Wrapped text={w} />
+          </span>
         </p>
       ))}
       {excluded.length > 0 && (
@@ -86,7 +99,7 @@ export function ConfirmDialog() {
   const ok = () => settle(pending?.input ? name.trim() : "")
   return (
     <AlertDialog open={Boolean(pending)} onOpenChange={(o) => !o && settle(null)}>
-      <AlertDialogContent id="confirm" className="sm:max-w-md">
+      <AlertDialogContent id="confirm" className="data-[size=default]:max-w-[calc(100%-1.5rem)] data-[size=default]:sm:max-w-[560px]">
         <form
           className="contents"
           onSubmit={(e) => {
@@ -94,10 +107,10 @@ export function ConfirmDialog() {
             ok()
           }}
         >
-          <AlertDialogHeader>
+          <AlertDialogHeader className="place-items-stretch text-left">
             <AlertDialogTitle id="confirm-title">{pending?.title}</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div id="confirm-body" className="flex flex-col gap-2 text-sm text-muted-foreground [&_pre]:font-mono [&_code]:font-mono">
+              <div id="confirm-body" className="flex max-h-[65svh] flex-col gap-2 overflow-y-auto text-sm text-muted-foreground [&_pre]:font-mono [&_code]:font-mono">
                 {typeof pending?.body === "string" ? <p>{pending.body}</p> : pending?.body}
                 {pending?.steps && <ConfirmSteps previews={pending.steps} empty={pending.empty} />}
               </div>

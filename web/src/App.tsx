@@ -2,11 +2,12 @@
 // one page per route in the URL fragment). It reads `status --json` through
 // the local server and asks it to run CLI commands; it never changes anything
 // by itself.
-import { useEffect, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import { CircleAlert, Moon, Search, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActivitySheet } from "@/components/activity"
 import { ConfirmDialog } from "@/components/confirm-steps"
+import { UnsavedDrawer } from "@/components/drawer"
 import { Home } from "@/components/home"
 import { PanelProvider, useStatus } from "@/lib/panel"
 import { setTheme, useTheme } from "@/lib/theme"
@@ -40,7 +41,7 @@ function pageOf(route: string, s: State): Page {
 
 // ---------------------------------------------------------------- frame
 
-function TopBar() {
+function TopBar({ openDrawer }: { openDrawer: () => void }) {
   const theme = useTheme()
   const count = useUnsaved().length
   const next = theme === "dark" ? "light" : "dark"
@@ -65,8 +66,8 @@ function TopBar() {
         <span className="truncate">{WORDS.ui.search}</span>
       </button>
       <div className="ml-auto flex items-center gap-2">
-        {/* The Unsaved-changes drawer (W3) opens from here; with nothing unsaved it stays quiet. */}
-        <Button id="unsaved" variant="outline" disabled={count === 0} className="h-8 gap-2 disabled:opacity-100 disabled:text-muted-foreground">
+        {/* The Unsaved-changes drawer opens from here; with nothing unsaved it stays quiet. */}
+        <Button id="unsaved" variant="outline" disabled={count === 0} onClick={openDrawer} className="h-8 gap-2 disabled:opacity-100 disabled:text-muted-foreground">
           <span className={count ? "max-[440px]:sr-only" : undefined}>{WORDS.ui.unsavedChanges}</span>
           <span
             id="unsaved-count"
@@ -149,6 +150,7 @@ function Rail({ s, current }: { s: State; current: string }) {
 function Panel() {
   const { status: s, error } = useStatus()
   const route = useRoute()
+  const [drawer, setDrawer] = useState(false)
   const fatal = error && (
     <p id="fatal" role="alert" className="m-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
       <CircleAlert className="size-4 shrink-0" />
@@ -159,7 +161,7 @@ function Panel() {
   const page = pageOf(route, s)
   return (
     <div className="grid min-h-svh grid-cols-[224px_minmax(0,1fr)] text-[14.5px] leading-[1.55] grid-rows-[56px_1fr] max-[760px]:grid-cols-[minmax(0,1fr)] max-[760px]:grid-rows-[auto_auto_1fr]">
-      <TopBar />
+      <TopBar openDrawer={() => setDrawer(true)} />
       <Rail s={s} current={page.route} />
       <main className="min-w-0 px-10 pt-9 pb-24 max-[760px]:px-4 max-[760px]:pt-6 max-[760px]:pb-[72px]">
         {fatal}
@@ -174,6 +176,7 @@ function Panel() {
           </section>
         )}
       </main>
+      <UnsavedDrawer open={drawer} onOpenChange={setDrawer} />
     </div>
   )
 }

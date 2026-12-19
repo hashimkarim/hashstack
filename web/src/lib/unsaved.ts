@@ -20,7 +20,9 @@ export const unsaved = {
   add: (intent: Intent) => set([...intents, intent]),
   /** Drops one change (its Cancel in the drawer). */
   remove: (index: number) => set(intents.filter((_, i) => i !== index)),
-  /** After an apply, or Cancel all. */
+  /** After an apply: drops the changes it sent, keeping any made while it ran. */
+  drop: (sent: readonly Intent[]) => set(intents.filter((x) => !sent.includes(x))),
+  /** Cancel all. */
   clear: () => set([]),
 }
 

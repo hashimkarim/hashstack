@@ -59,14 +59,15 @@ it stays only for categories and connected apps.
 | your own skill, unmanaged | Added by you | |
 | adopt | Let hashstack look after it | |
 | Custom (mode) | Your own mix | the radio choice is "Pick my own" |
-| draft, drafts | Unsaved changes | the button is "Apply changes" |
+| draft, drafts | Unsaved changes | the button is "Apply changes"; the drawer says "Nothing is written until you apply." |
 | – | Home | the first page, and the link back to it |
-| – | Cancel | drops a change before it is applied |
+| – | Cancel | drops a change before it is applied; "Cancel all" drops every one |
+| no step to take | This saves your choices; no skill is installed, enabled or disabled. | the confirm of an Apply whose changes need no step |
 | – | Keep this one | per-skill fix on a same-folder pair (`pairs[].keep[ref].label`) |
 | – | Keep `<ref>` | conflict fix on `stack.conflicts` (`ConflictView.fix.label`) |
 | plan, dry run, preview | the steps | Apply changes shows them, numbered |
 | upstream, show everything upstream | Everything this source offers | |
-| same-folder pair | These two can't both be on | |
+| same-folder pair | These two can't both be on | in the steps: "These two can't both be on: X will be on and Y off." and the CLI's reason |
 | near-duplicate | Similar to X | |
 | duplicate | Installed twice | |
 | token bill, context bill | Loaded into every session | Home's title, over the ruler (`WORDS.home.loaded`) |
