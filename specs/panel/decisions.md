@@ -2939,3 +2939,13 @@ generated fixtures.
   covers that read yet. It may start `claude`, and no other page shows it.
   A page that shows it (G2a, G4e) joins the condition in `Panel::check`.
 - **Slice:** G1. **Verdict:** taken.
+### BW-S1. A switch wherever something is on or off, never the word
+- **Decision:** each category has its switch beside its link in the rail and
+  on its Home card; both are the one Setup uses (`useCategorySwitch` in
+  `lib/category.ts`): on takes the choice in use, or else the recommended
+  one, and it waits in Unsaved changes. An off card says what the category
+  is for. Switches no longer repeat "On" or "Off" beside them. At 400 px the
+  rail keeps links only; the cards have the switches.
+- **Why:** the user: "why not add toggle switches for on/off items instead of
+  showing off".
+- **Verdict:** the user's call. G1's rail and cards must match.

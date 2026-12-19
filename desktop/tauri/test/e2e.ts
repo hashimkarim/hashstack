@@ -137,7 +137,7 @@ try {
   ];
   const rail = (await run(`return [...document.querySelectorAll("#rail a")].map((a) => [a.id, a.firstElementChild.textContent])`)) as string[][];
   assert.deepEqual(rail, want.map(([route, label]) => [`nav-${route}`, label]));
-  assert.deepEqual(await run(`return [...document.querySelectorAll("#rail > div > div")].map((d) => d.textContent)`), [WORDS.rail.categories, WORDS.rail.computer, WORDS.rail.upkeep]);
+  assert.deepEqual(await run(`return [...document.querySelectorAll("#rail > div > div:not(:has(a))")].map((d) => d.textContent)`), [WORDS.rail.categories, WORDS.rail.computer, WORDS.rail.upkeep]);
 
   // The first run opens Setup by itself. Walk it: a category and an app become one batch at the last step, and nothing is written without a confirm.
   const W = WORDS.setup;
@@ -242,6 +242,18 @@ try {
     const ready = () => run(`return document.querySelector("#drawer-apply")?.disabled === false`) as Promise<boolean>;
     const before = sent().length;
 
+    // The rail's switch and the Home card's are one: on takes the recommended choice, back off leaves no change.
+    await click(`//a[@id="nav-home"]`);
+    await until("the Home cards", () => run(`return Boolean(document.querySelector("#tiles"))`));
+    const card = `document.querySelector('#tiles li:has(a[href="#cat-academic"]) [role="switch"]')`;
+    const both = () => run(`return [document.querySelector("#switch-academic"), ${card}].map((x) => x.getAttribute("aria-checked")).join()`) as Promise<string>;
+    assert.equal(await both(), "false,false");
+    await click(`//button[@id="switch-academic"]`);
+    await until("both switches on, as one change", async () => (await both()) === "true,true" && (await count()) === "1");
+    assert.equal(await run(`return location.hash`), "#home", "a switch opened the category");
+    await run(`${card}.click(); return true`);
+    await until("both switches off, with no change", async () => (await both()) === "false,false" && (await count()) === "0");
+
     // Descriptions fill in from the listing, asked for once and never again by coming back to the page.
     const asks = () => run(`return performance.getEntriesByType("resource").filter((x) => x.name.includes("/api/upstream?source=thesis-skills")).length`);
     await click(`//a[@id="nav-cat-academic"]`);
@@ -336,7 +348,7 @@ try {
 
     // Fresh state: no change is left, the drawer is closed and the rail no longer says Off.
     await until("the applied change left the store", async () => (await count()) === "0");
-    await until("the rail shows Academic on", async () => (await text(`//a[@id="nav-cat-academic"]`)) === manifest.categories.academic.title);
+    assert.equal(await run(`return document.querySelector("#switch-academic").getAttribute("aria-checked")`), "true", "the rail's switch");
     await until("the drawer closed", async () => (await rows("#drawer")).length === 0);
     assert.deepEqual(JSON.parse(readFileSync(join(HOME, ".config", "hashstack", "config.json"), "utf8")).categories.academic, { preset: "thesis-skills" });
     assert.ok(existsSync(join(HOME, ".agents", "skills", "thesis-writing", "SKILL.md")), "the preset's skills weren't installed");

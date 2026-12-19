@@ -13,36 +13,24 @@ import { useApplyChanges } from "@/components/drawer"
 import { List, Page, Problem, Row } from "@/components/page"
 import { OnOff } from "@/components/skill-row"
 import { Button } from "@/components/ui/button"
-import { choiceOf, choose } from "@/lib/category"
+import { choiceOf, chosen, presetOf, useCategorySwitch } from "@/lib/category"
 import { plural } from "@/lib/hashstack"
 import { useHealth, usePanel, type Ask, type Body } from "@/lib/panel"
 import { useUnsaved } from "@/lib/unsaved"
 import { cn } from "@/lib/utils"
-import type { CatalogAgent, Category, Connector, Intent, NeedResult, State } from "../../../src/contract.ts"
+import type { CatalogAgent, Category, Connector, NeedResult, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 
 const W = WORDS.setup
 
 // ---------------------------------------------------------------- categories
 
-const presetOf = (c: Category, to: Category["mode"]) => (typeof to === "string" ? undefined : c.presets.find((p) => p.id === to.preset))
-
-/** What the category will be on, in words; null while it is off. */
-function chosen(c: Category, intents: readonly Intent[]): string | null {
-  const to = choiceOf(c, intents)
-  return to === "off" ? null : (presetOf(c, to)?.title ?? WORDS.mode.ownMix)
-}
-
-/** A category's own question with one switch: on takes the choice in use, or else the recommended one. The other choices open under it. */
+/** A category's own question with one switch. The other choices open under it. */
 function CategoryRow({ c, needs, open, setOpen }: { c: Category; needs: NeedResult[] | undefined; open: boolean; setOpen: (open: boolean) => void }) {
-  const intents = useUnsaved()
-  const to = choiceOf(c, intents)
-  const recommended = c.presets.find((p) => p.recommended) ?? c.presets[0]
-  const preset = to === "off" ? recommended : presetOf(c, to)
-  const on = to !== "off"
+  const { on, preset, ...category } = useCategorySwitch(c)
   const turn = (next: boolean) => {
     if (!next) setOpen(false)
-    choose(c, !next ? "off" : c.mode !== "off" ? c.mode : { preset: recommended.id }, intents)
+    category.turn(next)
   }
   return (
     <Row
