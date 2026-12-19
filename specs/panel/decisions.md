@@ -2331,7 +2331,7 @@ generated fixtures.
   intent about it says so (a choice by its `picks`, a source by its name).
   It computes no same-folder pair and no saved mix: those are the CLI's.
   A new choice replaces the category's earlier changes, going back to what
-  is saved leaves none, and Enable all replaces that source's switches.
+  is saved leaves none, and Disable all replaces that source's switches.
   "Pick my own" chosen after another unsaved choice keeps it, as its start.
 - **Why:** a list that ignored the choice above it looked broken, and
   appending every press left "on, off, on" in the drawer.
@@ -2362,15 +2362,16 @@ generated fixtures.
   assertion).
 - **Slice:** W2. **Verdict:** taken.
 
-### BW2f. Enable all reaches past the skills shown
-- **Decision:** unchanged from 04: Enable all takes the source's whole cached
-  listing, and opening the page caches it. Once pressed, the source's count
-  becomes the whole listing's ("170 of 170 enabled" for open-design), and
-  the opened list shows each one On and Unsaved.
-- **Why:** the count said "3 of 3" while the steps installed 170.
-- **Alternative:** Enable all means the skills shown only. Calmer, but it
-  changes 04's contract and its tests: the human's call.
-- **Slice:** W2. **Verdict:** taken; open question for the human.
+### BW2f. Enable all takes only the skills you can see
+- **Decision:** with "Everything this source offers" closed, Enable all
+  switches each skill shown, as if pressed one by one. With it open, every
+  skill is shown, so it sends the one `source` intent (the whole cached
+  listing, as in 04). Disable all still covers the whole source.
+- **Why:** the user: "only what u can see". It showed 3 skills and
+  installed 170.
+- **Alternative:** a second "Enable everything" button; opening the list
+  already gives that.
+- **Slice:** W2. **Verdict:** the user's call.
 
 ### BW2g. H2: the category page costs about as much in both apps
 - **Decision:** continue gpui (BG0h's default). R10 holds the figures.

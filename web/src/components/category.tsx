@@ -8,7 +8,7 @@ import { CompareDialog } from "@/components/compare"
 import { SkillRow, type Note } from "@/components/skill-row"
 import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { choiceOf, choose, isOn, switchSkill, switchSource, willBeOn } from "@/lib/category"
+import { choiceOf, choose, enableShown, isOn, switchSkill, switchSource, willBeOn } from "@/lib/category"
 import { plural, upstream } from "@/lib/hashstack"
 import { useHealth, usePanel, useStatus } from "@/lib/panel"
 import { isUnsaved, unsaved, useUnsaved } from "@/lib/unsaved"
@@ -144,7 +144,7 @@ function Source({ c, s, needs, conflicts, reading, unread }: { c: Category; s: S
   const [listing, setListing] = useState<SourceListing | "failed" | null>(null)
   const allOn = intents.some((x) => x.kind === "source" && x.category === c.id && x.source === s.id && x.on)
   const wanted = !reading && listing === null && (open || allOn)
-  // Asked when the list is opened, or when Enable all reaches past the skills shown.
+  // Asked when the list is opened, or when an unsaved change takes the whole source.
   useEffect(() => {
     if (!wanted) return
     let stale = false
@@ -159,6 +159,9 @@ function Source({ c, s, needs, conflicts, reading, unread }: { c: Category; s: S
   const more = listing && listing !== "failed" ? listing.skills.filter((x) => !s.skills.some((y) => y.name === x.name)).map((x) => unlisted(c, s, x)) : []
   const all = [...s.skills, ...more]
   const on = all.filter((x) => willBeOn(c, x, intents)).length
+  // Enable all takes only what can be seen: everything once the whole list is open.
+  const whole = open && more.length > 0
+  const shown = whole ? all : s.skills
   const row = (x: CardSkill) => (
     <SkillRow
       key={x.ref}
@@ -189,7 +192,7 @@ function Source({ c, s, needs, conflicts, reading, unread }: { c: Category; s: S
           {on > 0 && needs && s.requires.filter((r) => needs.find((n) => n.label === r.label)?.state !== "met").map((r) => <Need key={r.label} of={r} needs={needs} />)}
         </div>
         <div className="-mx-2 flex">
-          <Button variant="ghost" size="sm" className="text-primary" disabled={running || on === all.length} onClick={() => switchSource(c, s.id, true, intents)}>
+          <Button variant="ghost" size="sm" className="text-primary" disabled={running || shown.every((x) => willBeOn(c, x, intents))} onClick={() => (whole ? switchSource(c, s.id, true, intents) : enableShown(c, s.id, s.skills, intents))}>
             {WORDS.verb.enableAll}
           </Button>
           <Button variant="ghost" size="sm" className="text-primary" disabled={running || on === 0} onClick={() => switchSource(c, s.id, false, intents)}>

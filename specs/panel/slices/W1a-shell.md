@@ -44,7 +44,7 @@ from `src/words.ts`.
   drawer use it.
 - **Where client behaviour is tested:** `web/` has no test runner, and
   `tests/ui.test.ts` sees only the server. Assertions about what the page
-  sends (one source intent for Enable all, a disk intent from All skills,
+  sends (the skills shown for Enable all, a disk intent from All skills,
   …) go in `desktop/tauri/test/e2e.ts`, which drives the real page; a
   small helper there reads the server's request log. The log is a named
   test seam in `src/ui.ts` (D41): with `HASHSTACK_UI_REQUEST_LOG=<file>`

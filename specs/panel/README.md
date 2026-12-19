@@ -16,8 +16,7 @@ W1b, W2, W3, W4a, W4b, W6a and W6e done. Merged-slice notes:
   Pick my own and Off, then skills by source, one switch each, including a
   source no preset picks. What a choice needs is one CLI sentence
   (`NeedResult.line`, BW2a). `skill-row.tsx` is the one skill row (W4c
-  reuses it). Open for the human: Enable all covers a source's whole
-  listing (BW2f).
+  reuses it). Enable all takes only the skills shown (BW2f).
 - **W4b:** `skills --json` rows carry `toggle`, `ownerLabel`, `stateLabel`
   and `indicators` (G3b reads those). `isUnsaved` and `unsaved.undo` in
   `lib/unsaved.ts` are the shared switch helpers.

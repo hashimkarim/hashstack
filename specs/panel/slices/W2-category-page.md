@@ -24,7 +24,8 @@ description and its conflict indicator.
   pending state ("Unsaved") until applied.
 - `web/src/components/skill-row.tsx` (new, the one skill row: name, one
   line, switch, indicators), reused by W4c and the details links.
-- Enable all / Disable all add one `source` intent, never a ref list.
+- Disable all, and Enable all with the whole list open, add one `source`
+  intent. With it closed, Enable all switches only the skills shown (BW2f).
 - A skill name opens the details view (W4a) by `CardSkill.id` or `ref`.
 - "Everything this source offers" lazy-loads `/api/upstream` when the
   group is expanded (status never fetches).
@@ -40,7 +41,7 @@ switch a skill, Enable all on a source; the top bar counts unsaved changes.
 
 ## Verification
 
-- Tauri e2e: "Enable all sends one source intent" (reads the request log
+- Tauri e2e: "Enable all sends the skills shown" (reads the request log
   from W1a).
 - Tauri e2e, `fresh` scenario: "a category whose source isn't cached asks
   /api/upstream once for it, then shows descriptions" (request log).

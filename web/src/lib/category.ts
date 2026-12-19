@@ -65,15 +65,23 @@ export function choose(c: Category, to: To, intents: readonly Intent[]) {
   unsaved.set([...(to === "ownMix" ? intents : rest), { kind: "choose", category: c.id, to }])
 }
 
-/** Switches one skill: undoes its own unsaved switch when that is enough, else adds the CLI's intents for it. */
-export function switchSkill(c: Category, skill: CardSkill, on: boolean, intents: readonly Intent[]) {
+/** The changes once one skill is switched: its own unsaved switch undone when that is enough, else the CLI's intents for it added. */
+function switched(c: Category, skill: CardSkill, on: boolean, intents: readonly Intent[]): readonly Intent[] {
   const rest = intents.filter((x) => !skill.toggle.some((t) => same(t, x)) && !(x.kind === "skill" && inside(c, x) && x.ref === skill.ref))
-  if (willBeOn(c, skill, rest) === on) return unsaved.set(rest)
+  if (willBeOn(c, skill, rest) === on) return rest
   const own: Intent[] = skill.toggle[0]?.on === on ? skill.toggle : [{ kind: "skill", category: c.id, ref: skill.ref, on }]
-  unsaved.set([...rest, ...own])
+  return [...rest, ...own]
 }
 
-/** Enable all or Disable all: one `source` intent, in place of the source's other switches. */
+export const switchSkill = (c: Category, skill: CardSkill, on: boolean, intents: readonly Intent[]) => unsaved.set([...switched(c, skill, on, intents)])
+
+/** Enable all with the source's whole listing closed: the switch of each skill shown, so none installs that isn't on the page. */
+export function enableShown(c: Category, source: string, shown: CardSkill[], intents: readonly Intent[]) {
+  const rest: readonly Intent[] = without(c, intents, (x) => x.kind === "source" && x.source === source && !x.on)
+  unsaved.set([...shown.reduce((xs, k) => (willBeOn(c, k, xs) ? xs : switched(c, k, true, xs)), rest)])
+}
+
+/** The whole source, shown in full or not: one `source` intent, in place of the source's other switches. */
 export function switchSource(c: Category, source: string, on: boolean, intents: readonly Intent[]) {
   const rest = without(c, intents, (x) => (x.kind === "skill" && sourceOf(x.ref) === source) || (x.kind === "source" && x.source === source))
   unsaved.set([...rest, { kind: "source", category: c.id, source, on }])

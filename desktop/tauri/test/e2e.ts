@@ -251,15 +251,40 @@ try {
     await click(toggle);
     await until("switching back leaves no change", async () => (await count()) === "0");
 
-    // Enable all is one source intent. A choice replaces it: the drawer then holds the choice, and a switch made after it.
-    const all = { kind: "source", category: "academic", source: "thesis-skills", on: true } satisfies Intent;
+    // Enable all switches each skill shown. A choice replaces them: the drawer then holds the choice, and a switch made after it.
+    const shown = (await run(`return [...document.querySelectorAll("#source-thesis-skills [data-skill]")].map((x) => x.dataset.skill)`)) as string[];
+    const all = shown.map((name) => ({ kind: "skill", category: "academic", ref: `thesis-skills:${name}`, on: true }) satisfies Intent);
+    assert.equal(all.length, 6);
     await click(`//section[@id="source-thesis-skills"]//button[text()="${WORDS.verb.enableAll}"]`);
-    await until("the top bar counts one change", async () => (await count()) === "1");
+    await until("the top bar counts each skill", async () => (await count()) === String(all.length));
     await click(`//button[@id="unsaved"]`);
     await until("the drawer previewed Enable all", ready);
-    assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "changes-apply", intents: [all] } }], "Enable all sends one source intent");
-    await click(`//*[@id="drawer-changes"]/li[1]/button`);
-    await until("the empty drawer closed", async () => (await count()) === "0" && (await rows("#drawer")).length === 0);
+    assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body: { action: "changes-apply", intents: all } }], "Enable all sends the skills shown");
+    const cancelAll = async () => {
+      await click(`//*[@id="drawer"]//button[text()="${WORDS.ui.cancelAll}"]`);
+      await until("the empty drawer closed", async () => (await count()) === "0" && (await rows("#drawer")).length === 0);
+    };
+    await cancelAll();
+
+    // open-design shows 3 of its many skills: Enable all leaves the rest alone until the whole list is open.
+    const enabled = () => run(`return document.querySelector("#source-open-design header p").textContent`) as Promise<string>;
+    const enableAll = () => run(`[...document.querySelectorAll("#source-open-design button")].find((x) => x.textContent === ${JSON.stringify(WORDS.verb.enableAll)}).click(); return true`);
+    await click(`//a[@id="nav-cat-design"]`);
+    await until("open-design's card", () => run(`return document.querySelectorAll("#source-open-design [data-skill]").length === 3`));
+    await enableAll();
+    await until("the 3 skills shown are on", async () => (await count()) === "3" && (await enabled()) === WORDS.figure.enabled(3, 3));
+    await run(`document.querySelector("#source-open-design details").open = true; return true`);
+    await until("the whole list", () => run(`return document.querySelectorAll("#source-open-design [data-skill]").length > 100`));
+    const many = (await rows("#source-open-design [data-skill]")).length;
+    assert.equal(await enabled(), WORDS.figure.enabled(3, many), "Enable all reached skills that weren't shown");
+    await enableAll();
+    await until("the whole list is on, as one change", async () => (await count()) === "1" && (await enabled()) === WORDS.figure.enabled(many, many));
+    await click(`//button[@id="unsaved"]`);
+    await until("the drawer previewed the whole source", ready);
+    assert.deepEqual(sent().at(-1), { path: "/api/preview", body: { action: "changes-apply", intents: [{ kind: "source", category: "design", source: "open-design", on: true }] } });
+    await cancelAll();
+    await click(`//a[@id="nav-cat-academic"]`);
+    await until("the Academic page again", () => run(`return Boolean(document.querySelector("#choice-preset-thesis-skills"))`));
 
     const choice = { kind: "choose", category: "academic", to: { preset: "thesis-skills" } } satisfies Intent;
     const dropped = { kind: "skill", category: "academic", ref: "thesis-skills:thesis-presentation", on: false } satisfies Intent;
