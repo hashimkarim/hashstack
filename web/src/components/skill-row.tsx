@@ -9,6 +9,16 @@ import { WORDS } from "../../../src/words.ts"
 /** Something to know about a skill, with its one fix when there is one. */
 export type Note = { text: string; warn?: boolean; fix?: { label: string; done: boolean; run: () => void } }
 
+/** A switch with its On or Off beside it. */
+export const OnOff = ({ label, on, onSwitch }: { label: string; on: boolean; onSwitch: (on: boolean) => void }) => (
+  <span className="flex items-center gap-2.5">
+    <Switch aria-label={label} checked={on} onCheckedChange={onSwitch} />
+    <span aria-hidden="true" className="w-6 text-[13px] text-muted-foreground">
+      {on ? WORDS.switch.on : WORDS.switch.off}
+    </span>
+  </span>
+)
+
 export function SkillRow(props: {
   name: string
   /** Where its details open: `#<page>/<id or ref>`. */
@@ -44,10 +54,7 @@ export function SkillRow(props: {
       </div>
       <div className="flex items-center gap-2.5 pt-0.5">
         {unsaved && <span className="text-xs text-primary max-[440px]:sr-only">{WORDS.category.unsaved}</span>}
-        <Switch aria-label={name} checked={on} onCheckedChange={onSwitch} />
-        <span aria-hidden="true" className="w-6 text-[13px] text-muted-foreground">
-          {on ? WORDS.switch.on : WORDS.switch.off}
-        </span>
+        <OnOff label={name} on={on} onSwitch={onSwitch} />
       </div>
     </li>
   )

@@ -384,6 +384,35 @@ pub fn agents(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn setup(key: &str) -> Option<&'static str> {
+    match key {
+        "lede" => Some("Five short steps, and you can skip any of them. Before anything on your computer changes, you see what will happen and say yes."),
+        "skipAll" => Some("Skip setup"),
+        "skip" => Some("Skip this step"),
+        "back" => Some("Back"),
+        "next" => Some("Continue"),
+        "finish" => Some("Finish"),
+        "keeps" => Some("What you chose stays in Unsaved changes until you apply it."),
+        "agents" => Some("Your agents"),
+        "agentsSay" => Some("hashstack works with the coding agents you already use. Install one here, or carry on and add one later."),
+        "rules" => Some("Rules"),
+        "rulesSay" => Some("Rules are instructions your agents read at the start of every session. hashstack adds its own to the top of each agent's rule file. Anything you wrote there stays, and your files are backed up first. Set up rules shows you the steps and asks."),
+        "notInstalled" => Some("Not installed yet. Set up rules writes its file anyway, so it starts with the rules."),
+        "shared" => Some("Antigravity reads this file too."),
+        "categories" => Some("What you work on"),
+        "categoriesSay" => Some("Turn on what fits your work, or just continue. Each one gives your agents skills: instructions for one kind of job. Nothing is installed before the last step, and you can change this later."),
+        "otherChoices" => Some("Other choices"),
+        "hideChoices" => Some("Hide choices"),
+        "apps" => Some("Connected apps"),
+        "appsSay" => Some("Optional. Turn one on if you use it, or continue."),
+        "ready" => Some("Ready"),
+        "readySay" => Some("This is how things will be. Apply changes shows every step first, and nothing is installed until you say yes."),
+        "doneSay" => Some("This is how things are. Setup stays in the menu if you want to come back."),
+        "none" => Some("None"),
+        _ => None,
+    }
+}
+
 pub fn secret_label(key: &str) -> Option<&'static str> {
     match key {
         "env" => Some("Env variable"),

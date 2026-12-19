@@ -254,9 +254,9 @@ backup keeps a copy you can put back by hand. The only command that writes
 that file is `hook install` (and `hook uninstall`), which adds or removes
 hashstack's own hook entries and nothing else.
 
-If your rule files already hold your own rules, the setup asks how to
-combine them with hashstack's. **Merge** puts the core at the top and keeps
-yours below. **Profiles** keeps them apart: your files become the profile
+If your rule files already hold your own rules, **Set up rules** puts
+hashstack's at the top and keeps yours below. **Make profiles**, offered
+beside it, keeps them apart: your files become the profile
 `my-setup`, and hashstack's rules get a profile of their own, `hashstack`.
 `hashstack profile split` makes the same split from the CLI.
 
@@ -417,9 +417,12 @@ time under the same lock and with the same confirm, and shows its output.
   skill descriptions; plugin skills and MCP servers aren't counted.
 
 **First run.** On a machine hashstack hasn't set up yet (no rules set up, no
-category on, nothing connected), the panel opens as a short setup;
-finishing or skipping it runs `hashstack init --done`, and **Setup** reopens
-it. Rules don't need an agent yet: the setup can write all three rule files
+category on, nothing connected), the panel opens on **Setup**: your agents,
+their rules, what you work on, connected apps, then one Apply. Installing an
+agent and setting up rules show their steps and ask at once; the rest is
+applied together at the end, so closing the window before that leaves your
+choices unmade. Finishing or skipping it runs `hashstack init --done`, and
+**Setup** in the menu opens it again. Rules don't need an agent yet: the setup can write all three rule files
 ahead of time, and each agent reads its file once you install it. Whether an
 agent is installed and signed in is judged by the exit code of its own
 status command; nothing it prints is read. An agent's **Install** button

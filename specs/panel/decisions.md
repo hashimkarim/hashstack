@@ -2543,3 +2543,68 @@ generated fixtures.
 - **Last pass, on the final shots of the three pages:** reworded the row
   for agents not installed yet and the personal rules note. Its other points
   are the ones kept above and in BW6a-6.
+
+### BW6d-1. Setup is a page, not a dialog
+- **Decision:** the `#setup` route holds C2's numbered list; the current
+  step is open, and any title opens its step. The first run (no page in the
+  URL, `setup.done` false) goes to `#setup`, so `setup.done` turning true at
+  the first write doesn't close it. The ids `#setup`, `#setup-title` and
+  `#setup-actions` stay.
+- **Why:** a modal would cover the output of Install and Set up rules, and
+  C2 draws a page.
+- **Alternative:** the old full-screen dialog.
+- **Slice:** W6d. **Verdict:** taken.
+
+### BW6d-2. What is written when
+- **Decision:** Install, Set up rules and Make profiles ask and run at
+  their step. Categories and apps only collect unsaved changes, applied by
+  the last step as one `changes-apply`, with `setup-done` behind the same
+  confirm while the first run isn't recorded. Closing the window drops the
+  unsaved changes and nothing else. Once rules are set up `setup.done` is
+  true (it is derived), so the next start opens Home and the rail's Setup
+  continues; every step reads where it stands from status.
+- **Alternative:** one `changes-apply` per step (the slice's feedback note).
+- **Slice:** W6d. **Verdict:** taken.
+
+### BW6d-3. Skip
+- **Decision:** "Skip setup" is on every step: it asks with the one
+  `setup-done` step, keeps what was chosen in Unsaved changes and goes Home.
+  "Skip this step" shows only on Rules, the one step whose button writes;
+  on the others Continue moves on without doing anything.
+- **Slice:** W6d. **Verdict:** taken.
+
+### BW6d-4. A category is its own question and one switch
+- **Decision:** each row asks the manifest's question (BW2d). On takes the
+  recommended choice; "Other choices" opens the category page's own list
+  (`Choices`), one category at a time, without "Pick my own", which needs
+  that page's skill list. What the choice needs shows once it is on
+  (`NeedResult.line`).
+- **Alternative:** seven full lists of choices in one step.
+- **Slice:** W6d. **Verdict:** taken.
+
+### BW6d-5. Cut from C2's setup view
+- **Decision:** "You finished it on 2 December" goes: no date is recorded.
+  "Set up rules again" goes too: Refresh rules is on Agents and rules.
+- **Slice:** W6d. **Verdict:** taken.
+
+### BW6d-6. The unprimed critique of the shots
+- **Decision:** fixed: Ready repeats what is left to you (sign in, an unmet
+  need, an app set up by hand), a step with choices made is ticked, Gemini's
+  row says Antigravity reads its file, the Rules step says it asks first,
+  and the optional steps say to continue. Kept: the steps' wording and
+  `repo@commit` (the CLI's, D40), the PATH sentence (BW2a), the 400 px rail
+  (BW1a-3), and the rail's "Off" until an apply.
+- **Last pass, on the final shots:** reworded the rows to say what a choice
+  gives (`presets[].about`) instead of its name, when things are installed,
+  and that Set up rules also writes files for agents not installed yet. Its
+  other points are the ones kept above, and that a finished setup opens on
+  the same page as a first one.
+- **Slice:** W6d. **Verdict:** taken.
+
+### BW6d-7. `setup-done` runs after the changes
+- **Decision:** the confirm lists the changes first and the mark last, and a
+  failed apply stops before the mark. The activity sheet then ends on
+  "setup marked done"; a failed apply's output stays on screen.
+- **Alternative:** the mark first, so the installs' output stays; the list
+  would then open with bookkeeping.
+- **Slice:** W6d. **Verdict:** taken.

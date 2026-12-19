@@ -108,6 +108,7 @@ it stays only for categories and connected apps.
 | – (sign-in) | Signed in. / Signed out: run `<command>` to sign in. / Its program isn't on your PATH. | from `agents --json`; nothing is said when the agent can't tell |
 | – (Updates) | Skills, Update, Update all skills, Check for updates, A newer version is available., You have the newest version., Every skill is at its tested version., Reading your skills… | the page's headings, states and buttons, `WORDS.updates` (W6e); a skill's row says which version it has and which was tested |
 | – (Health check) | What skills and apps need, Checks, Check again, For `<source>`, OK / Needs a look | the page's headings, button, whom a need is for, and the check marks' names, `WORDS.health` (W6e); a need's words are in "Needs" |
+| – (first-run setup) | Your agents, Rules, What you work on, Connected apps, Ready; Continue, Back, Skip this step, Skip setup, Finish; Other choices / Hide choices; None | the five steps and their buttons, `WORDS.setup` (W6d), which also holds each step's text; a category's row is the manifest's own question, and the last step's button is "Apply changes" while something is unsaved |
 
 Cut, not renamed (no data source; see decisions D20 to D23): "You've edited
 it", plugin "Update available", "N of M steps done".

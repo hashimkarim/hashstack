@@ -2,17 +2,30 @@
 // they load (read-only), and the agents that can be installed. The labels and
 // states are the CLI's (`status`, `agents --json`, `rules show --json`); each
 // button previews its action first.
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Logo } from "@/components/logo"
 import { Block, List, Page, Problem, Row } from "@/components/page"
 import { logoId } from "@/lib/hashstack"
 import { usePanel, useRead, type Ask, type Body } from "@/lib/panel"
 import { cn } from "@/lib/utils"
-import type { CatalogAgent, RulesText, State } from "../../../src/contract.ts"
+import type { CatalogAgent, RulesState, RulesText, State } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
 
 const W = WORDS.agents
+
+/** Where an agent's rules stand, as a dot and the CLI's label; without a state, just the words. */
+export const RulesStatus = ({ state, label }: { state?: RulesState | null; label: string }) => (
+  <span
+    data-status
+    className={cn(
+      "flex items-baseline gap-1.5 before:size-1.5 before:self-center before:rounded-full before:bg-current",
+      state === "setUp" ? "text-ok" : state === "notSetUp" || state === "missing" ? "text-warn" : undefined,
+    )}
+  >
+    {label}
+  </span>
+)
 
 /** An agent on this computer. `rules` and `signIn` come from different commands, so either may be missing. */
 function AgentRow({ s, name, label, rules, agent, install }: { s: State; name: string; label: string; rules: State["agents"][number] | undefined; agent: CatalogAgent | undefined; install: (a: CatalogAgent) => void }) {
@@ -25,15 +38,7 @@ function AgentRow({ s, name, label, rules, agent, install }: { s: State; name: s
       name={label}
       sub={
         <span className="flex flex-wrap items-baseline gap-x-3">
-          <span
-            data-status
-            className={cn(
-              "flex items-baseline gap-1.5 before:size-1.5 before:self-center before:rounded-full before:bg-current",
-              rules?.rulesOk === false ? "text-warn" : rules?.rules === "setUp" ? "text-ok" : undefined,
-            )}
-          >
-            {rules?.rulesLabel ?? (agent?.rules ? WORDS.rules[agent.rules] : W.noRulesFile)}
-          </span>
+          <RulesStatus state={rules?.rules} label={rules?.rulesLabel ?? (agent?.rules ? WORDS.rules[agent.rules] : W.noRulesFile)} />
           {path && <code>{path}</code>}
           {agent && !agent.installed && <span>{W.notOnPath}</span>}
           {agent?.signedIn === true && <span>{W.signedIn}</span>}
@@ -93,9 +98,117 @@ function Rules({ s, which }: { s: State; which: "core" | "personal" }) {
   )
 }
 
+/** The agents on this computer and the rest of the catalog, once `agents --json` answers. `known` are the ones hashstack has rules for, `others` the rest. */
+export function useAgents(s: State) {
+  const { data: catalog, error } = useRead<CatalogAgent[]>("/api/agents")
+  const known = s.agents.filter((a) => a.found)
+  return {
+    catalog,
+    error,
+    known,
+    others: (catalog ?? []).filter((a) => a.installed && !s.agents.some((x) => x.name === a.id)),
+    absent: (catalog ?? []).filter((a) => !a.installed && !known.some((x) => x.name === a.id)),
+  }
+}
+
+type Install = (a: CatalogAgent) => void
+
+export function AgentsList({ s, agents: { catalog, error, known, others }, install }: { s: State; agents: ReturnType<typeof useAgents>; install: Install }) {
+  return (
+    <>
+      <List id="agents-list">
+        {known.map((a) => (
+          <AgentRow key={a.name} s={s} name={a.name} label={a.label} rules={a} agent={catalog?.find((x) => x.id === a.name)} install={install} />
+        ))}
+        {others.map((a) => (
+          <AgentRow key={a.id} s={s} name={a.id} label={a.label} rules={undefined} agent={a} install={install} />
+        ))}
+        {known.length + others.length === 0 && <Row name={WORDS.home.noAgents} />}
+      </List>
+      {error && <Problem text={`${WORDS.home.couldntCheck}: ${error}`} />}
+    </>
+  )
+}
+
+/** The agents that aren't here: the ones with an installer (and `more` rows), then the rest, folded, with their install guide. */
+export function MoreAgents({ absent, install, more }: { absent: CatalogAgent[]; install: Install; more?: ReactNode }) {
+  const { running } = usePanel()
+  const installable = absent.filter((a) => a.install)
+  const guided = absent.filter((a) => !a.install)
+  if (absent.length === 0) return null
+  return (
+    <Block id="more-agents" title={W.more}>
+      {(installable.length > 0 || more) && (
+        <List>
+          {installable.map((a) => (
+            <Row
+              key={a.id}
+              data-agent={a.id}
+              lead={<Logo id={logoId(a.id)} size="sm" />}
+              name={a.label}
+              sub={a.blurb}
+              action={
+                <Button variant="outline" size="sm" disabled={running} onClick={() => install(a)}>
+                  {W.install}
+                </Button>
+              }
+            />
+          ))}
+          {more}
+        </List>
+      )}
+      {guided.length > 0 && (
+        <details className="mt-2">
+          <summary className="w-max cursor-pointer px-0.5 py-1.5 text-[13px] text-primary underline-offset-3 hover:underline">
+            {guided.length} {WORDS.home.more}
+          </summary>
+          <div className="mt-1.5">
+            <List>
+              {guided.map((a) => (
+                <Row
+                  key={a.id}
+                  data-agent={a.id}
+                  lead={<Logo id={logoId(a.id)} size="sm" />}
+                  name={a.label}
+                  sub={a.blurb}
+                  action={
+                    <Button asChild variant="ghost" size="sm">
+                      <a href={a.docs} target="_blank" rel="noreferrer">
+                        {W.guide}
+                      </a>
+                    </Button>
+                  }
+                />
+              ))}
+            </List>
+          </div>
+        </details>
+      )}
+    </Block>
+  )
+}
+
+/** Your own rules in a file hashstack's aren't in yet, and no profile holding them: the one time splitting them into profiles helps. */
+export const hasOwnRules = (s: State) => !s.rules.profiles.active && s.rules.files.some((f) => f.own && s.agents.find((a) => a.name === f.agent)?.rules !== "setUp")
+
+export function OwnRules({ makeProfiles }: { makeProfiles: () => void }) {
+  const { running } = usePanel()
+  return (
+    <Row
+      name={W.ownRules}
+      sub={W.ownRulesNote}
+      action={
+        <Button id="rules-profiles" variant="outline" size="sm" disabled={running} onClick={makeProfiles}>
+          {W.makeProfiles}
+        </Button>
+      }
+    />
+  )
+}
+
 export function AgentsPage({ s }: { s: State }) {
   const { act, running } = usePanel()
-  const { data: catalog, error } = useRead<CatalogAgent[]>("/api/agents")
+  const agents = useAgents(s)
   const [refused, setRefused] = useState<string | null>(null)
   const run = (body: Body, ask: Ask) => {
     setRefused(null)
@@ -103,16 +216,9 @@ export function AgentsPage({ s }: { s: State }) {
   }
   const install = (a: CatalogAgent) => run({ action: "agent-install", name: a.id }, { ok: W.install })
 
-  const known = s.agents.filter((a) => a.found)
-  const others = (catalog ?? []).filter((a) => a.installed && !s.agents.some((x) => x.name === a.id))
-  const absent = (catalog ?? []).filter((a) => !a.installed && !known.some((x) => x.name === a.id))
-  const installable = absent.filter((a) => a.install)
-  const guided = absent.filter((a) => !a.install)
   const files = s.rules.files.map((f) => ({ ...f, agent: s.agents.find((a) => a.name === f.agent) }))
   /** The agents whose rule files can be written before they are installed. */
   const waiting = files.flatMap((f) => (f.agent && !f.agent.found ? [f.agent.label] : []))
-  // Your own rules in a file hashstack's aren't in yet, and no profile holding them: the one time splitting them helps.
-  const ownRules = !s.rules.profiles.active && files.some((f) => f.own && f.agent?.rules !== "setUp")
 
   return (
     <Page
@@ -126,95 +232,33 @@ export function AgentsPage({ s }: { s: State }) {
       }
     >
       {refused && <Problem text={refused} />}
-      <List id="agents-list">
-        {known.map((a) => (
-          <AgentRow key={a.name} s={s} name={a.name} label={a.label} rules={a} agent={catalog?.find((x) => x.id === a.name)} install={install} />
-        ))}
-        {others.map((a) => (
-          <AgentRow key={a.id} s={s} name={a.id} label={a.label} rules={undefined} agent={a} install={install} />
-        ))}
-        {known.length + others.length === 0 && <Row name={WORDS.home.noAgents} />}
-      </List>
-      {error && <Problem text={`${WORDS.home.couldntCheck}: ${error}`} />}
+      <AgentsList s={s} agents={agents} install={install} />
 
       <Block id="rules" title={W.rules}>
         <List>
           <Rules s={s} which="core" />
           <Rules s={s} which="personal" />
-          {ownRules && (
-            <Row
-              name={W.ownRules}
-              sub={W.ownRulesNote}
-              action={
-                <Button id="rules-profiles" variant="outline" size="sm" disabled={running} onClick={() => run({ action: "rules-profiles" }, { ok: W.makeProfiles })}>
-                  {W.makeProfiles}
-                </Button>
-              }
-            />
-          )}
+          {hasOwnRules(s) && <OwnRules makeProfiles={() => run({ action: "rules-profiles" }, { ok: W.makeProfiles })} />}
         </List>
       </Block>
 
-      {absent.length > 0 && (
-        <Block id="more-agents" title={W.more}>
-          {(installable.length > 0 || waiting.length > 0) && (
-            <List>
-              {installable.map((a) => (
-                <Row
-                  key={a.id}
-                  data-agent={a.id}
-                  lead={<Logo id={logoId(a.id)} size="sm" />}
-                  name={a.label}
-                  sub={a.blurb}
-                  action={
-                    <Button variant="outline" size="sm" disabled={running} onClick={() => install(a)}>
-                      {W.install}
-                    </Button>
-                  }
-                />
-              ))}
-              {waiting.length > 0 && (
-                <Row
-                  name={W.notInstalled}
-                  sub={`${W.writesFor} ${waiting.join(", ")}, ${W.notInstalledNote}`}
-                  action={
-                    <Button id="rules-setup" variant="outline" size="sm" disabled={running} onClick={() => run({ action: "rules-setup" }, { ok: W.setUp, empty: W.current })}>
-                      {W.setUp}
-                    </Button>
-                  }
-                />
-              )}
-            </List>
-          )}
-          {guided.length > 0 && (
-            <details className="mt-2">
-              <summary className="w-max cursor-pointer px-0.5 py-1.5 text-[13px] text-primary underline-offset-3 hover:underline">
-                {guided.length} {WORDS.home.more}
-              </summary>
-              <div className="mt-1.5">
-                <List>
-                  {guided.map((a) => (
-                    <Row
-                      key={a.id}
-                      data-agent={a.id}
-                      lead={<Logo id={logoId(a.id)} size="sm" />}
-                      name={a.label}
-                      sub={a.blurb}
-                      action={
-                        <Button asChild variant="ghost" size="sm">
-                          <a href={a.docs} target="_blank" rel="noreferrer">
-                            {W.guide}
-                          </a>
-                        </Button>
-                      }
-                    />
-                  ))}
-                </List>
-              </div>
-            </details>
-          )}
-        </Block>
-      )}
+      <MoreAgents
+        absent={agents.absent}
+        install={install}
+        more={
+          waiting.length > 0 && (
+            <Row
+              name={W.notInstalled}
+              sub={`${W.writesFor} ${waiting.join(", ")}, ${W.notInstalledNote}`}
+              action={
+                <Button id="rules-setup" variant="outline" size="sm" disabled={running} onClick={() => run({ action: "rules-setup" }, { ok: W.setUp, empty: W.current })}>
+                  {W.setUp}
+                </Button>
+              }
+            />
+          )
+        }
+      />
     </Page>
   )
 }

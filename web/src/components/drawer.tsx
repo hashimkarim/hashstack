@@ -8,7 +8,7 @@ import { CircleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { previewAction } from "@/lib/hashstack"
-import { usePanel } from "@/lib/panel"
+import { usePanel, type Ask, type Body } from "@/lib/panel"
 import { unsaved, useUnsaved } from "@/lib/unsaved"
 import type { Intent, Steps } from "../../../src/contract.ts"
 import { WORDS } from "../../../src/words.ts"
@@ -16,9 +16,21 @@ import { WORDS } from "../../../src/words.ts"
 /** One preview and the intents it was made for: labels are looked up by intent, so a newer list reads the older answer until its own arrives. */
 type Previewed = { of: readonly Intent[]; steps?: Steps; error?: string }
 
+/** Applies every unsaved change after one confirm, as one `changes-apply`, then runs `then`; what was sent leaves the store once all of it worked. */
+export function useApplyChanges(): (ask: Partial<Ask>, then?: Body[]) => Promise<number | null> {
+  const intents = useUnsaved()
+  const { act } = usePanel()
+  return async (ask, then = []) => {
+    const exit = await act([{ action: "changes-apply", intents: [...intents] }, ...then], { ok: WORDS.ui.applyChanges, empty: WORDS.ui.choicesOnly, ...ask })
+    if (exit === 0) unsaved.drop(intents)
+    return exit
+  }
+}
+
 export function UnsavedDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const intents = useUnsaved()
-  const { act, running } = usePanel()
+  const { running } = usePanel()
+  const applyChanges = useApplyChanges()
   const [previewed, setPreviewed] = useState<Previewed | null>(null)
 
   useEffect(() => {
@@ -42,14 +54,7 @@ export function UnsavedDrawer({ open, onOpenChange }: { open: boolean; onOpenCha
     const i = previewed?.of.indexOf(intent) ?? -1
     return i >= 0 ? previewed?.steps?.intents?.[i]?.label : undefined
   }
-  const apply = async () => {
-    const sent = intents
-    const exit = await act(
-      { action: "changes-apply", intents: [...sent] },
-      { ok: WORDS.ui.applyChanges, empty: WORDS.ui.choicesOnly, failed: (error) => setPreviewed((p) => p && { ...p, error }), confirmed: () => onOpenChange(false) },
-    )
-    if (exit === 0) unsaved.drop(sent)
-  }
+  const apply = () => applyChanges({ failed: (error) => setPreviewed((p) => p && { ...p, error }), confirmed: () => onOpenChange(false) })
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
