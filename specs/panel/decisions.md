@@ -2330,6 +2330,11 @@ generated fixtures.
   column is dropped. The path shows only under a skill installed twice or
   in a project. A link above the table jumps to Removed skills, which sit
   under a list that can be long; a removed skill is named by its path.
+- **Measured against C2:** heading, lede, filter bar, table and cell boxes
+  match it to within a few pixels at both widths. What differs is the
+  count line above the table (C2's note is below it), the Tokens column and
+  switch the slice adds, a third line per row at 400 px for them, and
+  Removed skills at full width because Project folders isn't here.
 - **Critique points kept as they are:** copies of one name aren't adjacent
   (sorting is the CLI's; Name puts them together), and a disabled skill's
   0 tokens (what it loads now; its details say the figure once enabled).

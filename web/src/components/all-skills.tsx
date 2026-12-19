@@ -58,7 +58,7 @@ function Row({ row }: { row: ListedRow }) {
   const on = row.toggle.length ? row.toggle[0].on === added : row.state !== "disabled"
   const flip = () => (added ? unsaved.undo(row.toggle) : row.toggle.forEach(unsaved.add))
   const cell = "px-3.5 py-2.5 align-top max-[760px]:p-0"
-  const rest = "max-[760px]:order-3 max-[760px]:text-[13px] max-[760px]:text-muted-foreground"
+  const rest = "max-[760px]:order-3 max-[760px]:text-muted-foreground"
   // A name alone can't tell two copies, or a project's skill, apart.
   const where = row.installedTwice.length > 0 || row.where.scope !== "global"
   return (
@@ -95,7 +95,7 @@ function Table({ rows, busy }: { rows: ListedRow[]; busy: boolean }) {
       {rows.length === 0 ? (
         <p className="px-3.5 py-6 text-muted-foreground">{W.none}</p>
       ) : (
-        <table className="w-full table-fixed text-[13.5px] max-[760px]:block">
+        <table className="w-full table-fixed text-[13px] max-[760px]:block">
           <thead className="border-b border-border text-muted-foreground max-[760px]:hidden">
             <tr>
               <th className={cn(head, "w-[32%]")}>{W.name}</th>
@@ -158,7 +158,7 @@ export function AllSkills({ s }: { s: State }) {
   const { rows, error, busy } = useRows({ ...query, scope })
   const removed = useRef<HTMLDivElement>(null)
   // A select is as wide as its longest option; a long folder would push the others out.
-  const narrow = "w-[156px] max-[760px]:flex-[1_1_156px] [&_select]:truncate"
+  const narrow = "w-[156px] max-[760px]:flex-[1_1_156px] [&_select]:h-[34px] [&_select]:truncate"
   return (
     <section id="page-skills" aria-labelledby="page-title" className="max-w-[980px]">
       <h1 id="page-title" className="text-2xl leading-tight font-semibold">
@@ -168,7 +168,7 @@ export function AllSkills({ s }: { s: State }) {
       <div className="mt-7 flex flex-wrap items-center gap-2">
         <div className="relative flex-[1_1_220px] max-[760px]:basis-full">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input id="skills-search" type="search" className="pl-8" placeholder={W.search} aria-label={W.search} autoComplete="off" spellCheck={false} value={query.search} onChange={set("search")} />
+          <Input id="skills-search" type="search" className="h-[34px] pl-8" placeholder={W.search} aria-label={W.search} autoComplete="off" spellCheck={false} value={query.search} onChange={set("search")} />
         </div>
         <NativeSelect id="skills-state" className={narrow} aria-label={W.show} value={query.state} onChange={set("state")}>
           <NativeSelectOption value="">{W.everything}</NativeSelectOption>
