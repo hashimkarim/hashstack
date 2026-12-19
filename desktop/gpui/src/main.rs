@@ -2,8 +2,13 @@
 use gpui_kit::*;
 use hashstack_desktop::{cli::Cli, panel::Panel, theme, ui::Shell};
 
+/// gpui draws a missing icon as nothing, so an app without these files just looks emptier.
+fn with_icons(app: Application) -> Application {
+    app.with_assets(gpui_kit::assets::Assets)
+}
+
 fn main() {
-    gpui_kit::application().run(|cx| {
+    with_icons(gpui_kit::application()).run(|cx| {
         gpui_kit::init(cx);
         theme::init(cx);
         cx.on_window_closed(|cx, _| {
@@ -30,4 +35,19 @@ fn main() {
             .expect("could not open the hashstack window");
         cx.activate(true);
     });
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use gpui_kit::{Application, platform::current_platform};
+
+    #[test]
+    fn the_app_carries_its_icons() {
+        super::with_icons(Application::with_platform(current_platform(true))).run(|cx| {
+            let icon = cx.asset_source().load("icons/search.svg");
+            // The loop drops a quit asked for before it starts.
+            cx.spawn(async |cx| cx.update(|cx| cx.quit())).detach();
+            assert!(icon.is_ok_and(|svg| svg.is_some()), "icons/search.svg did not load");
+        });
+    }
 }
