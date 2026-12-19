@@ -32,6 +32,7 @@ mod shots {
     use hashstack_desktop::panel::{Ask, Panel};
     use hashstack_desktop::theme;
     use hashstack_desktop::ui::{Page, Shell};
+    use hashstack_desktop::words;
 
     use super::common;
 
@@ -45,14 +46,19 @@ mod shots {
         Draft,
         /// Preview this command, with its golden steps.
         Ask(&'static [&'static str]),
-        /// The same, then say yes: the real CLI refuses it.
-        Run(&'static [&'static str]),
+        /// Press this fix and say yes: the real CLI runs it, and the fake skills CLI fails it.
+        Fail(&'static str),
     }
 
     pub fn run() {
         let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "screenshots".into()));
         std::fs::create_dir_all(&out).unwrap();
         let iso = common::isolate("shots");
+        // A stack whose last install never succeeds, for `Then::Fail`.
+        // SAFETY: `iso` holds the environment's turn, and nothing else runs yet.
+        unsafe { std::env::set_var("HASHSTACK_FAKE_FAIL_REPO", "heydamir/unslop") };
+        let failed = Cli::from_env().run(&["stack", "set", "design", "frontend-design-unslop", "--yes"].map(String::from), None);
+        assert_ne!(failed.code, 0, "{}", failed.output);
         let mut cx = HeadlessAppContext::with_platform(
             gpui_kit::platform::current_platform(true).text_system(),
             Arc::new(gpui_kit::assets::Assets),
@@ -65,7 +71,6 @@ mod shots {
 
         use ThemeMode::{Dark, Light};
         let restore: &[&str] = &["backup", "restore", "20261219"];
-        let remove: &[&str] = &["remove", "abcdefabcdef"];
         let shots = [
             ("home-populated-1400-dark", "populated", Dark, (1400., 1036.), Then::Nothing),
             ("home-populated-1400-light", "populated", Light, (1400., 1036.), Then::Nothing),
@@ -78,8 +83,8 @@ mod shots {
             ("home-populated-760-dark", "populated", Dark, (760., 1400.), Then::Nothing),
             ("confirm-destructive-1400-dark", "populated", Dark, (1400., 1000.), Then::Ask(restore)),
             ("confirm-destructive-1400-light", "populated", Light, (1400., 1000.), Then::Ask(restore)),
-            ("activity-stopped-1400-dark", "populated", Dark, (1400., 1000.), Then::Run(remove)),
-            ("activity-stopped-1400-light", "populated", Light, (1400., 1000.), Then::Run(remove)),
+            ("activity-stopped-1400-dark", "interrupted", Dark, (1400., 1000.), Then::Fail("fix-unfinishedApply")),
+            ("activity-stopped-1400-light", "interrupted", Light, (1400., 1000.), Then::Fail("fix-unfinishedApply")),
             ("design-draft-1400-dark", "populated", Dark, (1400., 1000.), Then::Draft),
             ("not-built-1400-light", "populated", Light, (1400., 600.), Then::Open("agents")),
         ];
@@ -93,7 +98,7 @@ mod shots {
                     ("status --json", golden(&format!("{scenario}/status"))),
                     ("health --json", golden(&format!("{scenario}/health"))),
                     (&dry(restore), golden("populated/steps-backup-restore")),
-                    (&dry(remove), golden("populated/steps-skill-remove")),
+                    (&dry(&["stack", "apply"]), golden("interrupted/steps-apply")),
                 ],
             );
             let mut opened: Option<(Entity<Shell>, Entity<Panel>)> = None;
@@ -132,18 +137,19 @@ mod shots {
                         }
                     });
                 }),
-                Then::Ask(args) | Then::Run(args) => {
+                Then::Ask(args) => {
                     let command = Command { args: args.iter().map(|a| a.to_string()).collect(), input: None };
-                    // Each action's own label comes with the page that has it.
-                    let ok = if args == restore { "Restore" } else { "Remove" };
-                    cx.update(|cx| panel.update(cx, |p, cx| p.act(command, Ask { ok: ok.into(), empty: "".into(), ended: Box::new(|_, _| {}) }, cx)));
-                    cx.run_until_parked();
-                    if let Then::Run(_) = then {
+                    let ask = Ask { ok: words::step("restore").unwrap().into(), empty: "".into(), ended: Box::new(|_, _| {}) };
+                    cx.update(|cx| panel.update(cx, |p, cx| p.act(command, ask, cx)));
+                }
+                Then::Fail(fix) => {
+                    for id in [fix, "confirm-ok"] {
                         cx.update_window(window, |_, w, cx| {
                             w.render_frame(cx);
-                            w.click("confirm-ok", cx);
+                            w.click(id, cx);
                         })
                         .unwrap();
+                        cx.run_until_parked();
                     }
                 }
             }

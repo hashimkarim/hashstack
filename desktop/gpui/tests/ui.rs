@@ -74,7 +74,8 @@ impl Ui {
         cx.run_until_parked();
         let (read, checking, output) = self.panel.read_with(cx, |p, _| (p.status().is_some(), p.checking(), p.output().is_none_or(|o| o.code.is_some())));
         assert!(read && output, "the CLI never answered");
-        assert!(!checking || !matches!(self.shell.read_with(cx, |s, _| matches!(s.page(), Page::Home(_))), true), "health never answered");
+        let home = self.shell.read_with(cx, |s, _| matches!(s.page(), Page::Home(_)));
+        assert!(!home || !checking, "health never answered");
     }
 }
 
@@ -83,6 +84,12 @@ fn health(attention: Value) -> String {
     let mut health: Value = serde_json::from_str(HEALTH).unwrap();
     health["attention"] = attention;
     health.to_string()
+}
+
+/// What the populated scenario's Claude plugins cost.
+fn plugin_tokens() -> u64 {
+    let health: Value = serde_json::from_str(HEALTH).unwrap();
+    health["plugins"]["cost"].as_array().unwrap().iter().map(|p| p["tokens"].as_u64().unwrap()).sum()
 }
 
 fn act(key: &str, fix: Value) -> Value {
@@ -120,7 +127,7 @@ fn home_renders_the_ruler_by_owner(cx: &mut TestAppContext) {
     let status: Status = serde_json::from_str(STATUS).unwrap();
     // The CLI's layers in its order, then one part for the Claude plugins health costs.
     let mut parts: Vec<(String, u64)> = status.layers.iter().map(|l| (l.label.clone(), l.tokens)).collect();
-    parts.push((words::page("plugins").unwrap().into(), 22));
+    parts.push((words::page("plugins").unwrap().into(), plugin_tokens()));
     let total: u64 = parts.iter().map(|(_, n)| n).sum();
     assert_eq!(ui.label(cx, "ruler").unwrap(), format!("Loaded into every session: {} tokens", thousands(total)));
 
@@ -209,18 +216,25 @@ fn a_fix_previews_before_it_runs(cx: &mut TestAppContext) {
     assert_eq!(shown, steps.steps.iter().map(|s| Some(s.text.clone())).chain([None]).collect::<Vec<_>>());
     assert_eq!(ui.label(cx, "confirm-ok").as_deref(), Some("Finish it"), "the button carries the fix's label");
 
-    // Cancel runs nothing.
+    // Escape and Cancel both answer no: nothing runs, and the next press counts.
+    cx.simulate_keystrokes(ui.window, "escape");
+    ui.settle(cx);
+    assert!(ui.panel.read_with(cx, |p, _| p.pending().is_none() && !p.acting()), "Escape left the action open");
+    assert_eq!(ui.label(cx, "confirm-ok"), None);
+    ui.click(cx, "fix-unfinishedApply");
+    ui.settle(cx);
     ui.click(cx, "confirm-cancel");
     ui.settle(cx);
+    assert!(ui.panel.read_with(cx, |p, _| p.pending().is_none() && !p.acting()), "Cancel left the action open");
     assert_eq!(ui.label(cx, "confirm-ok"), None);
-    assert_eq!(recorder.args().len(), 3);
+    assert_eq!(recorder.args()[2..], ["stack apply --dry-run --json"; 2]);
     assert_eq!(common::npx_calls(&iso.log), installs, "nothing is installed before the yes");
 
     ui.click(cx, "fix-unfinishedApply");
     ui.settle(cx);
     ui.click(cx, "confirm-ok");
     ui.settle(cx);
-    assert_eq!(recorder.args()[3..], ["stack apply --dry-run --json", "stack apply --yes", "status --json", "health --json"]);
+    assert_eq!(recorder.args()[4..], ["stack apply --dry-run --json", "stack apply --yes", "status --json", "health --json"]);
     assert_eq!(common::npx_calls(&iso.log), installs + 1, "the install ran through the fake skills CLI");
     assert_eq!(ui.label(cx, "activity").as_deref(), words::activity("finished"));
     assert!(!ui.ids(cx, "attention-").contains(&"unfinishedApply".into()), "the fixed item leaves the list");
@@ -282,7 +296,7 @@ fn health_arrives_after_first_paint(cx: &mut TestAppContext) {
 
     ui.settle(cx);
     assert_eq!(recorder.args(), ["status --json", "health --json"]);
-    assert_eq!(ui.label(cx, "ruler").unwrap(), format!("Loaded into every session: {} tokens", thousands(layers + 22)), "the plugins' cost joins the figure");
+    assert_eq!(ui.label(cx, "ruler").unwrap(), format!("Loaded into every session: {} tokens", thousands(layers + plugin_tokens())), "the plugins' cost joins the figure");
     assert_eq!(ui.label(cx, "attention-state").as_deref(), words::home("nothing"));
     done(iso);
 }

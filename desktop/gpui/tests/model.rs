@@ -23,7 +23,14 @@ fn parses_status_json() {
     let design = category("design");
     assert_eq!((&design.mode, design.mode_title.as_str()), (&Mode::Preset("frontend-design-unslop".into()), "frontend-design + unslop"));
     assert_eq!(design.presets.iter().filter(|p| p.recommended).map(|p| p.id.as_str()).collect::<Vec<_>>(), ["frontend-design-unslop"]);
-    assert_eq!(design.picks.len(), 2);
+    let picked: Vec<_> = design
+        .sources
+        .iter()
+        .flat_map(|x| if let CardSource::SkillsCli { skills, .. } = x { skills.as_slice() } else { &[] })
+        .filter(|k| design.picks.contains(&k.skill))
+        .map(|k| (k.dir.as_str(), k.state.as_str()))
+        .collect();
+    assert_eq!(picked, [("frontend-design", "enabled"), ("unslop", "enabled")]);
     let coding = category("coding");
     assert_eq!((&coding.mode, coding.mode_title.as_str(), coding.picks.len()), (&Mode::OwnMix, "Your own mix", 2));
     let hardware = category("hardware");

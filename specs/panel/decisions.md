@@ -2924,6 +2924,18 @@ generated fixtures.
 
 ### BG1-11. Shots come from the CLI's goldens
 - **Decision:** the harness runs the real window over a recorder that answers
-  with the scenarios' goldens, so a shot can't show a state the CLI doesn't
-  send. `set_*` hooks for screenshots are gone.
+  with the scenarios' goldens, or else runs the real CLI under a throwaway
+  HOME, so a shot can't show a state the CLI doesn't send. `set_*` hooks for screenshots are gone.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-12. All of model.rs's old reading of `status` went, not only the six names
+- **Decision:** `State`, `Agent`, `parse`, `layers`, `skills_of`,
+  `agent_label`, `rules_label` and `Cli::state` served only the old list, so
+  they went with it. Their tests now ask the same of `Status` itself.
+- **Slice:** G1. **Verdict:** taken.
+
+### BG1-13. Health is asked only while Home is open
+- **Decision:** after each status read, and on opening Home, if no answer
+  covers that read yet. It may start `claude`, and no other page shows it.
+  A page that shows it (G2a, G4e) joins the condition in `Panel::check`.
 - **Slice:** G1. **Verdict:** taken.

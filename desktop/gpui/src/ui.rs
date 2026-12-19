@@ -77,10 +77,6 @@ impl Shell {
         self.system = Some(cx.observe_window_appearance(window, |_, window, cx| Theme::sync_system_appearance(Some(window), cx)));
     }
 
-    pub fn panel(&self) -> &Entity<Panel> {
-        &self.panel
-    }
-
     pub fn page(&self) -> &Page {
         &self.page
     }
