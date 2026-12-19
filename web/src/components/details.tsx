@@ -154,7 +154,7 @@ function Details({ skill, close }: { skill: string; close: () => void }) {
         {text && (
           <section aria-labelledby="skill-text-title">
             <h3 id="skill-text-title" className="px-5 pb-2 text-[13px] font-medium text-muted-foreground">
-              {"unavailable" in text ? "SKILL.md" : WORDS.skillText[text.from]}
+              {"unavailable" in text ? "SKILL.md" : WORDS.skillmd[text.from]}
             </h3>
             {"unavailable" in text ? (
               <p id="skill-unavailable" className="border-t border-border bg-background px-5 py-4 text-[13.5px]">

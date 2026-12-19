@@ -6,6 +6,7 @@
  * runs a step. A command builds one read (`readState`) and derives from it;
  * a command that writes reads again afterwards. Shapes: specs/done/stack/data.md.
  */
+import { join } from "node:path";
 import { allSources, COMMIT, folderOf, isInstallable, managerOf, offerOf, refOf, splitRef, type Category, type Manifest, type Preset, type Requirement, type SkillRef, type Source } from "./manifest.ts";
 import { loadConnectors, loadManifest, loadSummaries } from "./stack-files.ts";
 import { load as loadConfig, notice as configNotice, projectDirs, type StackConfig } from "./stack-config.ts";

@@ -2111,7 +2111,11 @@ generated fixtures.
   (the binding vocabulary; its step says Install), the disabling sentence
   on an enabled skill (words.md), Remove without a warning colour (as C2;
   its confirm marks the step), no Retry when the text can't be read
-  (reopening retries), and no source row for a skill added by you.
+  (reopening retries), no source row for a skill added by you, the quiet
+  Enable button (C2's), and ", once enabled" after a figure under "Loaded
+  into every session" (without it, a disabled skill would read as loaded).
+  The missing scroll cue is the headless shots': a browser shows its
+  scrollbar.
 - **Slice:** W4a. **Verdict:** taken.
 
 ### BW4a-5. "about" and the text rarely show together

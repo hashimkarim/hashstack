@@ -229,7 +229,7 @@ pub fn details(key: &str) -> Option<&'static str> {
     }
 }
 
-pub fn skillText(key: &str) -> Option<&'static str> {
+pub fn skillmd(key: &str) -> Option<&'static str> {
     match key {
         "disk" => Some("SKILL.md, as installed"),
         "disabled" => Some("SKILL.md, from the disabled copy"),

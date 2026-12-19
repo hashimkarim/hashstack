@@ -135,6 +135,7 @@ try {
     }
   };
   const id = idOf({ root: "claude", name: "e2e-notes" });
+  const before = { sent: sent().length, unsaved: Number(await text(`//span[@id="unsaved-count"]`)) };
   await run(`location.hash = "#skills/${id}"`);
   await until("the details' SKILL.md", `document.querySelector("#skill-details #skill-text")`);
   assert.equal(await text(`//pre[@id="skill-text"]`), readFileSync(NOTES, "utf8"));
@@ -144,13 +145,13 @@ try {
 
   // Disable adds to Unsaved changes and sends nothing; Remove asks first, over the details, then runs.
   await click(`//button[@id="skill-toggle"]`);
-  await until("the switch in Unsaved changes", `document.querySelector("#unsaved-count").textContent === "1" && document.querySelector("#skill-toggle").textContent === ${JSON.stringify(WORDS.details.added)}`);
-  assert.equal(sent().length, 2, "a switch was sent before Apply");
+  await until("the switch in Unsaved changes", `document.querySelector("#unsaved-count").textContent === "${before.unsaved + 1}" && document.querySelector("#skill-toggle").textContent === ${JSON.stringify(WORDS.details.added)}`);
+  assert.equal(sent().length, before.sent, "a switch was sent before Apply");
   await click(`//button[@id="skill-remove"]`);
   await until("the confirm", `document.querySelector("#confirm #steps li")`);
   await click(`//button[@id="confirm-ok"]`);
   await until("the removal", `document.querySelector("#activity-title")?.textContent === "Finished"`);
-  assert.deepEqual(sent().slice(2), ["/api/preview", "/api/action"].map((path) => ({ path, body: { action: "skill-remove", id } })));
+  assert.deepEqual(sent().slice(before.sent), ["/api/preview", "/api/action"].map((path) => ({ path, body: { action: "skill-remove", id } })));
   assert.ok(!existsSync(NOTES), "Remove left the skill in place");
   assert.equal(await run(`return document.querySelector("#skill-details") === null && location.hash`), "#skills", "the details close so the output shows");
   await click(`//button[@id="activity-close"]`);

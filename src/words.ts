@@ -159,7 +159,7 @@ export const WORDS = {
     close: "Close",
   },
   /** The details view's heading over a SKILL.md, by where the text was read (`SkillText.from`). */
-  skillText: { disk: "SKILL.md, as installed", disabled: "SKILL.md, from the disabled copy", cache: "SKILL.md, at the tested version", fetched: "SKILL.md, at the tested version" },
+  skillmd: { disk: "SKILL.md, as installed", disabled: "SKILL.md, from the disabled copy", cache: "SKILL.md, at the tested version", fetched: "SKILL.md, at the tested version" },
   /** Figures the CLI and the clients write the same way. */
   figure: {
     /** A `Tokens` value: "about" when it is an estimate. */
