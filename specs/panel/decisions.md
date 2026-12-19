@@ -3019,3 +3019,27 @@ generated fixtures.
   Update, Manage and Remove ask at once, over the details, and a yes closes
   both. Cancel closes the steps alone.
 - **Slice:** G3a. **Verdict:** taken.
+
+### BG3b-1. All skills is one `list`, not a `virtual_list`
+- **Decision:** the head, the table and the removed skills scroll together
+  and rows differ in height (a path, a reason, two lines of status), which
+  `virtual_list` needs told beforehand. gpui's `list` measures them; only
+  what is in sight is drawn.
+- **Slice:** G3b. **Verdict:** taken.
+
+### BG3b-2. While an answer is awaited, names still open
+- **Decision:** typing rests 250 ms before the CLI is asked. Until the new
+  answer is in, the rows are dimmed and their switches locked, but a name
+  opens its details. A failed read shows the CLI's own message in their place.
+- **Slice:** G3b. **Verdict:** taken.
+
+### BG3b-3. `chrono` writes the local day of a removed skill
+- **Decision:** the CLI's time is UTC and the web shows the local day.
+  `chrono` was already locked through gpui-component; it is now named in
+  `Cargo.toml`, same version.
+- **Slice:** G3b. **Verdict:** taken.
+
+### BG3b-4. Under 900 the table is cards
+- **Decision:** as the web does on a narrow screen, at Home's own width
+  (BG1-8): no headings, each fact under the name.
+- **Slice:** G3b. **Verdict:** taken.

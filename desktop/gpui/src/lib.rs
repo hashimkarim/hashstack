@@ -1,5 +1,6 @@
 //! hashstack desktop, native: a gpui window over the hashstack CLI.
 pub mod actions;
+pub mod all_skills;
 pub mod category;
 pub mod cli;
 pub mod compare;

@@ -11,7 +11,7 @@ and step.
 (00, 01, 02, 03a, 03b, 04, 05a1, 05a2, 05a3, 05b1, 05b2 [summaries text
 waits for H3], 06, 07a, 07b, 07c, 08, 09) and G0. On `main` too: every
 web slice (W1a to W6e). On `panel/gpui`: G1, G2a, G2b,
-G3a. Merged-slice notes:
+G3a, G3b. Merged-slice notes:
 
 - **W2:** `components/category.tsx` asks one question and lists presets,
   Pick my own and Off, then skills by source, one switch each, including a
@@ -90,6 +90,10 @@ G3a. Merged-slice notes:
     from goldens or the real CLI; `cx.executor().tick()` steps one task.
   - `node tests/panel-fixture.ts <scenario>` deletes its HOME when it
     exits, so a demo HOME needs `--serve` running beside the app.
+
+- **G3b:** `all_skills.rs`. `Read::waiting()` says a newer answer is on its
+  way; `Row.shown` draws a row's name otherwise; `tests/common/window.rs`
+  drives the window for a page's own `tests/ui_<page>.rs`.
 
 - **W1b:** `web/src/components/home.tsx` renders Home from `status` and
   `useHealth()` (`lib/panel.tsx`, over `GET /api/health`, re-asked after
@@ -258,7 +262,7 @@ Global TODO (check off as each slice lands; each line points at its file):
 - [x] [G2a](slices/G2a-category-page.md) gpui category page (H4)
 - [x] [G2b](slices/G2b-drawer.md) gpui drawer
 - [x] [G3a](slices/G3a-details-view.md) gpui details view
-- [ ] [G3b](slices/G3b-all-skills.md) gpui All skills
+- [x] [G3b](slices/G3b-all-skills.md) gpui All skills
 - [ ] [G3c](slices/G3c-plugins-and-connected-apps.md) gpui plugins and Connected apps
 - [ ] [G4a](slices/G4a-agents-and-rules.md) gpui agents and rules
 - [ ] [G4b](slices/G4b-profiles-and-projects.md) gpui profiles and backups, projects, Try

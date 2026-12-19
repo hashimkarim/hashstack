@@ -25,7 +25,7 @@ const SCALES: [u64; 11] = [1000, 2000, 4000, 6000, 8000, 10_000, 20_000, 40_000,
 /// The narrowest a part of the ruler gets, as a share of the scale.
 const THINNEST: f32 = 0.002;
 /// Below this window width the page is one column.
-const NARROW: f32 = 900.;
+pub(crate) const NARROW: f32 = 900.;
 
 pub struct Home {
     panel: Entity<Panel>,

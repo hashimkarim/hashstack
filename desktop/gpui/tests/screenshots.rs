@@ -123,6 +123,14 @@ mod shots {
             ("details-added-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design/open-design:design-brief", &["skill-toggle"])),
             ("details-unavailable-1400-dark", "offline", Dark, (1400., 1000.), Then::Go("cat-design/unslop:unslop", &[])),
             ("details-unavailable-1400-light", "offline", Light, (1400., 1000.), Then::Go("cat-design/unslop:unslop", &[])),
+            // All skills
+            ("all-skills-populated-1400-dark", "populated", Dark, (1400., 1127.), Then::Go("skills", &[])),
+            ("all-skills-populated-1400-light", "populated", Light, (1400., 1127.), Then::Go("skills", &[])),
+            ("all-skills-conflicts-1400-dark", "conflicts", Dark, (1400., 1000.), Then::Go("skills", &[])),
+            ("all-skills-conflicts-1400-light", "conflicts", Light, (1400., 1000.), Then::Go("skills", &[])),
+            ("all-skills-unsaved-1400-dark", "populated", Dark, (1400., 1127.), Then::Go("skills", &["toggle-eb84c511a842", "toggle-4c8b9643209b"])),
+            ("all-skills-filter-1400-dark", "populated", Dark, (1400., 1127.), Then::Go("skills", &["skills-scope"])),
+            ("all-skills-populated-760-dark", "populated", Dark, (760., 1400.), Then::Go("skills", &[])),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();

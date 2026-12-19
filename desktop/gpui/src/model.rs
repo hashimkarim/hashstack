@@ -845,3 +845,8 @@ pub fn thousands(n: u64) -> String {
     }
     out
 }
+
+/// A time the CLI gives in UTC, as its day here: "1 January 2026", as the web panel writes it.
+pub fn date(iso: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(iso).map_or_else(|_| iso.to_owned(), |t| t.with_timezone(&chrono::Local).format("%-d %B %Y").to_string())
+}
