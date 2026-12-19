@@ -100,7 +100,7 @@ it stays only for categories and connected apps.
 | – (details view buttons) | Enable / Disable, Update, Let hashstack look after it, Remove, Close; "In Unsaved changes" once its switch is there; "Reading its SKILL.md" while it loads; "Nothing to show" and "This skill isn't there any more." when its link is stale | Enable / Disable add to Unsaved changes; the rest ask first, with the steps |
 | – (Agents and rules) | The rules, Read / Hide, Refresh rules, Set up rules, Make profiles, Install, Install guide, More agents you can install | the page's headings and buttons, `WORDS.agents` (W6a); an agent's one status is its rules label, and "hashstack has no rules file for it" when it has none |
 | – (sign-in) | Signed in. / Signed out: run `<command>` to sign in. / Its folder is here, but its program isn't on your PATH. | from `agents --json`; nothing is said when the agent can't tell |
-| – (Updates) | Skills, Update, Update all, Check for updates, A newer version is available., You have the newest version. | the page's headings and buttons, `WORDS.updates` (W6e); a skill's row says which version it has and which was tested |
+| – (Updates) | Skills, Update, Update all skills, Check for updates, A newer version is available., You have the newest version. | the page's headings and buttons, `WORDS.updates` (W6e); a skill's row says which version it has and which was tested |
 | – (Health check) | What skills and apps need, Checks, Check again | the page's headings and button, `WORDS.health` (W6e); a need's words are the table in "Needs" |
 
 Cut, not renamed (no data source; see decisions D20 to D23): "You've edited

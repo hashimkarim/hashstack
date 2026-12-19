@@ -2337,3 +2337,48 @@ generated fixtures.
   Gemini's logo is Antigravity's (W1b's `logoId`), the 400 px rail cut at
   the edge (BW1a-3), "Unsaved changes 0" (BW1a-4), C2's quiet buttons.
 - **Slice:** W6a. **Verdict:** taken.
+
+### BW6e-1. A failed `git pull` stops `hashstack update`
+- **Decision:** it says hashstack wasn't updated and that your rules and
+  skills weren't touched, exits 1 and runs nothing after the pull. The pull
+  goes through the Runner, in the checkout as its working directory.
+- **Why:** it went on and exited 0, so the panel would say "Finished" for an
+  update that didn't happen.
+- **Alternative:** refresh and apply anyway, then exit 1. That mixes the old
+  hashstack's plan into a failed update; `rules refresh` and `stack apply`
+  do it on request.
+- **Tests:** "update applies the categories that are set" ran the real
+  `git pull` on this checkout and passed because its failure was ignored.
+  It now uses the fake `git`, whose `pull --ff-only` succeeds only when
+  `HASHSTACK_FAKE_GIT_PULL` is set.
+- **Slice:** W6e. **Verdict:** taken.
+
+### BW6e-2. `GET /api/update-check` is the one route that reaches a remote
+- **Decision:** it answers `update --check --json`, and only the "Check for
+  updates" button asks it. The answer isn't kept when you leave the page.
+  Update shows only for a clone with a newer version; for a package the row
+  says to update it the way it was installed.
+- **Slice:** W6e. **Verdict:** taken.
+
+### BW6e-3. Updates lists global skills; Update all skills sits by their heading
+- **Decision:** rows are `skills --json --scope global` with
+  `updateAvailable`, the ones `skill update --all` moves (B08-5). "Update
+  all skills" shows from two rows on and doesn't include hashstack, unlike
+  C2's "Update all 3": they are two actions. Each name opens its details.
+- **Slice:** W6e. **Verdict:** taken.
+
+### BW6e-4. Health check marks a missing need amber only when health raised it
+- **Decision:** `health.checks`, then `health.needs`, in the CLI's order. A
+  missing need is amber when `attention` holds its `needMissing` item and
+  grey otherwise, so a skill you never turned on doesn't read as a problem.
+  A program too old shows only its `why`. Nothing here is a fix.
+- **Slice:** W6e. **Verdict:** taken.
+
+### BW6e-5. The unprimed critique of the shots
+- **Decision:** fixed: Update all's scope, "Checking…" over skills nobody
+  asked to check, the unexplained "tested", a too-old program said to be not
+  installed, which missing needs matter, and the lede. Kept: the CLI's tick
+  beside an agent that isn't found (`checks[].ok` is its answer), no link on
+  a warning row (the page stays read-only), no mark for a skill you edited
+  (D20), and the 400 px rail (BW1a-3).
+- **Slice:** W6e. **Verdict:** taken.

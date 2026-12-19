@@ -64,12 +64,14 @@ export function HealthPage() {
                   lead={<Mark state={markOf(n, health)} />}
                   name={
                     <>
-                      {n.label}, <span className="font-normal text-muted-foreground">{WORDS.need[n.state]}</span>
+                      {n.label}
+                      {/* Found but too old: `why` says so, and "isn't installed" would contradict it. */}
+                      {!(n.state === "notFound" && n.found) && <span className="font-normal text-muted-foreground">, {WORDS.need[n.state]}</span>}
                     </>
                   }
                   sub={
                     <>
-                      {n.source}
+                      {W.for} {n.source}
                       {n.why && n.why !== WORDS.need[n.state] && <>. {n.why}</>}
                     </>
                   }

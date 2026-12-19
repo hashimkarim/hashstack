@@ -129,7 +129,7 @@ export function UpdatesPage({ s }: { s: State }) {
                 }
               />
             ))}
-            {!rows?.length && <Row name={<span className="font-normal text-muted-foreground">{rows ? W.none : W.asking}</span>} />}
+            {!rows?.length && <Row name={<span className="font-normal text-muted-foreground">{rows ? W.none : W.reading}</span>} />}
           </List>
         )}
       </Block>

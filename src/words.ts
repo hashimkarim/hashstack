@@ -107,11 +107,12 @@ export const WORDS = {
   },
   /** The Health check page (W6e), and `health --json`'s text outside the attention items: why there are no Claude plugin facts (`plugins.reason`). */
   health: {
-    lede: "This only reads. What needs you, with its fix, is on",
+    lede: "This page only reads. Fixes are on",
     again: "Check again",
     checks: "Checks",
     needs: "What skills and apps need",
-    needsNote: "Only what you turned on has to be here.",
+    needsNote: "Amber is missing for something you turned on. The rest matters only if you turn that skill or app on.",
+    for: "For",
     ok: "OK",
     notOk: "Needs a look",
     pluginsUnavailable: "`claude plugin list` didn't answer, so plugin conflicts and plugin skill costs aren't known; they need `claude` on your PATH",
@@ -120,7 +121,7 @@ export const WORDS = {
   updates: {
     lede: "Each update shows its steps first. Edits you made to a skill are lost when it updates.",
     self: "hashstack",
-    unchecked: "Checking asks this hashstack's own source online, only when you press it.",
+    unchecked: "hashstack looks online for a newer version only when you press the button.",
     check: "Check for updates",
     asking: "Checking…",
     newer: "A newer version is available. Updating also refreshes your rules and applies your choices.",
@@ -129,10 +130,11 @@ export const WORDS = {
     have: "Installed",
     latest: "newest",
     skills: "Skills",
-    tested: "tested",
+    reading: "Reading your skills…",
+    tested: "the tested version is",
     none: "Every skill is at its tested version.",
     update: "Update",
-    updateAll: "Update all",
+    updateAll: "Update all skills",
   },
   /** A switch, as an unsaved change's label says it (words.md "States"). */
   verb: { enable: "Enable", disable: "Disable", enableAll: "Enable all", disableAll: "Disable all", turnOn: "Turn on", turnOff: "Turn off" },
