@@ -50,6 +50,9 @@ mod shots {
     }
 
     const UNSAVED: &[&str] = &["choice-preset-astryx", "toggle-open-design:design-brief"];
+    /// The batch `tests/shots.ts` previews.
+    const DRAWER: &[&str] = &["choice-preset-astryx", "nav-cat-coding", "toggle-b430a2e6beb6", "nav-home", "switch-academic", "nav-cat-design", "unsaved"];
+    const APPLY: &[&str] = &["choice-preset-astryx", "nav-cat-coding", "toggle-b430a2e6beb6", "nav-home", "switch-academic", "nav-cat-design", "unsaved", "drawer-apply"];
 
     pub fn run() {
         let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "screenshots".into()));
@@ -101,6 +104,10 @@ mod shots {
             ("populated-hardware-1400-light", "populated", Light, (1400., 3051.), Then::Go("cat-hardware", &[])),
             ("compare-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design", &["compare-open"])),
             ("compare-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design", &["compare-open"])),
+            ("drawer-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design", DRAWER)),
+            ("drawer-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design", DRAWER)),
+            ("confirm-1400-dark", "populated", Dark, (1400., 1000.), Then::Go("cat-design", APPLY)),
+            ("confirm-1400-light", "populated", Light, (1400., 1000.), Then::Go("cat-design", APPLY)),
         ];
 
         let only = std::env::args().nth(2).unwrap_or_default();

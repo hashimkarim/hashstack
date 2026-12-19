@@ -615,18 +615,127 @@ fn batch(dry: bool, intents: &Value) -> Call {
 }
 
 #[gpui_kit::test]
+fn apply_previews_the_whole_batch(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-apply-preview");
+    let recorder = common::record(&iso, &[]);
+    let ui = open(cx);
+    ui.settle(cx);
+    ui.click(cx, "unsaved");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "drawer-apply"), None, "with nothing unsaved the drawer stays closed");
+    let both = choice_and_switch(&ui, cx);
+    let before = recorder.calls().len();
+    let listed = common::npx_calls(&iso.log);
+    open_drawer(&ui, cx);
+    assert_eq!(recorder.calls()[before..], [batch(true, &both)], "opening it previews every change as one batch");
+    ui.click(cx, "drawer-apply");
+    ui.settle(cx);
+    assert_eq!(recorder.calls()[before..], [batch(true, &both), batch(true, &both)], "Apply previews again, and nothing ran");
+    let steps = ui.panel.read_with(cx, |p, _| p.pending().unwrap().steps.clone());
+    assert_eq!(ui.ids(cx, "step-").len(), steps.steps.len());
+    assert_eq!(common::npx_calls(&iso.log), listed, "nothing is installed before the yes");
+
+    // Escape answers the confirm alone; the drawer under it stays, then closes by its own.
+    cx.simulate_keystrokes(ui.window, "escape");
+    ui.settle(cx);
+    assert!(ui.panel.read_with(cx, |p, _| p.pending().is_none() && !p.acting() && p.drawer()));
+    assert_eq!(ui.label(cx, "confirm-ok"), None);
+    assert!(ui.label(cx, "drawer-apply").is_some());
+    cx.simulate_keystrokes(ui.window, "escape");
+    ui.settle(cx);
+    assert_eq!(ui.label(cx, "drawer-apply"), None);
+    assert!(!ui.panel.read_with(cx, |p, _| p.drawer()));
+    assert_eq!(ui.unsaved(cx), both, "closing it keeps the changes");
+    assert!(recorder.args().iter().all(|a| !a.ends_with("--yes")));
+    done(iso);
+}
+
+/// Opens the drawer, once the CLI has answered and it has slid in.
+fn open_drawer(ui: &Ui, cx: &mut TestAppContext) {
+    ui.click(cx, "unsaved");
+    ui.label(cx, "drawer-apply").expect("the drawer");
+    // It slides in, on the app's clock, before anything in it can be pressed.
+    cx.executor().advance_clock(std::time::Duration::from_millis(200));
+    ui.settle(cx);
+}
+
+fn changes(ui: &Ui, cx: &mut TestAppContext) -> Vec<String> {
+    cx.update_window(ui.window, |_, w, cx| {
+        w.render_frame(cx);
+        (0..).map_while(|i| w.try_find(("change", i as usize)).map(|e| e.label().unwrap_or_default().to_owned())).collect()
+    })
+    .unwrap()
+}
+
+#[gpui_kit::test]
+fn intent_labels_come_from_the_preview(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-labels");
+    common::record(&iso, &[]);
+    let ui = open(cx);
+    let both = choice_and_switch(&ui, cx);
+    ui.click(cx, "unsaved");
+    assert_eq!(changes(&ui, cx), ["", ""], "no words of its own while the CLI is asked");
+    ui.settle(cx);
+    let command = Command::changes(serde_json::from_value(both).unwrap());
+    let labels: Vec<String> = Cli::from_env().preview(&command.args, command.input.as_deref()).unwrap().intents.unwrap().into_iter().map(|x| x.label).collect();
+    assert_eq!(labels, ["Academic / thesis: thesis-skills", "Disable thesis-skills:thesis-presentation in Academic / thesis"]);
+    assert_eq!(changes(&ui, cx), labels);
+
+    // A batch the CLI refuses: its message, and the id to cancel.
+    ui.panel.update(cx, |p, cx| {
+        p.unsaved.add(Intent::Disk { id: "abcdefabcdef".into(), on: false });
+        cx.notify();
+    });
+    ui.settle(cx);
+    assert!(ui.label(cx, "drawer-error").unwrap().contains("abcdefabcdef"), "{:?}", ui.label(cx, "drawer-error"));
+    assert_eq!(changes(&ui, cx), ["academic", "thesis-skills:thesis-presentation", "abcdefabcdef"]);
+    ui.click(cx, "drawer-apply");
+    ui.settle(cx);
+    assert!(ui.panel.read_with(cx, |p, _| p.pending().is_none()), "a refused batch can't be applied");
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn discard_drops_one_intent(cx: &mut TestAppContext) {
+    let iso = common::isolate("ui-discard");
+    let recorder = common::record(&iso, &[]);
+    let ui = open(cx);
+    let both = choice_and_switch(&ui, cx);
+    open_drawer(&ui, cx);
+    let before = recorder.calls().len();
+    cx.update_window(ui.window, |_, w, cx| {
+        w.render_frame(cx);
+        w.click(("change-cancel", 1usize), cx);
+    })
+    .unwrap();
+    ui.settle(cx);
+    let left = json!([both[0]]);
+    assert_eq!(ui.unsaved(cx), left);
+    assert_eq!(changes(&ui, cx), ["Academic / thesis: thesis-skills"]);
+    assert_eq!(recorder.calls()[before..], [batch(true, &left)], "what is left is previewed again");
+    ui.click(cx, "drawer-clear");
+    ui.settle(cx);
+    assert_eq!(ui.unsaved(cx), json!([]));
+    assert_eq!(ui.label(cx, "drawer-apply"), None, "an empty drawer closes");
+    assert_eq!(recorder.calls().len(), before + 1);
+    done(iso);
+}
+
+#[gpui_kit::test]
 fn apply_runs_stack_apply_changes_once(cx: &mut TestAppContext) {
     let iso = common::isolate("ui-apply");
     let recorder = common::record(&iso, &[]);
     let ui = open(cx);
     let both = choice_and_switch(&ui, cx);
+    open_drawer(&ui, cx);
     let before = recorder.calls().len();
     let listed = common::npx_calls(&iso.log);
     // Pressed again while the steps are read: one preview, one confirm.
-    ui.click(cx, "unsaved");
-    ui.click(cx, "unsaved");
+    ui.click(cx, "drawer-apply");
+    ui.click(cx, "drawer-apply");
     ui.settle(cx);
     ui.click(cx, "confirm-ok");
+    assert_eq!(ui.label(cx, "drawer-apply"), None, "the drawer closes on the yes, so the output shows");
     ui.click(cx, "choice-off");
     assert_eq!(ui.unsaved(cx), both, "nothing changes the batch while it runs");
     ui.settle(cx);
@@ -649,9 +758,10 @@ fn a_failed_apply_keeps_the_changes(cx: &mut TestAppContext) {
     common::record(&iso, &[]);
     let ui = open(cx);
     let both = choice_and_switch(&ui, cx);
+    open_drawer(&ui, cx);
     // SAFETY: `iso` holds the environment's turn.
     unsafe { std::env::set_var("HASHSTACK_FAKE_FAIL_REPO", "hashimkarim/thesis-skills") };
-    ui.click(cx, "unsaved");
+    ui.click(cx, "drawer-apply");
     ui.settle(cx);
     ui.click(cx, "confirm-ok");
     ui.settle(cx);

@@ -2,17 +2,18 @@
 //! words, with the confirm over it and the running action's output below.
 
 use gpui_kit::{
-    component::{ActiveTheme, Disableable, Icon, IconName, Sizable, Theme, ThemeMode, button::*, switch::Switch, text::TextView},
+    component::{ActiveTheme, Disableable, Icon, IconName, Sizable, Theme, ThemeMode, WindowExt as _, button::*, switch::Switch, text::TextView},
     prelude::FluentBuilder as _,
     *,
 };
 
 use crate::category::{CategoryPage, with};
 use crate::confirm;
+use crate::drawer;
 use crate::home::Home;
 use crate::model::{Category, Status};
 use crate::page::on_off;
-use crate::panel::{Ask, HOME, Panel};
+use crate::panel::{HOME, Panel};
 use crate::unsaved::{category_switch, turn_category};
 use crate::words;
 
@@ -71,7 +72,8 @@ pub struct Shell {
     page: Option<AnyView>,
     /// The route `page` was opened for.
     route: SharedString,
-    /// Whether the confirm for the panel's pending action is open.
+    /// Whether the drawer and the confirm for the panel's pending action are open.
+    drawer: bool,
     asking: bool,
     /// Follows the system's light or dark, until the theme button picks one.
     system: Option<Subscription>,
@@ -81,7 +83,7 @@ impl Shell {
     pub fn new(panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&panel, window, Self::panel_changed).detach();
         let route = panel.read(cx).route().clone();
-        Self { page: page(panel.clone(), &route, window, cx), panel, route, asking: false, system: None }
+        Self { page: page(panel.clone(), &route, window, cx), panel, route, drawer: false, asking: false, system: None }
     }
 
     pub fn follow_system_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -93,10 +95,18 @@ impl Shell {
     /// newest dialog.
     fn panel_changed(&mut self, panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) {
         let p = panel.read(cx);
-        let (route, pending) = (p.route().clone(), p.pending().is_some());
+        let (route, drawer, pending) = (p.route().clone(), p.drawer(), p.pending().is_some());
         if route != self.route {
             self.page = page(panel.clone(), &route, window, cx);
             self.route = route;
+        }
+        if drawer != self.drawer {
+            self.drawer = drawer;
+            if drawer {
+                drawer::open(&panel, window, cx);
+            } else if window.has_active_sheet(cx) {
+                window.close_sheet(cx);
+            }
         }
         if pending && !self.asking {
             confirm::open(&panel, window, cx);
@@ -140,7 +150,7 @@ impl Shell {
                     .accessibility_label(word(words::ui("unsavedChanges")))
                     .disabled(count == 0)
                     .child(div().flex().items_center().gap_2().text_sm().text_color(if count > 0 { theme.foreground } else { theme.muted_foreground }).child(word(words::ui("unsavedChanges"))).child(badge))
-                    .on_click(move |_, _, cx| panel.update(cx, |p, cx| p.apply_unsaved(Ask::new(word(words::ui("applyChanges"))).empty(word(words::ui("choicesOnly"))), cx))),
+                    .on_click(move |_, _, cx| panel.update(cx, |p, cx| p.set_drawer(true, cx))),
             )
             .child(
                 Button::new("theme")

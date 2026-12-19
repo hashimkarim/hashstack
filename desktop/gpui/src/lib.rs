@@ -5,6 +5,7 @@ pub mod cli;
 pub mod compare;
 pub mod confirm;
 pub mod dialog;
+pub mod drawer;
 pub mod home;
 pub mod model;
 #[path = "../../common/node.rs"]

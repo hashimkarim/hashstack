@@ -2994,3 +2994,15 @@ generated fixtures.
   listing and prints what the CLI then answers. Extends BG1-11. Its PATH has
   no npm, so Apply has one step fewer than in W3's shot.
 - **Slice:** G2a. **Verdict:** taken.
+
+### BG2b-1. The drawer's labels come from its own preview
+- **Decision:** as W3: opening it previews the batch and so does each
+  Cancel; a change has no label until the CLI answers. Apply previews again
+  before it asks. The count in the top bar is now its button (BG1-5).
+- **Slice:** G2b. **Verdict:** taken.
+
+### BG2b-2. `Panel` says what is open, the window follows
+- **Decision:** the drawer and a skill's details are fields of `Panel`;
+  `Shell` opens and closes them to match, since gpui-component keeps dialogs
+  per window. A yes closes the drawer, so the output shows.
+- **Slice:** G2b. **Verdict:** taken.
