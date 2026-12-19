@@ -2,14 +2,16 @@
 // row id or by ref, in temp HOMEs. Fetches go to a fake Fetcher; nothing
 // reaches the network.
 import { strict as assert } from "node:assert";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { describe, text, TEXT_LIMIT } from "../src/describe.ts";
 import { disable } from "../src/disable.ts";
 import { rawUrl, treeUrl, type Fetcher } from "../src/fetch.ts";
 import { idOf } from "../src/inventory.ts";
-import { readState, type Place } from "../src/stack-state.ts";
+import { record } from "../src/install-record.ts";
+import type { StackConfig } from "../src/stack-config.ts";
+import { listedRow, readState, type Place } from "../src/stack-state.ts";
 import { cachedAvailable } from "../src/upstream.ts";
 import { fakeRunner, isolatedEnv, ROOT, tempHome } from "./helpers.ts";
 
@@ -166,6 +168,37 @@ test("toggle holds the switch Enable or Disable adds, and is empty when the batc
   const row = { ...read.rows().find((r) => r.id === id)!, id: "0123456789ab", state: "enabled" as const, owner: { kind: "plugin" as const, plugin: "gone@nowhere" } };
   const plugin = describe({ ...read, rows: () => [row] }, "0123456789ab");
   assert.deepEqual([plugin.toggle, plugin.actions.includes("changes-apply")], [[], false]);
+});
+
+test("a skill from a source its category lists but no preset picks has the category's name and switch in the skill list", () => {
+  // The shipped stack plus one such source under Coding workflow.
+  const root = tempHome();
+  mkdirSync(join(root, "stack"));
+  for (const f of ["connectors.json", "summaries.json"]) copyFileSync(join(ROOT, "stack", f), join(root, "stack", f));
+  const manifest = JSON.parse(readFileSync(join(ROOT, "stack", "manifest.json"), "utf8"));
+  const pin = "a".repeat(40);
+  manifest.sources.extra = { kind: "skills-cli", repo: "someone/extra", ref: pin, licence: "MIT", credit: "someone/extra (MIT)", offer: [{ name: "extra-skill", path: "skills/extra-skill/SKILL.md" }] };
+  manifest.categories.coding.sources = [...(manifest.categories.coding.sources ?? []), "extra"];
+  writeFileSync(join(root, "stack", "manifest.json"), JSON.stringify(manifest));
+
+  const p = { ...place(), root };
+  const ref = "extra:extra-skill";
+  const key = { root: "agents", name: "extra-skill" } as const;
+  writeSkill(join(p.home, ".agents", "skills", "extra-skill"), "extra-skill", "From a source no preset picks.");
+  record(p.home, ref, { repo: "someone/extra", ref: pin, dir: "extra-skill", scope: "global", installedAt: "2026-01-01T00:00:00.000Z" });
+  const listed = (categories: object) => {
+    const read = readState(p, { ...readState(p).cfg, categories } as StackConfig);
+    const r = listedRow(read, read.rows().find((x) => x.id === idOf(key))!);
+    assert.deepEqual(r.toggle, describe(read, r.id).toggle, "the details view has the same switch");
+    return [r.ownerLabel, r.stateLabel, r.toggle];
+  };
+  const title = manifest.categories.coding.title;
+  const chosen = { coding: { ownMix: [ref] } };
+  const inCoding = (on: boolean) => [{ kind: "skill", category: "coding", ref, on }];
+  assert.deepEqual(listed(chosen), [title, "Enabled", inCoding(false)]);
+  assert.deepEqual(listed({}), ["Installed by hashstack, not chosen now", "Enabled", [{ kind: "disk", id: idOf(key), on: false }]]);
+  disable(p.home, key, p.env);
+  assert.deepEqual(listed({}), ["Installed by hashstack, not chosen now", "Disabled", inCoding(true)]);
 });
 
 test("Let hashstack look after it is offered only where stack manage would take the skill", () => {
