@@ -34,6 +34,25 @@ jobs:
           node scripts/words.ts
           git diff --exit-code desktop/gpui/src/words.rs
 
+  rust-cli:
+    # The command line in Rust (specs/rust-cli/README.md): the whole suite against the binary, then both programs side by side.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: The Rust words match src/words.ts
+        run: |
+          node scripts/words-cli.ts
+          git diff --exit-code rust/src/words.rs
+      - working-directory: rust
+        run: |
+          cargo build --locked
+          cargo test --locked
+      - name: Every test, and the side-by-side comparison
+        run: HASHSTACK_TEST_BIN="$PWD/rust/target/debug/hashstack" node --test "tests/*.test.ts"
+
   panel:
     runs-on: ubuntu-latest
     steps:
