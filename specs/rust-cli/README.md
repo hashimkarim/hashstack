@@ -50,8 +50,9 @@ A difference is a bug in the port unless it is listed below.
 
 Left as they are, because nobody is likely to meet them: a manifest source of
 an unknown kind gives fewer follow-up messages, a broken link in the profiles
-folder is skipped where TypeScript stops, and a deploy target named after a
-JavaScript built-in (`constructor`) is an ordinary name.
+folder is skipped where TypeScript stops, and a skill or deploy target named
+after a JavaScript built-in (`constructor`) is an ordinary name, where
+TypeScript mistakes it for one it knows (`"tracked": {}` in `skills --json`).
 
 ## Not decided here (a person's call)
 

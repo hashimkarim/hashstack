@@ -29,7 +29,8 @@ function dice(seed: number): Dice {
 }
 
 // ---------------------------------------------------------------- odd files
-const NAMES = ["notes", "Notes", "zeta", "éclair", "eclair", "naïve-ui", "日本語", "a.b", "a_b", "a-b", "a b", "10", "9", "constructor", "x".repeat(70), "frontend-design", "write-spec", "unslop", "release-notes", "-dash", "😀"];
+// Not "constructor": a known gap (specs/rust-cli/README.md).
+const NAMES = ["notes", "Notes", "zeta", "éclair", "eclair", "naïve-ui", "日本語", "a.b", "a_b", "a-b", "a b", "10", "9", "x".repeat(70), "frontend-design", "write-spec", "unslop", "release-notes", "-dash", "😀"];
 const TEXTS = [
   "Plain words for a skill.", "A long one about rendering, typography and layout. ".repeat(40), "Colon: inside, with # a hash", "emoji 😀😀😀 ".repeat(30), "日本語の説明 ".repeat(40), "", " padded ", "'single'", '"double \\" escaped"',
   "tab\there", "e\u0301 decomposed", "\u2028 line separator", "Review SQL migrations for locking.", "Review SQL migrations for locks.", "Distinctive, production-grade frontend interfaces.",
