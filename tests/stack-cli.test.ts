@@ -12,7 +12,7 @@ import { idOf } from "../src/inventory.ts";
 import { lockPath } from "../src/lock.ts";
 import { disabledStore } from "../src/disable.ts";
 import { checkProjectDir, configPath, load, save } from "../src/stack-config.ts";
-import { CLI, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
+import { CLI, ROOT, cliOf, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
 
 const AGENTS = (home: string, dir = "") => join(home, ".agents", "skills", dir);
 const CLAUDE = (home: string, dir = "") => join(home, ".claude", "skills", dir);
@@ -626,7 +626,8 @@ test("a source only category.sources lists, that no preset picks, has its card a
   manifest.categories.coding.sources.push("thesis-skills");
   writeFileSync(file, JSON.stringify(manifest));
   const h = home();
-  const run = (args: string[]) => ok(spawnSync(fakeBin(["npx"]).node, [join(root, "src", "cli.ts"), ...args], { cwd: root, encoding: "utf8", env: isolatedEnv(h) }));
+  const copy = cliOf(root);
+  const run = (args: string[]) => ok(spawnSync(fakeBin(["npx"]).node, [copy.cli, ...args], { cwd: root, encoding: "utf8", env: { ...isolatedEnv(h), ...copy.env } }));
   const coding = () => JSON.parse(run(["stack", "--json"])).categories.find((c: { id: string }) => c.id === "coding");
   const source = () => coding().sources.find((x: { id: string }) => x.id === "thesis-skills");
   const apply = (intent: object) => {

@@ -8,7 +8,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
+import { CLI, FIXTURES, ROOT, fakeBin, isolatedEnv, tempHome, startPanel } from "./helpers.ts";
 
 const PLUGIN = "fixture-plugin@fixture-mkt";
 const INLINE = "inline-plugin@fixture-mkt";
@@ -40,11 +40,10 @@ cpSync(join(FIXTURES, "stack", "plugin-list.json"), fakeList);
 const env = isolatedEnv(HOME, { prepend: fakeBin(["claude"]).dir });
 for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
 Object.assign(process.env, env);
-const { startUi } = await import("../src/ui.ts");
 
-let ui: Awaited<ReturnType<typeof startUi>>;
+let ui: Awaited<ReturnType<typeof startPanel>>;
 before(async () => {
-  ui = await startUi({ open: false, quiet: true });
+  ui = await startPanel();
 });
 after(() => ui.server.close());
 

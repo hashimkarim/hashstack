@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { idOf } from "../src/inventory.ts";
 import type { ListedRow, SkillShown, Steps } from "../src/contract.ts";
 import { WORDS } from "../src/words.ts";
-import { CLI, fakeBin, isolatedEnv, ROOT, tempHome } from "./helpers.ts";
+import { CLI, fakeBin, isolatedEnv, ROOT, tempHome, startPanel } from "./helpers.ts";
 
 // The server's CLI children inherit this process's environment: give it a
 // throwaway HOME with the XDG and agent-home variables cleared, so no test can
@@ -16,11 +16,10 @@ const HOME = tempHome();
 const env = isolatedEnv(HOME);
 for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
 Object.assign(process.env, env);
-const { startUi } = await import("../src/ui.ts");
 
-let ui: Awaited<ReturnType<typeof startUi>>;
+let ui: Awaited<ReturnType<typeof startPanel>>;
 before(async () => {
-  ui = await startUi({ open: false, quiet: true });
+  ui = await startPanel();
 });
 after(() => ui.server.close());
 
@@ -420,8 +419,7 @@ test("deploy targets: save, edit (replacing, not merging) and remove through the
 
 test("a window that owns the server takes it down when it dies (--exit-with-stdin)", async () => {
   const { spawn } = await import("node:child_process");
-  const cli = join(import.meta.dirname, "..", "src", "cli.ts");
-  const child = spawn(process.execPath, ["--no-warnings", cli, "ui", "--no-open", "--exit-with-stdin"], { stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(process.execPath, ["--no-warnings", CLI, "ui", "--no-open", "--exit-with-stdin"], { stdio: ["pipe", "pipe", "inherit"] });
   const url = await new Promise<string>((resolve, reject) => {
     let out = "";
     child.stdout.on("data", (b) => {
@@ -471,7 +469,7 @@ test("the request log is written only when HASHSTACK_UI_REQUEST_LOG is set", asy
   try {
     assert.equal((await call("/api/preview", { method: "POST", body: preview })).status, 200);
     assert.equal(existsSync(file), false, "a server started without the variable wrote a log");
-    const logged = await startUi({ open: false, quiet: true });
+    const logged = await startPanel();
     try {
       const post = (path: string, body: unknown) =>
         fetch(`http://127.0.0.1:${logged.port}${path}`, { method: "POST", headers: { "x-hashstack-token": logged.token, "content-type": "application/json" }, body: JSON.stringify(body) });

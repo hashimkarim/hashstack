@@ -1,0 +1,38 @@
+[package]
+name = "hashstack"
+description = "A curated agent stack: tiny always-on core, skills chosen by category and installed from upstream, and a configurator."
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "hashstack"
+path = "src/main.rs"
+
+[dependencies]
+regex = "1"
+sha2 = "0.10"
+# The WHATWG URL rules the TypeScript command line gets from `new URL`.
+url = "2"
+# A SKILL.md at a pinned commit, over TLS with Mozilla's roots, as Node's fetch does.
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+httparse = "1"
+getrandom = "0.3"
+# `localeCompare`: the same collation Node gets from ICU.
+icu_collator = "2"
+icu_locale_core = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1

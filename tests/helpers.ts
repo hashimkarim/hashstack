@@ -1,6 +1,8 @@
 // Test isolation. Every test that runs the CLI, the skills CLI or an agent
 // does it under a temp HOME through isolatedEnv(), so nothing can reach the
 // real profile, and through fakeBin() when it needs npx or claude.
+import { strict as assert } from "node:assert";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,7 +21,38 @@ process.on("exit", () => {
 });
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const CLI = join(ROOT, "src", "cli.ts");
+/** The command line under test: src/cli.ts, or the Rust binary HASHSTACK_TEST_BIN names (specs/rust-cli/README.md). */
+export const RUST = process.env.HASHSTACK_TEST_BIN;
+export const CLI = RUST ? join(ROOT, "tests", "rust-cli.mjs") : join(ROOT, "src", "cli.ts");
+/** What Node runs as an agent's live-sync hook, and the command `hook install` writes for it. */
+export const hookArgs = (agent: string) => (RUST ? [CLI, `hashstack-hook.${agent}`] : [join(ROOT, "src", "hashstack-hook.ts"), agent]);
+export const hookCommand = (agent: string) =>
+  RUST ? new RegExp(`^"${RUST.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" hashstack-hook\\.${agent} 2>/dev/null \\|\\| true$`) : new RegExp(`^".+" ".+hashstack-hook\\.ts" ${agent} 2>/dev/null \\|\\| true$`);
+/** The command line of the package in `root`: what Node runs, and the environment that points it there. */
+export const cliOf = (root: string): { cli: string; env: NodeJS.ProcessEnv } => (RUST ? { cli: CLI, env: { HASHSTACK_ROOT: root } } : { cli: join(root, "src", "cli.ts"), env: {} });
+
+/**
+ * The panel server, quiet and without a browser: startUi() in this process, or
+ * the binary's own `ui`. Either inherits this process's environment as it is now.
+ */
+export async function startPanel(): Promise<{ server: { close(): unknown; address(): unknown }; url: string; token: string; port: number }> {
+  if (!RUST) return (await import("../src/ui.ts")).startUi({ open: false, quiet: true });
+  const child = spawn(process.execPath, [CLI, "ui", "--no-open", "--exit-with-stdin"], { stdio: ["pipe", "pipe", "inherit"] });
+  const url = await new Promise<string>((done, fail) => {
+    let out = "";
+    child.stdout.on("data", (b) => { out += b; const m = out.match(/hashstack ui: (\S+)\n/); if (m) done(m[1]); });
+    child.on("exit", (code) => fail(new Error(`the panel server exited early (${code}): ${out}`)));
+  });
+  const { port, hash } = new URL(url);
+  return { server: { close: () => child.kill(), address: () => listening(Number(port)) }, url, token: hash.slice("#t=".length), port: Number(port) };
+}
+/** The one address a port listens on, from the kernel (Linux). */
+function listening(port: number) {
+  const rows = ["tcp", "tcp6"].flatMap((f) => readFileSync(`/proc/net/${f}`, "utf8").trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)));
+  const found = rows.filter((r) => r[3] === "0A" && parseInt(r[1].split(":")[1], 16) === port).map((r) => r[1].split(":")[0]);
+  assert.equal(found.length, 1, `listeners on ${port}`);
+  return { address: Buffer.from(found[0], "hex").reverse().join(".") };
+}
 export const FIXTURES = join(ROOT, "tests", "fixtures");
 
 // Variables that point a tool somewhere other than HOME. Each is set in a

@@ -6,7 +6,7 @@ import { basename, delimiter, join, dirname } from "node:path";
 import { test } from "node:test";
 import { parseConnectors } from "../src/manifest.ts";
 import { loadConnectors, loadManifest } from "../src/stack-files.ts";
-import { CLI, ROOT, isolatedEnv, snapshot, tempHome } from "./helpers.ts";
+import { CLI, ROOT, RUST, isolatedEnv, snapshot, tempHome } from "./helpers.ts";
 
 // Every child runs under a temp HOME with the XDG and agent-home variables
 // cleared, so no test can read or write the real profile.
@@ -276,8 +276,11 @@ test("rule files keep one hashstack owner: a checkout wins over an installed cop
   assert.equal(b.status, 0, b.stderr);
   const pkg = mkdtempSync(join(tmpdir(), "hs-pkg-"));
   for (const f of [...JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).files, "package.json"]) cpSync(join(ROOT, f), join(pkg, f), { recursive: true });
+  // The Rust binary on its own, outside any checkout, reads the copies built into it.
+  const alone = join(mkdtempSync(join(tmpdir(), "hs-bin-")), "hashstack");
+  if (RUST) copyFileSync(RUST, alone);
   const installed = (args: string[], home: string) =>
-    spawnSync(process.execPath, [join(pkg, "dist", "cli.js"), ...args], { encoding: "utf8", env: isolatedEnv(home) });
+    spawnSync(process.execPath, [RUST ? CLI : join(pkg, "dist", "cli.js"), ...args], { encoding: "utf8", env: { ...isolatedEnv(home), ...(RUST ? { HASHSTACK_TEST_BIN: alone, HASHSTACK_ROOT: "" } : {}) } });
   const coreImports = (home: string) =>
     readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8").split("\n").filter((l) => l.startsWith("@") && l.endsWith("/core/AGENTS.md"));
   const checkoutCore = `@${join(ROOT, "core", "AGENTS.md").replaceAll("\\", "/")}`;

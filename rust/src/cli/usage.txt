@@ -1,0 +1,63 @@
+usage: hashstack <command> [--yes] [--dry-run [--json]]
+
+  A command that writes (all but init) takes --dry-run: it shows the
+  numbered steps and changes nothing; with --json, as one JSON object.
+
+  init                     detect agents, set up hashstack's rules, choose categories
+  init --done              mark first-run setup finished (the control panel's setup runs this)
+  agents [--json]          coding agents: installed, signed in, rules set up
+  agents install <a>       install claude, codex or agy with its official installer
+  status [--json]          categories and what loads into every session (read-only)
+  health [--json]          what needs you, each with its fix, then needs and checks: agents, rules, skills lockfile,
+                           Claude plugin conflicts and costs (read-only; asks claude plugin list once)
+  skills [--json] [--search text] [--sort tokens|name] [--scope global|<folder>]
+         [--agent a] [--owner o] [--state s] [--duplicates] [--updates]
+                           every skill any agent can see (read-only): --search matches
+                           names and descriptions, --state disabled lists disabled skills
+  skills show <id|ref> [--json]  any skill's description, tokens and SKILL.md, installed
+                           or not (read-only; fetches an uninstalled one once)
+  skill update <id>        update one skill: hashstack's to its tested version (--updates lists them),
+                           yours through skills update, a plugin's through claude plugin update
+  skill update --all       update every skill hashstack installed to its tested version
+  projects [--json]        project folders whose skills are listed too
+  projects add|remove <folder>
+                           list a project folder's skills too, or stop listing them
+  stack [--json]           categories: each one's preset, your own mix or off
+  stack set <c> <preset|off>
+  stack enable|disable <c> <skill>…
+                           choose, preview, then make the disk match
+  stack apply              make the disk match your choices
+  stack manage <id>        let hashstack look after a skill installed outside it
+  sources [<id>] [--all] [--json]
+                           each source's curated skills; --all: everything this source offers
+  compare <c> [presets…] [--json]
+                           a category's presets side by side (read-only)
+  try <c> <preset|skill…> --project <dir>
+                           try in one project only; the global setup is untouched
+  connector                connected apps: optional apps that plug into your agents
+  connector on|off <c>     install a connected app's skills, or disable them
+  deploy <list|show|add|remove>   deploy targets + secret references (show --json)
+  update                   pull hashstack, refresh rules, apply your categories, count skill updates
+  update --check [--json]  is a newer hashstack out? asks git or npm; changes nothing
+  rules show core|personal [--json]
+                           hashstack's rules, or your personal rules, as plain text (read-only)
+  rules refresh            refresh rule files after editing your personal rules
+  rules setup [--backup]   write rule files for every agent, installed or not;
+                           --backup backs up first
+  backup [list [--json]]   back up agents' rule and settings files, or list backups
+  restore <id>             put back a removed skill (a skill backup id) or
+                           a rule-file backup (an id from backup list)
+  disable | enable <id>    disable a skill without removing it, or enable it again
+  remove <id>              remove a skill, keeping a backup
+  plugin list [--json] | enable|disable|update <id>
+                           Claude plugins, through claude plugin
+  profile list|use|save|new|remove <name>   save and switch whole setups: rule files,
+                           categories, disabled skills, plugins (new --empty: start blank)
+  profile show <name> [--json]
+                           what a profile holds, before you switch to it (read-only)
+  profile split            your rule files become one profile, hashstack's rules another
+  hook install|uninstall   tell running agent sessions when your skills change (hook entries
+                           in each agent's settings, backed up first); agents run hook <agent>
+  ui [--port N] [--no-open] local control panel in your browser
+    [--exit-with-stdin]    stop when stdin closes (for a window that owns it)
+  secrets                  where secrets go

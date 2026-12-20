@@ -10,13 +10,12 @@ import type { SkillRow } from "../src/contract.ts";
 import { readDisabledStore } from "../src/disable.ts";
 import { noteOf, type Harness } from "../src/hashstack-hook.ts";
 import { snapshotOf, type Live } from "../src/live.ts";
-import { CLI, ROOT, fakeBin, isolatedEnv, tempHome } from "./helpers.ts";
+import { CLI, ROOT, fakeBin, hookArgs, hookCommand, isolatedEnv, tempHome } from "./helpers.ts";
 
-const HOOK = join(ROOT, "src", "hashstack-hook.ts");
 const bin = fakeBin(["claude"]);
 const cli = (home: string, ...args: string[]) => spawnSync(bin.node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: isolatedEnv(home, { only: bin.dir }) });
 const hook = (home: string, h: Harness, input: unknown) =>
-  spawnSync(process.execPath, [HOOK, h], { encoding: "utf8", env: isolatedEnv(home), input: typeof input === "string" ? input : JSON.stringify(input) });
+  spawnSync(process.execPath, hookArgs(h), { encoding: "utf8", env: isolatedEnv(home), input: typeof input === "string" ? input : JSON.stringify(input) });
 const read = (p: string) => readFileSync(p, "utf8");
 const livePath = (home: string) => join(home, ".config", "hashstack", "live.json");
 const liveOf = (home: string): Live => JSON.parse(read(livePath(home)));
@@ -149,7 +148,7 @@ test("parallel tool calls say a change once", async () => {
   writeLive(home, [ALPHA, BETA]);
   const once = () =>
     new Promise<string>((done) => {
-      const p = spawn(process.execPath, [HOOK, "claude"], { env: isolatedEnv(home) });
+      const p = spawn(process.execPath, hookArgs("claude"), { env: isolatedEnv(home) });
       let out = "";
       p.stdout.on("data", (d) => (out += d));
       p.on("close", () => done(out));
@@ -207,7 +206,7 @@ test("hook install appends hashstack's entries to each found agent, touching not
   assert.deepEqual(now.hooks.PostToolUse[0], SETTINGS.hooks.PostToolUse[0]);
   const ours = now.hooks.PostToolUse[1];
   assert.equal(ours.matcher, "*");
-  assert.match(ours.hooks[0].command, /^".+" ".+hashstack-hook\.ts" claude 2>\/dev\/null \|\| true$/);
+  assert.match(ours.hooks[0].command, hookCommand("claude"));
   assert.equal(now.hooks.UserPromptSubmit[1].hooks[0].command, ours.hooks[0].command);
 
   const g = read(gemini);
@@ -215,7 +214,7 @@ test("hook install appends hashstack's entries to each found agent, touching not
   const gj = JSON.parse(g);
   assert.deepEqual(Object.keys(gj), ["ide", "general", "hooks"]);
   assert.equal(gj.hooks.AfterTool[0].hooks[0].timeout, 10000, "Gemini's timeout is in milliseconds");
-  assert.match(gj.hooks.BeforeAgent[0].hooks[0].command, /hashstack-hook\.ts" gemini/);
+  assert.match(gj.hooks.BeforeAgent[0].hooks[0].command, hookCommand("gemini"));
 
   const backups = join(home, ".config", "hashstack", "hook-backups");
   const [stamp] = readdirSync(backups);
@@ -242,7 +241,7 @@ test("hook install twice changes nothing; uninstall gives back every other byte"
   assert.match(read(claude), /\n\t"model"/, "tabs stay tabs");
   const agyNow = JSON.parse(read(agy));
   assert.deepEqual(Object.keys(agyNow), ["lint-checker", "hashstack-live-sync"]);
-  assert.match(agyNow["hashstack-live-sync"].PreInvocation[0].command, /hashstack-hook\.ts" agy/);
+  assert.match(agyNow["hashstack-live-sync"].PreInvocation[0].command, hookCommand("agy"));
   const installed = [claude, codex, agy].map(read);
 
   const again = JSON.parse(cli(home, "hook", "install", "--dry-run", "--json").stdout);

@@ -9,22 +9,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { parseListing } from "../src/skills-cli.ts";
-import { FIXTURES, isolatedEnv, tempHome } from "./helpers.ts";
+import { FIXTURES, isolatedEnv, tempHome, startPanel } from "./helpers.ts";
 
 const HOME = tempHome();
 const env = isolatedEnv(HOME);
 for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
 Object.assign(process.env, env);
-const { startUi } = await import("../src/ui.ts");
 
 const SHA = "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b";
 const cacheDir = join(HOME, ".cache", "hashstack", "upstream");
 mkdirSync(cacheDir, { recursive: true });
 writeFileSync(join(cacheDir, `nexu-io__open-design@${SHA}.json`), JSON.stringify(parseListing(readFileSync(join(FIXTURES, "stack", "upstream", `nexu-io_open-design@${SHA}.list.txt`), "utf8"))));
 
-let ui: Awaited<ReturnType<typeof startUi>>;
+let ui: Awaited<ReturnType<typeof startPanel>>;
 before(async () => {
-  ui = await startUi({ open: false, quiet: true });
+  ui = await startPanel();
 });
 after(() => ui.server.close());
 
