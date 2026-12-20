@@ -132,7 +132,7 @@ impl Cli {
     fn run(&self, cmd: &str, rest: &[String]) -> i32 {
         let yes = has(rest, "--yes") || has(rest, "-y");
         let mode = self.mode_of(rest, yes);
-        if let Err(e) = self.command(cmd, rest, mode) { self.fail(e) }
+        if let Err(e) = fs::caught(|| self.command(cmd, rest, mode)) { self.fail(e) }
         // Every write that changes skills, config or profiles takes the writer lock; rule files are the one write outside it.
         if !mode.dry_run && (taken() || self.rules_written.get()) { self.stamp() }
         self.exit.get()
@@ -143,7 +143,7 @@ impl Cli {
     fn stamp(&self) {
         let Ok(_held) = acquire(self.home(), "stamp live.json") else { return };
         let files: Vec<String> = [self.rules.core.clone(), self.overlay_rules.clone()].into_iter().chain(RULE_FILES.iter().map(|(_, f)| join!(self.home(), f))).collect();
-        if let Err(e) = live::stamp_live(&self.place, &files) { eout!("couldn't update {}: {e}", live::live_path(self.home())) }
+        if let Err(e) = fs::caught(|| live::stamp_live(&self.place, &files)) { eout!("couldn't update {}: {e}", live::live_path(self.home())) }
     }
 
     fn command(&self, cmd: &str, rest: &[String], mode: Mode) -> R<()> {
@@ -209,7 +209,7 @@ impl Cli {
     // ---------------------------------------------------------------- reading the stack
     fn plugins(&self) -> Vec<PluginRecord> { self.records.borrow_mut().get_or_insert_with(|| plugins::installed(self.home())).clone() }
     /// One read of the stack for this config; `ask`: with Claude's plugins.
-    fn read(&self, cfg: StackConfig, ask: bool) -> R<Read> { read_state(&self.place, Some(cfg), ask.then(|| self.plugins())) }
+    fn read(&self, cfg: StackConfig, ask: bool) -> R<Read> { read_state(&self.place, Some(cfg), ask.then_some(&|| self.plugins())) }
     /// The stack as it is now, with Claude's plugins.
     fn read_now(&self) -> R<Read> { self.read(self.config()?, true) }
     /// The stack's plan for config `cfg`, with what to print for manual sources that changed since `before`.
@@ -350,7 +350,7 @@ impl Cli {
     /// `--check` only asks whether a newer hashstack exists.
     fn cmd_update(&self, rest: &[String], mode: Mode) -> R<()> {
         if has(rest, "--check") { return self.update_check(has(rest, "--json")) }
-        if mode.dry_run { dry_run(&self.update_steps()?, mode, NOTHING); return Ok(()) }
+        if dry_run(&self.update_steps()?, mode, NOTHING) { return Ok(()) }
         if let Some(root) = self.place.root.0.as_ref().filter(|_| self.in_place) && confirm(&format!("git pull hashstack at {root}?"), mode.yes) {
             // In the checkout as the working directory, never as an argument.
             if run("git", &["pull", "--ff-only"], &Opts { cwd: Some(root), stream: true, ..Default::default() }).code != 0 {
@@ -361,7 +361,7 @@ impl Cli {
         }
         self.set_up_rules(mode.yes, false, false)?; // refresh embedded core and personal-rules blocks
         // Installs stay at the manifest's pinned refs: versions move only when the curated manifest moves.
-        if chooses_anything(&self.config()?) && let Err(e) = self.cmd_stack(&["apply".into()], mode) { self.fail(e) }
+        if chooses_anything(&self.config()?) && let Err(e) = fs::caught(|| self.cmd_stack(&["apply".into()], mode)) { self.fail(e) }
         // A count only: a skill moves to a new pin when you ask (hashstack skill update <id>).
         let updates = self.read(self.config()?, false)?.rows().iter().filter(|r| r.update_available.is_some()).count();
         if updates > 0 { out!("{updates} skill{} available: hashstack skills --updates lists them, hashstack skill update <id> updates one, hashstack skill update --all updates every one", if updates == 1 { " has an update" } else { "s have updates" }) }

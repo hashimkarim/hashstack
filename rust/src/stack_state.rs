@@ -17,6 +17,7 @@ use crate::json::{Json, Map, Obj};
 use crate::manifest::{self, all_sources, folder_of, offer_of, ref_of, split_ref, Category, Connector, Manifest, Offer, Preset, Source, SkillsSource, Summaries};
 use crate::needs::{locate, needs};
 use crate::plan::{plan, Entry, Want};
+use crate::plugins::Ask;
 use crate::run::Env;
 use crate::selection::{display_mode, picks_of, resolve, same_name, Context, Desired, Resolved, Selector};
 use crate::shipped::Root;
@@ -50,13 +51,14 @@ pub struct Read {
     pub similar: OnceCell<SimilarIndex>,
 }
 
-pub fn read_state(place: &Place, cfg: Option<StackConfig>, records: Option<Vec<PluginRecord>>) -> R<Read> {
+pub fn read_state(place: &Place, cfg: Option<StackConfig>, plugins: Option<Ask>) -> R<Read> {
     let home = &place.home;
     let cfg = match cfg { Some(c) => c, None => stack_config::load(home)? };
     let manifest = manifest::load_manifest(&place.root)?;
     let connectors = manifest::load_connectors(&place.root, &manifest)?;
     let summaries = manifest::load_summaries(&place.root)?;
     let installed = managed(home, &Scope::Global)?;
+    let records = plugins.map(|ask| ask()); // asked after the files above are known to read
     let plugins_on: Option<HashSet<String>> = records.as_ref().map(|l| l.iter().filter(|r| r.enabled == Enabled::On).map(|r| r.id.clone()).collect());
     let resolved = resolve(&manifest, &cfg.stack.categories, &Context { plugins_on: plugins_on.as_ref(), listed: Some(&|r| listed_in(home, &manifest, &installed, r)), connectors: Some(&connectors), connected: &cfg.stack.connected });
     let (disabled, broken) = read_disabled_store(home)?;

@@ -19,6 +19,13 @@ impl std::fmt::Display for Error { fn fmt(&self, f: &mut std::fmt::Formatter<'_>
 #[macro_export]
 macro_rules! bail { ($($t:tt)*) => { return Err(format!($($t)*).into()) } }
 
+/// Ends the command with `e` from inside a read whose callers have no error to give (the inventory's rows): it unwinds to `caught`, releasing locks on the way.
+pub fn throw(e: Error) -> ! { std::panic::resume_unwind(Box::new(e)) }
+/// Runs `f`, with what it throws as its error.
+pub fn caught<T>(f: impl FnOnce() -> R<T>) -> R<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| match p.downcast::<Error>() { Ok(e) => Err(*e), Err(p) => std::panic::resume_unwind(p) })
+}
+
 /// A system error's code and libuv's words for it.
 pub fn named(e: &io::Error) -> (&'static str, &'static str) {
     use io::ErrorKind as K;
@@ -94,10 +101,12 @@ pub fn read_stdin() -> R<String> {
 
 /// The names in a folder, in the order Node lists them.
 pub fn read_dir(p: &str) -> R<Vec<String>> {
-    let mut out: Vec<_> = fs::read_dir(p).says("scandir", p)?.filter_map(|e| e.ok().map(|e| e.file_name())).collect();
+    let mut out = entries(p)?;
     out.sort();
     Ok(out.into_iter().map(|n| n.to_string_lossy().into_owned()).collect())
 }
+/// A folder's names in the order the system gives them, as `cpSync` copies them.
+fn entries(p: &str) -> R<Vec<std::ffi::OsString>> { Ok(fs::read_dir(p).says("scandir", p)?.filter_map(|e| e.ok().map(|e| e.file_name())).collect()) }
 pub fn read_link(p: &str) -> R<String> { fs::read_link(p).says("readlink", p).map(|t| t.to_string_lossy().into_owned()) }
 pub fn real(p: &str) -> R<String> {
     let real = fs::canonicalize(p).says("lstat", p)?.to_string_lossy().into_owned();
@@ -178,7 +187,7 @@ pub fn copy(from: &str, to: &str, times: bool) -> R<()> {
     }
     if st.is_dir() {
         if !is_dir(to) { mkdirs(to)? }
-        for name in read_dir(from)? { copy(&crate::join!(from, name), &crate::join!(to, name), times)? }
+        for name in entries(from)? { let name = name.to_string_lossy(); copy(&crate::join!(from, name), &crate::join!(to, name), times)? }
         return fs::set_permissions(to, st.permissions()).says("chmod", to);
     }
     if !st.is_file() { bail!("cannot copy {from}: it isn't a file, a folder or a link") }

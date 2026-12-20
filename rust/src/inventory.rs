@@ -74,7 +74,8 @@ pub fn frontmatter(text: &str) -> Frontmatter {
     out
 }
 /// The frontmatter of a file, empty when it can't be read.
-pub fn frontmatter_at(p: &str) -> Frontmatter { fs::read(p).map(|t| frontmatter(&t)).unwrap_or_default() }
+/// A SKILL.md that is there but can't be read ends the command (`fs::throw`).
+fn frontmatter_at(p: &str) -> Frontmatter { frontmatter(&fs::read(p).unwrap_or_else(|e| fs::throw(e))) }
 
 fn list(dir: &str) -> Vec<String> {
     let mut l = fs::read_dir(dir).unwrap_or_default();

@@ -9,6 +9,9 @@ use crate::pat;
 use crate::run::{run, Opts};
 use crate::{bail, join};
 
+/// Claude's installed plugins, asked for only by what needs them.
+pub type Ask<'a> = &'a dyn Fn() -> Vec<PluginRecord>;
+
 /// Claude's own record of installed plugins: read as a fallback, never written.
 fn installed_file(home: &str) -> String { join!(home, ".claude", "plugins", "installed_plugins.json") }
 

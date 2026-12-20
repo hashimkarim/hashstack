@@ -7,11 +7,10 @@ use std::sync::LazyLock;
 use crate::disable::{disable, enable, swap};
 use crate::fs::{self, R};
 use crate::install_record::{forget, record, Installed};
-use crate::inventory::PluginRecord;
 use crate::js;
 use crate::manifest::{folder_of, Requirement};
 use crate::needs::locate;
-use crate::plugins::set_enabled;
+use crate::plugins::{set_enabled, Ask};
 use crate::run::{run, Env, Opts};
 use crate::skills_cli::{install, skills_root, InstallSpec};
 use crate::stack_state::need_of;
@@ -20,7 +19,7 @@ use crate::types::Scope;
 use crate::{bail, join, say, words};
 
 /// What the steps run with. `plugins`: Claude's installed plugins, asked for only when a step needs them.
-pub struct With<'a> { pub home: &'a str, pub env: &'a Env, pub plugins: &'a dyn Fn() -> Vec<PluginRecord>, pub stream: bool }
+pub struct With<'a> { pub home: &'a str, pub env: &'a Env, pub plugins: Ask<'a>, pub stream: bool }
 
 pub struct Outcome { pub done: usize, pub failed: Option<(Op, String)>, pub remaining: Vec<Op> }
 
@@ -35,8 +34,8 @@ pub fn apply(ops: &[Op], with: &With, on_step: &mut dyn FnMut(&Op)) -> Outcome {
 
 fn one(op: &Op, w: &With) -> R<()> {
     match op {
-        Op::Enable(id) => enable(w.home, id, w.env, &(w.plugins)()).map(drop),
-        Op::Disable(key) => disable(w.home, key, w.env, &(w.plugins)()).map(drop),
+        Op::Enable(id) => enable(w.home, id, w.env, w.plugins).map(drop),
+        Op::Disable(key) => disable(w.home, key, w.env, w.plugins).map(drop),
         Op::Swap { id, out } => swap(w.home, id, out, w.env).map(drop),
         Op::Install { repo, pin, names, refs, scope } => install_op(w, repo, pin, names, refs, scope),
         Op::Plugin { id, on } => set_enabled(id, *on).map(drop),

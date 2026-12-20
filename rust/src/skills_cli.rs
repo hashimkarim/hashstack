@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::fs::{self, R};
-use crate::inventory::frontmatter_at;
+use crate::inventory::frontmatter;
 use crate::js;
 use crate::json::{quote, Json, Map, Obj};
 use crate::manifest::folder_of;
@@ -106,7 +106,11 @@ pub fn install(home: &str, spec: &InstallSpec, env: &Env, stream: bool) -> R<Vec
         let locked = read_lock_entry(&lock, name)?;
         let says = |k: &str, want: &str| locked.as_ref().and_then(|e| e.get(k)).and_then(Json::as_str) == Some(want);
         let reinstalled = before.contains(&predicted) && says("source", repo) && says("ref", pin);
-        let by_name: Vec<&String> = fresh.iter().filter(|d| { let f = join!(root, d, "SKILL.md"); fs::exists(&f) && frontmatter_at(&f).name.as_ref() == Some(name) }).collect();
+        let mut by_name: Vec<&String> = Vec::new();
+        for d in &fresh {
+            let f = join!(root, d, "SKILL.md");
+            if fs::exists(&f) && frontmatter(&fs::read(&f)?).name.as_ref() == Some(name) { by_name.push(d) }
+        }
         let dir = if fs::exists(&join!(root, predicted, "SKILL.md")) && (fresh.contains(&predicted) || reinstalled) { Some(predicted) } else if by_name.len() == 1 { Some(by_name[0].clone()) } else { None };
         match dir { Some(dir) => out.push(Installed { name: name.clone(), dir }), None => missing.push(name) }
     }

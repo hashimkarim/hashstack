@@ -186,14 +186,14 @@ impl Cli {
         let _held = acquire(home, &format!("{cmd} {id}"))?;
         if remove {
             let stored = pat::disabled_id(id) && read_disabled_store(home)?.0.iter().any(|m| m.id() == id);
-            let b = if stored { disable::remove(home, Target::Disabled(id), self.env(), &self.plugins())? } else { disable::remove(home, Target::Key(&self.key_for(id)?), self.env(), &self.plugins())? };
+            let b = if stored { disable::remove(home, Target::Disabled(id), self.env(), &|| self.plugins())? } else { disable::remove(home, Target::Key(&self.key_for(id)?), self.env(), &|| self.plugins())? };
             // A removed skill is no longer disabled by hand.
             let mut cfg = self.config()?;
             cfg.stack.disabled.retain(|k| k.id() != b.id());
             self.save(&cfg)?;
             out!("removed {}; backup {1} (hashstack restore {1})", b.origin(), b.backup_id());
         } else {
-            let (b, dropped) = disable::restore(home, id, self.env(), &self.plugins())?;
+            let (b, dropped) = disable::restore(home, id, self.env(), &|| self.plugins())?;
             if dropped { out!("ok      {} is back in {}'s current version; dropped the restored copy", b.origin(), b.key().plugin().unwrap_or("")) } else { out!("restored {}", b.origin()) }
         }
         Ok(())
@@ -246,12 +246,12 @@ impl Cli {
     /// leaves the record at the old commit, so it still shows an update available.
     fn install_at_pin(&self, u: &PinUpdate) -> R<()> {
         let home = self.home();
-        if u.disabled() { disable::enable(home, &u.row.id, self.env(), &self.plugins())?; }
+        if u.disabled() { disable::enable(home, &u.row.id, self.env(), &|| self.plugins())?; }
         let done = install(home, &InstallSpec { repo: &u.repo, pin: &u.pin, names: std::slice::from_ref(&u.name), scope: &u.was.scope() }, self.env(), true)
             .and_then(|landed| record(home, &u.r, &Installed(u.was.0.clone().with("repo", &u.repo).with("ref", &u.pin).with("dir", landed.first().map_or(String::new(), |l| l.dir.clone())).with("installedAt", js::now()))));
         // Updated or not, a disabled skill stays disabled. A failed install's error is the one reported.
         if u.disabled() {
-            let again = managed(home, &Scope::Global).and_then(|all| disable::disable(home, &record_key(all.get(&u.r).unwrap_or(&u.was)), self.env(), &self.plugins()));
+            let again = managed(home, &Scope::Global).and_then(|all| disable::disable(home, &record_key(all.get(&u.r).unwrap_or(&u.was)), self.env(), &|| self.plugins()));
             if let Err(e) = again { if done.is_ok() { return Err(e) } eout!("and disabling it again failed: {e}") }
         }
         done?;
@@ -289,7 +289,7 @@ impl Cli {
         if !confirm(&format!("Update {} to {} tested version? Each folder is replaced, so edits you made to it are lost; a disabled one stays disabled.", plural(updates.len(), "skill"), if updates.len() == 1 { "its" } else { "their" }), mode.yes) { return Ok(()) }
         let held = acquire(self.home(), "skill update --all")?;
         let mut failed = 0;
-        for u in &updates { if let Err(e) = self.install_at_pin(u) { failed += 1; eout!("failed  {}: {e}", u.r) } }
+        for u in &updates { if let Err(e) = fs::caught(|| self.install_at_pin(u)) { failed += 1; eout!("failed  {}: {e}", u.r) } }
         drop(held);
         if failed > 0 { self.fail(format!("{} not updated; hashstack skill update --all tries again", plural(failed, "skill"))) }
         Ok(())
@@ -307,7 +307,7 @@ impl Cli {
         *self.records.borrow_mut() = None; // the update wrote a new version folder
         let after = version();
         for r in self.read_now()?.rows().iter().filter(|r| r.state == "reenabled" && matches!(&r.owner, Owner::Plugin(p) if p == plugin)) {
-            disable::disable(self.home(), &r.key(), self.env(), &self.plugins())?;
+            disable::disable(self.home(), &r.key(), self.env(), &|| self.plugins())?;
             out!("disabled {} again: the update re-enabled it", r.name);
         }
         match after.filter(|v| *v != before) { Some(v) => out!("updated {plugin} {before} -> {v}"), None => out!("ok      {plugin} is at {before}") }

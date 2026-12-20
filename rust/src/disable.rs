@@ -12,6 +12,7 @@ use crate::js;
 use crate::json::{quote, Json, Obj};
 use crate::pat;
 use crate::path::{basename, dirname, inside, is_absolute, relative, resolve, SEP};
+use crate::plugins::Ask;
 use crate::readers::{root, root_dir, CLI_ROOT, ROOTS};
 use crate::run::Env;
 use crate::skills_cli::{find_lock_entry, lock_of, put_lock_entry, read_lock_entry, take_lock_entry, Lock, LockHit};
@@ -215,7 +216,7 @@ fn lock_entry_json(lock: &Lock, hit: &LockHit) -> Obj { obj! { "lock" => lock.ki
 
 /// Disables a skill, and whether that changed anything. Every step is checked
 /// before the first move, and running it again finishes an interrupted disable.
-pub fn disable(home: &str, key: &Key, env: &Env, plugins: &[PluginRecord]) -> R<(Meta, bool)> {
+pub fn disable(home: &str, key: &Key, env: &Env, plugins: Ask) -> R<(Meta, bool)> {
     if key.plugin().is_some() { return disable_plugin_skill(home, key, plugins) }
     check_key(key)?;
     let at = locate(home, key);
@@ -285,7 +286,7 @@ fn bad_id(id: &str) -> R<()> { if pat::disabled_id(id) { Ok(()) } else { bail!("
 /// links, and its lockfile entry. A plugin skill goes into the plugin's
 /// current version; the second value says that version already had it again,
 /// so the disabled copy was let go instead.
-pub fn enable(home: &str, id: &str, env: &Env, plugins: &[PluginRecord]) -> R<(Meta, bool)> {
+pub fn enable(home: &str, id: &str, env: &Env, plugins: Ask) -> R<(Meta, bool)> {
     bad_id(id)?;
     let dir = join!(disabled_store(home), id);
     let Some(meta) = read_meta(&join!(dir, "meta.json"))? else { bail!("nothing is disabled as {id}") };
@@ -304,7 +305,7 @@ pub fn enable(home: &str, id: &str, env: &Env, plugins: &[PluginRecord]) -> R<(M
 /// What to remove: a skill in place (disabled first), or one that is disabled.
 pub enum Target<'a> { Key(&'a Key), Disabled(&'a str) }
 /// Removes a skill: the disabled entry moves whole into backups/skills/, and hashstack forgets installing it.
-pub fn remove(home: &str, target: Target, env: &Env, plugins: &[PluginRecord]) -> R<Meta> {
+pub fn remove(home: &str, target: Target, env: &Env, plugins: Ask) -> R<Meta> {
     let (id, by_id) = match target { Target::Disabled(id) => (id.to_string(), true), Target::Key(k) => (disable(home, k, env, plugins)?.0.id().to_string(), false) };
     bad_id(&id)?;
     let from = join!(disabled_store(home), id);
@@ -317,7 +318,7 @@ pub fn remove(home: &str, target: Target, env: &Env, plugins: &[PluginRecord]) -
     let scope = key.scope();
     if by_id {
         let again = match key.plugin() {
-            Some(p) => plugins.iter().any(|x| x.id == p),
+            Some(p) => plugins().iter().any(|x| x.id == p),
             None => fs::lexists(&locate(home, &key).origin) && {
                 let partner = if meta.managed().is_some() && scope == Scope::Global && key.root() == CLI_ROOT { in_place(home, key.name(), env)? } else { None };
                 partner.is_none() || partner.as_deref() == meta.managed()
@@ -394,7 +395,7 @@ pub fn swap(home: &str, id: &str, out: &str, env: &Env) -> R<Meta> {
 
 /// Puts a removed skill back where it was, through the disabled store, and
 /// records it as installed again. The second value as for enable.
-pub fn restore(home: &str, backup_id: &str, env: &Env, plugins: &[PluginRecord]) -> R<(Meta, bool)> {
+pub fn restore(home: &str, backup_id: &str, env: &Env, plugins: Ask) -> R<(Meta, bool)> {
     if !pat::skill_backup_id(backup_id) { bail!("not a skill backup id: {}", quote(backup_id)) }
     let from = join!(skill_backups(home), backup_id);
     let Some(meta) = read_meta(&join!(from, "meta.json"))? else { bail!("no skill backup {backup_id}") };
@@ -421,10 +422,11 @@ pub fn plugin_disable_refusal(home: &str, plugin: &str, records: &[PluginRecord]
 /// Disables one skill of a plugin: its folder (or SKILL.md) moves; the plugin's
 /// other files stay. When an update has brought a disabled skill back,
 /// disabling it again replaces the stored copy with the current version's.
-fn disable_plugin_skill(home: &str, key: &Key, plugins: &[PluginRecord]) -> R<(Meta, bool)> {
+fn disable_plugin_skill(home: &str, key: &Key, plugins: Ask) -> R<(Meta, bool)> {
     let (plugin, skill) = (key.plugin().unwrap_or(""), key.name());
     if !pat::plugin(plugin) || !pat::folder(skill) { bail!("not a skill address: {}", key.json().compact()) }
-    if let Some(why) = plugin_disable_refusal(home, plugin, plugins) { return Err(why.into()) }
+    let plugins = plugins();
+    if let Some(why) = plugin_disable_refusal(home, plugin, &plugins) { return Err(why.into()) }
     let rec = plugins.iter().find(|p| p.id == plugin).expect("a refusal says when it isn't there");
     check_store(home, home)?;
     let id = key.id();
@@ -456,12 +458,13 @@ fn disable_plugin_skill(home: &str, key: &Key, plugins: &[PluginRecord]) -> R<(M
 /// Puts a plugin skill back into the plugin's current version, at the same
 /// place inside it. A version that differs from the disabled one and lacks the
 /// skill means upstream moved or removed it: it stays disabled.
-fn enable_plugin_skill(home: &str, meta: &Meta, dir: &str, plugins: &[PluginRecord]) -> R<(Meta, bool)> {
+fn enable_plugin_skill(home: &str, meta: &Meta, dir: &str, plugins: Ask) -> R<(Meta, bool)> {
     let key = meta.key();
     let plugin = key.plugin().unwrap_or("");
     let was = meta.0.get("plugin").and_then(Json::as_obj).cloned().unwrap_or_default();
     let stored = stored_of(dir, meta);
     if !fs::lexists(&stored) { bail!("disabled {} has no files", meta.id()) }
+    let plugins = plugins();
     let Some(rec) = plugins.iter().find(|p| p.id == plugin) else { bail!("{plugin} isn't installed any more; the disabled copy stays at {stored}") };
     let target = join!(rec.install_path, relative(&was.text("installPath"), &path_of(home, meta.origin())));
     if relative(&rec.install_path, &target).is_empty() || !inside(&rec.install_path, &target) { bail!("disabled {} doesn't point inside {plugin}", meta.id()) }
