@@ -26,8 +26,10 @@ export const RUST = process.env.HASHSTACK_TEST_BIN;
 export const CLI = RUST ? join(ROOT, "tests", "rust-cli.mjs") : join(ROOT, "src", "cli.ts");
 /** What Node runs as an agent's live-sync hook, and the command `hook install` writes for it. */
 export const hookArgs = (agent: string) => (RUST ? [CLI, `hashstack-hook.${agent}`] : [join(ROOT, "src", "hashstack-hook.ts"), agent]);
-export const hookCommand = (agent: string) =>
-  RUST ? new RegExp(`^"${RUST.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" hashstack-hook\\.${agent} 2>/dev/null \\|\\| true$`) : new RegExp(`^".+" ".+hashstack-hook\\.ts" ${agent} 2>/dev/null \\|\\| true$`);
+export const hookCommand = (agent: string) => {
+  const run = RUST ? `"${RUST.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" hashstack-hook\\.${agent}` : `".+" ".+hashstack-hook\\.ts" ${agent}`;
+  return new RegExp(`^${run}${process.platform === "win32" ? "" : " 2>/dev/null \\|\\| true"}$`);
+};
 /** The command line of the package in `root`: what Node runs, and the environment that points it there. */
 export const cliOf = (root: string): { cli: string; env: NodeJS.ProcessEnv } => (RUST ? { cli: CLI, env: { HASHSTACK_ROOT: root } } : { cli: join(root, "src", "cli.ts"), env: {} });
 

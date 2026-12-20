@@ -7,8 +7,9 @@ mod rules;
 mod skills;
 mod stack;
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::cell::{Cell, RefCell};
-use std::io::{BufRead, IsTerminal, Write};
+use std::io::{IsTerminal, Write};
 use std::time::Duration;
 
 use crate::actions::action_of;
@@ -69,11 +70,36 @@ fn dry_run(s: &Steps, mode: Mode, empty: &str) -> bool {
 fn confirm(prompt: &str, yes: bool) -> bool {
     if yes { out!("{prompt} [y/N] y  (--yes)"); return true }
     if !std::io::stdin().is_terminal() { out!("{prompt} [y/N] n  (no terminal; rerun with --yes to accept)"); return false }
-    let mut o = std::io::stdout();
-    let _ = write!(o, "{prompt} [y/N] ").and_then(|()| o.flush());
-    let mut said = String::new();
-    if !matches!(std::io::stdin().lock().read_line(&mut said), Ok(n) if n > 0) { out!("(input ended — assuming no)"); return false }
+    // Once input has ended (Ctrl-D, or Ctrl-C), it has ended for every later question too.
+    static ENDED: AtomicBool = AtomicBool::new(false);
+    let said = if ENDED.load(Relaxed) { None } else {
+        let mut o = std::io::stdout();
+        let _ = write!(o, "{prompt} [y/N] ").and_then(|()| o.flush());
+        answer_line()
+    };
+    let Some(said) = said else { ENDED.store(true, Relaxed); out!("(input ended — assuming no)"); return false };
     matches!(js::trim(&said).to_lowercase().as_str(), "y" | "yes")
+}
+/// The line typed at a question; None when input ended. Ctrl-C ends the input, not the program, so what was done before the question is still recorded.
+#[cfg(unix)]
+fn answer_line() -> Option<String> {
+    extern "C" fn wake(_: libc::c_int) {}
+    // SAFETY: the handler does nothing; without SA_RESTART the signal makes read() return EINTR. The old action is put back.
+    unsafe {
+        let mut new: libc::sigaction = std::mem::zeroed();
+        let mut old: libc::sigaction = std::mem::zeroed();
+        new.sa_sigaction = wake as *const () as usize;
+        libc::sigaction(libc::SIGINT, &new, &mut old);
+        let mut buf = [0u8; 4096]; // a terminal hands over one line at a time
+        let n = libc::read(0, buf.as_mut_ptr().cast(), buf.len());
+        libc::sigaction(libc::SIGINT, &old, std::ptr::null_mut());
+        (n > 0).then(|| String::from_utf8_lossy(&buf[..n as usize]).into_owned())
+    }
+}
+#[cfg(not(unix))]
+fn answer_line() -> Option<String> {
+    let mut said = String::new();
+    matches!(std::io::stdin().lines().next().map(|l| l.map(|l| said = l)), Some(Ok(()))).then_some(said)
 }
 
 pub struct Cli {

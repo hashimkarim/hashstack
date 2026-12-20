@@ -10,7 +10,9 @@ decides to switch; nothing is deleted before that.
 1. **The existing tests run against either program.** Every test starts the
    command line through `CLI` in `tests/helpers.ts`. With
    `HASHSTACK_TEST_BIN=<binary>` that constant is `tests/rust-cli.mjs`, which
-   becomes the binary. No assertion changes.
+   becomes the binary; the panel server and the hook are started from it too
+   (`startPanel`, `hookArgs`). Assertions are the same, but for the hook
+   command each program writes (`hookCommand`).
 2. **The goldens** (`tests/fixtures/panel`) are compared byte for byte.
 3. **`tests/rust-parity.test.ts`** runs both programs side by side: 25 random
    commands a round, from copies of one HOME at one path. After every command
@@ -20,9 +22,12 @@ decides to switch; nothing is deleted before that.
    `HASHSTACK_PARITY_ROUNDS` and `HASHSTACK_PARITY_SEED` run more of them.
 
 `HASHSTACK_TEST_BIN="$PWD/rust/target/debug/hashstack" node --test "tests/*.test.ts"`
-runs all three. A few test files call TypeScript functions directly (actions,
-describe, needs, plan, selection, upstream, fetch); with a binary they still test
-TypeScript, and Rust's side of them is covered only through commands.
+runs all three. About 170 of the tests never start the program: they call TypeScript
+functions directly and pass whatever the binary does (a stub that only exits 3
+proves it). They are all or most of contract, curate, describe, disable, fetch,
+inventory, manifest, needs, plan, plugins, requirement-installs, selection,
+skills-cli, stack-isolation and upstream, and a third of health. Rust's side of
+those is covered only through commands, by the other tests and the comparison.
 
 A difference is a bug in the port unless it is listed below.
 
@@ -44,9 +49,9 @@ A difference is a bug in the port unless it is listed below.
 - **The panel's page** always comes from the binary, so page and server are
   one version.
 
-- **At a question in a terminal**, Ctrl-C stops the command at once. Node takes
-  it as "no" and carries on. The line is the terminal's own, without Node's
-  cursor codes around the question.
+- **Ctrl-C while something runs** stops the command. Node, once it has asked a
+  question, ignores it until the program it waits for ends. At a question both
+  take it as "no" to that one and every later one (Windows: the command stops).
 
 Left as they are, because nobody is likely to meet them: a manifest source of
 an unknown kind gives fewer follow-up messages, a broken link in the profiles
