@@ -1,13 +1,13 @@
 //! Test isolation shared by the tests that run the real CLI: a throwaway HOME,
 //! and the fake skills CLI and `claude` (tests/fixtures/bin at the repo root),
 //! so a category or connector installs offline and a health check never starts
-//! the real `claude`. The CLI starts npx from beside its own Node, so the fake only wins beside a copy of Node: that copy is what
-//! HASHSTACK_NODE points at, as tests/helpers.ts' fakeBin() does for Node.
+//! the real `claude`. The CLI starts npx from beside the Node HASHSTACK_NODE names, so that is a copy of Node beside the fakes,
+//! as tests/helpers.ts' fakeBin() makes.
 #![allow(dead_code)]
 pub mod window;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 /// The environment is the process's: tests in one binary take turns.
 static ENV: Mutex<()> = Mutex::new(());
@@ -32,10 +32,52 @@ pub fn repo(path: &str) -> PathBuf {
     path.to_str().and_then(|p| p.strip_prefix(r"\\?\")).map(PathBuf::from).unwrap_or(path)
 }
 
-/// Sets HOME, USERPROFILE, HASHSTACK_NODE, PATH, HASHSTACK_FAKE_LOG and
+/// The command line the app ships, built from this checkout's rust/ once per test process.
+pub fn cli() -> &'static Path {
+    static BUILT: LazyLock<PathBuf> = LazyLock::new(|| {
+        let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli");
+        let built = std::process::Command::new(env!("CARGO"))
+            .args(["build", "--quiet", "--locked", "--manifest-path"])
+            .arg(repo("rust/Cargo.toml"))
+            .arg("--target-dir")
+            .arg(&target)
+            .env_remove("RUSTFLAGS") // the window's libraries
+            .status()
+            .expect("cargo runs");
+        assert!(built.success(), "rust/ builds");
+        target.join("debug").join(if cfg!(windows) { "hashstack.exe" } else { "hashstack" })
+    });
+    &BUILT
+}
+
+/// A stand-in program that runs this JavaScript: what `HASHSTACK_CLI` or `Cli::at` takes.
+pub fn program(dir: &Path, name: &str, js: &str) -> PathBuf {
+    let module = dir.join(format!("{name}.mjs"));
+    std::fs::write(&module, js).unwrap();
+    let node = node_on_path();
+    if cfg!(windows) {
+        let at = dir.join(format!("{name}.cmd"));
+        std::fs::write(&at, format!("@\"{}\" --no-warnings \"{}\" %*\r\n", node.display(), module.display())).unwrap();
+        return at;
+    }
+    let at = dir.join(name);
+    std::fs::write(&at, format!("#!/bin/sh\nexec \"{}\" --no-warnings \"{}\" \"$@\"\n", node.display(), module.display())).unwrap();
+    runnable(&at);
+    at
+}
+fn runnable(_at: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(_at, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// Sets HOME, USERPROFILE, HASHSTACK_CLI, HASHSTACK_ROOT (this checkout), HASHSTACK_NODE, PATH, HASHSTACK_FAKE_LOG and
 /// HASHSTACK_FETCH_BASE for this process; the CLI it runs inherits them. Call first in each test, with a name
 /// of its own; the test holds the environment until the returned value drops.
 pub fn isolate(name: &str) -> Isolated {
+    let cli = cli();
     let turn = ENV.lock().unwrap_or_else(|e| e.into_inner());
     let root = std::env::temp_dir().join(format!("hs-gpui-{name}-{}", std::process::id()));
     let home = root.join("home");
@@ -51,11 +93,7 @@ pub fn isolate(name: &str) -> Isolated {
         } else {
             let script = bin.join(name);
             std::fs::write(&script, format!("#!/bin/sh\nexec \"$(dirname \"$0\")/node\" \"{}\" \"$@\"\n", fake.display())).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-            }
+            runnable(&script);
         }
     }
     let log = root.join("fake.log");
@@ -64,11 +102,13 @@ pub fn isolate(name: &str) -> Isolated {
     unsafe {
         std::env::set_var("HOME", &home);
         std::env::set_var("USERPROFILE", &home); // what Node's homedir() reads on Windows
+        std::env::set_var("HASHSTACK_CLI", cli);
+        std::env::set_var("HASHSTACK_ROOT", repo("."));
         std::env::set_var("HASHSTACK_NODE", &node);
         std::env::set_var("PATH", path);
         std::env::set_var("HASHSTACK_FAKE_LOG", &log);
         std::env::set_var("HASHSTACK_FETCH_BASE", "http://127.0.0.1:9"); // a dead port, as tests/helpers.ts: nothing a page reads reaches the network
-        for k in ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "HASHSTACK_CLI"] {
+        for k in ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"] {
             std::env::remove_var(k);
         }
     }
@@ -96,11 +136,12 @@ pub struct Call {
 /// call, then answers from `canned` (arguments, stdout) or else runs the real CLI.
 pub fn record(iso: &Isolated, canned: &[(&str, String)]) -> Recorder {
     let root = iso.home.parent().unwrap();
-    let (script, calls) = (root.join("recorder.mjs"), root.join("calls.log"));
+    let calls = root.join("calls.log");
     let canned: std::collections::BTreeMap<&str, &str> = canned.iter().map(|(a, out)| (*a, out.as_str())).collect();
-    std::fs::write(
-        &script,
-        format!(
+    let script = program(
+        root,
+        "recorder",
+        &format!(
             r#"import {{ spawnSync }} from "node:child_process";
 import {{ appendFileSync, readFileSync }} from "node:fs";
 const args = process.argv.slice(2);
@@ -108,14 +149,13 @@ const input = args.includes("-") ? readFileSync(0, "utf8") : undefined;
 appendFileSync({calls}, JSON.stringify({{ args: args.join(" "), input: input && JSON.parse(input) }}) + "\n");
 const out = {canned}[args.join(" ")];
 if (out !== undefined) process.stdout.write(out);
-else process.exit(spawnSync(process.execPath, ["--no-warnings", {cli}, ...args], {{ input, stdio: [input === undefined ? "ignore" : "pipe", "inherit", "inherit"] }}).status ?? 1);
+else process.exit(spawnSync({cli}, args, {{ input, stdio: [input === undefined ? "ignore" : "pipe", "inherit", "inherit"] }}).status ?? 1);
 "#,
             calls = serde_json::to_string(&calls).unwrap(),
             canned = serde_json::to_string(&canned).unwrap(),
-            cli = serde_json::to_string(&repo("src/cli.ts")).unwrap(),
+            cli = serde_json::to_string(cli()).unwrap(),
         ),
-    )
-    .unwrap();
+    );
     // SAFETY: as in `isolate`, whose turn `iso` still holds.
     unsafe { std::env::set_var("HASHSTACK_CLI", &script) };
     Recorder { calls }

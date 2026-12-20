@@ -36,6 +36,16 @@ jobs:
           done
           got=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/gpui/Cargo.toml | head -1)
           [ "$got" = "$want" ] || { echo "::error::desktop/gpui/Cargo.toml is $got, tag is $GITHUB_REF_NAME"; exit 1; }
+          got=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
+          [ "$got" = "$want" ] || { echo "::error::rust/Cargo.toml is $got, tag is $GITHUB_REF_NAME"; exit 1; }
+      # The native app ships the command line in Rust.
+      - working-directory: rust
+        run: |
+          cargo build --locked
+          cargo test --locked
+      - name: Every test against the Rust command line (its stand-in, tests/rust-cli.mjs, needs process.execve)
+        if: runner.os != 'Windows'
+        run: HASHSTACK_TEST_BIN="$PWD/rust/target/debug/hashstack" node --test "tests/*.test.ts"
 
   bundle:
     needs: test
@@ -99,9 +109,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
       - name: Linux libraries
         if: runner.os == 'Linux'
         run: |
@@ -137,4 +144,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --draft --title "hashstack $GITHUB_REF_NAME" --notes "Unsigned installers for the hashstack desktop apps: hashstack (Tauri, the web panel in a window) and hashstack native (gpui). Needs Node.js 22.20+. See the README's Desktop apps section."
+          gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --draft --title "hashstack $GITHUB_REF_NAME" --notes "Unsigned installers for the hashstack desktop apps: hashstack (Tauri, the web panel in a window) and hashstack native (gpui). hashstack needs Node.js 22.20+; hashstack native needs it only to install skills. See the README's Desktop apps section."

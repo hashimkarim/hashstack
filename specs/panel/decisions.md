@@ -3236,3 +3236,18 @@ generated fixtures.
   installing one. The 5 s limit on the login shell stays, shared with the
   Tauri app, which waits for it before it has a window.
 - **Verdict:** sound.
+
+### B11-1. The native app bundles the command line in Rust
+- **Decision:** the installers carry one program, `hashstack/hashstack`,
+  built from `rust/` by `cargo install` into a folder of its own, in place of
+  `dist`, `core`, `stack` and `package.json`. `HASHSTACK_CLI` names a program.
+  Node is no longer looked for by the app (B10-7): the command line looks when
+  it runs `npx`, so a machine without Node can do everything but install,
+  update or list skills from their source. The app still asks the login shell
+  for its PATH when its own has no new-enough Node, as `claude` is often only
+  on that one.
+- **Why:** the user: "bundle native app with the rust backend so we dont rely
+  on node". Not built into the app's own executable, so each command and hook
+  starts without loading a window's libraries.
+- **Not covered:** the skills CLI itself, which is a Node program.
+- **Verdict:** the user's decision.

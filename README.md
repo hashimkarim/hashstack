@@ -458,7 +458,8 @@ package so the CLI keeps zero dependencies.
   gets no access to Tauri or Node, can show only the local panel, and the
   server exits with the window even if the app is killed.
 - **Native, Rust + gpui** ([`desktop/gpui`](desktop/gpui)): a native window
-  over the same CLI commands, with no server or browser. Home shows what
+  over the same commands, with no server or browser. It carries the
+  command line as one Rust program ([`rust/`](rust)), so it runs without Node. Home shows what
   every session loads and what needs you, each with its fix, and each
   category has its page of choices and skills. Your changes wait in one list
   until you apply them, and every change shows its steps first. The other
@@ -481,8 +482,10 @@ if they already import a hashstack checkout's core, an installed copy (an
 app or npm) leaves the rules setup to that checkout and says so, and a checkout
 replaces an installed copy's import rather than adding a second one.
 
-Both apps need Node.js 22.20 or newer, because the CLI and the skill
-installs run on it. They use the first new-enough `node` on your `PATH`,
+The Tauri app needs Node.js 22.20 or newer to run at all. The native app
+needs it only to install, update or list skills from their source, because the
+[skills CLI](https://github.com/vercel-labs/skills) that does it runs on Node;
+everything else works without. They use the first new-enough `node` on your `PATH`,
 then on your login shell's `PATH` (so nvm, fnm and Homebrew installs are
 found from a desktop launcher, even past an older distro Node), and
 `HASHSTACK_NODE` overrides both. If none is found, or it's too old, the app
@@ -490,7 +493,8 @@ says so.
 
 To build installers yourself: `cargo tauri build` in `desktop/tauri` (needs
 `cargo install tauri-cli`), or `cargo packager --release` in `desktop/gpui`
-(needs `cargo install cargo-packager`). Both build the CLI first. For a
+(needs `cargo install cargo-packager`). Both build the CLI first. For `cargo run` of the
+native app, run `cargo build` in `rust` once first. For a
 quick `cargo run` of the Tauri app, run `npm run build` at the root once
 first: the app bundles that build. On Fedora, install
 `webkit2gtk4.1-devel` (Tauri) and `libxkbcommon-x11-devel` (gpui); other

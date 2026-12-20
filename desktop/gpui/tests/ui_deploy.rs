@@ -124,19 +124,18 @@ fn save_previews_the_personal_rules_line(cx: &mut TestAppContext) {
 fn what_the_cli_refuses_shows_in_the_form(cx: &mut TestAppContext) {
     let iso = isolate("ui-deploy-cli-refuses");
     // A CLI whose rules say no to what the form let through.
-    let script = iso.home.join("refusing-cli.mjs");
-    let real = serde_json::to_string(&common::repo("src/cli.ts")).unwrap();
-    std::fs::write(
-        &script,
-        format!(
+    let real = serde_json::to_string(common::cli()).unwrap();
+    let script = common::program(
+        &iso.home,
+        "refusing-cli",
+        &format!(
             r#"import {{ spawnSync }} from "node:child_process";
 const args = process.argv.slice(2);
 if (args[1] === "add") {{ process.stderr.write("refusing: the CLI's own words\n"); process.exit(1); }}
-process.exit(spawnSync(process.execPath, ["--no-warnings", {real}, ...args], {{ stdio: ["ignore", "inherit", "inherit"] }}).status ?? 1);
+process.exit(spawnSync({real}, args, {{ stdio: ["ignore", "inherit", "inherit"] }}).status ?? 1);
 "#
         ),
-    )
-    .unwrap();
+    );
     // SAFETY: `iso` holds the environment's turn.
     unsafe { std::env::set_var("HASHSTACK_CLI", &script) };
     let ui = open_page(cx, "deploy");

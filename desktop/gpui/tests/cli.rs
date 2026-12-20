@@ -29,7 +29,7 @@ fn reads_state_and_runs_commands_through_the_real_cli() {
     assert!(turned_off.output.contains("\nDisable "), "turning it off disables: {}", turned_off.output);
     assert!(categories().iter().all(off));
 
-    let missing = Cli::at("/nonexistent/cli.ts");
+    let missing = Cli::at("/nonexistent/hashstack");
     let err = missing.status().unwrap_err().0;
     assert!(err.contains("HASHSTACK_CLI"), "the error says how to fix it: {err}");
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
@@ -39,9 +39,9 @@ fn reads_state_and_runs_commands_through_the_real_cli() {
 fn stderr_never_reaches_the_json_parser() {
     let iso = common::isolate("cli-stderr");
     // A stand-in CLI that warns on stderr around its JSON, and fails with half a JSON on stdout.
-    let script = iso.home.join("noisy-cli.mjs");
-    std::fs::write(
-        &script,
+    let script = common::program(
+        &iso.home,
+        "noisy-cli",
         r#"process.stderr.write("(node:1) ExperimentalWarning: {not json\n");
 if (process.argv.includes("fail")) {
   process.stdout.write('{"half":');
@@ -51,8 +51,7 @@ if (process.argv.includes("fail")) {
 process.stdout.write(JSON.stringify(process.argv.slice(2)));
 process.stderr.write("trailing noise ]\n");
 "#,
-    )
-    .unwrap();
+    );
     let cli = Cli::at(script);
 
     let args: Vec<String> = cli.json(&["status".into(), "--json".into()], None).expect("stdout parses although stderr has text");
@@ -70,17 +69,17 @@ process.stderr.write("trailing noise ]\n");
 #[test]
 fn output_is_heard_while_the_command_runs() {
     let iso = common::isolate("cli-heard");
-    let (script, heard) = (iso.home.join("slow.mjs"), iso.home.join("heard"));
-    std::fs::write(
-        &script,
+    let heard = iso.home.join("heard");
+    let script = common::program(
+        &iso.home,
+        "slow",
         r#"import { existsSync } from "node:fs";
 console.log("one");
 for (let i = 0; i < 500 && !existsSync(process.argv[2]); i++) await new Promise((r) => setTimeout(r, 10));
 console.error(existsSync(process.argv[2]) ? "two" : "nobody heard it");
 process.exit(3);
 "#,
-    )
-    .unwrap();
+    );
     let ran = Cli::at(script).run(&[heard.display().to_string()], None, |line| {
         if line.trim_end() == "one" {
             std::fs::write(&heard, "").unwrap();
@@ -90,17 +89,37 @@ process.exit(3);
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
 
+/// Only installing skills runs on Node: with none, the rest works, and one installed later is found by the next install.
 #[test]
-fn a_node_installed_later_is_found_without_a_restart() {
-    let iso = common::isolate("cli-node");
-    let node = std::env::var_os("HASHSTACK_NODE").unwrap();
+#[cfg(unix)]
+fn the_app_works_without_node_until_a_skill_is_installed() {
+    let iso = common::isolate("cli-no-node");
+    let (node, path, shell) = (std::env::var_os("HASHSTACK_NODE").unwrap(), std::env::var_os("PATH").unwrap(), std::env::var_os("SHELL"));
     // SAFETY: `iso` holds the environment's turn.
-    unsafe { std::env::set_var("HASHSTACK_NODE", iso.home.join("missing")) };
+    unsafe {
+        std::env::remove_var("HASHSTACK_NODE");
+        std::env::set_var("PATH", iso.home.join("nothing"));
+        std::env::set_var("SHELL", "/bin/false");
+    }
     let cli = Cli::from_env();
-    let why = cli.status().unwrap_err().0;
-    assert!(why.contains("hashstack needs Node.js"), "{why}");
-    unsafe { std::env::set_var("HASHSTACK_NODE", node) };
-    cli.status().expect("the next command looks again");
+    cli.status().expect("status runs");
+    cli.health().expect("health runs");
+    let on = ["stack", "set", "academic", "thesis-skills"].map(String::from);
+    assert_eq!(cli.preview(&on, None).expect("a preview runs").steps.len(), 1);
+    let on = [&on[..], &["--yes".into()]].concat();
+    let ran = cli.run(&on, None, |_| {});
+    assert_eq!(ran.code, 1, "{}", ran.output);
+    assert!(ran.output.contains("hashstack needs Node.js"), "{}", ran.output);
+    unsafe {
+        std::env::set_var("PATH", path);
+        std::env::set_var("HASHSTACK_NODE", node);
+        match shell {
+            Some(s) => std::env::set_var("SHELL", s),
+            None => std::env::remove_var("SHELL"),
+        }
+    }
+    let ran = cli.run(&on, None, |_| {});
+    assert_eq!(ran.code, 0, "the next command looks again: {}", ran.output);
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
 
@@ -108,8 +127,7 @@ fn a_node_installed_later_is_found_without_a_restart() {
 #[test]
 fn an_unreadable_preview_never_shows_a_targets_fields() {
     let iso = common::isolate("cli-unreadable");
-    let script = iso.home.join("broken.mjs");
-    std::fs::write(&script, "process.stdout.write(JSON.stringify({ title: 1, steps: process.argv.slice(2).join(' ') }));").unwrap();
+    let script = common::program(&iso.home, "broken", "process.stdout.write(JSON.stringify({ title: 1, steps: process.argv.slice(2).join(' ') }));");
     let cli = Cli::at(script);
     let target = json!({ "target": { "name": "web", "kind": "vps", "host": "example.com", "user": "deploy", "port": "", "url": "", "notes": "Two\nlines", "secrets": [{ "key": "SSH_KEY", "ref": "file:~/.ssh/id" }] } });
     let save = Command::send("deploy-save", target);
@@ -154,16 +172,15 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         ("changes-apply", json!({ "intents": [{ "kind": "plugin", "id": "a@b", "on": false }, { "kind": "disk", "id": "abcdefabcdef", "on": true }] })),
     ];
     // src/actions.ts, asked for the same bodies: the command and its stdin.
-    let script = iso.home.join("actions.mjs");
     let module = format!("file:///{}", common::repo("src/actions.ts").to_str().unwrap().replace('\\', "/").trim_start_matches('/'));
-    std::fs::write(
-        &script,
-        format!(
+    let script = common::program(
+        &iso.home,
+        "actions",
+        &format!(
             "import {{ ACTIONS }} from {module:?};\nconst asked = {};\nconsole.log(JSON.stringify(asked.map(([id, body]) => ({{ run: ACTIONS[id].args(body), preview: ACTIONS[id].preview(body), input: ACTIONS[id].input ? JSON.parse(ACTIONS[id].input(body)) : null }}))));",
             serde_json::to_string(&actions).unwrap()
         ),
-    )
-    .unwrap();
+    );
     let theirs: Vec<Value> = Cli::at(script).json(&[], None).unwrap();
     for ((id, body), theirs) in actions.iter().zip(theirs) {
         let ours = Command::of(id, body.as_object().unwrap()).unwrap_or_else(|| panic!("{id} has no command"));

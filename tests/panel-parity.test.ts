@@ -3,7 +3,8 @@
 // showing them, and leave the same status and the same files. Every case starts from the same
 // HOME, put back at the same path. The native app takes part when
 // desktop/gpui/tests/parity.rs runs this file: HASHSTACK_PARITY_NATIVE is the
-// program that does what its window does.
+// program that does what its window does, and HASHSTACK_PARITY_CLI the Rust
+// command line it runs.
 import { strict as assert } from "node:assert";
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
@@ -153,7 +154,7 @@ const web: Surface = {
 };
 
 function native(what: "preview" | "run", c: Case, code = 0): string {
-  const r = spawnSync(NATIVE!, { encoding: "utf8", input: JSON.stringify(c.body), env: { ...b.env, HASHSTACK_PARITY: what, HASHSTACK_NODE: b.node, HASHSTACK_CLI: CLI } });
+  const r = spawnSync(NATIVE!, { encoding: "utf8", input: JSON.stringify(c.body), env: { ...b.env, HASHSTACK_PARITY: what, HASHSTACK_NODE: b.node, HASHSTACK_ROOT: ROOT, HASHSTACK_CLI: process.env.HASHSTACK_PARITY_CLI } });
   assert.equal(r.status, code, `${r.stdout}${r.stderr}`);
   return r.stdout;
 }

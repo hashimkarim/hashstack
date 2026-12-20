@@ -2,24 +2,25 @@
 //! itself: every action is the same command a person would type, previewed
 //! with `--dry-run --json` before it runs, as the web panel's server does.
 
+use std::ffi::OsString;
 use std::io::{BufRead as _, BufReader, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, OnceLock, mpsc};
 
 use serde::de::DeserializeOwned;
 
 use crate::actions::saved_target;
 use crate::model::{Health, Status, Steps};
-use crate::node::{self, Node};
+use crate::node;
 
 #[derive(Clone, Debug)]
 pub struct Cli {
-    pub script: PathBuf,
-    /// The Node to run it with, once one was found. Looked for by the first
+    /// The `hashstack` program (rust/ in the repository).
+    pub program: PathBuf,
+    /// The PATH to give it, when it isn't the app's own. Worked out by the first
     /// command, off the main thread: asking a login shell takes seconds.
-    /// While none is found each command looks again, so installing one is enough.
-    node: Arc<Mutex<Option<Node>>>,
+    path: Arc<OnceLock<Option<OsString>>>,
 }
 
 pub struct Ran {
@@ -56,6 +57,9 @@ impl std::fmt::Display for CliError {
     }
 }
 
+/// The program's file name.
+const PROGRAM: &str = if cfg!(windows) { "hashstack.exe" } else { "hashstack" };
+
 /// The CLI an installer put beside the app: next to the exe on Windows, in
 /// `Contents/Resources` on macOS, in `usr/lib/<exe>` for deb, pacman and AppImage.
 fn bundled() -> Option<PathBuf> {
@@ -64,47 +68,36 @@ fn bundled() -> Option<PathBuf> {
     let lib = dir.join("../lib").join(exe.file_name()?);
     [dir.to_path_buf(), dir.join("../Resources"), lib]
         .into_iter()
-        .map(|d| d.join("hashstack/dist/cli.js"))
+        .map(|d| d.join("hashstack").join(PROGRAM))
         .find(|p| p.is_file())
 }
 
 impl Cli {
     /// `HASHSTACK_CLI` if set, else the copy installed with the app; a debug
-    /// build run from a checkout falls back to its `src/cli.ts`. Node is found
-    /// the way the Tauri app finds it (`HASHSTACK_NODE`, PATH, login shell).
+    /// build run from a checkout falls back to what `cargo build` makes in its `rust/`.
     pub fn from_env() -> Self {
-        let script = std::env::var_os("HASHSTACK_CLI").map(PathBuf::from).or_else(bundled);
+        let program = std::env::var_os("HASHSTACK_CLI").map(PathBuf::from).or_else(bundled);
         #[cfg(debug_assertions)]
-        let script = script.or_else(|| Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/cli.ts")));
-        let script = script.unwrap_or_else(|| PathBuf::from("hashstack/dist/cli.js"));
-        Self::at(script)
+        let program = program.or_else(|| Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rust/target/debug").join(PROGRAM)));
+        Self::at(program.unwrap_or_else(|| Path::new("hashstack").join(PROGRAM)))
     }
 
     /// The CLI at this path.
-    pub fn at(script: impl Into<PathBuf>) -> Self {
-        Self { script: script.into(), node: Arc::default() }
-    }
-
-    fn node(&self) -> Result<Node, String> {
-        let mut known = self.node.lock().unwrap_or_else(|e| e.into_inner());
-        if known.is_none() {
-            *known = Some(node::find()?);
-        }
-        Ok(known.clone().expect("just found"))
+    pub fn at(program: impl Into<PathBuf>) -> Self {
+        Self { program: program.into(), path: Arc::default() }
     }
 
     /// Runs the CLI with `args`, writing `input` to its stdin when given. `heard` gets each line as it comes, from either stream, on this thread.
     fn exec(&self, args: &[String], input: Option<&str>, mut heard: impl FnMut(&str)) -> Result<Said, String> {
-        if !Path::new(&self.script).is_file() {
-            return Err(format!("This install is missing its copy of the hashstack CLI ({}). Reinstall the app, or set HASHSTACK_CLI.", self.script.display()));
+        if !self.program.is_file() {
+            return Err(format!("This install is missing its copy of the hashstack CLI ({}). Reinstall the app, or set HASHSTACK_CLI.", self.program.display()));
         }
-        let node = self.node()?;
-        let mut cmd = node::command(&node.bin);
-        if let Some(path) = &node.path {
+        let mut cmd = node::command(&self.program);
+        if let Some(path) = self.path.get_or_init(node::shell_path) {
             cmd.env("PATH", path);
         }
-        cmd.arg("--no-warnings").arg(&self.script).args(args);
-        let fail = |e: std::io::Error| format!("could not run {}: {e}", node.bin.display());
+        cmd.args(args);
+        let fail = |e: std::io::Error| format!("could not run {}: {e}", self.program.display());
         cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().map_err(fail)?;
         let (stdout, stderr) = (child.stdout.take().expect("piped stdout"), child.stderr.take().expect("piped stderr"));

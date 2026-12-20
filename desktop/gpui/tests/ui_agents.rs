@@ -87,7 +87,7 @@ fn rules_text_comes_from_rules_show(cx: &mut TestAppContext) {
     let path = std::env::var_os("PATH").unwrap();
     // SAFETY: `iso` holds the environment's turn.
     unsafe {
-        std::env::set_var("HASHSTACK_CLI", common::repo("src/cli.ts"));
+        std::env::set_var("HASHSTACK_CLI", common::cli());
         std::env::set_var("PATH", iso.home.parent().unwrap().join("bin"));
     }
     let raw: Result<Value, _> = hashstack_desktop::cli::Cli::from_env().json(&["agents", "--json"].map(String::from), None);

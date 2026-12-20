@@ -140,6 +140,21 @@ pub fn find() -> Result<Node, String> {
     })
 }
 
+/// The PATH for a command line that finds Node itself, and only when it needs
+/// it: the login shell's when the app's own has no new-enough `node`, as that
+/// is where a launcher's PATH falls short (`claude` is missing from it too).
+#[allow(dead_code)] // the native app only
+pub fn shell_path() -> Option<OsString> {
+    if std::env::var_os("HASHSTACK_NODE").is_some() {
+        return None;
+    }
+    let own = std::env::var_os("PATH").unwrap_or_default();
+    if which("node", &own).is_some_and(|bin| new_enough(&version(&bin, None))) {
+        return None;
+    }
+    login_shell_path()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

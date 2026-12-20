@@ -4,6 +4,7 @@
 //! the window does with it: `preview` prints the steps it would show, `run`
 //! runs the command its confirm button runs.
 
+mod common;
 use std::io::Read as _;
 use std::process::{Command as Process, exit};
 
@@ -17,6 +18,7 @@ fn main() {
             .args(["--test", "tests/panel-parity.test.ts"])
             .current_dir(root)
             .env("HASHSTACK_PARITY_NATIVE", std::env::current_exe().unwrap())
+            .env("HASHSTACK_PARITY_CLI", common::cli())
             .status()
             .expect("node on PATH");
         exit(suite.code().unwrap_or(1));

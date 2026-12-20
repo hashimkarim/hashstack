@@ -2,8 +2,9 @@
 
 `hashstack` as one Rust program, with no Node needed to run hashstack itself.
 It prints, asks, writes and refuses exactly what the TypeScript command line
-does. TypeScript (`src/`) stays the default and the reference until a person
-decides to switch; nothing is deleted before that.
+does. The native app bundles it. For everything else TypeScript (`src/`) stays
+the default and the reference until a person decides to switch; nothing is
+deleted before that.
 
 ## How sameness is proved
 
@@ -61,7 +62,7 @@ TypeScript mistakes it for one it knows (`"tracked": {}` in `skills --json`).
 
 ## Not decided here (a person's call)
 
-What npm installs, what the desktop apps bundle, what existing hooks point at,
+What npm installs, what the Tauri app bundles, what existing hooks point at,
 releases, and removing `src/`.
 
 ## Checklist

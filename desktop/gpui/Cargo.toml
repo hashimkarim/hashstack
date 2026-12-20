@@ -46,23 +46,21 @@ harness = false
 debug = 0
 
 # Installers: `cargo packager --release` (cargo install cargo-packager).
-# Each carries its own copy of the CLI, found by `cli::bundled`.
+# Each carries its own copy of the CLI, the Rust program in rust/, found by `cli::bundled`.
+# `cargo install` puts it in a folder of its own, whatever its name on this system.
 [package.metadata.packager]
 product-name = "hashstack native"
 identifier = "io.github.hashimkarim.hashstack.native"
-description = "Native hashstack window: categories, connectors and what loads into every session. Needs Node.js 22.20 or newer."
+description = "Native hashstack window: categories, connectors and what loads into every session."
 homepage = "https://github.com/hashimkarim/hashstack"
 authors = ["Hashim Karim"]
 category = "DeveloperTool"
 out-dir = "target/packages"
-before-packaging-command = "node --no-warnings ../../scripts/build.ts && cargo build --release --locked"
+before-packaging-command = "cargo install --path ../../rust --root target/cli --locked --force --no-track && cargo build --release --locked"
 binaries = [{ path = "hashstack-native", main = true }]
 icons = ["../tauri/icons/32x32.png", "../tauri/icons/128x128.png", "../tauri/icons/icon.icns", "../tauri/icons/icon.ico"]
 resources = [
-  { src = "../../dist", target = "hashstack/dist" },
-  { src = "../../core", target = "hashstack/core" },
-  { src = "../../stack", target = "hashstack/stack" },
-  { src = "../../package.json", target = "hashstack/package.json" },
+  { src = "target/cli/bin", target = "hashstack" },
   { src = "../../LICENSE", target = "hashstack/LICENSE" },
 ]
 
