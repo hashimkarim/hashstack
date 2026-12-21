@@ -294,7 +294,7 @@ const hasOwnRules = (f: string) => existsSync(f) && withoutOurs(read(f)).trim() 
 
 // ---------------------------------------------------------------- device sync (specs/device-sync)
 /** Without any hashstack copy's core import (the shape checkoutSetUpIn reads): each names a folder on one computer. */
-const withoutCoreImports = (text: string) => text.split(/\r?\n/).filter((l) => !/^@.+\/core\/AGENTS\.md$/.test(l.trim())).join("\n");
+const withoutCoreImports = (text: string) => text.split(/\r?\n/).filter((l) => { const t = l.trim(); return !(t.length > "@/core/AGENTS.md".length && t.startsWith("@") && t.endsWith("/core/AGENTS.md")); }).join("\n");
 /** Rule text that syncs: each file's own lines, kept only when there are some. `at`: where the rule files are. */
 function ownRules(at: string, personal: string | null): Rules {
   const r: Rules = {};
