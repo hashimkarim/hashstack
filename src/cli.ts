@@ -293,13 +293,15 @@ function withoutOurs(text: string): string {
 const hasOwnRules = (f: string) => existsSync(f) && withoutOurs(read(f)).trim() !== "";
 
 // ---------------------------------------------------------------- device sync (specs/device-sync)
+/** Without any hashstack copy's core import (the shape checkoutSetUpIn reads): each names a folder on one computer. */
+const withoutCoreImports = (text: string) => text.split(/\r?\n/).filter((l) => !/^@.+\/core\/AGENTS\.md$/.test(l.trim())).join("\n");
 /** Rule text that syncs: each file's own lines, kept only when there are some. `at`: where the rule files are. */
 function ownRules(at: string, personal: string | null): Rules {
   const r: Rules = {};
   if (personal !== null && personal.trim() !== "") r.personal = personal;
   for (const a of Object.keys(RULE_FILES) as RuleAgent[]) {
     const f = join(at, RULE_FILES[a]);
-    const own = existsSync(f) ? withoutOurs(read(f)) : "";
+    const own = existsSync(f) ? withoutOurs(withoutCoreImports(read(f))) : "";
     if (own.trim() !== "") r[a] = own;
   }
   return r;

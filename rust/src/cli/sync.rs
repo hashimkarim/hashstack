@@ -4,6 +4,11 @@ use super::*;
 use crate::agents::RULE_FILES;
 use crate::sync::model::items_of;
 
+/// Without any hashstack copy's core import (the shape `checkout_set_up_in` reads): each names a folder on one computer.
+fn without_core_imports(text: &str) -> String {
+    js::lines(text).into_iter().filter(|l| { let t = js::trim(l); !(t.len() > "@/core/AGENTS.md".len() && t.starts_with('@') && t.ends_with("/core/AGENTS.md")) }).collect::<Vec<_>>().join("\n")
+}
+
 impl Cli {
     /// Rule text that syncs: each file's own lines, kept only when there are some. `at`: where the rule files are.
     fn own_rules(&self, at: &str, personal: Option<String>) -> R<Obj> {
@@ -11,7 +16,7 @@ impl Cli {
         if let Some(p) = personal.filter(|p| !js::trim(p).is_empty()) { r.set("personal", p) }
         for (agent, rel) in RULE_FILES {
             let f = join!(at, rel);
-            let own = if fs::exists(&f) { self.without_ours(&fs::read(&f)?) } else { String::new() };
+            let own = if fs::exists(&f) { self.without_ours(&without_core_imports(&fs::read(&f)?)) } else { String::new() };
             if !js::trim(&own).is_empty() { r.set(agent, own) }
         }
         Ok(r)

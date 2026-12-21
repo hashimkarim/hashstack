@@ -46,6 +46,14 @@ test("what never syncs doesn't change a hash: project folders, setup done, hashs
   assert.equal(x.rules, sha('{"claude":"My own line\\n"}'));
 });
 
+test("another hashstack copy's core import is left out too, so a bundled app and a checkout agree", () => {
+  const a = tempHome(), b = tempHome();
+  put(a, ".claude/CLAUDE.md", "My own line\n");
+  // A core import names a folder on one computer, wherever that copy lives.
+  put(b, ".claude/CLAUDE.md", "@/elsewhere/My\\ Code/hashstack/core/AGENTS.md\n\nMy own line\n");
+  assert.equal(items(b).rules, items(a).rules);
+});
+
 test("your personal rules sync as part of the rules", () => {
   const a = tempHome(), b = tempHome();
   put(b, ".config/hashstack/overlay/AGENTS.md", "Be brief.\n");
