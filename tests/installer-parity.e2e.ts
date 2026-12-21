@@ -19,9 +19,9 @@ const run = promisify(execFile);
 const AGENTS = [".claude", ".codex", ".gemini", ".cursor"];
 
 /** A HOME with the agents a user typically has, and its real-network environment. */
-function home(installer: "npx" | "builtin"): { h: string; env: NodeJS.ProcessEnv } {
+function home(installer: "npx" | "builtin", agents = AGENTS): { h: string; env: NodeJS.ProcessEnv } {
   const h = mkdtempSync(join(tmpdir(), `hs-${installer}-`));
-  for (const a of AGENTS) mkdirSync(join(h, a));
+  for (const a of agents) mkdirSync(join(h, a));
   const env: NodeJS.ProcessEnv = { ...isolatedEnv(h), HASHSTACK_INSTALLER: installer, DISABLE_TELEMETRY: "1" };
   delete env.HASHSTACK_FETCH_BASE; // the real GitHub
   env.NODE_OPTIONS = ""; // and no network guard
@@ -57,8 +57,8 @@ async function hashstack(env: NodeJS.ProcessEnv, cwd: string, args: string[]) {
 }
 
 /** The same command under both installers, run side by side; then the two HOMEs compared. `args` may name the HOME as {home}. */
-async function same(args: string[], prepare: (h: string) => void = () => {}) {
-  const both = (["npx", "builtin"] as const).map(home);
+async function same(args: string[], prepare: (h: string) => void = () => {}, agents = AGENTS) {
+  const both = (["npx", "builtin"] as const).map((i) => home(i, agents));
   try {
     for (const { h } of both) prepare(h);
     await Promise.all(both.map(({ h, env }) => hashstack(env, h, args.map((a) => a.replaceAll("{home}", h)))));
@@ -76,6 +76,8 @@ async function same(args: string[], prepare: (h: string) => void = () => {}) {
 for (const [category, preset] of [["design", "frontend-design-unslop"], ["coding", "dzhng-skills"], ["hardware", "boards"], ["documents", "convert-pdfs-to-markdown"]]) {
   test(`stack set ${category} ${preset}: the same install either way`, { skip, timeout: 15 * 60_000 }, () => same(["stack", "set", category, preset, "--yes"]));
 }
+
+test("with no agent found, a global install targets every agent the same way", { skip, timeout: 15 * 60_000 }, () => same(["stack", "set", "documents", "convert-pdfs-to-markdown", "--yes"], () => {}, []));
 
 test("a project install: the same files and skills-lock.json either way", { skip, timeout: 15 * 60_000 }, () => {
   return same(["try", "design", "frontend-design-unslop", "--project", "{home}/proj", "--yes"], (h) => mkdirSync(join(h, "proj")));

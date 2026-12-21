@@ -132,8 +132,11 @@ fn add_inner(home: &str, env: &Env, repo: &str, pin: &str, names: &[String], pro
     let ctx = Ctx::new(&here, home, env);
     let all = agents::all();
     let targets = targets(&all, &ctx, global, out);
-    // The tool rewrites SKILL.md's frontmatter for Eve; that rewrite isn't built in.
-    if let Some(a) = targets.iter().find(|a| a.project_exclusive) { bail!("{} projects need the skills CLI: install Node 22.20 or newer, or set HASHSTACK_INSTALLER=npx", a.id) }
+    // The tool rewrites SKILL.md's frontmatter for Eve, and writes Eve's folder even where the project has none; that rewrite isn't built in.
+    if let Some(a) = targets.iter().find(|a| a.project_exclusive) {
+        if a.detected(&ctx) { bail!("{} projects need the skills CLI: install Node 22.20 or newer, or set HASHSTACK_INSTALLER=npx", a.id) }
+        bail!("No agent was found here, so the skills CLI would install for every agent, {} included, and the built-in installer can't write {}'s files. Set up an agent first, install Node 22.20 or newer, or set HASHSTACK_INSTALLER=npx", a.id, a.id)
+    }
     let mode = place::default_mode(&targets, global, &base, &ctx);
     out.say(format!("Installing to: {}", targets.iter().map(|a| a.id).collect::<Vec<_>>().join(", ")));
 

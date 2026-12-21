@@ -365,3 +365,17 @@ for (const [what, extra] of [
     }
   });
 }
+
+test("a project install with no agent found is refused, since the tool would also write Eve's files", { skip }, async () => {
+  const gh = await github(DESIGN);
+  try {
+    const h = tempHome(); // no agent folders
+    const proj = mkdtempSync(join(tmpdir(), "hs-proj-"));
+    const r = await cli(h, gh.base, ["try", "design", "frontend-design-unslop", "--project", proj, "--yes"]);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stdout + r.stderr, /No agent was found here, so the skills CLI would install for every agent, eve included/);
+    assert.deepEqual(readdirSync(proj), []);
+  } finally {
+    gh.close();
+  }
+});

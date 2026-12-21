@@ -88,10 +88,13 @@ Traced from the package source and checked against the real tool by
   to a git clone.
 - **The tool's own config files** (`~/.config/skills/config.yaml`,
   `./skills.config.yaml`: agent lists, mode, excludes) are not read.
-- **Eve projects are refused.** For Eve the tool rewrites SKILL.md's
-  frontmatter with the `yaml` package's formatting, which isn't built in.
-  A project install that would target Eve says to install Node or set
-  `HASHSTACK_INSTALLER=npx`.
+- **Project installs that target Eve are refused.** For Eve the tool
+  rewrites SKILL.md's frontmatter with the `yaml` package's formatting,
+  which isn't built in. That covers an Eve project, and also a project
+  install on a computer where no agent is found: the tool then installs for
+  every agent, and writes Eve's folder even where the project has none. The
+  message says to set up an agent, install Node, or set
+  `HASHSTACK_INSTALLER=npx`. Global installs never target Eve.
 - **The archive is unpacked strictly.** An entry that would go through a
   link unpacked before it, or land on an earlier entry, fails the install,
   as does more than 2 GiB unpacked. A git checkout can't produce the first
