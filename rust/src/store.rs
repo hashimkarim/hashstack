@@ -22,6 +22,19 @@ pub fn write_text(path: &str, text: &str) -> R<()> {
     fs::write(&part, text)?;
     fs::rename(&part, path)
 }
+/// JSON with every object's keys sorted, so one value hashes the same however its keys were ordered.
+pub fn canonical(v: &Json) -> String {
+    match v {
+        Json::Arr(l) => format!("[{}]", l.iter().map(canonical).collect::<Vec<_>>().join(",")),
+        Json::Obj(o) => {
+            let mut keys: Vec<String> = o.keys().cloned().collect();
+            js::sort(&mut keys);
+            format!("{{{}}}", keys.iter().map(|k| format!("{}:{}", json::quote(k), o.get(k).map_or(String::new(), canonical))).collect::<Vec<_>>().join(","))
+        }
+        _ => v.compact(),
+    }
+}
+
 pub fn write_json(path: &str, value: impl Into<Json>) -> R<()> { write_text(path, &format!("{}\n", value.into().pretty())) }
 
 /// A timestamp id (`2026-12-15T10-00-00-000Z`, plus `suffix`) that no entry in `dir` has yet.
@@ -31,5 +44,14 @@ pub fn stamp_id(dir: &str, suffix: &str) -> String {
         let id = format!("{}{suffix}", js::iso(ms).replace([':', '.'], "-"));
         if !fs::exists(&join!(dir, id)) { return id }
         ms = js::now_ms() + 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn one_value_hashes_the_same_however_its_keys_are_ordered() {
+        let a = crate::json::parse(r#"{"b":[{"y":1,"x":null}],"a":"z"}"#).unwrap();
+        assert_eq!(super::canonical(&a), r#"{"a":"z","b":[{"x":null,"y":1}]}"#);
     }
 }

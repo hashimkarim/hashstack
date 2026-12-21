@@ -37,6 +37,7 @@ mod stack_config;
 mod stack_state;
 mod steps;
 mod store;
+mod sync;
 mod types;
 mod ui;
 mod update_check;

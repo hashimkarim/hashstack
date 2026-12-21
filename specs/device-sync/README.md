@@ -12,17 +12,18 @@ agent sessions on *one* computer that their skills changed.
 
 ## Next Agent Prompt
 
-**Status, 2026-12-21:** slice 01 done. The TypeScript CLI can host a hub with
-no dependencies (verdict in [01](slices/01-tls-spike.md), code in
-`assets/tls-spike/`), so D13 stands. The user asked for
-granular, controlled sync over the local network or Tailscale, with
-management permissions that are opt-in and need approval (see
-[decisions.md](decisions.md)). The decisions marked *provisional* there are
-open for the user to change before slice 01.
+**Status, 2026-12-21:** slices 01 and 02 are done. The TypeScript CLI can
+host a hub with no dependencies (verdict in [01](slices/01-tls-spike.md)),
+so D13 stands. Both CLIs share a pure sync model held to one set of vectors,
+and `hashstack sync items` prints what a computer can sync
+([02](slices/02-sync-model.md)). The decisions marked *provisional* in
+[decisions.md](decisions.md) are open for the user to change.
 
-**Next pickup:** [slice 02](slices/02-sync-model.md), the pure sync model with
-shared vectors. Slice 03 starts from the spike's code and its caveats
-(connect, check the pin, then send; never rely on `https.request` ordering).
+**Next pickup:** [slice 03](slices/03-hub-and-pairing.md), the hub, pairing
+and networks. Start from the spike's code in `assets/tls-spike/` and its
+caveats (connect, check the pin, then send; never rely on `https.request`
+ordering). Pairing tokens are credentials, so nothing from 03 on ships
+before the security review in slice 10.
 
 **Warnings**
 - hashstack is public. Never name the user's private projects in this
@@ -39,7 +40,7 @@ shared vectors. Slice 03 starts from the spike's code and its caveats
 
 **TODO**
 - [x] 01 TLS spike, verdict for a TypeScript hub → [01](slices/01-tls-spike.md)
-- [ ] 02 the sync model as pure functions plus shared vectors → [02](slices/02-sync-model.md)
+- [x] 02 the sync model as pure functions plus shared vectors → [02](slices/02-sync-model.md)
 - [ ] 03 hub, pairing, networks → [03](slices/03-hub-and-pairing.md)
 - [ ] 04 follow, send, receive, preview, apply, conflicts → [04](slices/04-follow-and-apply.md)
 - [ ] 05 Sync page in the web panel and native app → [05](slices/05-sync-page.md)
