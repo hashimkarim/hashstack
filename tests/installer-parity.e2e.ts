@@ -84,7 +84,7 @@ test("a project install: the same files and skills-lock.json either way", { skip
 });
 
 test("sources --all: the same listing either way", { skip, timeout: 15 * 60_000 }, async () => {
-  const both = (["npx", "builtin"] as const).map(home);
+  const both = (["npx", "builtin"] as const).map((i) => home(i));
   try {
     const [a, b] = await Promise.all(both.map(({ h, env }) => hashstack(env, h, ["sources", "--all", "--json"])));
     assert.deepEqual(JSON.parse(b), JSON.parse(a));
