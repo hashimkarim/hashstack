@@ -1,0 +1,11 @@
+[package]
+name = "tls-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["aws-lc-sys"] }
+sha2 = "0.10"
+getrandom = "0.3"

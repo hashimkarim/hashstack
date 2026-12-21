@@ -14,5 +14,5 @@
 | D10 | Received changes wait for a yes with a preview. Applying by itself is opt-in, per computer and per item | Proposed; the user didn't object |
 | D11 | Scopes are `receive`, `send` and `manage`. They only shrink, and raising one needs a new code | *Provisional* |
 | D12 | A manage grant over someone else's computer is confirmed on that computer by its owner, is shown there, logs each change, and can be dropped locally at any time | *Provisional.* "Needing auth" read as the owner's approval at the machine, since there are no accounts without the add-on |
-| D13 | Both CLIs implement sync, with the same tests (TypeScript stays the reference) | *Provisional,* depends on slice 01's verdict |
+| D13 | Both CLIs implement sync, with the same tests (TypeScript stays the reference) | Slice 01, 2026-12-21: a hand-built P-256 certificate works on Node 22.20, 24, 26, Bun and Rust, pinned both ways |
 | D14 | The public spec doesn't name the relay add-on or the user's private apps | Standing rule: hashstack is public |
