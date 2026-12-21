@@ -19,7 +19,10 @@ fn set_up(name: &str) -> (Isolated, String) {
     let iso = isolate(name);
     let project = iso.home.join("work/demo");
     std::fs::create_dir_all(&project).unwrap();
-    std::fs::create_dir_all(iso.home.join(".claude")).unwrap();
+    // Claude, Codex and Gemini set up here, so the rule files saved do not depend on what this machine has installed.
+    for agent in [".claude", ".codex", ".gemini"] {
+        std::fs::create_dir_all(iso.home.join(agent)).unwrap();
+    }
     let project = project.canonicalize().unwrap().to_str().unwrap().to_owned();
     run(&["rules", "refresh", "--yes"]);
     run(&["stack", "set", "academic", "thesis-skills", "--yes"]);
