@@ -59,6 +59,9 @@ fn with_node(env: &Env, cmd: &str) -> Result<Env, String> {
     Ok(env.path_first(&dirname(&found.bin.to_string_lossy())))
 }
 
+/// Whether a Node new enough for the skills CLI can be found (HASHSTACK_NODE, PATH, the login shell's PATH).
+pub fn node_found() -> bool { node::find().is_ok() }
+
 pub fn run(cmd: &str, args: &[&str], opts: &Opts) -> Ran {
     let own;
     let env = match opts.env { Some(e) => e, None => { own = Env::of_process(); &own } };

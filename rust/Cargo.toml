@@ -18,6 +18,14 @@ url = "2"
 # A SKILL.md at a pinned commit, over TLS with Mozilla's roots, as Node's fetch does.
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 httparse = "1"
+# The built-in skills installer (specs/rust-cli/installer.md): GitHub's
+# tarball of a commit, SKILL.md frontmatter the fast path can't read, and the
+# skills CLI's folder-name rule.
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+yaml-rust2 = { version = "0.10", default-features = false }
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
 getrandom = "0.3"
 # `localeCompare`: the same collation Node gets from ICU.
 icu_collator = "2"
@@ -27,6 +35,8 @@ icu_locale_core = "2"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+# The built-in installer's agent links: junctions, as the skills CLI makes, need no admin rights.
+junction = "1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [profile.dev]

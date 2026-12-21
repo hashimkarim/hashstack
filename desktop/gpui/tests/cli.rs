@@ -89,10 +89,12 @@ process.exit(3);
     std::fs::remove_dir_all(iso.home.parent().unwrap()).ok();
 }
 
-/// Only installing skills runs on Node: with none, the rest works, and one installed later is found by the next install.
+/// With no Node, everything works and skills install through the built-in
+/// installer (offline here, so it fails reaching GitHub, never asking for
+/// Node); a Node installed later is found by the next install, which uses it.
 #[test]
 #[cfg(unix)]
-fn the_app_works_without_node_until_a_skill_is_installed() {
+fn the_app_installs_without_node_through_the_built_in_installer() {
     let iso = common::isolate("cli-no-node");
     let (node, path, shell) = (std::env::var_os("HASHSTACK_NODE").unwrap(), std::env::var_os("PATH").unwrap(), std::env::var_os("SHELL"));
     // SAFETY: `iso` holds the environment's turn.
@@ -109,7 +111,8 @@ fn the_app_works_without_node_until_a_skill_is_installed() {
     let on = [&on[..], &["--yes".into()]].concat();
     let ran = cli.run(&on, None, |_| {});
     assert_eq!(ran.code, 1, "{}", ran.output);
-    assert!(ran.output.contains("hashstack needs Node.js"), "{}", ran.output);
+    assert!(ran.output.contains("Failed to download https://github.com/hashimkarim/thesis-skills") && ran.output.contains("GitHub could not be reached"), "{}", ran.output);
+    assert!(!ran.output.contains("Node"), "{}", ran.output);
     unsafe {
         std::env::set_var("PATH", path);
         std::env::set_var("HASHSTACK_NODE", node);

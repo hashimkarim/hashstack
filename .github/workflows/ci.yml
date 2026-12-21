@@ -85,6 +85,16 @@ jobs:
         env:
           HASHSTACK_E2E_NETWORK: "1"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The Rust built-in installer and the real skills CLI, side by side on
+      # real repos: the same files, links and locks (specs/rust-cli/installer.md).
+      - name: Built-in installer parity (weekly)
+        if: github.event_name == 'schedule'
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml
+          HASHSTACK_TEST_BIN="$PWD/rust/target/debug/hashstack" node --test tests/installer-parity.e2e.ts
+        env:
+          HASHSTACK_E2E_NETWORK: "1"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   desktop:
     runs-on: ubuntu-latest

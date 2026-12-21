@@ -483,13 +483,15 @@ app or npm) leaves the rules setup to that checkout and says so, and a checkout
 replaces an installed copy's import rather than adding a second one.
 
 The Tauri app needs Node.js 22.20 or newer to run at all. The native app
-needs it only to install, update or list skills from their source, because the
-[skills CLI](https://github.com/vercel-labs/skills) that does it runs on Node;
-everything else works without. They use the first new-enough `node` on your `PATH`,
+doesn't need Node. With Node, it installs, updates and lists skills through
+the pinned [skills CLI](https://github.com/vercel-labs/skills), as the other
+versions do. Without it, a built-in installer does the same work and leaves
+the same files and lock entries ([specs/rust-cli/installer.md](specs/rust-cli/installer.md)).
+`HASHSTACK_INSTALLER=builtin` or `=npx` picks one. Both apps look for the first new-enough `node` on your `PATH`,
 then on your login shell's `PATH` (so nvm, fnm and Homebrew installs are
 found from a desktop launcher, even past an older distro Node), and
-`HASHSTACK_NODE` overrides both. If none is found, or it's too old, the app
-says so.
+`HASHSTACK_NODE` overrides both. If the Tauri app finds none, or only one
+that's too old, it says so.
 
 To build installers yourself: `cargo tauri build` in `desktop/tauri` (needs
 `cargo install tauri-cli`), or `cargo packager --release` in `desktop/gpui`
