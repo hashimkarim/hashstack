@@ -5,3 +5,6 @@ dist/
 node_modules/
 target/
 desktop/tauri/gen/
+
+# Native slice screenshots stay local (specs/panel/README.md, "assets/")
+specs/panel/assets/shots/G[1-9]*/

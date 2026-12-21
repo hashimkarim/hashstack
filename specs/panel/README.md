@@ -362,7 +362,7 @@ its header comment holds the idea and the glossary that became words.md).
 | [inventory.md](inventory.md) | the capability inventory and the gap-to-slice table |
 | [slices/](slices/) | one file per slice |
 | [visualizations/](visualizations/) | the mockups (see "Visual provenance") |
-| assets/ | before shots and targets (made in slice 00), slice shots (each visual slice) |
+| assets/ | before shots and targets (made in slice 00), slice shots (each visual slice). The native slices' shots (G1 to G5) stay on the machine that made them and are not committed, to keep the history small |
 
 ## Slice graph
 
