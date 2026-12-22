@@ -78,6 +78,7 @@ export const WORDS = {
     "hook-uninstall": "Stop telling running agent sessions when your skills change?",
     "folder-add": "Put this profile in this folder?",
     "folder-apply": "Bring this folder up to date?",
+    "folder-follow": "Change whether this folder follows its profile?",
     "folder-remove": "Take hashstack's files out of this folder?",
   },
   /** Home's "Needs your attention" items (`Attention`), by kind: title and detail templates, and the fix's button label (words.md "Attention items"). */

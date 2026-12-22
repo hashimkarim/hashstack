@@ -162,7 +162,10 @@ impl Cli {
         let mode = self.mode_of(rest, yes);
         if let Err(e) = fs::caught(|| self.command(cmd, rest, mode)) { self.fail(e) }
         // Every write that changes skills, config or profiles takes the writer lock; rule files are the one write outside it.
-        if !mode.dry_run && (taken() || self.rules_written.get()) { self.stamp() }
+        if !mode.dry_run && (taken() || self.rules_written.get()) {
+            self.stamp();
+            if self.exit.get() == 0 && cmd != "folder" { self.follow_folders() }
+        }
         self.exit.get()
     }
     fn mode_of(&self, rest: &[String], yes: bool) -> Mode { let dry_run = has(rest, "--dry-run"); Mode { yes, dry_run, json: dry_run && has(rest, "--json") } }

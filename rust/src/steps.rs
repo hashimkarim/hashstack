@@ -140,6 +140,7 @@ pub mod line {
     }
     pub fn folder_drop(parts: &[String], dir: &str) -> Step { step("remove", format!("Remove {} from {dir}: the profile doesn't have {} any more", parts.join(", "), if parts.len() == 1 { "it" } else { "them" })).destructive() }
     pub fn folder_record(dir: &str) -> Step { step("write", format!("List in {dir}/hashstack.json which files are hashstack's")) }
+    pub fn folder_follow(dir: &str, profile: &str, on: bool) -> Step { step("write", if on { format!("Keep {dir} up to date without asking when {profile} or hashstack's versions change") } else { format!("Stop keeping {dir} up to date; it changes only when you apply it") }) }
     pub fn folder_remove(dir: &str) -> Step { step("remove", format!("Remove what hashstack put in {dir}; everything else there stays")).destructive() }
     pub fn hook_remove(file: &str) -> Step { step("remove", format!("Remove hashstack's live-sync hooks from {file}")) }
     pub fn backup_put(path: &str) -> Step { step("restore", format!("Put back {path} from the backup")).destructive() }

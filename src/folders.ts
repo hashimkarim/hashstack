@@ -29,8 +29,8 @@ export const sha256 = (b: Buffer | string) => createHash("sha256").update(b).dig
 export const lstat = (p: string) => lstatSync(p, { throwIfNoEntry: false });
 
 // ---------------------------------------------------------------- the list of folders
-/** `agent`: laid out as that agent's own config folder (folder-agent.ts), not in versions. */
-export type Folder = { path: string; profile: string; agent?: RuleAgent };
+/** `agent`: laid out as that agent's own config folder (folder-agent.ts), not in versions. `follow`: kept up to date after each command that changes something. */
+export type Folder = { path: string; profile: string; agent?: RuleAgent; follow?: true };
 export const isRuleAgent = (v: unknown): v is RuleAgent => typeof v === "string" && Object.hasOwn(RULE_FILES, v);
 const listPath = (home: string) => join(configDir(home), "folders.json");
 
@@ -39,9 +39,9 @@ export function readFolders(home: string): Folder[] {
   if (!existsSync(p)) return [];
   const json: unknown = parseJson(readFileSync(p, "utf8"), p);
   const ok = isObj(json) && json.version === 1 && Array.isArray(json.folders)
-    && json.folders.every((f) => isObj(f) && typeof f.path === "string" && isAbsolute(f.path) && typeof f.profile === "string" && PROFILE_NAME.test(f.profile) && (f.agent === undefined || isRuleAgent(f.agent)));
+    && json.folders.every((f) => isObj(f) && typeof f.path === "string" && isAbsolute(f.path) && typeof f.profile === "string" && PROFILE_NAME.test(f.profile) && (f.agent === undefined || isRuleAgent(f.agent)) && (f.follow === undefined || f.follow === true));
   if (!ok) throw new Error(`${p}: not a list of folders ("version": 1)`);
-  return (json.folders as Folder[]).map(({ path, profile, agent }) => ({ path, profile, ...(agent && { agent }) }));
+  return (json.folders as Folder[]).map(({ path, profile, agent, follow }) => ({ path, profile, ...(agent && { agent }), ...(follow && { follow }) }));
 }
 export const saveFolders = (home: string, folders: Folder[]) => writeJson(listPath(home), { version: 1, folders });
 

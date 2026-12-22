@@ -136,6 +136,7 @@ pub fn action(key: &str) -> Option<&'static str> {
         "hook-uninstall" => Some("Stop telling running agent sessions when your skills change?"),
         "folder-add" => Some("Put this profile in this folder?"),
         "folder-apply" => Some("Bring this folder up to date?"),
+        "folder-follow" => Some("Change whether this folder follows its profile?"),
         "folder-remove" => Some("Take hashstack's files out of this folder?"),
         _ => None,
     }

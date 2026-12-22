@@ -129,7 +129,7 @@ function command(d: Dice): Command {
     () => write("deploy", "add", d.of(["web", "api-1", "10", "bad name"]), ...d.of([[], ["--kind", "vps"]]), ...d.of([[], ["--host", "example.com"]]), ...d.of([[], ["--secret", "K=env:TOKEN"], ["--secret", "K=hunter2"], ["--port", "22", "--user", "me"]])), () => write("deploy", "remove", d.of(["web", "nope"])),
     // Not `--yes`: hashstack.json holds a hash of the time it was written. tests/folders.test.ts compares what both write.
     () => ({ args: ["folder", "add", d.of(["~/work/demo", "~/new", "work", "/no/such", "~/.config/hashstack/x"]), "--profile", d.of(["work", "spare", "nope"]), ...d.of([[], ["--agent", d.of(["claude", "codex", "gemini", "cursor"])]]), ...d.of([["--dry-run", "--json"], ["--dry-run"], []])] }),
-    () => ({ args: d.of([["folder"], ["folder", "list", ...json], ["folder", "apply", "~/work/demo"], ["folder", "remove", "~/new"], ["folder", "nope"], ["folder", "add", "~/new"]]) }),
+    () => ({ args: d.of([["folder"], ["folder", "list", ...json], ["folder", "apply", "~/work/demo"], ["folder", "remove", "~/new"], ["folder", "nope"], ["folder", "follow", "~/work/demo", "on"], ["folder", "follow", "~/new"], ["folder", "add", "~/new"]]) }),
     () => write("hook", d.of(["install", "uninstall"])), () => write("init"), () => write("init", "--done"),
     // Never confirmed: the installers are real.
     () => ({ args: ["agents", "install", d.of(["claude", "codex", "agy", "cursor", "nope"]), "--dry-run", ...json] }),

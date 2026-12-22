@@ -164,7 +164,7 @@ export type ActionId =
   | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
   | "changes-apply" | "skill-update-all" | "hashstack-update" | "hook-install" | "hook-uninstall";
 /** Actions with a preview that only the command line runs, for now (specs/folders). */
-export type CliAction = "folder-add" | "folder-apply" | "folder-remove";
+export type CliAction = "folder-add" | "folder-apply" | "folder-follow" | "folder-remove";
 export type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 /** One step, its whole line in `text`, verb included ("Disable agents:frontend-design"). */
 export type Step = { kind: StepKind; text: string; destructive: boolean };

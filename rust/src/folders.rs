@@ -33,6 +33,8 @@ pub struct Folder {
     pub profile: String,
     /// Laid out as that agent's own config folder (folder_agent.rs), not in versions.
     pub agent: Option<&'static str>,
+    /// Kept up to date after each command that changes something.
+    pub follow: bool,
 }
 pub fn rule_agent(name: &str) -> Option<&'static str> { RULE_FILES.iter().find(|(a, _)| *a == name).map(|(a, _)| *a) }
 fn list_path(home: &str) -> String { join!(config_dir(home), "folders.json") }
@@ -41,12 +43,12 @@ pub fn read_folders(home: &str) -> R<Vec<Folder>> {
     let p = list_path(home);
     if !fs::exists(&p) { return Ok(vec![]) }
     let json = read_json(&p)?;
-    let one = |f: &Json| Some(Folder { path: f.get("path")?.as_str().filter(|p| is_absolute(p))?.into(), profile: f.get("profile")?.as_str().filter(|n| pat::profile_name(n))?.into(), agent: match f.get("agent") { None => None, Some(a) => Some(rule_agent(a.as_str()?)?) } });
+    let one = |f: &Json| Some(Folder { path: f.get("path")?.as_str().filter(|p| is_absolute(p))?.into(), profile: f.get("profile")?.as_str().filter(|n| pat::profile_name(n))?.into(), agent: match f.get("agent") { None => None, Some(a) => Some(rule_agent(a.as_str()?)?) }, follow: match f.get("follow") { None => false, Some(v) => (*v == Json::Bool(true)).then_some(true)? } });
     let list = json.get("folders").filter(|_| json.get("version").is_some_and(|v| v.is(1.0))).and_then(Json::as_arr).and_then(|l| l.iter().map(one).collect());
     list.ok_or_else(|| format!("{p}: not a list of folders (\"version\": 1)").into())
 }
 pub fn save_folders(home: &str, folders: &[Folder]) -> R<()> {
-    write_json(&list_path(home), obj! { "version" => 1usize, "folders" => arr(folders, |f| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).into()) })
+    write_json(&list_path(home), obj! { "version" => 1usize, "folders" => arr(folders, |f| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).maybe("follow", f.follow.then_some(true)).into()) })
 }
 
 /// The only way a folder's path is accepted: absolute, at most 1024

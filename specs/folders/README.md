@@ -8,7 +8,7 @@ profiles.
 
 ## Next Agent Prompt
 
-**Status, 2026-12-22:** slices 1 and 2 are done in both CLIs
+**Status, 2026-12-22:** slices 1, 2 and 4 are done in both CLIs
 (`src/folders.ts`, `src/folder-agent.ts`, the same two in `rust/src/`, and
 `tests/folders.test.ts`). Pick up the first open slice
 below, and update this section before you end your pass.
@@ -21,7 +21,7 @@ below, and update this section before you end your pass.
 - [ ] 3 Asking, at `folder add`, whether hashstack should also manage Claude
   plugins, connected apps and skills it didn't install. Three separate
   answers, all off by default
-- [ ] 4 Following: `--follow` keeps a folder up to date when its profile
+- [x] 4 Following: `--follow` keeps a folder up to date when its profile
   changes. Off by default
 - [ ] 5 The panel and the native app
 - [ ] 6 A profile received by device sync can be aimed at a folder; it waits
@@ -124,6 +124,22 @@ It has no `current`, so a program that follows versions stops here. It adds:
 - If `skills` is a link, the command stops: writing there would change the
   folder it leads to, which may be your real one.
 - One folder has one layout. Remove it first to change that.
+
+## Following
+
+`folder add … --follow`, or `folder follow <path> on|off` later. After a
+hashstack command that changed something and succeeded, each following folder
+that is behind its profile is applied without asking. That covers a saved
+profile, an update of hashstack's pins, and new rules. There is no background
+process, so nothing moves until a hashstack command runs.
+
+- It never replaces anything a person changed. A damaged folder, or an
+  agent's folder where something would need a backup, is left as it is, and
+  the command says to run `folder apply`.
+- A following folder that can't be updated is named in a line of its own. It
+  never makes the command that ran fail.
+- It follows the *saved* profile. Changes to your active setup reach it when
+  you save them.
 
 ## Contracts
 

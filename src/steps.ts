@@ -86,6 +86,7 @@ export const say = {
   folderReplace: (parts: string[], dir: string, backups: string) => step("write", `Replace ${parts.join(", ")} in ${dir}, which ${parts.length === 1 ? "isn't" : "aren't"} as hashstack wrote ${parts.length === 1 ? "it" : "them"}; a copy goes into ${backups} first`, true),
   folderDrop: (parts: string[], dir: string) => step("remove", `Remove ${parts.join(", ")} from ${dir}: the profile doesn't have ${parts.length === 1 ? "it" : "them"} any more`, true),
   folderRecord: (dir: string) => step("write", `List in ${dir}/hashstack.json which files are hashstack's`),
+  folderFollow: (dir: string, profile: string, on: boolean) => step("write", on ? `Keep ${dir} up to date without asking when ${profile} or hashstack's versions change` : `Stop keeping ${dir} up to date; it changes only when you apply it`),
   folderRemove: (dir: string) => step("remove", `Remove what hashstack put in ${dir}; everything else there stays`, true),
   hashstackPull: () => step("run", "Pull the newest hashstack into its checkout (git pull --ff-only)"),
   /** `replaces`: another saved profile has this name, and what it holds is lost. */

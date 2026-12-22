@@ -541,6 +541,11 @@ exists, the preview names it, and a copy goes into
 takes out only what is still as hashstack wrote it. The config folders in your
 home folder are refused: `hashstack profile use` sets those up.
 
+With `--follow`, a folder is brought up to date without asking whenever a
+hashstack command changes its profile, the pinned versions or your rules. It
+is off unless you ask for it, `hashstack folder follow <path> on|off` changes
+it later, and it never replaces something you changed in the folder yourself.
+
 Claude plugins, connected apps and programs a skill needs are left out, and
 the preview names each one. Skills you installed yourself aren't part of a
 profile, so they aren't there either.

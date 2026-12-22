@@ -457,3 +457,78 @@ test("both CLIs write the same agent folder and finish each other's", { skip: !R
   assert.deepEqual(a, written(TS, CLI));
   assert.match(a.out[3], /^0\n/);
 });
+
+// ---------------------------------------------------------------- following
+function any(home: string, args: string[], env: NodeJS.ProcessEnv = {}): Ran {
+  const r = spawnSync(node, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(home, { prepend: BIN }), HASHSTACK_NODE: node, ...env } });
+  return { status: r.status, out: r.stdout, err: r.stderr };
+}
+/** A home whose active profile is `app`, with a folder of it: saving the profile changes what the folder should hold. */
+function following(...flags: string[]) {
+  const home = tempHome();
+  const claude = join(home, ".claude", "CLAUDE.md");
+  put(claude, "one\n");
+  ok(any(home, ["profile", "save", "app", "--yes"]));
+  const t = join(home, "t");
+  ok(hs(home, ["add", t, "--profile", "app", ...flags, "--yes"]));
+  return { home, t, claude, save: (env = {}) => any(home, ["profile", "save", "app", "--yes"], env) };
+}
+
+test("a folder follows its profile only when asked to, and off stops it", () => {
+  const { home, t, claude, save } = following();
+  put(claude, "two\n");
+  ok(save());
+  assert.equal(load(t).text("rules/CLAUDE.md"), "one\n");
+  assert.equal(stateIn(home), "changed");
+  assert.match(ok(hs(home, ["follow", t, "on", "--yes"])).out, /~\/t follows app/);
+  assert.match(ok(hs(home, ["follow", t, "on", "--yes"])).out, /already follows/);
+  assert.equal(JSON.parse(ok(hs(home, ["list", "--json"])).out)[0].follow, true);
+  put(claude, "three\n");
+  assert.match(ok(save()).out, /updated ~\/t, which follows app/);
+  assert.equal(load(t).text("rules/CLAUDE.md"), "three\n");
+  assert.ok(!ok(save()).out.includes("updated"), "nothing to do the second time");
+  ok(hs(home, ["follow", t, "off", "--yes"]));
+  put(claude, "four\n");
+  ok(save());
+  assert.equal(load(t).text("rules/CLAUDE.md"), "three\n");
+});
+
+test("--follow on a folder that is up to date turns it on; adding again keeps it", () => {
+  const { home, t } = following();
+  const before = load(t).pointer;
+  assert.match(ok(hs(home, ["add", t, "--profile", "app", "--follow", "--yes"])).out, /Keep ~\/t up to date/);
+  assert.deepEqual(load(t).pointer, before);
+  put(join(profileDir(home, "other"), ".codex", "AGENTS.md"), "other\n");
+  ok(hs(home, ["add", t, "--profile", "other", "--yes"]));
+  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out)[0], { path: t, profile: "other", follow: true, state: "upToDate" });
+});
+
+test("following never replaces a person's own change, and never fails the command", () => {
+  for (const flags of [[], ["--agent", "claude"]]) {
+    const { t, claude, save } = following("--follow", ...flags);
+    const file = flags.length ? join(t, "CLAUDE.md") : join(load(t).dir, "rules", "CLAUDE.md");
+    writeFileSync(file, "my own");
+    put(claude, "two\n");
+    const r = ok(save());
+    assert.match(r.err, /couldn't update ~\/t, which follows app: something in it was changed/);
+    assert.equal(readFileSync(file, "utf8"), "my own");
+    rmSync(t, { recursive: true });
+    assert.match(ok(save()).err, /couldn't update ~\/t/);
+    assert.ok(!existsSync(t));
+  }
+});
+
+test("a dry run and a no don't update a following folder", () => {
+  const { home, t, claude } = following("--follow");
+  put(claude, "two\n");
+  put(join(profileDir(home), ".claude", "CLAUDE.md"), "two\n");
+  ok(any(home, ["profile", "save", "app", "--dry-run"]));
+  mkdirSync(join(home, "work"));
+  ok(any(home, ["projects", "add", join(home, "work")])); // no terminal: the answer is no
+  assert.equal(load(t).text("rules/CLAUDE.md"), "one\n");
+});
+
+test("bad follow arguments are refused", () => {
+  const { home, t } = following();
+  for (const args of [["follow", t], ["follow", t, "maybe"], ["follow", "on"], ["follow", t, "on", "off"], ["apply", t, "--follow"]]) no(hs(home, args), /^usage: hashstack folder/);
+});

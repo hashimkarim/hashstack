@@ -181,6 +181,7 @@ pub fn action(key: &str) -> &'static str {
         "hook-uninstall" => "Stop telling running agent sessions when your skills change?",
         "folder-add" => "Put this profile in this folder?",
         "folder-apply" => "Bring this folder up to date?",
+        "folder-follow" => "Change whether this folder follows its profile?",
         "folder-remove" => "Take hashstack's files out of this folder?",
         _ => "",
     }

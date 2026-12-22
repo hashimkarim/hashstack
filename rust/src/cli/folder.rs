@@ -9,7 +9,7 @@ use crate::stack_state::check_pick;
 use crate::steps::{step, step_text, Op};
 use crate::types::Scope;
 
-const USE: &str = "usage: hashstack folder list | add <path> --profile <name> [--agent claude|codex|gemini] | apply <path> | remove <path>";
+const USE: &str = "usage: hashstack folder list | add <path> --profile <name> [--agent claude|codex|gemini] [--follow] | apply <path> | follow <path> on|off | remove <path>";
 fn state_words(state: &str) -> &'static str {
     match state {
         "upToDate" => "up to date",
@@ -38,15 +38,47 @@ impl Cli {
     fn folder_list(&self, json: bool) -> R<()> {
         let rows: Vec<(Folder, R<&'static str>)> = read_folders(self.home())?.into_iter().map(|f| { let s = self.folder_contents(&f.profile, f.agent).and_then(|c| self.folder_state(&f, &c)); (f, s) }).collect();
         if json {
-            print_json(arr(&rows, |(f, s)| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).with("state", *s.as_ref().unwrap_or(&"error")).maybe("error", s.as_ref().err().map(|e| e.msg.clone())).into()));
+            print_json(arr(&rows, |(f, s)| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).maybe("follow", f.follow.then_some(true)).with("state", *s.as_ref().unwrap_or(&"error")).maybe("error", s.as_ref().err().map(|e| e.msg.clone())).into()));
             return Ok(());
         }
         if rows.is_empty() { out!("no folders yet. hashstack folder add <path> --profile <name> puts a profile's skills and rules in one.") }
-        for (f, s) in rows { out!("  {}  {}  {}", self.tilde(&f.path), f.agent.map_or(f.profile.clone(), |a| format!("{} ({a})", f.profile)), match s { Ok(s) => state_words(s).into(), Err(e) => e.msg }) }
+        for (f, s) in rows { out!("  {}  {}  {}", self.tilde(&f.path), format!("{}{}{}", f.profile, f.agent.map_or(String::new(), |a| format!(" ({a})")), if f.follow { ", following" } else { "" }), match s { Ok(s) => state_words(s).into(), Err(e) => e.msg }) }
         Ok(())
     }
 
-    /// `folder list|add|apply|remove`.
+    /// Writes `want` into a folder, under the writer lock.
+    fn put_folder(&self, f: &Folder, want: &Contents) -> R<()> {
+        let said = |b: &Batch| out!("install {} from {}", b.skills.iter().map(|x| x.name.as_str()).collect::<Vec<_>>().join(", "), b.repo);
+        let Some(a) = f.agent else { return write_folder(self.home(), &f.path, want, self.env(), true, &said) };
+        if let Some(b) = write_agent_folder(self.home(), &f.path, a, want, self.env(), true, &said)? { out!("what was replaced is in {}", self.folder_backup(&b)) }
+        Ok(())
+    }
+
+    /// Brings each following folder that is behind its profile up to date, after a command that changed something.
+    /// Never over a person's own changes, and never failing that command.
+    pub(super) fn follow_folders(&self) {
+        // `folder list` says what is wrong with a list that can't be read.
+        for f in read_folders(self.home()).unwrap_or_default().into_iter().filter(|f| f.follow) {
+            let shown = self.tilde(&f.path);
+            let bring = || -> R<bool> {
+                if let Some(a) = f.agent { check_agent_folder(self.home(), &check_folder(self.home(), &f.path)?, a)? }
+                let want = self.folder_contents(&f.profile, f.agent)?;
+                let state = self.folder_state(&f, &want)?;
+                if state == "upToDate" { return Ok(false) }
+                let theirs = match f.agent { Some(a) if state == "changed" => !clearing(&f.path, a, &want)?.theirs.is_empty(), _ => false };
+                if state != "changed" || theirs { bail!("something in it was changed or is missing; hashstack folder apply {shown} shows what it would do") }
+                let _held = acquire(self.home(), &format!("folder apply {}", f.path))?;
+                self.put_folder(&f, &want).map(|()| true)
+            };
+            match fs::caught(bring) {
+                Ok(true) => out!("updated {shown}, which follows {}", f.profile),
+                Ok(false) => {}
+                Err(e) => eout!("couldn't update {shown}, which follows {}: {e}", f.profile),
+            }
+        }
+    }
+
+    /// `folder list|add|apply|follow|remove`.
     pub(super) fn cmd_folder(&self, rest: &[String], mode: Mode) -> R<()> {
         let home = self.home();
         let sub = rest.first().map_or("list", String::as_str);
@@ -54,9 +86,10 @@ impl Cli {
         let [at, at_agent] = ["--profile", "--agent"].map(|o| rest.iter().position(|a| a == o));
         let [named, asked] = [at, at_agent].map(|at| at.and_then(|i| rest.get(i + 1)).map(String::as_str).filter(|n| !n.is_empty()));
         let asked = asked.and_then(rule_agent);
-        let given: Vec<&str> = rest.iter().enumerate().filter(|(i, a)| *i > 0 && !is_flag(a) && [at, at_agent].iter().flatten().all(|at| *i != at + 1)).map(|(_, a)| a.as_str()).collect();
+        let switched: Vec<&str> = if sub == "follow" { rest.iter().map(String::as_str).filter(|a| ["on", "off"].contains(a)).collect() } else { vec![] };
+        let given: Vec<&str> = rest.iter().enumerate().filter(|(i, a)| *i > 0 && !is_flag(a) && [at, at_agent].iter().flatten().all(|at| *i != at + 1) && !switched.contains(&a.as_str())).map(|(_, a)| a.as_str()).collect();
         let [given] = given[..] else { bail!("{USE}") };
-        if !["add", "apply", "remove"].contains(&sub) || given.is_empty() || (sub == "add") != at.is_some() || (at.is_some() && named.is_none()) || (at_agent.is_some() && (sub != "add" || asked.is_none())) { bail!("{USE}") }
+        if !["add", "apply", "follow", "remove"].contains(&sub) || (sub == "follow") != (switched.len() == 1) || (has(rest, "--follow") && sub != "add") || given.is_empty() || (sub == "add") != at.is_some() || (at.is_some() && named.is_none()) || (at_agent.is_some() && (sub != "add" || asked.is_none())) { bail!("{USE}") }
         let list = read_folders(home)?;
         // A folder that has gone, or whose parent has, can still be taken off the list.
         let path = if sub == "remove" && list.iter().any(|f| f.path == given) { given.to_string() } else { check_folder(home, given)? };
@@ -91,13 +124,30 @@ impl Cli {
             return Ok(());
         }
 
+        if sub == "follow" {
+            let (on, had) = (switched[0] == "on", have.as_ref().is_some_and(|f| f.follow));
+            let profile = have.map_or(String::new(), |f| f.profile);
+            let s = steps_of("folder-follow", if on == had { vec![] } else { vec![line::folder_follow(&shown, &profile, on)] });
+            let same = if on { format!("{shown} already follows {profile}") } else { format!("{shown} doesn't follow its profile") };
+            if dry_run(&s, mode, &same) { return Ok(()) }
+            print_steps(&s, &same);
+            if s.steps.is_empty() || !confirm(&if on { format!("Let {shown} follow {profile}?") } else { format!("Stop {shown} following {profile}?") }, mode.yes) { return Ok(()) }
+            let held = acquire(home, &format!("folder follow {path}"))?;
+            save_folders(home, &read_folders(home)?.into_iter().map(|f| Folder { follow: if f.path == path { on } else { f.follow }, ..f }).collect::<Vec<_>>())?;
+            drop(held);
+            if on { out!("{shown} follows {profile}") } else { out!("{shown} no longer follows {profile}") }
+            return Ok(());
+        }
+
+        let followed = have.as_ref().is_some_and(|f| f.follow);
         let had = have.map(|f| f.profile);
         let Some(profile) = named.map(String::from).or(had.clone()) else { bail!("{USE}") };
-        let folder = Folder { path: path.clone(), profile: profile.clone(), agent };
+        let folder = Folder { path: path.clone(), profile: profile.clone(), agent, follow: followed || has(rest, "--follow") };
         let want = self.folder_contents(&profile, agent)?;
         let state = self.folder_state(&folder, &want)?;
         let mut steps = Vec::new();
-        if state != "upToDate" || had.as_ref() != Some(&profile) {
+        let settled = state == "upToDate" && had.as_ref() == Some(&profile);
+        if !settled {
             for b in batches(&want.skills) {
                 let op = Op::Install { names: b.skills.iter().map(|x| x.name.clone()).collect(), refs: b.skills.iter().map(|x| x.r.clone()).collect(), repo: b.repo, pin: b.commit, scope: Scope::Project(shown.clone()) };
                 steps.push(step("install", step_text(&op, &|_| None)));
@@ -111,6 +161,7 @@ impl Cli {
                 steps.push(line::folder_record(&shown));
             } else { steps.push(line::folder_use(&shown, state != "notWritten")) }
         }
+        if folder.follow && !followed { steps.push(line::folder_follow(&shown, &profile, true)) }
         let mut notices = Vec::new();
         if state == "damaged" { notices.push(format!("the files hashstack put in {shown} were changed or are missing; this writes them again")) }
         if want.personal { notices.push("the rule files include your personal rules".into()) }
@@ -123,10 +174,7 @@ impl Cli {
         print_steps(&s, &empty);
         if s.steps.is_empty() || !confirm(&format!("Put the profile {profile} in {shown}? This computer's own setup stays as it is."), mode.yes) { return Ok(()) }
         let held = acquire(home, &format!("folder {sub} {path}"))?;
-        let said = |b: &Batch| out!("install {} from {}", b.skills.iter().map(|x| x.name.as_str()).collect::<Vec<_>>().join(", "), b.repo);
-        if let Some(a) = agent {
-            if let Some(b) = write_agent_folder(home, &path, a, &want, self.env(), true, &said)? { out!("what was replaced is in {}", self.folder_backup(&b)) }
-        } else { write_folder(home, &path, &want, self.env(), true, &said)? }
+        if !settled { self.put_folder(&folder, &want)? }
         let mut list = others()?;
         list.push(folder);
         save_folders(home, &list)?;
