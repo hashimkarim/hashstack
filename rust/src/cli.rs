@@ -6,6 +6,7 @@ mod profile;
 mod rules;
 mod skills;
 mod stack;
+mod sync;
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::cell::{Cell, RefCell};
@@ -212,6 +213,8 @@ impl Cli {
             "profile" if first == "split" => self.cmd_profile_split(mode)?,
             "profile" => self.cmd_profile(rest, mode)?,
             "secrets" => cmd_secrets(),
+            "sync" if first == "items" => self.cmd_sync_items(json)?,
+            "sync" => need("items"),
             "ui" => {
                 let port = match rest.iter().position(|a| a == "--port") { Some(i) => rest.get(i + 1).map_or(f64::NAN, |p| js::to_number(p)), None => 0.0 };
                 if port.fract() != 0.0 || !(0.0..=65535.0).contains(&port) { self.fail("usage: hashstack ui [--port 1-65535] [--no-open] [--exit-with-stdin]"); return Ok(()) }

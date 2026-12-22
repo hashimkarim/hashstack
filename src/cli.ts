@@ -28,6 +28,7 @@ import { loadConnectors, loadManifest } from "./stack-files.ts";
 import { findLockEntry, install, lockOf, skillsRoot, updateTracked } from "./skills-cli.ts";
 import { configDir, stampId } from "./store.ts";
 import { checkProjectDir, load as loadStack, save as saveStack, type StackConfig } from "./stack-config.ts";
+import { itemsOf, type HomeState, type Rules } from "./sync-model.ts";
 import { keyLabel, planInto, recordKey } from "./plan.ts";
 import { say, step, stepsOf, stepText, toSteps } from "./steps.ts";
 import { adapters, apply } from "./apply.ts";
@@ -290,6 +291,39 @@ function withoutOurs(text: string): string {
   return t.split(/\r?\n/).filter((l) => !ours.has(l.trim())).join("\n").replace(/^\s*\n/, "");
 }
 const hasOwnRules = (f: string) => existsSync(f) && withoutOurs(read(f)).trim() !== "";
+
+// ---------------------------------------------------------------- device sync (specs/device-sync)
+/** Without any hashstack copy's core import (the shape checkoutSetUpIn reads): each names a folder on one computer. */
+const withoutCoreImports = (text: string) => text.split(/\r?\n/).filter((l) => { const t = l.trim(); return !(t.length > "@/core/AGENTS.md".length && t.startsWith("@") && t.endsWith("/core/AGENTS.md")); }).join("\n");
+/** Rule text that syncs: each file's own lines, kept only when there are some. `at`: where the rule files are. */
+function ownRules(at: string, personal: string | null): Rules {
+  const r: Rules = {};
+  if (personal !== null && personal.trim() !== "") r.personal = personal;
+  for (const a of Object.keys(RULE_FILES) as RuleAgent[]) {
+    const f = join(at, RULE_FILES[a]);
+    const own = existsSync(f) ? withoutOurs(withoutCoreImports(read(f))) : "";
+    if (own.trim() !== "") r[a] = own;
+  }
+  return r;
+}
+
+/** What this computer holds that can sync, read from disk; the model leaves out everything that never syncs. */
+function homeState(): HomeState {
+  const { categories, connected, disabled, plugins } = loadStack(HOME);
+  return {
+    stack: { categories, connected, disabled, plugins },
+    rules: ownRules(HOME, overlayNow()),
+    profiles: Object.fromEntries(profiles(PROFILES_DIR).list.map(({ name }) => [name, { stack: readStack(PROFILES_DIR, name), rules: ownRules(join(PROFILES_DIR, name), null) }])),
+    deploy: loadProfiles(DEPLOY_PROFILES),
+  };
+}
+
+/** `sync items [--json]`: this computer's items and their hashes. No network. */
+function cmdSyncItems(rest: string[]) {
+  const items = itemsOf(homeState()).map(({ id, hash }) => ({ id, hash }));
+  if (rest.includes("--json")) console.log(JSON.stringify(items, null, 2));
+  else for (const i of items) console.log(`  ${i.hash.slice(0, 12)}  ${i.id}`);
+}
 
 /** Everything `status` knows, as data. The control panel and the gpui app read only this. */
 function state(): State {
@@ -1661,6 +1695,7 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   connector                connected apps: optional apps that plug into your agents
   connector on|off <c>     install a connected app's skills, or disable them
   deploy <list|show|add|remove>   deploy targets + secret references (show --json)
+  sync items [--json]      what this computer can sync, each with its hash (read-only)
   update                   pull hashstack, refresh rules, apply your categories, count skill updates
   update --check [--json]  is a newer hashstack out? asks git or npm; changes nothing
   rules show core|personal [--json]
@@ -1752,6 +1787,10 @@ async function command(cmd: string | undefined, rest: string[], yes: boolean, mo
       else await cmdProfile(rest, mode);
       break;
     case "secrets": cmdSecrets(); break;
+    case "sync":
+      if (rest[0] === "items") cmdSyncItems(rest);
+      else need("items");
+      break;
     case "ui": {
       const p = rest.indexOf("--port");
       const port = p >= 0 ? Number(rest[p + 1]) : 0;

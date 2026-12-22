@@ -1,0 +1,397 @@
+{
+  "itemsOf": [
+    {
+      "name": "a computer with nothing set up has a stack and rules, both empty",
+      "state": {
+        "stack": {
+          "categories": {},
+          "connected": [],
+          "disabled": [],
+          "plugins": {}
+        },
+        "rules": {},
+        "profiles": {},
+        "deploy": {}
+      },
+      "items": [
+        {
+          "id": "rules",
+          "canonical": "{}",
+          "hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        },
+        {
+          "id": "stack",
+          "canonical": "{\"categories\":{},\"connected\":[],\"disabled\":[],\"plugins\":{}}",
+          "hash": "f0d1a0034eca18ebba85e64780b885d7b8d6ee7818eec3be92d8d487908f6380"
+        }
+      ]
+    },
+    {
+      "name": "every kind of item, sorted by id; keys and sets sorted, so the order on disk doesn't change a hash",
+      "state": {
+        "stack": {
+          "plugins": {
+            "tool@market": true
+          },
+          "disabled": [
+            "claude:zz",
+            "agents:old"
+          ],
+          "connected": [
+            "kicad",
+            "astryx"
+          ],
+          "categories": {
+            "design": {
+              "preset": "frontend-design-unslop"
+            },
+            "coding": "off"
+          }
+        },
+        "rules": {
+          "personal": "Be brief.\n",
+          "claude": "My own line\n"
+        },
+        "profiles": {
+          "work": {
+            "stack": null,
+            "rules": {
+              "codex": "Use tabs\n"
+            }
+          }
+        },
+        "deploy": {
+          "web": {
+            "secrets": {
+              "SSH_KEY": "file:~/.ssh/id"
+            },
+            "host": "example.com"
+          }
+        }
+      },
+      "items": [
+        {
+          "id": "deploy:web",
+          "canonical": "{\"host\":\"example.com\",\"secrets\":{\"SSH_KEY\":\"file:~/.ssh/id\"}}",
+          "hash": "582ece7182357d9b090d28f82e838019108616053286643a08a1bac6b1b319a7"
+        },
+        {
+          "id": "profile:work",
+          "canonical": "{\"rules\":{\"codex\":\"Use tabs\\n\"},\"stack\":null}",
+          "hash": "1794dcf18f47c231054b0087450fadf13abfa4ffb28b1bde96fe06a932efcca2"
+        },
+        {
+          "id": "rules",
+          "canonical": "{\"claude\":\"My own line\\n\",\"personal\":\"Be brief.\\n\"}",
+          "hash": "d472b7dc5c60ae20aa4f8750e8a366803cf8f40aec973f739432c2f5658a924e"
+        },
+        {
+          "id": "stack",
+          "canonical": "{\"categories\":{\"coding\":\"off\",\"design\":{\"preset\":\"frontend-design-unslop\"}},\"connected\":[\"astryx\",\"kicad\"],\"disabled\":[\"agents:old\",\"claude:zz\"],\"plugins\":{\"tool@market\":true}}",
+          "hash": "aced836e4fc256c04132dbd27de96736be661c1eb7c06da5e76dbf9971c9bf9c"
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "name": "a clean edit, from the hub's version",
+      "id": "stack",
+      "hash": "bb",
+      "base": 3,
+      "hub": {
+        "stack": {
+          "version": 3,
+          "hash": "aa"
+        }
+      },
+      "out": {
+        "result": "accepted",
+        "version": 4
+      }
+    },
+    {
+      "name": "a stale edit clashes and keeps both",
+      "id": "stack",
+      "hash": "bb",
+      "base": 2,
+      "hub": {
+        "stack": {
+          "version": 3,
+          "hash": "aa"
+        }
+      },
+      "out": {
+        "result": "clash",
+        "theirs": {
+          "version": 3,
+          "hash": "aa"
+        },
+        "mine": {
+          "base": 2,
+          "hash": "bb"
+        }
+      }
+    },
+    {
+      "name": "both sides chose the same body: no clash",
+      "id": "stack",
+      "hash": "bb",
+      "base": 2,
+      "hub": {
+        "stack": {
+          "version": 3,
+          "hash": "bb"
+        }
+      },
+      "out": {
+        "result": "same",
+        "version": 3
+      }
+    },
+    {
+      "name": "an item the hub doesn't hold yet",
+      "id": "profile:work",
+      "hash": "cc",
+      "base": 0,
+      "hub": {},
+      "out": {
+        "result": "accepted",
+        "version": 1
+      }
+    }
+  ],
+  "pending": [
+    {
+      "name": "a follow with receive only gets the newer version",
+      "followed": {
+        "stack": {
+          "receive": true,
+          "send": false
+        }
+      },
+      "hub": {
+        "stack": {
+          "version": 4,
+          "hash": "h4"
+        }
+      },
+      "local": {
+        "stack": {
+          "version": 3,
+          "synced": "h3",
+          "hash": "h3"
+        }
+      },
+      "out": [
+        {
+          "id": "stack",
+          "from": 3,
+          "to": 4,
+          "hash": "h4",
+          "kind": "update"
+        }
+      ]
+    },
+    {
+      "name": "an item the computer doesn't follow",
+      "followed": {},
+      "hub": {
+        "rules": {
+          "version": 2,
+          "hash": "r2"
+        }
+      },
+      "local": {},
+      "out": []
+    },
+    {
+      "name": "a follow with send only receives nothing",
+      "followed": {
+        "stack": {
+          "receive": false,
+          "send": true
+        }
+      },
+      "hub": {
+        "stack": {
+          "version": 4,
+          "hash": "h4"
+        }
+      },
+      "local": {
+        "stack": {
+          "version": 3,
+          "synced": "h3",
+          "hash": "h3"
+        }
+      },
+      "out": []
+    },
+    {
+      "name": "changed here too since the last sync: a clash",
+      "followed": {
+        "stack": {
+          "receive": true,
+          "send": true
+        }
+      },
+      "hub": {
+        "stack": {
+          "version": 4,
+          "hash": "h4"
+        }
+      },
+      "local": {
+        "stack": {
+          "version": 3,
+          "synced": "h3",
+          "hash": "mine"
+        }
+      },
+      "out": [
+        {
+          "id": "stack",
+          "from": 3,
+          "to": 4,
+          "hash": "h4",
+          "kind": "clash"
+        }
+      ]
+    },
+    {
+      "name": "already holding the hub's body",
+      "followed": {
+        "stack": {
+          "receive": true,
+          "send": false
+        }
+      },
+      "hub": {
+        "stack": {
+          "version": 4,
+          "hash": "h4"
+        }
+      },
+      "local": {
+        "stack": {
+          "version": 3,
+          "synced": "h3",
+          "hash": "h4"
+        }
+      },
+      "out": []
+    },
+    {
+      "name": "never synced, sorted by id",
+      "followed": {
+        "stack": {
+          "receive": true,
+          "send": false
+        },
+        "rules": {
+          "receive": true,
+          "send": false
+        }
+      },
+      "hub": {
+        "stack": {
+          "version": 1,
+          "hash": "s1"
+        },
+        "rules": {
+          "version": 2,
+          "hash": "r2"
+        }
+      },
+      "local": {},
+      "out": [
+        {
+          "id": "rules",
+          "from": 0,
+          "to": 2,
+          "hash": "r2",
+          "kind": "update"
+        },
+        {
+          "id": "stack",
+          "from": 0,
+          "to": 1,
+          "hash": "s1",
+          "kind": "update"
+        }
+      ]
+    }
+  ],
+  "allowed": [
+    {
+      "name": "a send from a computer without send",
+      "grant": [
+        "receive"
+      ],
+      "action": "send",
+      "out": false
+    },
+    {
+      "name": "a send with send",
+      "grant": [
+        "receive",
+        "send"
+      ],
+      "action": "send",
+      "out": true
+    },
+    {
+      "name": "manage doesn't include receive",
+      "grant": [
+        "manage"
+      ],
+      "action": "receive",
+      "out": false
+    }
+  ],
+  "grantOf": [
+    {
+      "name": "a grant asked beyond its code is cut down",
+      "asked": [
+        "receive",
+        "send",
+        "manage"
+      ],
+      "limit": [
+        "receive",
+        "send"
+      ],
+      "out": [
+        "receive",
+        "send"
+      ]
+    },
+    {
+      "name": "scopes come back in one order",
+      "asked": [
+        "send",
+        "receive"
+      ],
+      "limit": [
+        "manage",
+        "send",
+        "receive"
+      ],
+      "out": [
+        "receive",
+        "send"
+      ]
+    },
+    {
+      "name": "a scope that doesn't exist is refused",
+      "asked": [
+        "admin"
+      ],
+      "limit": [
+        "receive"
+      ],
+      "error": "not a scope: \"admin\" (scopes: receive, send, manage)"
+    }
+  ]
+}

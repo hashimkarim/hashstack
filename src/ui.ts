@@ -27,6 +27,7 @@ import { NAME as DEPLOY_NAME } from "./deploy.ts";
 import { DISABLED_ID } from "./disable.ts";
 import { MANIFEST_ID, SKILL_NAME, splitRef } from "./manifest.ts";
 import { PROFILE_NAME } from "./profiles.ts";
+import { canonical } from "./store.ts";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
@@ -91,9 +92,6 @@ function readBody(req: IncomingMessage, limit = 16384): Promise<string> {
   });
 }
 
-/** JSON with every object's keys sorted, so one body hashes the same however its keys were ordered. */
-const canonical = (v: unknown): string =>
-  Array.isArray(v) ? `[${v.map(canonical).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(",")}}` : JSON.stringify(v) ?? "null";
 /** What a preview record holds: a hash of the whole body (the action is in it), never the body itself, which may hold a pasted value. */
 const bodyHash = (body: Record<string, unknown>) => createHash("sha256").update(canonical(body)).digest("hex");
 

@@ -113,7 +113,7 @@ function command(d: Dice): Command {
     () => ({ args: ["skills", "show", id(), ...json] }), () => ({ args: ["sources", ...json] }), () => ({ args: ["sources", d.of([...sources, "nope"]), ...d.of([[], ["--all"]]), ...json] }),
     () => ({ args: ["compare", c, ...d.some(presetsOf(c), 2), ...json] }), () => ({ args: ["plugin", "list", ...json] }), () => ({ args: ["backup", "list", ...json] }),
     () => ({ args: ["rules", "show", d.of(["core", "personal", "x"]), ...json] }), () => ({ args: ["profile", "list", ...json] }), () => ({ args: ["profile", "show", d.of(["work", "minimal", "nope"]), ...json] }),
-    () => ({ args: ["projects", ...json] }), () => ({ args: ["deploy", "list", ...json] }), () => ({ args: ["deploy", "show", d.of(["web", "nope", ".."]), ...json] }), () => ({ args: ["secrets"] }), () => ({ args: ["connector", ...json] }),
+    () => ({ args: ["projects", ...json] }), () => ({ args: ["deploy", "list", ...json] }), () => ({ args: ["deploy", "show", d.of(["web", "nope", ".."]), ...json] }), () => ({ args: ["secrets"] }), () => ({ args: ["sync", "items", ...json] }), () => ({ args: ["sync", d.of(["", "nope"])] }), () => ({ args: ["connector", ...json] }),
     () => ({ args: d.of([[], ["nope"], ["skill"], ["rules"], ["disable"], ["hook"], ["hook", "x"], ["profile", "nope"], ["stack", "nope"], ["deploy", "nope"], ["--help"], ["ui", "--port", "x"]]) }),
     () => ({ args: ["update", "--check", ...json], env: d.of([{}, { HASHSTACK_FAKE_GIT_HEAD: "a".repeat(40), HASHSTACK_FAKE_GIT_REMOTE: "b".repeat(40) }, { HASHSTACK_FAKE_GIT_HEAD: "a".repeat(40), HASHSTACK_FAKE_GIT_REMOTE: "a".repeat(40) }]) }),
     () => ({ ...write("update"), env: d.of([{}, { HASHSTACK_FAKE_GIT_PULL: "1" }]) }),

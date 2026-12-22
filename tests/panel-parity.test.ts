@@ -8,6 +8,7 @@
 import { strict as assert } from "node:assert";
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -137,11 +138,25 @@ const [origin, token] = await new Promise<string[]>((resolve, reject) => {
     if (at) resolve([at[1], at[2]]);
   });
 });
-async function post(path: string, body: Body, status = 200): Promise<string> {
-  const r = await fetch(`${origin}${path}`, { method: "POST", headers: { "content-type": "application/json", "x-hashstack-token": token }, body: JSON.stringify(body) });
-  const text = await r.text();
-  assert.equal(r.status, status, text);
-  return text;
+/**
+ * One POST on a fresh connection. A pooled one can be closed under it: the
+ * server drops idle connections after Node's 5 s keep-alive timeout, about
+ * the time the other surfaces take between two web requests.
+ */
+function post(path: string, body: Body, status = 200): Promise<string> {
+  const data = JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const req = request(`${origin}${path}`, { method: "POST", agent: false, headers: { "content-type": "application/json", "content-length": Buffer.byteLength(data), "x-hashstack-token": token } }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (d: string) => (text += d));
+      res.on("end", () => {
+        try { assert.equal(res.statusCode, status, text); resolve(text); } catch (e) { reject(e); }
+      });
+    });
+    req.on("error", reject);
+    req.end(data);
+  });
 }
 const web: Surface = {
   name: "web panel",

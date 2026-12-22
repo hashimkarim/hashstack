@@ -26,6 +26,10 @@ export function writeText(path: string, text: string): void {
   renameSync(`${path}.part`, path);
 }
 
+/** JSON with every object's keys sorted, so one value hashes the same however its keys were ordered. */
+export const canonical = (v: unknown): string =>
+  Array.isArray(v) ? `[${v.map(canonical).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(",")}}` : JSON.stringify(v) ?? "null";
+
 /** Writes `value` as indented JSON with a final newline, atomically (writeText). */
 export const writeJson = (path: string, value: unknown): void => writeText(path, JSON.stringify(value, null, 2) + "\n");
 

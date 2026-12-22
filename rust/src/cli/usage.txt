@@ -37,6 +37,7 @@ usage: hashstack <command> [--yes] [--dry-run [--json]]
   connector                connected apps: optional apps that plug into your agents
   connector on|off <c>     install a connected app's skills, or disable them
   deploy <list|show|add|remove>   deploy targets + secret references (show --json)
+  sync items [--json]      what this computer can sync, each with its hash (read-only)
   update                   pull hashstack, refresh rules, apply your categories, count skill updates
   update --check [--json]  is a newer hashstack out? asks git or npm; changes nothing
   rules show core|personal [--json]

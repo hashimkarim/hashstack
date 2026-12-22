@@ -21,9 +21,10 @@ use url::Url;
 
 use crate::actions::{action_of, is_ref};
 use crate::fs::{self, named, R};
-use crate::json::{self, quote, Json, Obj};
+use crate::json::{self, Json, Obj};
 use crate::path::WIN;
 use crate::shipped::Root;
+use crate::store::canonical;
 use crate::{bail, js, obj, out, pat};
 
 const PAGE: [(&str, &str, &str); 3] = [
@@ -150,18 +151,6 @@ fn close(mut s: TcpStream) {
     while let Ok(n) = s.read(&mut buf) { if n == 0 || left < n { break } left -= n; }
 }
 
-/// JSON with every object's keys sorted, so one body hashes the same however its keys were ordered.
-fn canonical(v: &Json) -> String {
-    match v {
-        Json::Arr(l) => format!("[{}]", l.iter().map(canonical).collect::<Vec<_>>().join(",")),
-        Json::Obj(o) => {
-            let mut keys: Vec<String> = o.keys().cloned().collect();
-            js::sort(&mut keys);
-            format!("{{{}}}", keys.iter().map(|k| format!("{}:{}", quote(k), o.get(k).map_or(String::new(), canonical))).collect::<Vec<_>>().join(","))
-        }
-        _ => v.compact(),
-    }
-}
 
 fn same(a: &str, b: &str) -> bool { a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0 }
 
@@ -361,10 +350,5 @@ mod tests {
     #[test]
     fn tokens_read_as_nodes_base64url() {
         assert_eq!([base64url(b"\xff\xfe\xfd"), base64url(b"ab"), base64url(b"a")], ["__79", "YWI", "YQ"]);
-    }
-    #[test]
-    fn one_body_hashes_the_same_however_its_keys_are_ordered() {
-        let a = json::parse(r#"{"b":[{"y":1,"x":null}],"a":"z"}"#).unwrap();
-        assert_eq!(canonical(&a), r#"{"a":"z","b":[{"x":null,"y":1}]}"#);
     }
 }
