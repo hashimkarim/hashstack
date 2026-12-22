@@ -15,6 +15,7 @@ mod health;
 mod hook;
 mod hook_install;
 mod install_record;
+mod installer;
 mod inventory;
 mod js;
 mod json;

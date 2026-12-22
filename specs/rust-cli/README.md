@@ -40,7 +40,11 @@ A difference is a bug in the port unless it is listed below.
   is a clone, as before.
 - **Which Node runs `npx`.** The binary isn't beside a Node, so it uses
   `HASHSTACK_NODE`, else a Node 22.20 or newer from PATH, else from the login
-  shell's PATH (`desktop/common/node.rs`). With none it says so.
+  shell's PATH (`desktop/common/node.rs`).
+- **No Node at all.** Where TypeScript can't start, the binary installs,
+  lists and updates skills with its built-in installer
+  ([installer.md](installer.md)) instead of failing with "hashstack needs
+  Node.js". `HASHSTACK_INSTALLER` forces either way.
 - **The hook command** is the binary itself,
   `"<hashstack>" hashstack-hook.<agent>`. It holds the same mark, so either
   program updates or removes the other's entries.

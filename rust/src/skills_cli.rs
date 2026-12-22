@@ -87,13 +87,17 @@ pub fn install(home: &str, spec: &InstallSpec, env: &Env, stream: bool) -> R<Vec
     if let Some(p) = project && (!crate::path::is_absolute(p) || !fs::is_dir(p)) { bail!("not a project folder: {p}") }
     let root = skills_root(home, scope);
     let before = folders(&root)?;
-    let url = tree_url(repo, pin);
-    let mut args = vec!["-y", SKILLS_CLI, "add", &url, if project.is_some() { "-p" } else { "-g" }];
-    for n in names { args.extend(["-s", n]) }
-    if project.is_some() { args.push("--no-gitignore") }
-    args.push("-y");
-    let r = run("npx", &args, &Opts { cwd: project, env: Some(&without_host_agent(env)), stream, timeout: None });
-    if r.code != 0 { bail!("skills add exited {}{}", r.code, said(&r.stderr)) }
+    if crate::installer::chosen(env)? {
+        crate::installer::add(home, env, repo, pin, names, project, stream)?;
+    } else {
+        let url = tree_url(repo, pin);
+        let mut args = vec!["-y", SKILLS_CLI, "add", &url, if project.is_some() { "-p" } else { "-g" }];
+        for n in names { args.extend(["-s", n]) }
+        if project.is_some() { args.push("--no-gitignore") }
+        args.push("-y");
+        let r = run("npx", &args, &Opts { cwd: project, env: Some(&without_host_agent(env)), stream, timeout: None });
+        if r.code != 0 { bail!("skills add exited {}{}", r.code, said(&r.stderr)) }
+    }
 
     let fresh: Vec<String> = folders(&root)?.into_iter().filter(|d| !before.contains(d)).collect();
     let lock = lock_of(home, scope, env);
@@ -123,6 +127,8 @@ pub fn install(home: &str, spec: &InstallSpec, env: &Env, stream: bool) -> R<Vec
 /// Every skill the CLI would install from a repo at a commit (`add <url> -l`).
 pub fn list_available(repo: &str, pin: &str) -> R<Vec<Listed>> {
     check_source(repo, pin, &[])?;
+    let env = Env::of_process();
+    if crate::installer::chosen(&env)? { return crate::installer::list(&env, repo, pin) }
     let r = run("npx", &["-y", SKILLS_CLI, "add", &tree_url(repo, pin), "-l"], &Opts::default());
     if r.code != 0 { bail!("skills add -l exited {}{}", r.code, said(&r.stderr)) }
     parse_listing(&r.stdout)
@@ -133,6 +139,10 @@ pub fn list_available(repo: &str, pin: &str) -> R<Vec<Listed>> {
 /// Exactly one name, always: a bare `update -g` updates every tracked skill.
 pub fn update_tracked(name: &str, env: &Env, stream: bool) -> R<()> {
     if !pat::skill_name(name) { return Err(refused(name)) }
+    if crate::installer::chosen(env)? {
+        let Some(home) = env.some("HOME").or_else(|| env.some("USERPROFILE")) else { bail!("no home folder: neither HOME nor USERPROFILE is set") };
+        return crate::installer::update(home, env, name, stream);
+    }
     let r = run("npx", &["-y", SKILLS_CLI, "update", "-g", name, "-y"], &Opts { env: Some(&without_host_agent(env)), stream, ..Default::default() });
     if r.code != 0 { bail!("skills update exited {}{}", r.code, said(&r.stderr)) }
     Ok(())
