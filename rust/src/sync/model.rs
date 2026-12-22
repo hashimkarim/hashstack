@@ -2,8 +2,8 @@
 //! what an item, a version, a clash, a follow and a grant are. Pure, with no
 //! I/O, and held to the same vectors (tests/fixtures/sync/vectors.json).
 
-// Only `items_of` has a caller yet. Slices 03 (edit), 04 (pending) and 06
-// (grants) bring the rest theirs; drop this when 06 lands.
+// Only `items_of` has a caller yet. Slices 03 (grants), 04 (copies) and 06
+// (`allowed`) bring the rest theirs; drop this when 06 lands.
 #![allow(dead_code)]
 
 use crate::js;
@@ -46,45 +46,79 @@ pub fn items_of(state: &Json) -> Vec<Item> {
     items
 }
 
-/// The hub's copy of an item: its version counts accepted edits, from 1.
-#[derive(Clone, Debug, PartialEq)]
-pub struct HubItem { pub version: u64, pub hash: String }
+/// How many edits each computer (by its random ID) has made to an item. No
+/// computer hands out numbers, so two computers can compare what they hold
+/// with or without the hub (D9). A computer with no entry has made none.
+pub type Version = Map<u64>;
+/// A copy of an item, on the hub or on any computer.
+#[derive(Clone)]
+pub struct Copy { pub version: Version, pub hash: String }
 
-#[derive(Debug, PartialEq)]
-pub enum EditResult {
-    Accepted { version: u64 },
-    /// The hub already holds this body: nothing to record, and no clash.
-    Same { version: u64 },
-    /// The hub moved on since `base`: both are kept, and a person picks one (D5).
-    Clash { theirs: HubItem, base: u64, hash: String },
+fn count(v: &Version, device: &str) -> u64 { v.get(device).copied().unwrap_or(0) }
+fn covers(a: &Version, b: &Version) -> bool { b.iter().all(|(d, n)| count(a, d) >= *n) }
+fn join(a: &Version, b: &Version) -> Version {
+    let mut out = a.clone();
+    for (d, n) in b.iter() { out.set(d.clone(), count(a, d).max(*n)) }
+    out
+}
+fn bump(v: &Version, device: &str) -> Version {
+    let mut out = v.clone();
+    out.set(device.to_string(), count(v, device) + 1);
+    out
 }
 
-/// An edit to item `id` whose body hashes to `hash`, made from the hub's version `base` (0: never synced).
-pub fn edit(id: &str, hash: &str, base: u64, hub: &Map<HubItem>) -> EditResult {
-    let Some(cur) = hub.get(id) else { return EditResult::Accepted { version: 1 } };
-    if cur.hash == hash { return EditResult::Same { version: cur.version } }
-    if cur.version == base { return EditResult::Accepted { version: base + 1 } }
-    EditResult::Clash { theirs: cur.clone(), base, hash: hash.into() }
+pub enum Meeting {
+    /// The other copy was made from this one: take it.
+    Take(Copy),
+    /// This copy already includes the other one.
+    Keep(Copy),
+    /// Both hold the same body: no clash, and the edits of both count as seen.
+    Same(Copy),
+    /// Each has an edit the other hasn't seen: both are kept, and a person picks one (D5).
+    Clash { mine: Copy, theirs: Copy },
 }
+
+/// What happens when a computer (or the hub) holding `mine` is shown `theirs`.
+pub fn meet(mine: Option<&Copy>, theirs: &Copy) -> Meeting {
+    let Some(mine) = mine else { return Meeting::Take(theirs.clone()) };
+    if mine.hash == theirs.hash { return Meeting::Same(Copy { version: join(&mine.version, &theirs.version), hash: mine.hash.clone() }) }
+    match (covers(&theirs.version, &mine.version), covers(&mine.version, &theirs.version)) {
+        (true, false) => Meeting::Take(theirs.clone()),
+        (false, true) => Meeting::Keep(mine.clone()),
+        // Equal versions with different bodies can't come from honest counting, so a person looks at them too.
+        _ => Meeting::Clash { mine: mine.clone(), theirs: theirs.clone() },
+    }
+}
+
+/// The copy that ends a clash: the picked body, as an edit by `device` made after both.
+pub fn pick(a: &Copy, b: &Copy, hash: &str, device: &str) -> Copy { Copy { version: bump(&join(&a.version, &b.version), device), hash: hash.into() } }
 
 /// Which ways a computer follows an item. Following nothing is the default (no entry).
 pub struct Follow { pub receive: bool, pub send: bool }
-/// A computer's record of an item: the hub version and hash it last synced, and the hash it holds now.
-pub struct Local { pub version: u64, pub synced: String, pub hash: String }
+/// A computer's record of an item: the version it last recorded, that version's hash, and the hash it holds now.
+pub struct Local { pub version: Version, pub recorded: String, pub hash: String }
 
-/// A change waiting for a yes. `clash`: this computer changed the item too since it last synced.
-#[derive(Debug, PartialEq)]
-pub struct Change { pub id: String, pub from: u64, pub to: u64, pub hash: String, pub clash: bool }
+/// The copy a computer holds: one edit after its record if the item changed since. Record it before sending it.
+pub fn copy_of(l: &Local, device: &str) -> Copy {
+    Copy { version: if l.hash == l.recorded { l.version.clone() } else { bump(&l.version, device) }, hash: l.hash.clone() }
+}
 
-/// What a computer would receive: items it follows with `receive`, where the hub is newer and holds another body.
-pub fn pending(followed: &Map<Follow>, hub: &Map<HubItem>, local: &Map<Local>) -> Vec<Change> {
+/// A change waiting for a yes. `clash`: this computer changed the item too.
+pub struct Change { pub id: String, pub copy: Copy, pub clash: bool }
+
+/// What `device` would receive from another computer's copies: items it follows with `receive` that it hasn't got.
+pub fn pending(device: &str, followed: &Map<Follow>, theirs: &Map<Copy>, local: &Map<Local>) -> Vec<Change> {
     let mut ids: Vec<String> = followed.keys().cloned().collect();
     js::sort(&mut ids);
     ids.into_iter().filter_map(|id| {
-        let (h, l) = (hub.get(&id)?, local.get(&id));
-        let from = l.map_or(0, |l| l.version);
-        if !followed.get(&id)?.receive || h.version <= from || l.is_some_and(|l| l.hash == h.hash) { return None }
-        Some(Change { from, to: h.version, hash: h.hash.clone(), clash: l.is_some_and(|l| l.hash != l.synced), id })
+        let t = theirs.get(&id)?;
+        if !followed.get(&id)?.receive { return None }
+        let clash = match meet(local.get(&id).map(|l| copy_of(l, device)).as_ref(), t) {
+            Meeting::Take(_) => false,
+            Meeting::Clash { .. } => true,
+            Meeting::Keep(_) | Meeting::Same(_) => return None,
+        };
+        Some(Change { id, copy: t.clone(), clash })
     }).collect()
 }
 
@@ -101,9 +135,9 @@ fn checked<'a>(list: &'a [String]) -> Result<&'a [String], String> {
 /// Whether a grant allows an action; each action needs the scope of its name.
 pub fn allowed(grant: &[String], action: &str) -> Result<bool, String> { Ok(checked(grant)?.iter().any(|s| s == action)) }
 
-/// The grant a join gets: what it asked for, cut down to what its code allows. Scopes only shrink.
-pub fn grant_of(asked: &[String], code_limit: &[String]) -> Result<Vec<String>, String> {
-    let (a, c) = (checked(asked)?, checked(code_limit)?);
+/// What is granted, at pairing or when more is asked for later: what was asked, cut down to what the approver allows (D12).
+pub fn grant_of(asked: &[String], limit: &[String]) -> Result<Vec<String>, String> {
+    let (a, c) = (checked(asked)?, checked(limit)?);
     Ok(SCOPES.iter().filter(|s| a.iter().any(|x| x == *s) && c.iter().any(|x| x == *s)).map(|s| s.to_string()).collect())
 }
 
@@ -114,7 +148,6 @@ mod tests {
 
     fn vectors() -> Json { crate::json::parse(include_str!("../../../tests/fixtures/sync/vectors.json")).expect("the vectors are JSON") }
     fn cases(k: &str) -> Vec<Json> { vectors().get(k).and_then(Json::as_arr).expect("a list of cases").to_vec() }
-    fn num(j: &Json, k: &str) -> u64 { j.get(k).and_then(Json::as_num).expect("a number") as u64 }
     fn text(j: &Json, k: &str) -> String { j.get(k).and_then(Json::as_str).expect("a string").into() }
     fn strs(j: &Json, k: &str) -> Vec<String> { j.get(k).and_then(Json::strs).expect("strings") }
     fn map<V>(j: &Json, k: &str, f: impl Fn(&Json) -> V) -> Map<V> {
@@ -122,7 +155,14 @@ mod tests {
         for (id, v) in j.get(k).and_then(Json::as_obj).expect("an object").iter() { m.set(id.clone(), f(v)) }
         m
     }
-    fn hub(j: &Json) -> Map<HubItem> { map(j, "hub", |v| HubItem { version: num(v, "version"), hash: text(v, "hash") }) }
+    fn version(j: &Json) -> Version { map(j, "version", |n| n.as_num().expect("a number") as u64) }
+    fn copy(j: &Json) -> Copy { Copy { version: version(j), hash: text(j, "hash") } }
+    fn local(j: &Json) -> Local { Local { version: version(j), recorded: text(j, "recorded"), hash: text(j, "hash") } }
+    fn json(c: Copy) -> Json {
+        let mut v = Obj::new();
+        for (d, n) in c.version.iter() { v.set(d.clone(), Json::Num(*n as f64)) }
+        Json::Obj(obj! { "version" => Json::Obj(v), "hash" => c.hash })
+    }
     /// Compared as canonical text, so key order doesn't matter.
     fn same(a: &Json, b: &Json, name: &str) { assert_eq!(canonical(a), canonical(b), "{name}") }
 
@@ -134,22 +174,28 @@ mod tests {
         }
     }
     #[test]
-    fn edits_match_the_vectors() {
-        for c in cases("edit") {
-            let out: Obj = match edit(&text(&c, "id"), &text(&c, "hash"), num(&c, "base"), &hub(&c)) {
-                EditResult::Accepted { version } => obj! { "result" => "accepted", "version" => version as f64 },
-                EditResult::Same { version } => obj! { "result" => "same", "version" => version as f64 },
-                EditResult::Clash { theirs, base, hash } => obj! { "result" => "clash", "theirs" => Json::Obj(obj! { "version" => theirs.version as f64, "hash" => theirs.hash }), "mine" => Json::Obj(obj! { "base" => base as f64, "hash" => hash }) },
+    fn meetings_match_the_vectors() {
+        for c in cases("meet") {
+            let mine = c.get("mine").map(copy);
+            let out: Obj = match meet(mine.as_ref(), &copy(c.get("theirs").unwrap())) {
+                Meeting::Take(k) => obj! { "result" => "take", "copy" => json(k) },
+                Meeting::Keep(k) => obj! { "result" => "keep", "copy" => json(k) },
+                Meeting::Same(k) => obj! { "result" => "same", "copy" => json(k) },
+                Meeting::Clash { mine, theirs } => obj! { "result" => "clash", "mine" => json(mine), "theirs" => json(theirs) },
             };
             same(&Json::Obj(out), c.get("out").unwrap(), &text(&c, "name"));
         }
     }
     #[test]
+    fn copies_and_picks_match_the_vectors() {
+        for c in cases("copyOf") { same(&json(copy_of(&local(c.get("local").unwrap()), &text(&c, "device"))), c.get("out").unwrap(), &text(&c, "name")) }
+        for c in cases("pick") { same(&json(pick(&copy(c.get("a").unwrap()), &copy(c.get("b").unwrap()), &text(&c, "hash"), &text(&c, "device"))), c.get("out").unwrap(), &text(&c, "name")) }
+    }
+    #[test]
     fn pending_matches_the_vectors() {
         for c in cases("pending") {
             let followed = map(&c, "followed", |v| Follow { receive: v.get("receive") == Some(&Json::Bool(true)), send: v.get("send") == Some(&Json::Bool(true)) });
-            let local = map(&c, "local", |v| Local { version: num(v, "version"), synced: text(v, "synced"), hash: text(v, "hash") });
-            let got: Vec<Json> = pending(&followed, &hub(&c), &local).into_iter().map(|ch| Json::Obj(obj! { "id" => ch.id, "from" => ch.from as f64, "to" => ch.to as f64, "hash" => ch.hash, "kind" => if ch.clash { "clash" } else { "update" } })).collect();
+            let got: Vec<Json> = pending(&text(&c, "device"), &followed, &map(&c, "theirs", copy), &map(&c, "local", local)).into_iter().map(|ch| Json::Obj(obj! { "id" => ch.id, "copy" => json(ch.copy), "kind" => if ch.clash { "clash" } else { "update" } })).collect();
             same(&Json::Arr(got), c.get("out").unwrap(), &text(&c, "name"));
         }
     }

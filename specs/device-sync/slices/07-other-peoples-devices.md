@@ -4,15 +4,17 @@
 
 **Contract (D12)**
 - Every computer has an owner name, set on it. A computer belongs to
-  someone else when its owner differs from the hub's.
-- A manage grant over such a computer exists only after its owner runs
-  `sync join <code>` there and confirms at that computer a prompt that names
-  the manager and lists what they may do. It can't be confirmed remotely or
-  with `--yes` from a script.
-- That computer shows "Managed by <name>" on its Sync page and in
+  someone else when its owner differs from yours.
+- The first manage grant over such a computer exists only after its owner
+  approves it at that computer, at pairing or when it's asked for. The
+  prompt names the manager and lists what they may do. `--yes` in a script
+  doesn't answer it.
+- After that, a computer that already manages it may approve another
+  manager, up to what it holds itself (D12, D12a). The owner sees it there.
+- That computer shows "Managed by <name>, approved by <name>" on its Sync page and in
   `hashstack sync`, with the list of changes the manager sent.
 - `hashstack sync leave` on that computer works offline. It drops the grant
-  locally at once and tells the hub when it can.
+  locally at once and tells the others when it can.
 - A manager can never turn on applying by itself on someone else's computer.
 
 **Verification:** tests for each rule above, the shots and critique as in

@@ -6,7 +6,8 @@ before this.
 **Do:** an independent review of the hub, pairing, scopes and the
 other-people rule, by a reviewer who didn't build them, with attempts to:
 reach the hub from a computer that isn't paired; replay a code or a request;
-raise a grant; manage someone's computer without their confirmation; read a
+raise a grant; approve one's own request, or more than one holds; manage
+someone's computer without an approval; send forged edit counts; read a
 token or key from disk as another user; make the hub write outside
 `~/.config/hashstack/sync/` or touch Claude's settings.
 

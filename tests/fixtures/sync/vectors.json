@@ -93,112 +93,353 @@
       ]
     }
   ],
-  "edit": [
+  "meet": [
     {
-      "name": "a clean edit, from the hub's version",
-      "id": "stack",
-      "hash": "bb",
-      "base": 3,
-      "hub": {
-        "stack": {
-          "version": 3,
-          "hash": "aa"
-        }
+      "name": "a clean edit, made from the copy held here",
+      "mine": {
+        "version": {
+          "a": 3
+        },
+        "hash": "h3"
+      },
+      "theirs": {
+        "version": {
+          "a": 3,
+          "b": 1
+        },
+        "hash": "h4"
       },
       "out": {
-        "result": "accepted",
-        "version": 4
+        "result": "take",
+        "copy": {
+          "version": {
+            "a": 3,
+            "b": 1
+          },
+          "hash": "h4"
+        }
       }
     },
     {
-      "name": "a stale edit clashes and keeps both",
-      "id": "stack",
-      "hash": "bb",
-      "base": 2,
-      "hub": {
-        "stack": {
-          "version": 3,
-          "hash": "aa"
+      "name": "the other copy is older",
+      "mine": {
+        "version": {
+          "a": 3,
+          "b": 1
+        },
+        "hash": "h4"
+      },
+      "theirs": {
+        "version": {
+          "a": 3
+        },
+        "hash": "h3"
+      },
+      "out": {
+        "result": "keep",
+        "copy": {
+          "version": {
+            "a": 3,
+            "b": 1
+          },
+          "hash": "h4"
         }
+      }
+    },
+    {
+      "name": "each has an edit the other hasn't seen",
+      "mine": {
+        "version": {
+          "a": 4
+        },
+        "hash": "mine"
+      },
+      "theirs": {
+        "version": {
+          "a": 3,
+          "b": 1
+        },
+        "hash": "theirs"
       },
       "out": {
         "result": "clash",
-        "theirs": {
-          "version": 3,
-          "hash": "aa"
-        },
         "mine": {
-          "base": 2,
-          "hash": "bb"
+          "version": {
+            "a": 4
+          },
+          "hash": "mine"
+        },
+        "theirs": {
+          "version": {
+            "a": 3,
+            "b": 1
+          },
+          "hash": "theirs"
         }
       }
     },
     {
       "name": "both sides chose the same body: no clash",
-      "id": "stack",
-      "hash": "bb",
-      "base": 2,
-      "hub": {
-        "stack": {
-          "version": 3,
-          "hash": "bb"
-        }
+      "mine": {
+        "version": {
+          "a": 4
+        },
+        "hash": "hh"
+      },
+      "theirs": {
+        "version": {
+          "a": 3,
+          "b": 1
+        },
+        "hash": "hh"
       },
       "out": {
         "result": "same",
-        "version": 3
+        "copy": {
+          "version": {
+            "a": 4,
+            "b": 1
+          },
+          "hash": "hh"
+        }
       }
     },
     {
-      "name": "an item the hub doesn't hold yet",
-      "id": "profile:work",
-      "hash": "cc",
-      "base": 0,
-      "hub": {},
+      "name": "an item not held here yet",
+      "theirs": {
+        "version": {
+          "b": 1
+        },
+        "hash": "h1"
+      },
       "out": {
-        "result": "accepted",
-        "version": 1
+        "result": "take",
+        "copy": {
+          "version": {
+            "b": 1
+          },
+          "hash": "h1"
+        }
+      }
+    },
+    {
+      "name": "back to an earlier body is still a newer edit",
+      "mine": {
+        "version": {
+          "a": 1,
+          "b": 1
+        },
+        "hash": "second"
+      },
+      "theirs": {
+        "version": {
+          "a": 2,
+          "b": 1
+        },
+        "hash": "first"
+      },
+      "out": {
+        "result": "take",
+        "copy": {
+          "version": {
+            "a": 2,
+            "b": 1
+          },
+          "hash": "first"
+        }
+      }
+    },
+    {
+      "name": "one version with two bodies: a person looks",
+      "mine": {
+        "version": {
+          "a": 2
+        },
+        "hash": "one"
+      },
+      "theirs": {
+        "version": {
+          "a": 2
+        },
+        "hash": "other"
+      },
+      "out": {
+        "result": "clash",
+        "mine": {
+          "version": {
+            "a": 2
+          },
+          "hash": "one"
+        },
+        "theirs": {
+          "version": {
+            "a": 2
+          },
+          "hash": "other"
+        }
+      }
+    },
+    {
+      "name": "two computers that never met, without a hub",
+      "mine": {
+        "version": {
+          "a": 1
+        },
+        "hash": "x"
+      },
+      "theirs": {
+        "version": {
+          "b": 1
+        },
+        "hash": "y"
+      },
+      "out": {
+        "result": "clash",
+        "mine": {
+          "version": {
+            "a": 1
+          },
+          "hash": "x"
+        },
+        "theirs": {
+          "version": {
+            "b": 1
+          },
+          "hash": "y"
+        }
+      }
+    }
+  ],
+  "copyOf": [
+    {
+      "name": "unchanged since it was recorded",
+      "device": "a",
+      "local": {
+        "version": {
+          "b": 2
+        },
+        "recorded": "h",
+        "hash": "h"
+      },
+      "out": {
+        "version": {
+          "b": 2
+        },
+        "hash": "h"
+      }
+    },
+    {
+      "name": "changed here: one more edit by this computer",
+      "device": "a",
+      "local": {
+        "version": {
+          "b": 2
+        },
+        "recorded": "h",
+        "hash": "mine"
+      },
+      "out": {
+        "version": {
+          "a": 1,
+          "b": 2
+        },
+        "hash": "mine"
+      }
+    },
+    {
+      "name": "changed here again",
+      "device": "a",
+      "local": {
+        "version": {
+          "a": 4
+        },
+        "recorded": "h",
+        "hash": "mine"
+      },
+      "out": {
+        "version": {
+          "a": 5
+        },
+        "hash": "mine"
+      }
+    }
+  ],
+  "pick": [
+    {
+      "name": "the picked copy comes after both sides",
+      "a": {
+        "version": {
+          "a": 4
+        },
+        "hash": "mine"
+      },
+      "b": {
+        "version": {
+          "a": 3,
+          "b": 1
+        },
+        "hash": "theirs"
+      },
+      "hash": "theirs",
+      "device": "a",
+      "out": {
+        "version": {
+          "a": 5,
+          "b": 1
+        },
+        "hash": "theirs"
       }
     }
   ],
   "pending": [
     {
       "name": "a follow with receive only gets the newer version",
+      "device": "me",
       "followed": {
         "stack": {
           "receive": true,
           "send": false
         }
       },
-      "hub": {
+      "theirs": {
         "stack": {
-          "version": 4,
+          "version": {
+            "b": 4
+          },
           "hash": "h4"
         }
       },
       "local": {
         "stack": {
-          "version": 3,
-          "synced": "h3",
+          "version": {
+            "b": 3
+          },
+          "recorded": "h3",
           "hash": "h3"
         }
       },
       "out": [
         {
           "id": "stack",
-          "from": 3,
-          "to": 4,
-          "hash": "h4",
+          "copy": {
+            "version": {
+              "b": 4
+            },
+            "hash": "h4"
+          },
           "kind": "update"
         }
       ]
     },
     {
       "name": "an item the computer doesn't follow",
+      "device": "me",
       "followed": {},
-      "hub": {
+      "theirs": {
         "rules": {
-          "version": 2,
+          "version": {
+            "b": 2
+          },
           "hash": "r2"
         }
       },
@@ -207,22 +448,27 @@
     },
     {
       "name": "a follow with send only receives nothing",
+      "device": "me",
       "followed": {
         "stack": {
           "receive": false,
           "send": true
         }
       },
-      "hub": {
+      "theirs": {
         "stack": {
-          "version": 4,
+          "version": {
+            "b": 4
+          },
           "hash": "h4"
         }
       },
       "local": {
         "stack": {
-          "version": 3,
-          "synced": "h3",
+          "version": {
+            "b": 3
+          },
+          "recorded": "h3",
           "hash": "h3"
         }
       },
@@ -230,53 +476,94 @@
     },
     {
       "name": "changed here too since the last sync: a clash",
+      "device": "me",
       "followed": {
         "stack": {
           "receive": true,
           "send": true
         }
       },
-      "hub": {
+      "theirs": {
         "stack": {
-          "version": 4,
+          "version": {
+            "b": 4
+          },
           "hash": "h4"
         }
       },
       "local": {
         "stack": {
-          "version": 3,
-          "synced": "h3",
+          "version": {
+            "b": 3
+          },
+          "recorded": "h3",
           "hash": "mine"
         }
       },
       "out": [
         {
           "id": "stack",
-          "from": 3,
-          "to": 4,
-          "hash": "h4",
+          "copy": {
+            "version": {
+              "b": 4
+            },
+            "hash": "h4"
+          },
           "kind": "clash"
         }
       ]
     },
     {
-      "name": "already holding the hub's body",
+      "name": "changed here, and the other computer has nothing new",
+      "device": "me",
+      "followed": {
+        "stack": {
+          "receive": true,
+          "send": true
+        }
+      },
+      "theirs": {
+        "stack": {
+          "version": {
+            "b": 3
+          },
+          "hash": "h3"
+        }
+      },
+      "local": {
+        "stack": {
+          "version": {
+            "b": 3
+          },
+          "recorded": "h3",
+          "hash": "mine"
+        }
+      },
+      "out": []
+    },
+    {
+      "name": "already holding the other computer's body",
+      "device": "me",
       "followed": {
         "stack": {
           "receive": true,
           "send": false
         }
       },
-      "hub": {
+      "theirs": {
         "stack": {
-          "version": 4,
+          "version": {
+            "b": 4
+          },
           "hash": "h4"
         }
       },
       "local": {
         "stack": {
-          "version": 3,
-          "synced": "h3",
+          "version": {
+            "b": 3
+          },
+          "recorded": "h3",
           "hash": "h4"
         }
       },
@@ -284,6 +571,7 @@
     },
     {
       "name": "never synced, sorted by id",
+      "device": "me",
       "followed": {
         "stack": {
           "receive": true,
@@ -294,13 +582,17 @@
           "send": false
         }
       },
-      "hub": {
+      "theirs": {
         "stack": {
-          "version": 1,
+          "version": {
+            "b": 1
+          },
           "hash": "s1"
         },
         "rules": {
-          "version": 2,
+          "version": {
+            "b": 2
+          },
           "hash": "r2"
         }
       },
@@ -308,16 +600,22 @@
       "out": [
         {
           "id": "rules",
-          "from": 0,
-          "to": 2,
-          "hash": "r2",
+          "copy": {
+            "version": {
+              "b": 2
+            },
+            "hash": "r2"
+          },
           "kind": "update"
         },
         {
           "id": "stack",
-          "from": 0,
-          "to": 1,
-          "hash": "s1",
+          "copy": {
+            "version": {
+              "b": 1
+            },
+            "hash": "s1"
+          },
           "kind": "update"
         }
       ]
@@ -352,7 +650,7 @@
   ],
   "grantOf": [
     {
-      "name": "a grant asked beyond its code is cut down",
+      "name": "more than the approver allows is cut down",
       "asked": [
         "receive",
         "send",

@@ -50,40 +50,63 @@ export function itemsOf(s: HomeState): Item[] {
   ].sort((a, b) => byId(a.id, b.id));
 }
 
-/** The hub's copy of an item: its version counts accepted edits, from 1. */
-export type HubItem = { version: number; hash: string };
-export type Hub = Record<string, HubItem>;
+/**
+ * How many edits each computer (by its random ID) has made to an item. No
+ * computer hands out numbers, so two computers can compare what they hold
+ * with or without the hub (D9). A computer with no entry has made none.
+ */
+export type Version = Record<string, number>;
+/** A copy of an item, on the hub or on any computer. */
+export type Copy = { version: Version; hash: string };
 
-export type EditResult =
-  | { result: "accepted"; version: number }
-  /** The hub already holds this body: nothing to record, and no clash. */
-  | { result: "same"; version: number }
-  /** The hub moved on since `base`: both are kept, and a person picks one (D5). */
-  | { result: "clash"; theirs: HubItem; mine: { base: number; hash: string } };
+const covers = (a: Version, b: Version): boolean => Object.keys(b).every((d) => (a[d] ?? 0) >= b[d]);
+const join = (a: Version, b: Version): Version => {
+  const out = { ...a };
+  for (const d of Object.keys(b)) out[d] = Math.max(out[d] ?? 0, b[d]);
+  return out;
+};
+const bump = (v: Version, device: string): Version => ({ ...v, [device]: (v[device] ?? 0) + 1 });
 
-/** An edit to item `id` whose body hashes to `hash`, made from the hub's version `base` (0: never synced). */
-export function edit(id: string, hash: string, base: number, hub: Hub): EditResult {
-  const cur = hub[id];
-  if (!cur) return { result: "accepted", version: 1 };
-  if (cur.hash === hash) return { result: "same", version: cur.version };
-  if (cur.version === base) return { result: "accepted", version: base + 1 };
-  return { result: "clash", theirs: cur, mine: { base, hash } };
+export type Meeting =
+  /** The other copy was made from this one: take it. */
+  | { result: "take"; copy: Copy }
+  /** This copy already includes the other one. */
+  | { result: "keep"; copy: Copy }
+  /** Both hold the same body: no clash, and the edits of both count as seen. */
+  | { result: "same"; copy: Copy }
+  /** Each has an edit the other hasn't seen: both are kept, and a person picks one (D5). */
+  | { result: "clash"; mine: Copy; theirs: Copy };
+
+/** What happens when a computer (or the hub) holding `mine` is shown `theirs`. */
+export function meet(mine: Copy | undefined, theirs: Copy): Meeting {
+  if (!mine) return { result: "take", copy: theirs };
+  if (mine.hash === theirs.hash) return { result: "same", copy: { version: join(mine.version, theirs.version), hash: mine.hash } };
+  const newer = covers(theirs.version, mine.version), older = covers(mine.version, theirs.version);
+  // Equal versions with different bodies can't come from honest counting, so a person looks at them too.
+  if (newer === older) return { result: "clash", mine, theirs };
+  return newer ? { result: "take", copy: theirs } : { result: "keep", copy: mine };
 }
+
+/** The copy that ends a clash: the picked body, as an edit by `device` made after both. */
+export const pick = (a: Copy, b: Copy, hash: string, device: string): Copy => ({ version: bump(join(a.version, b.version), device), hash });
 
 /** Which ways a computer follows an item. Following nothing is the default (no entry). */
 export type Follow = { receive: boolean; send: boolean };
-/** A computer's record of an item: the hub version and hash it last synced, and the hash it holds now. */
-export type Local = { version: number; synced: string; hash: string };
+/** A computer's record of an item: the version it last recorded, that version's hash, and the hash it holds now. */
+export type Local = { version: Version; recorded: string; hash: string };
 
-/** A change waiting for a yes. `clash`: this computer changed the item too since it last synced. */
-export type Change = { id: string; from: number; to: number; hash: string; kind: "update" | "clash" };
+/** The copy a computer holds: one edit after its record if the item changed since. Record it before sending it. */
+export const copyOf = (l: Local, device: string): Copy => ({ version: l.hash === l.recorded ? l.version : bump(l.version, device), hash: l.hash });
 
-/** What a computer would receive: items it follows with `receive`, where the hub is newer and holds another body. */
-export function pending(followed: Record<string, Follow>, hub: Hub, local: Record<string, Local>): Change[] {
+/** A change waiting for a yes. `clash`: this computer changed the item too. */
+export type Change = { id: string; copy: Copy; kind: "update" | "clash" };
+
+/** What `device` would receive from another computer's copies: items it follows with `receive` that it hasn't got. */
+export function pending(device: string, followed: Record<string, Follow>, theirs: Record<string, Copy>, local: Record<string, Local>): Change[] {
   return Object.keys(followed).sort(byId).flatMap((id): Change[] => {
-    const h = hub[id], l = local[id];
-    if (!followed[id].receive || !h || h.version <= (l?.version ?? 0) || h.hash === l?.hash) return [];
-    return [{ id, from: l?.version ?? 0, to: h.version, hash: h.hash, kind: !l || l.hash === l.synced ? "update" : "clash" }];
+    if (!followed[id].receive || !theirs[id]) return [];
+    const { result } = meet(local[id] && copyOf(local[id], device), theirs[id]);
+    return result === "take" || result === "clash" ? [{ id, copy: theirs[id], kind: result === "take" ? "update" : "clash" }] : [];
   });
 }
 
@@ -99,8 +122,8 @@ const checked = (list: string[]): Scope[] => {
 /** Whether a grant allows an action; each action needs the scope of its name. */
 export const allowed = (grant: string[], action: Scope): boolean => checked(grant).includes(action);
 
-/** The grant a join gets: what it asked for, cut down to what its code allows. Scopes only shrink. */
-export function grantOf(asked: string[], codeLimit: string[]): Scope[] {
-  const a = checked(asked), c = checked(codeLimit);
+/** What is granted, at pairing or when more is asked for later: what was asked, cut down to what the approver allows (D12). */
+export function grantOf(asked: string[], limit: string[]): Scope[] {
+  const a = checked(asked), c = checked(limit);
   return SCOPES.filter((s) => a.includes(s) && c.includes(s));
 }

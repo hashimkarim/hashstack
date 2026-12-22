@@ -12,12 +12,14 @@ agent sessions on *one* computer that their skills changed.
 
 ## Next Agent Prompt
 
-**Status, 2026-12-21:** slices 01 and 02 are done. The TypeScript CLI can
+**Status, 2026-12-22:** slices 01 and 02 are done. The TypeScript CLI can
 host a hub with no dependencies (verdict in [01](slices/01-tls-spike.md)),
 so D13 stands. Both CLIs share a pure sync model held to one set of vectors,
 and `hashstack sync items` prints what a computer can sync
-([02](slices/02-sync-model.md)). The decisions marked *provisional* in
-[decisions.md](decisions.md) are open for the user to change.
+([02](slices/02-sync-model.md)). The user has since chosen hub and peers
+(D9) and who approves managing (D12), and the model's versions changed to
+match (D17). The decisions marked *proposed* in [decisions.md](decisions.md)
+are open for the user to change.
 
 **Next pickup:** [slice 03](slices/03-hub-and-pairing.md), the hub, pairing
 and networks. Start from the spike's code in `assets/tls-spike/` and its
@@ -54,23 +56,26 @@ Update this section before you end your pass.
 
 ## How it works
 
-- **The hub is the computer the others reach.** It might be your desktop,
-  or a home server running in hub-only mode. It keeps the shared copy of
-  every item and a short history. Other computers only make outgoing
-  calls, so laptops open no port. The hub's port stays closed until the
-  first `hashstack sync pair`, and it closes again when no computer or code
-  is left. One hub per sync group.
-- **Networks.** The hub listens only on the networks you allow: `lan` (the
+- **A hub, peers, or both.** A hub is a computer that's usually on: your
+  desktop, or a home server running in hub-only mode. It keeps a copy of
+  every item and a short history, so a change arrives even when the computer
+  that made it is off. Two computers can also sync directly when both are
+  on. Each computer chooses whether it accepts connections. One that doesn't,
+  such as a laptop, only makes outgoing calls and opens no port. A port
+  stays closed until the first `hashstack sync pair` there, and closes again
+  when no computer or code is left.
+- **No copy is the master.** Every item carries a count of edits per
+  computer. Comparing two copies says which is newer, or that each has an
+  edit the other lacks. The hub is one more computer that holds copies.
+- **Networks.** A computer that accepts connections listens only on the networks you allow: `lan` (the
   address on the default route), `tailscale` (its 100.64.0.0/10 address)
-  and any addresses you add. An address is a way to reach the hub. It
-  never proves who someone is: TLS with a pinned certificate and a token
+  and any addresses you add. An address is a way to reach a computer. It never proves who someone is: TLS with a pinned certificate and a token
   do that, on the tailnet too.
-- **Pairing.** `hashstack sync pair` on the hub prints a code that works
-  once, for 10 minutes. It holds the hub's addresses, its certificate pin,
+- **Pairing.** `hashstack sync pair` on the computer that accepts connections prints a code that works
+  once, for 10 minutes. It holds that computer's addresses, its certificate pin,
   a secret, and the most the joining computer may do. `hashstack sync join
   <code>` on the other computer checks the pin before it sends anything.
-  Then it sends a token it made itself, which the hub stores only as a
-  hash. Running a join again after an answer was lost does no harm. This
+  Then it sends a token it made itself, which the first stores only as a hash. Running a join again after an answer was lost does no harm. This
   is the pattern usagestat's remote hub proved (public:
   `usagestat/crates/usagestat-core/src/hub/{pairing,address,link}.rs`).
   hashstack copies the pattern, not a dependency.
@@ -86,19 +91,19 @@ Update this section before you end your pass.
   `hashstack sync` shows it, the same preview `stack apply` gives,
   and applies it after a yes. Per computer, and per item, you may turn on
   applying by itself.
-- **Clashes.** Every edit names the version it started from. If the hub has
-  moved on since, nothing is merged: both versions are kept and you pick
+- **Clashes.** If two computers changed an item without seeing each other's edit, nothing is merged: both versions are kept and you pick
   one, on any computer that follows the item.
-- **Permissions are named scopes that only shrink:** `receive`, `send`,
-  `manage`. A grant is what was asked for, cut down to what the code allows.
-  Raising a grant needs a new code. Lowering one never asks. `manage` lets
+- **Permissions are three named scopes:** `receive`, `send`, `manage`. A
+  grant is what was asked for, cut down to what the approver allows. More
+  can be asked for later and is approved then. Lowering one never asks. `manage` lets
   a computer change what others follow and send them changes. Those changes
   still wait for a yes on the receiving computer unless it chose
   otherwise.
 - **Other people's computers.** You can manage a computer that belongs to
-  someone else only if its owner opts in on that computer. The owner
-  accepts a manage grant from a code you gave them, and confirms it there,
-  never remotely. That computer shows who manages it and what they may do,
+  someone else only with approval, given at pairing or when you ask for it.
+  Its owner approves the first manager at that computer. After that, a
+  manager can approve another, up to what it may do itself. That computer
+  shows who manages it, who approved them and what they may do,
   and keeps a record of every change they sent. Leaving always works,
   locally, even if the hub is down.
 - **Later, a second way to connect.** An optional relay add-on, for when

@@ -7,16 +7,18 @@ follow and a grant are, before any network exists.
 - `itemsOf(home-state) -> Item[]`: `stack`, `rules`, `profile:<name>`,
   `deploy:<name>`, each with a canonical JSON body and a content hash. Fields
   that never sync are left out here, in one place (D8).
-- `edit(item, baseVersion, hubState) -> accepted(version) | clash(theirs, mine)`.
-- `pending(followed, hubState, localState) -> Change[]`: what a computer would
+- `meet(mine, theirs) -> take | keep | same | clash(mine, theirs)`, the same
+  for a hub and for two computers directly (D9, D17). `copyOf(record)` is
+  the copy a computer holds, and `pick` ends a clash.
+- `pending(device, followed, theirs, local) -> Change[]`: what a computer would
   receive, given its follows and directions.
-- `allowed(grant, action) -> bool` and `grantOf(asked, codeLimit)`: scopes only
-  shrink (D11).
+- `allowed(grant, action) -> bool` and `grantOf(asked, limit)`: a grant is
+  cut down to what the approver allows (D11, D12).
 
 **Vectors:** `tests/fixtures/sync/*.json`, read by a TS test and a Rust test.
 The cases are: a clean edit, a stale edit that clashes, both sides choosing
 the same body (no clash), a follow with receive only, a send from a computer
-without `send`, a grant asked beyond its code, and an item a computer doesn't
+without `send`, a grant asked beyond its limit, and an item a computer doesn't
 follow.
 
 **Playable:** `hashstack sync items --json` prints this computer's items and
@@ -29,7 +31,7 @@ bytes), internal type names.
 
 ## Verdict (2026-12-21): done
 
-- `src/sync-model.ts` and `rust/src/sync/model.rs` pass the same 18 vectors
+- `src/sync-model.ts` and `rust/src/sync/model.rs` pass the same vectors
   (`tests/fixtures/sync/vectors.json`): `tests/sync-model.test.ts` and the
   `sync::model` cargo tests. The canonical text in the vectors was written
   by hand and hashed separately, so the vectors don't just echo the code.
@@ -41,6 +43,8 @@ bytes), internal type names.
 - `sync items` joined the parity soak (`tests/rust-parity.test.ts`).
 - The one canonical JSON function now lives in `src/store.ts` and
   `rust/src/store.rs`, shared with the panel's request hashes.
-- `edit`, `pending` and the grant functions have no caller yet, so the Rust
+- 2026-12-22: versions became counts per computer (D17), before anything
+  stored one, so there is nothing to migrate.
+- `meet`, `pending` and the grant functions have no caller yet, so the Rust
   module allows dead code until slice 06 lands (stated at the top of the
   file).
