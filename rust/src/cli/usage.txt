@@ -58,8 +58,9 @@ usage: hashstack <command> [--yes] [--dry-run [--json]]
                            what a profile holds, before you switch to it (read-only)
   profile split            your rule files become one profile, hashstack's rules another
   folder [list [--json]]   folders of your own that hold a profile's skills and rules
-  folder add <path> --profile <name>
+  folder add <path> --profile <name> [--agent claude|codex|gemini]
                            put a profile there; this computer's own setup stays as it is
+                           (--agent: the folder is that agent's own config folder)
   folder apply <path>      bring one up to date with its profile
   folder remove <path>     take out what hashstack put there
   hook install|uninstall   tell running agent sessions when your skills change (hook entries

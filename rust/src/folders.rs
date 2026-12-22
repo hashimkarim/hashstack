@@ -20,26 +20,33 @@ use crate::store::{canonical, config_dir, parse_json, read_json, stamp_id, write
 use crate::types::{arr, Scope};
 use crate::{bail, join, obj, pat};
 
-const FORMAT: usize = 1;
-const POINTER: &str = "hashstack.json";
+pub const FORMAT: usize = 1;
+pub const POINTER: &str = "hashstack.json";
+pub const OTHER_LAYOUT: &str = "already holds a profile in another layout; take it out first with hashstack folder remove";
 const VERSIONS: &str = "versions";
 const MANIFEST: &str = "manifest.json";
 
 // ---------------------------------------------------------------- the list of folders
 #[derive(Clone)]
-pub struct Folder { pub path: String, pub profile: String }
+pub struct Folder {
+    pub path: String,
+    pub profile: String,
+    /// Laid out as that agent's own config folder (folder_agent.rs), not in versions.
+    pub agent: Option<&'static str>,
+}
+pub fn rule_agent(name: &str) -> Option<&'static str> { RULE_FILES.iter().find(|(a, _)| *a == name).map(|(a, _)| *a) }
 fn list_path(home: &str) -> String { join!(config_dir(home), "folders.json") }
 
 pub fn read_folders(home: &str) -> R<Vec<Folder>> {
     let p = list_path(home);
     if !fs::exists(&p) { return Ok(vec![]) }
     let json = read_json(&p)?;
-    let one = |f: &Json| Some(Folder { path: f.get("path")?.as_str().filter(|p| is_absolute(p))?.into(), profile: f.get("profile")?.as_str().filter(|n| pat::profile_name(n))?.into() });
+    let one = |f: &Json| Some(Folder { path: f.get("path")?.as_str().filter(|p| is_absolute(p))?.into(), profile: f.get("profile")?.as_str().filter(|n| pat::profile_name(n))?.into(), agent: match f.get("agent") { None => None, Some(a) => Some(rule_agent(a.as_str()?)?) } });
     let list = json.get("folders").filter(|_| json.get("version").is_some_and(|v| v.is(1.0))).and_then(Json::as_arr).and_then(|l| l.iter().map(one).collect());
     list.ok_or_else(|| format!("{p}: not a list of folders (\"version\": 1)").into())
 }
 pub fn save_folders(home: &str, folders: &[Folder]) -> R<()> {
-    write_json(&list_path(home), obj! { "version" => 1usize, "folders" => arr(folders, |f| obj! { "path" => &f.path, "profile" => &f.profile }.into()) })
+    write_json(&list_path(home), obj! { "version" => 1usize, "folders" => arr(folders, |f| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).into()) })
 }
 
 /// The only way a folder's path is accepted: absolute, at most 1024
@@ -69,18 +76,19 @@ pub struct FolderSkill { pub r: String, pub name: String, pub folder: String, pu
 pub struct Rule { pub agent: &'static str, pub file: String, pub text: String }
 pub struct Contents { pub profile: String, pub skills: Vec<FolderSkill>, pub rules: Vec<Rule>, pub left_out: Vec<LeftOut>, pub warnings: Vec<String>, pub personal: bool }
 impl Contents {
-    fn skills_json(&self) -> Json { arr(&self.skills, |s| obj! { "ref" => &s.r, "name" => &s.name, "folder" => &s.folder, "repo" => &s.repo, "commit" => &s.commit }.into()) }
-    fn left_out_json(&self) -> Json { arr(&self.left_out, |l| obj! { "kind" => l.kind, "name" => &l.name, "reason" => &l.reason }.into()) }
+    pub fn skills_json(&self) -> Json { arr(&self.skills, |s| obj! { "ref" => &s.r, "name" => &s.name, "folder" => &s.folder, "repo" => &s.repo, "commit" => &s.commit }.into()) }
+    pub fn left_out_json(&self) -> Json { arr(&self.left_out, |l| obj! { "kind" => l.kind, "name" => &l.name, "reason" => &l.reason }.into()) }
     /// What decides whether a version is still what the profile says: everything but the id and the time.
-    fn essence(&self) -> String {
+    pub fn essence(&self) -> String {
         let rules = arr(&self.rules, |r| obj! { "agent" => r.agent, "file" => &r.file, "sha256" => sha256(r.text.as_bytes()) }.into());
         canonical(&obj! { "profile" => &self.profile, "skills" => self.skills_json(), "leftOut" => self.left_out_json(), "rules" => rules }.into())
     }
 }
 /// What `contents_of` reads: the profile's folder, its saved choices, and this hashstack's rules and your own.
+/// With `agent`, only that agent's rule file, straight in the folder.
 pub struct Sources<'a> {
     pub manifest: &'a Manifest, pub connectors: &'a Map<Connector>, pub dir: &'a str, pub stack: Option<&'a StackProfile>,
-    pub core: &'a str, pub personal: Option<&'a str>, pub personal_import: &'a str, pub listed: &'a dyn Fn(&str) -> bool,
+    pub core: &'a str, pub personal: Option<&'a str>, pub personal_import: &'a str, pub listed: &'a dyn Fn(&str) -> bool, pub agent: Option<&'static str>,
 }
 
 /// A line that is one import and nothing else (`@path`, spaces escaped), as its path.
@@ -166,12 +174,12 @@ pub fn contents_of(profile: &str, s: &Sources) -> R<Contents> {
     }
     for (agent, rel) in RULE_FILES {
         let kept = join!(s.dir, rel);
-        if !fs::exists(&kept) { continue }
+        if s.agent.is_some_and(|a| a != agent) || !fs::exists(&kept) { continue }
         let (text, imports, personal) = written_out(agent, &fs::read(&kept)?, s);
         c.personal |= personal;
         let file = basename(rel);
         for path in imports { left("import", &path, format!("{file} imports it, and it is outside this folder")) }
-        c.rules.push(Rule { agent, file: format!("rules/{file}"), text });
+        c.rules.push(Rule { agent, file: if s.agent.is_some() { file } else { format!("rules/{file}") }, text });
     }
     Ok(c)
 }
@@ -186,6 +194,7 @@ fn read_pointer(path: &str) -> R<Option<Pointer>> {
     let j = if fs::lstat(&p)?.is_file() { parse_json(&fs::read(&p)?, &p)? } else { Json::Null };
     let text = |k: &str| j.get(k).and_then(Json::as_str);
     if text("madeBy") != Some("hashstack") { bail!("{p} isn't hashstack's, so this folder is left alone") }
+    if j.get("layout").is_some() { bail!("{path} {OTHER_LAYOUT}") }
     let previous = j.get("previous").is_some_and(|v| *v == Json::Null || v.as_str().is_some_and(pat::backup_id));
     match (text("current").filter(|id| pat::backup_id(id)), text("manifestSha256")) {
         (Some(current), Some(sha)) if previous && j.get("formatVersion").is_some_and(|v| v.is(FORMAT as f64)) => Ok(Some(Pointer { current: current.into(), manifest_sha256: sha.into() })),
@@ -205,7 +214,7 @@ fn read_versions(path: &str) -> R<Vec<String>> {
 
 /// Every file under `dir`, sorted by path; a link or anything else that isn't a file is an error.
 /// The execute bit isn't read: some drives give it to every file.
-fn files_in(dir: &str) -> R<Vec<(String, Obj)>> {
+pub fn files_in(dir: &str) -> R<Vec<(String, Obj)>> {
     fn walk(at: &str, rel: &str, out: &mut Vec<(String, Obj)>) -> R<()> {
         for name in fs::read_dir(at)? {
             let (p, r) = (join!(at, name), if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") });
@@ -276,8 +285,8 @@ fn scratch_env(env: &Env, home: &str, scratch: &str) -> Env {
     out
 }
 
-fn mkdir(p: &str) -> R<()> { fs::mkdirs_private(p)?; fs::chmod(p, 0o700) }
-fn write_file(p: &str, bytes: &[u8], executable: bool) -> R<()> { let mode = if executable { 0o700 } else { 0o600 }; fs::write_bytes(p, bytes, mode)?; fs::chmod(p, mode) }
+pub fn mkdir(p: &str) -> R<()> { fs::mkdirs_private(p)?; fs::chmod(p, 0o700) }
+pub fn write_file(p: &str, bytes: &[u8], executable: bool) -> R<()> { let mode = if executable { 0o700 } else { 0o600 }; fs::write_bytes(p, bytes, mode)?; fs::chmod(p, mode) }
 /// Copies plain files and folders only, private to this user; the owner's execute bit stays, and `ran` gets each file that has it.
 fn copy_tree(from: &str, to: &str, ran: &mut HashSet<String>) -> R<()> {
     let st = fs::lstat(from)?;
@@ -292,7 +301,7 @@ fn copy_tree(from: &str, to: &str, ran: &mut HashSet<String>) -> R<()> {
     write_file(to, &fs::read_bytes(from)?, executable)
 }
 /// Removes a folder only if nothing is in it.
-fn drop_empty(dir: &str) { let _ = std::fs::remove_dir(dir); }
+pub fn drop_empty(dir: &str) { let _ = std::fs::remove_dir(dir); }
 
 struct Scratch(String);
 impl Drop for Scratch { fn drop(&mut self) { let _ = fs::rm_force(&self.0); } }
@@ -304,6 +313,25 @@ fn scratch() -> R<Scratch> {
         if fs::mkdir_new(&p)? { return Ok(Scratch(p)) }
     }
     bail!("couldn't make a temporary folder in {base}")
+}
+
+/// Installs `skills` in a throwaway home and copies them to `<to>/skills/`.
+/// Returns the full paths of the files meant to be executable.
+pub fn fetch_skills(home: &str, to: &str, skills: &[FolderSkill], env: &Env, stream: bool, on_batch: &dyn Fn(&Batch)) -> R<HashSet<String>> {
+    let mut executable = HashSet::new();
+    if skills.is_empty() { return Ok(executable) }
+    let scratch = scratch()?;
+    // One agent, so the skills CLI doesn't link into every agent it knows.
+    mkdir(&join!(scratch.0, ".claude"))?;
+    mkdir(&join!(to, "skills"))?;
+    let inside = scratch_env(env, home, &scratch.0);
+    for b in batches(skills) {
+        on_batch(&b);
+        let names: Vec<String> = b.skills.iter().map(|s| s.name.clone()).collect();
+        let landed = install(&scratch.0, &InstallSpec { repo: &b.repo, pin: &b.commit, names: &names, scope: &Scope::Global }, &inside, stream)?;
+        for (s, l) in b.skills.iter().zip(&landed) { copy_tree(&join!(skills_root(&scratch.0, &Scope::Global), l.dir), &join!(to, "skills", s.folder), &mut executable)? }
+    }
+    Ok(executable)
 }
 
 /// Writes `want` as a new version, then makes it the current one. Until that
@@ -325,23 +353,12 @@ pub fn write_folder(home: &str, path: &str, want: &Contents, env: &Env, stream: 
 #[allow(clippy::too_many_arguments)]
 fn write_version(home: &str, path: &str, want: &Contents, env: &Env, stream: bool, on_batch: &dyn Fn(&Batch), was: Option<&str>, made: &[&str], part: &mut Option<String>) -> R<()> {
     let versions = join!(path, VERSIONS);
-    let scratch = scratch()?;
     for d in made { mkdir(d)? }
-    // One agent, so the skills CLI doesn't link into every agent it knows.
-    mkdir(&join!(scratch.0, ".claude"))?;
     let id = stamp_id(&versions, "");
     let at = join!(versions, format!("{id}.part"));
     *part = Some(at.clone());
     mkdir(&at)?;
-    let mut executable = HashSet::new();
-    let inside = scratch_env(env, home, &scratch.0);
-    if !want.skills.is_empty() { mkdir(&join!(at, "skills"))? }
-    for b in batches(&want.skills) {
-        on_batch(&b);
-        let names: Vec<String> = b.skills.iter().map(|s| s.name.clone()).collect();
-        let landed = install(&scratch.0, &InstallSpec { repo: &b.repo, pin: &b.commit, names: &names, scope: &Scope::Global }, &inside, stream)?;
-        for (s, l) in b.skills.iter().zip(&landed) { copy_tree(&join!(skills_root(&scratch.0, &Scope::Global), l.dir), &join!(at, "skills", s.folder), &mut executable)? }
-    }
+    let executable = fetch_skills(home, &at, &want.skills, env, stream, on_batch)?;
     if !want.rules.is_empty() { mkdir(&join!(at, "rules"))? }
     for r in &want.rules { write_file(&join!(at, r.file), r.text.as_bytes(), false)? }
     let manifest = format!("{}\n", Json::from(obj! {

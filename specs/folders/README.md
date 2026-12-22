@@ -8,12 +8,13 @@ profiles.
 
 ## Next Agent Prompt
 
-**Status, 2026-12-22:** slice 1 is done in both CLIs (`src/folders.ts`,
-`rust/src/folders.rs`, `tests/folders.test.ts`). Pick up the first open slice
+**Status, 2026-12-22:** slices 1 and 2 are done in both CLIs
+(`src/folders.ts`, `src/folder-agent.ts`, the same two in `rust/src/`, and
+`tests/folders.test.ts`). Pick up the first open slice
 below, and update this section before you end your pass.
 
 - [x] 1 The versioned layout, in any folder, in both CLIs
-- [ ] 2 An agent's own layout: `skills/` and its rule file straight in a
+- [x] 2 An agent's own layout: `skills/` and its rule file straight in a
   config folder such as a second `CLAUDE_CONFIG_DIR`. Only what hashstack
   wrote is ever changed. A file or skill already there needs a preview, a yes
   and a backup before it is replaced
@@ -38,6 +39,8 @@ below, and update this section before you end your pass.
 | F6 | Sign-in files, settings and history in a folder are never read, copied, backed up or deleted | Agreed with the first program that reads these folders |
 | F7 | Rule files are written out in full: an import of hashstack's rules or your personal rules becomes the text itself, because the reader may not see the rest of the disk. A line that imports any other file is left out and named | Proposed |
 | F8 | Pins come from this hashstack's manifest, so a folder's skills move only when it is applied again | Proposed |
+| F9 | An agent's own layout is for a second config folder. The ones in your home folder (`~/.claude` and the like) are refused, because hashstack already sets those up and two owners would undo each other | Proposed |
+| F10 | A file or skill that isn't as hashstack wrote it is copied to a backup before it's replaced, and is left where it is by `remove` | Proposed, from F2 and F6 |
 
 ## The format
 
@@ -88,6 +91,39 @@ run, and check the files against `files`. Only the current version and the
 one before it are kept, so copy it first if a run may outlive two applies.
 The hashes show that the files are the ones hashstack wrote. They don't
 protect against someone who can rewrite the manifest too.
+
+## An agent's own layout
+
+`hashstack folder add <path> --profile <name> --agent claude|codex|gemini` is
+for a second config folder, such as one you start Claude with through
+`CLAUDE_CONFIG_DIR`. The agent reads it as it is, so there are no versions:
+
+```
+<path>/
+  hashstack.json        what hashstack put here
+  skills/<folder>/…     beside any skills of your own
+  CLAUDE.md             or AGENTS.md, GEMINI.md: that agent's rule file only
+```
+
+This `hashstack.json` has `formatVersion`, `madeBy`, `created`, `profile`,
+`skills`, `rules`, `leftOut` and `files` as above, with paths from `<path>`.
+It has no `current`, so a program that follows versions stops here. It adds:
+
+| Field | Meaning |
+|---|---|
+| `layout` | `"agent"` |
+| `agent` | whose folder it is |
+| `backups` | ids of the backups made here, under `~/.config/hashstack/backups/folders/` |
+| `was` | only while an apply is running: the files of the one before it. Finding it later means that apply was cut short |
+
+- A skill's folder, or the rule file, counts as hashstack's only when every
+  file in it is one that `files` or `was` lists, unchanged, with no link.
+- Everything is fetched, and every backup made, before anything changes.
+  Skills are then swapped one at a time. An apply cut short is finished by
+  the next one.
+- If `skills` is a link, the command stops: writing there would change the
+  folder it leads to, which may be your real one.
+- One folder has one layout. Remove it first to change that.
 
 ## Contracts
 

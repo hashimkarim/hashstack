@@ -3,7 +3,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { CLI, ROOT, RUST, fakeBin, isolatedEnv, snapshot, tempHome } from "./helpers.ts";
@@ -268,4 +268,192 @@ test("both CLIs write the same folder", { skip: !RUST && "needs HASHSTACK_TEST_B
     return all;
   };
   assert.deepEqual(written(CLI), written(join(ROOT, "src", "cli.ts")));
+});
+
+// ---------------------------------------------------------------- an agent's own config folder (--agent)
+const backupsOf = (home: string) => join(home, ".config", "hashstack", "backups", "folders");
+const stateIn = (home: string) => JSON.parse(ok(hs(home, ["list", "--json"])).out)[0].state;
+const addTo = (home: string, path: string, ...more: string[]) => hs(home, ["add", path, "--profile", "app", "--agent", "claude", ...more]);
+function agentHome() {
+  const home = homeWith();
+  put(join(profileDir(home), ".claude", "CLAUDE.md"), "@/x/core/AGENTS.md\nprofile rules\n");
+  put(join(profileDir(home), ".codex", "AGENTS.md"), "codex rules\n");
+  return { home, t: join(home, "claude two") };
+}
+
+test("--agent puts skills and that agent's rule file straight in the folder, beside what is there", () => {
+  const { home, t } = agentHome();
+  put(join(t, ".credentials.json"), "secret");
+  put(join(t, "settings.json"), "{}");
+  put(join(t, "skills", "own", "SKILL.md"), "own");
+  if (!WIN) for (const f of [".credentials.json", "settings.json"]) chmodSync(join(t, f), 0o000); // unreadable: reading one would fail
+  ok(addTo(home, t, "--yes"));
+  assert.deepEqual(readdirSync(t).sort(), [".credentials.json", "CLAUDE.md", "hashstack.json", "settings.json", "skills"]);
+  assert.deepEqual(readdirSync(join(t, "skills")).sort(), ["frontend-design", "own", "unslop"]);
+  assert.equal(readFileSync(join(t, "CLAUDE.md"), "utf8"), `${CORE.replace(/\n$/, "")}\nprofile rules\n`);
+  const m = json(join(t, "hashstack.json"));
+  assert.deepEqual([m.formatVersion, m.madeBy, m.layout, m.agent, m.current, m.was, m.backups, m.rules], [1, "hashstack", "agent", "claude", undefined, undefined, [], [{ agent: "claude", file: "CLAUDE.md" }]]);
+  for (const f of m.files) assert.equal(sha(readFileSync(join(t, f.path))), f.sha256, f.path);
+  assert.ok(!m.files.some((f: { path: string }) => f.path.startsWith("skills/own/")));
+  if (!WIN) for (const p of ["hashstack.json", "CLAUDE.md"]) assert.equal(lstatSync(join(t, p)).mode & 0o777, 0o600, p);
+  assert.ok(!existsSync(backupsOf(home)));
+  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out), [{ path: t, profile: "app", agent: "claude", state: "upToDate" }]);
+  assert.match(ok(hs(home, ["apply", t, "--yes"])).out, /is up to date/);
+});
+
+test("what was already there is named, backed up, then replaced; a no changes nothing", () => {
+  const { home, t } = agentHome();
+  put(join(t, "CLAUDE.md"), "my rules");
+  put(join(t, "skills", "unslop", "SKILL.md"), "mine");
+  const before = snapshot(home);
+  const plan = JSON.parse(ok(addTo(home, t, "--dry-run", "--json")).out);
+  const step = plan.steps.find((s: { text: string }) => s.text.startsWith("Replace"));
+  assert.match(step.text, /^Replace CLAUDE\.md, skills\/unslop in /);
+  assert.equal(step.destructive, true);
+  ok(addTo(home, t));
+  assert.equal(snapshot(home), before);
+  ok(addTo(home, t, "--yes"));
+  const [id] = readdirSync(backupsOf(home));
+  assert.equal(readFileSync(join(backupsOf(home), id, "CLAUDE.md"), "utf8"), "my rules");
+  assert.equal(readFileSync(join(backupsOf(home), id, "skills", "unslop", "SKILL.md"), "utf8"), "mine");
+  assert.deepEqual(json(join(backupsOf(home), id, "folder.json")), { path: t });
+  assert.notEqual(readFileSync(join(t, "skills", "unslop", "SKILL.md"), "utf8"), "mine");
+  assert.deepEqual(json(join(t, "hashstack.json")).backups, [id]);
+  assert.match(ok(hs(home, ["remove", t, "--yes"])).out, new RegExp(`is kept in .*${id}`));
+});
+
+test("a change of yours to what hashstack wrote is backed up on apply, and a skill the profile dropped goes", () => {
+  const { home, t } = agentHome();
+  ok(addTo(home, t, "--yes"));
+  writeFileSync(join(t, "CLAUDE.md"), "edited");
+  assert.equal(stateIn(home), "damaged");
+  put(join(t, "skills", "frontend-design", "notes.md"), "my note");
+  put(join(profileDir(home), "stack.json"), JSON.stringify({ version: 2, categories: { design: { ownMix: [PICKS[1]] } }, connected: [], disabled: [], plugins: {} }));
+  ok(hs(home, ["apply", t, "--yes"]));
+  const [id] = readdirSync(backupsOf(home));
+  assert.equal(readFileSync(join(backupsOf(home), id, "CLAUDE.md"), "utf8"), "edited");
+  assert.equal(readFileSync(join(backupsOf(home), id, "skills", "frontend-design", "notes.md"), "utf8"), "my note");
+  assert.deepEqual(readdirSync(join(t, "skills")), ["unslop"]);
+  assert.equal(stateIn(home), "upToDate");
+  // Untouched ones need no backup.
+  put(join(profileDir(home), "stack.json"), JSON.stringify({ version: 2, categories: {}, connected: [], disabled: [], plugins: {} }));
+  assert.match(ok(hs(home, ["apply", t, "--yes"])).out, /Remove skills\/unslop from/);
+  assert.deepEqual([readdirSync(backupsOf(home)), existsSync(join(t, "skills"))], [[id], false]);
+});
+
+test("a file a skill made for itself doesn't read as damage", () => {
+  const { home, t } = agentHome();
+  ok(addTo(home, t, "--yes"));
+  put(join(t, "skills", "unslop", "__pycache__", "x.pyc"), "x");
+  assert.equal(stateIn(home), "upToDate");
+});
+
+test("remove takes out what is as hashstack wrote it, and leaves the rest", () => {
+  const { home, t } = agentHome();
+  put(join(t, "history.jsonl"), "h");
+  ok(addTo(home, t, "--yes"));
+  writeFileSync(join(t, "CLAUDE.md"), "edited");
+  assert.match(ok(hs(home, ["remove", t, "--yes"])).out, /CLAUDE\.md changed since hashstack wrote it, so it stays/);
+  assert.deepEqual(readdirSync(t).sort(), ["CLAUDE.md", "history.jsonl"]);
+  assert.equal(readFileSync(join(t, "CLAUDE.md"), "utf8"), "edited");
+});
+
+test("a failed download changes nothing; an apply that was cut short is finished by the next, without a backup of its own files", () => {
+  const { home, t } = agentHome();
+  no(hs(home, ["add", t, "--profile", "app", "--agent", "claude", "--yes"], { HASHSTACK_FAKE_FAIL_REPO: "heydamir/unslop" }), /skills add exited/);
+  assert.ok(!existsSync(t));
+  put(join(t, "CLAUDE.md"), "mine");
+  const before = snapshot(t);
+  no(hs(home, ["add", t, "--profile", "app", "--agent", "claude", "--yes"], { HASHSTACK_FAKE_FAIL_REPO: "heydamir/unslop" }), /skills add exited/);
+  assert.equal(snapshot(t), before);
+  assert.ok(!existsSync(backupsOf(home)) || !readdirSync(backupsOf(home)).length);
+  rmSync(join(t, "CLAUDE.md"));
+  ok(addTo(home, t, "--yes"));
+  // As a kill between two swaps leaves it: the record lists both sets, and one skill is gone.
+  const p = join(t, "hashstack.json");
+  const m = json(p);
+  writeFileSync(p, JSON.stringify({ ...m, was: m.files, files: m.files.map((f: { path: string }) => (f.path === "CLAUDE.md" ? { ...f, sha256: "0".repeat(64) } : f)) }));
+  rmSync(join(t, "skills", "unslop"), { recursive: true });
+  put(join(t, ".hashstack-2026-01-01T00-00-00-000Z", "new", "x"), "half");
+  assert.equal(stateIn(home), "damaged");
+  ok(hs(home, ["apply", t, "--yes"]));
+  assert.equal(stateIn(home), "upToDate");
+  assert.ok(!existsSync(join(t, ".hashstack-2026-01-01T00-00-00-000Z")));
+  assert.ok(!existsSync(backupsOf(home)) || !readdirSync(backupsOf(home)).length);
+});
+
+test("links: a linked skills folder stops it; a linked skill or rule file is replaced without touching where it leads", { skip: WIN && "links need rights" }, () => {
+  const { home, t } = agentHome();
+  const real = join(home, "real");
+  put(join(real, "unslop", "SKILL.md"), "real");
+  put(join(real, "CLAUDE.md"), "real rules");
+  mkdirSync(t);
+  symlinkSync(real, join(t, "skills"));
+  no(addTo(home, t, "--yes"), /is a link or a file/);
+  rmSync(join(t, "skills"));
+  mkdirSync(join(t, "skills"));
+  symlinkSync(join(real, "unslop"), join(t, "skills", "unslop"));
+  symlinkSync(join(real, "CLAUDE.md"), join(t, "CLAUDE.md"));
+  const before = snapshot(real);
+  ok(addTo(home, t, "--yes"));
+  assert.equal(snapshot(real), before);
+  const [id] = readdirSync(backupsOf(home));
+  assert.equal(readlinkSync(join(backupsOf(home), id, "skills", "unslop")), join(real, "unslop"));
+  assert.ok(lstatSync(join(t, "CLAUDE.md")).isFile());
+});
+
+test("a hashstack.json that lists other paths is refused, and nothing it names is removed", () => {
+  const { home, t } = agentHome();
+  ok(addTo(home, t, "--yes"));
+  const p = join(t, "hashstack.json");
+  const m = json(p);
+  put(join(t, "settings.json"), "mine");
+  for (const path of ["settings.json", "../x", "skills/../settings.json", "skills/own", "skills/a/../../../x", "skills\\a\\b", "AGENTS.md"]) {
+    writeFileSync(p, JSON.stringify({ ...m, files: [{ path, sha256: sha("mine"), bytes: 4, executable: false }] }));
+    no(hs(home, ["remove", t, "--yes"]), /not in a format/);
+    no(hs(home, ["apply", t, "--yes"]), /not in a format/);
+  }
+  assert.equal(readFileSync(join(t, "settings.json"), "utf8"), "mine");
+});
+
+test("your main config folders, another layout and unknown agents are refused", () => {
+  const { home, t } = agentHome();
+  mkdirSync(join(home, ".claude"));
+  no(addTo(home, join(home, ".claude"), "--yes"), /already sets up/);
+  no(hs(home, ["add", t, "--profile", "app", "--agent", "cursor", "--yes"]), /^usage: hashstack folder/);
+  no(hs(home, ["add", t, "--profile", "app", "--agent"]), /^usage: hashstack folder/);
+  ok(hs(home, ["add", t, "--profile", "app", "--yes"]));
+  no(addTo(home, t, "--yes"), /another layout/);
+  ok(hs(home, ["remove", t, "--yes"]));
+  ok(addTo(home, t, "--yes"));
+  no(hs(home, ["add", t, "--profile", "app", "--agent", "codex", "--yes"]), /another layout/);
+  // Without --agent, a folder keeps the layout it has.
+  put(join(profileDir(home, "other"), ".claude", "CLAUDE.md"), "other\n");
+  ok(hs(home, ["add", t, "--profile", "other", "--yes"]));
+  assert.equal(readFileSync(join(t, "CLAUDE.md"), "utf8"), "other\n");
+});
+
+test("both CLIs write the same agent folder and finish each other's", { skip: !RUST && "needs HASHSTACK_TEST_BIN" }, () => {
+  const TS = join(ROOT, "src", "cli.ts");
+  const run = (cli: string, home: string, args: string[]) => {
+    const r = spawnSync(node, [cli, "folder", ...args], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(home, { prepend: BIN }), HASHSTACK_NODE: node } });
+    return [r.status, r.stdout, r.stderr].join("\n").replaceAll(home, "~~").replace(/\d{4}-\d\d-\d\dT[\d-]+Z/g, "ID");
+  };
+  const written = (first: string, second: string) => {
+    const { home, t } = agentHome();
+    put(join(t, "CLAUDE.md"), "mine");
+    put(join(t, "skills", "unslop", "deep", "a"), "mine");
+    const out = [run(first, home, ["add", t, "--profile", "app", "--agent", "claude", "--dry-run", "--json"]), run(first, home, ["add", t, "--profile", "app", "--agent", "claude", "--yes"]), run(second, home, ["list"])];
+    const m = json(join(t, "hashstack.json"));
+    const keys = Object.keys(m);
+    put(join(t, "skills", "unslop", "extra"), "x");
+    put(join(profileDir(home), "stack.json"), JSON.stringify({ version: 2, categories: {}, connected: [], disabled: [], plugins: {} }));
+    out.push(run(second, home, ["apply", t, "--yes"]));
+    writeFileSync(join(t, "CLAUDE.md"), "edited");
+    out.push(run(first, home, ["remove", t]), run(first, home, ["remove", t, "--yes"]));
+    return { out, keys, m: { ...m, created: "", backups: m.backups.length }, left: readdirSync(t) };
+  };
+  const a = written(CLI, TS);
+  assert.deepEqual(a, written(TS, CLI));
+  assert.match(a.out[3], /^0\n/);
 });

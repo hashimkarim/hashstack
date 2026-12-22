@@ -20,16 +20,18 @@ import { EMPTY } from "./stack-config.ts";
 import { canonical, configDir, parseJson, stampId, writeJson } from "./store.ts";
 
 export const FORMAT = 1;
-const POINTER = "hashstack.json";
+export const POINTER = "hashstack.json";
 const VERSIONS = "versions";
 const MANIFEST = "manifest.json";
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
-const lstat = (p: string) => lstatSync(p, { throwIfNoEntry: false });
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+export const lstat = (p: string) => lstatSync(p, { throwIfNoEntry: false });
 
 // ---------------------------------------------------------------- the list of folders
-export type Folder = { path: string; profile: string };
+/** `agent`: laid out as that agent's own config folder (folder-agent.ts), not in versions. */
+export type Folder = { path: string; profile: string; agent?: RuleAgent };
+export const isRuleAgent = (v: unknown): v is RuleAgent => typeof v === "string" && Object.hasOwn(RULE_FILES, v);
 const listPath = (home: string) => join(configDir(home), "folders.json");
 
 export function readFolders(home: string): Folder[] {
@@ -37,9 +39,9 @@ export function readFolders(home: string): Folder[] {
   if (!existsSync(p)) return [];
   const json: unknown = parseJson(readFileSync(p, "utf8"), p);
   const ok = isObj(json) && json.version === 1 && Array.isArray(json.folders)
-    && json.folders.every((f) => isObj(f) && typeof f.path === "string" && isAbsolute(f.path) && typeof f.profile === "string" && PROFILE_NAME.test(f.profile));
+    && json.folders.every((f) => isObj(f) && typeof f.path === "string" && isAbsolute(f.path) && typeof f.profile === "string" && PROFILE_NAME.test(f.profile) && (f.agent === undefined || isRuleAgent(f.agent)));
   if (!ok) throw new Error(`${p}: not a list of folders ("version": 1)`);
-  return (json.folders as Folder[]).map(({ path, profile }) => ({ path, profile }));
+  return (json.folders as Folder[]).map(({ path, profile, agent }) => ({ path, profile, ...(agent && { agent }) }));
 }
 export const saveFolders = (home: string, folders: Folder[]) => writeJson(listPath(home), { version: 1, folders });
 
@@ -71,10 +73,10 @@ export function checkFolder(home: string, dir: string): string {
 export type LeftOut = { kind: "skill" | "manual" | "program" | "connector" | "plugin" | "import"; name: string; reason: string };
 export type FolderSkill = { ref: string; name: string; folder: string; repo: string; commit: string };
 export type FileEntry = { path: string; sha256: string; bytes: number; executable: boolean };
-type Rule = { agent: RuleAgent; file: string; text: string };
+export type Rule = { agent: RuleAgent; file: string; text: string };
 export type Contents = { profile: string; skills: FolderSkill[]; rules: Rule[]; leftOut: LeftOut[]; warnings: string[]; personal: boolean };
-/** What contentsOf reads: the profile's folder, its saved choices, and this hashstack's rules and your own. */
-export type Sources = { manifest: Manifest; connectors: Record<string, Connector>; dir: string; stack: StackProfile | null; core: string; personal: string | null; personalImport: string; listed: (ref: string) => boolean };
+/** What contentsOf reads: the profile's folder, its saved choices, and this hashstack's rules and your own. With `agent`, only that agent's rule file, straight in the folder. */
+export type Sources = { manifest: Manifest; connectors: Record<string, Connector>; dir: string; stack: StackProfile | null; core: string; personal: string | null; personalImport: string; listed: (ref: string) => boolean; agent?: RuleAgent };
 
 /** A line that is one import and nothing else (`@path`, spaces escaped), as its path. */
 function importIn(line: string): string | null {
@@ -147,14 +149,14 @@ export function contentsOf(profile: string, s: Sources): Contents {
   }
   const rules: Rule[] = [];
   let personal = false;
-  for (const agent of Object.keys(RULE_FILES) as RuleAgent[]) {
+  for (const agent of s.agent ? [s.agent] : (Object.keys(RULE_FILES) as RuleAgent[])) {
     const kept = join(s.dir, RULE_FILES[agent]);
     if (!existsSync(kept)) continue;
     const w = writtenOut(agent, readFileSync(kept, "utf8"), s);
     personal ||= w.personal;
     const file = basename(RULE_FILES[agent]);
     for (const path of w.imports) leftOut.push({ kind: "import", name: path, reason: `${file} imports it, and it is outside this folder` });
-    rules.push({ agent, file: `rules/${file}`, text: w.text });
+    rules.push({ agent, file: s.agent ? file : `rules/${file}`, text: w.text });
   }
   return { profile, skills, rules, leftOut, warnings, personal };
 }
@@ -170,6 +172,7 @@ function readPointer(path: string): Pointer | null {
   const j: unknown = st.isFile() ? parseJson(readFileSync(p, "utf8"), p) : null;
   const id = (v: unknown): v is string => typeof v === "string" && BACKUP_ID.test(v);
   if (!isObj(j) || j.madeBy !== "hashstack") throw new Error(`${p} isn't hashstack's, so this folder is left alone`);
+  if (j.layout !== undefined) throw new Error(`${path} already holds a profile in another layout; take it out first with hashstack folder remove`);
   if (j.formatVersion !== FORMAT || !id(j.current) || !(j.previous === null || id(j.previous)) || typeof j.manifestSha256 !== "string") throw new Error(`${p}: not in a format this hashstack knows`);
   return { current: j.current, previous: j.previous, manifestSha256: j.manifestSha256 };
 }
@@ -187,7 +190,7 @@ function readVersions(path: string): string[] {
 }
 
 /** Every file under `dir`, sorted by path; a link or anything else that isn't a file is an error. The execute bit isn't read: some drives give it to every file. */
-function filesIn(dir: string): Omit<FileEntry, "executable">[] {
+export function filesIn(dir: string): Omit<FileEntry, "executable">[] {
   const out: Omit<FileEntry, "executable">[] = [];
   const walk = (at: string, rel: string) => {
     for (const name of readdirSync(at)) {
@@ -203,7 +206,7 @@ function filesIn(dir: string): Omit<FileEntry, "executable">[] {
 }
 
 /** What decides whether a version is still what the profile says: everything but the id and the time. */
-const essence = (c: Contents) => canonical({ profile: c.profile, skills: c.skills, leftOut: c.leftOut, rules: c.rules.map((r) => ({ agent: r.agent, file: r.file, sha256: sha256(r.text) })) });
+export const essence = (c: Contents) => canonical({ profile: c.profile, skills: c.skills, leftOut: c.leftOut, rules: c.rules.map((r) => ({ agent: r.agent, file: r.file, sha256: sha256(r.text) })) });
 
 export type FolderState = "upToDate" | "changed" | "damaged" | "notWritten";
 /** How a folder stands against `want`. Reads and hashes every file of its current version. */
@@ -256,6 +259,31 @@ export function scratchEnv(env: NodeJS.ProcessEnv, home: string, scratch: string
   return out;
 }
 
+/**
+ * Installs `skills` in a throwaway home and copies them to `<to>/skills/`.
+ * Returns the paths, from `to`, of the files meant to be executable.
+ */
+export function fetchSkills(home: string, to: string, skills: FolderSkill[], run: Runner, env: NodeJS.ProcessEnv, opts: WriteOpts): Set<string> {
+  const executable = new Set<string>();
+  if (!skills.length) return executable;
+  const scratch = mkdtempSync(join(tmpdir(), "hashstack-folder-"));
+  try {
+    // One agent, so the skills CLI doesn't link into every agent it knows.
+    mkdirSync(join(scratch, ".claude"));
+    mkdirSync(join(to, "skills"), { mode: 0o700 });
+    const inside = scratchEnv(env, home, scratch);
+    for (const b of batches(skills)) {
+      opts.onBatch?.(b);
+      const landed = install(scratch, { repo: b.repo, ref: b.commit, names: b.skills.map((s) => s.name), scope: "global" }, run, inside, { stream: opts.stream });
+      for (const s of b.skills) copyTree(join(skillsRoot(scratch, "global"), landed.find((l) => l.name === s.name)!.dir), join(to, "skills", s.folder), (f) => executable.add(relative(to, f).split(sep).join("/")));
+    }
+    return executable;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+export type WriteOpts = { stream?: boolean; onBatch?: (b: ReturnType<typeof batches>[number]) => void };
+
 /** Copies plain files and folders only, private to this user; the owner's execute bit stays, and `ran` hears of each file that has it. */
 function copyTree(from: string, to: string, ran: (to: string) => void) {
   const st = lstatSync(from);
@@ -269,34 +297,24 @@ function copyTree(from: string, to: string, ran: (to: string) => void) {
     if (executable) ran(to);
   } else throw new Error(`${from} is a link or something else that isn't a plain file; not copying it`);
 }
-const drop = (dir: string) => { try { rmdirSync(dir); } catch { /* it holds something, or is gone */ } };
+export const drop = (dir: string) => { try { rmdirSync(dir); } catch { /* it holds something, or is gone */ } };
 
 /**
  * Writes `want` as a new version, then makes it the current one. Until that
  * last rename the folder still names the version it had, whatever fails.
  */
-export function writeFolder(home: string, path: string, want: Contents, run: Runner, env: NodeJS.ProcessEnv, opts: { stream?: boolean; onBatch?: (b: ReturnType<typeof batches>[number]) => void } = {}): string {
+export function writeFolder(home: string, path: string, want: Contents, run: Runner, env: NodeJS.ProcessEnv, opts: WriteOpts = {}): string {
   const was = readPointer(path);
   const versions = join(path, VERSIONS);
   readVersions(path);
   const made = [path, versions].filter((d) => !existsSync(d));
-  const scratch = mkdtempSync(join(tmpdir(), "hashstack-folder-"));
   let part: string | undefined;
   try {
     for (const d of made) mkdirSync(d, { mode: 0o700 });
-    // One agent, so the skills CLI doesn't link into every agent it knows.
-    mkdirSync(join(scratch, ".claude"));
     const id = stampId(versions);
     part = join(versions, `${id}.part`);
     mkdirSync(part, { mode: 0o700 });
-    const executable = new Set<string>();
-    const inside = scratchEnv(env, home, scratch);
-    if (want.skills.length) mkdirSync(join(part, "skills"), { mode: 0o700 });
-    for (const b of batches(want.skills)) {
-      opts.onBatch?.(b);
-      const landed = install(scratch, { repo: b.repo, ref: b.commit, names: b.skills.map((s) => s.name), scope: "global" }, run, inside, { stream: opts.stream });
-      for (const s of b.skills) copyTree(join(skillsRoot(scratch, "global"), landed.find((l) => l.name === s.name)!.dir), join(part, "skills", s.folder), (to) => executable.add(relative(part!, to).split(sep).join("/")));
-    }
+    const executable = fetchSkills(home, part, want.skills, run, env, opts);
     if (want.rules.length) mkdirSync(join(part, "rules"), { mode: 0o700 });
     for (const r of want.rules) writeFileSync(join(part, r.file), r.text, { mode: 0o600 });
     const manifest = JSON.stringify({
@@ -316,8 +334,6 @@ export function writeFolder(home: string, path: string, want: Contents, run: Run
     if (part) rmSync(part, { recursive: true, force: true });
     for (const d of made.reverse()) drop(d);
     throw e;
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
   }
 }
 

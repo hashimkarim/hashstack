@@ -134,6 +134,12 @@ pub mod line {
     pub fn hook_update(file: &str) -> Step { step("write", format!("Bring hashstack's live-sync hooks in {file} up to date")) }
     pub fn folder_rules(files: &[&str], dir: &str) -> Step { step("write", format!("Write {} into {dir}, with hashstack's rules written out", files.join(", "))) }
     pub fn folder_use(dir: &str, before: bool) -> Step { step("write", format!("Make this the version {dir} holds{}", if before { ", keeping the one before it" } else { "" })) }
+    pub fn folder_replace(parts: &[String], dir: &str, backups: &str) -> Step {
+        let (isnt, it) = if parts.len() == 1 { ("isn't", "it") } else { ("aren't", "them") };
+        step("write", format!("Replace {} in {dir}, which {isnt} as hashstack wrote {it}; a copy goes into {backups} first", parts.join(", "))).destructive()
+    }
+    pub fn folder_drop(parts: &[String], dir: &str) -> Step { step("remove", format!("Remove {} from {dir}: the profile doesn't have {} any more", parts.join(", "), if parts.len() == 1 { "it" } else { "them" })).destructive() }
+    pub fn folder_record(dir: &str) -> Step { step("write", format!("List in {dir}/hashstack.json which files are hashstack's")) }
     pub fn folder_remove(dir: &str) -> Step { step("remove", format!("Remove what hashstack put in {dir}; everything else there stays")).destructive() }
     pub fn hook_remove(file: &str) -> Step { step("remove", format!("Remove hashstack's live-sync hooks from {file}")) }
     pub fn backup_put(path: &str) -> Step { step("restore", format!("Put back {path} from the backup")).destructive() }

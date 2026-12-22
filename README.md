@@ -525,6 +525,22 @@ apply that fails leaves the one before it in use. Agents don't look inside
 `hashstack.json` to the current version
 ([the format](specs/folders/README.md#the-format)).
 
+If the folder is an agent's own config folder, such as a second Claude account
+you start with `CLAUDE_CONFIG_DIR`, name the agent and it can use the profile
+as it is:
+
+```sh
+hashstack folder add ~/.claude-work --profile work --agent claude
+```
+
+Skills then go into its `skills/` and the rules into its `CLAUDE.md`
+(`AGENTS.md` for Codex, `GEMINI.md` for Gemini). Your own skills, settings and
+sign-in there aren't touched. If one of those skills or the rule file already
+exists, the preview names it, and a copy goes into
+`~/.config/hashstack/backups/folders/` before it's replaced. `folder remove`
+takes out only what is still as hashstack wrote it. The config folders in your
+home folder are refused: `hashstack profile use` sets those up.
+
 Claude plugins, connected apps and programs a skill needs are left out, and
 the preview names each one. Skills you installed yourself aren't part of a
 profile, so they aren't there either.

@@ -10,6 +10,7 @@ mod deploy;
 mod describe;
 mod disable;
 mod fetch;
+mod folder_agent;
 mod folders;
 mod fs;
 mod health;
