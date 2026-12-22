@@ -19,7 +19,7 @@ import { AGENTS, catalogFor, checkoutSetUpIn, detectAgents, importOf, locateAgen
 import { backedUpFiles, backup, backups, checkNew, checkRemove, example, exampleNames, freeName, newProfile, profileConfig, profiles, PROFILE_NAME, NEVER_RESTORED, outgoingName, readStack, removeProfile, restore, restorePlan, saveProfile, stackSnapshot, useProfile } from "./profiles.ts";
 import { idOf, keyOf, sameScope, tilde, tokenBill, tokensOf, type PluginPort, type PluginRecord } from "./inventory.ts";
 import { CLI_ROOT, PROJECT_ROOTS, READERS, ROOTS } from "./readers.ts";
-import type { AgentName, BackupListed, DisableKey, Intent, PluginListed, ProfileShown, ProjectListed, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
+import type { AgentName, BackupListed, DisableKey, FolderListed, Intent, PluginListed, ProfileShown, ProjectListed, RulesText, SkillRow, SkillShown, State, Step, Steps, UpdateCheck } from "./contract.ts";
 import { describe, text as skillText, TEXT_LIMIT } from "./describe.ts";
 import { fetcher } from "./fetch.ts";
 import { changesOf, commit, intend, intentsFor, labelsOf, switchOf } from "./changes.ts";
@@ -1513,12 +1513,14 @@ function folderContents({ profile, agent, with: include = [] }: Pick<Folder, "pr
 const folderState = (f: Folder, want: ReturnType<typeof folderContents>) => (f.agent ? agentStateOf(f.path, f.agent, want) : stateOf(f.path, want));
 
 function folderList(json: boolean) {
-  const rows = readFolders(HOME).map((f) => {
-    try { return { ...f, state: folderState(f, folderContents(f)) as FolderState | "error" }; } catch (e) { return { ...f, state: "error" as const, error: (e as Error).message }; }
+  const rows = readFolders(HOME).map((f): FolderListed => {
+    const { path, ...more } = f;
+    const row = { path, pathDisplay: tilde(HOME, path), ...more } as Omit<FolderListed, "state">;
+    try { return { ...row, state: folderState(f, folderContents(f)) }; } catch (e) { return { ...row, state: "error", error: (e as Error).message }; }
   });
   if (json) return console.log(JSON.stringify(rows, null, 2));
   if (!rows.length) console.log("no folders yet. hashstack folder add <path> --profile <name> puts a profile's skills and rules in one.");
-  for (const r of rows) console.log(`  ${tilde(HOME, r.path)}  ${r.profile}${r.agent ? ` (${r.agent})` : ""}${r.follow ? ", following" : ""}${r.with ? `, with ${r.with.map((i) => INCLUDE_WORDS[i]).join(", ")}` : ""}  ${r.state === "error" ? r.error : FOLDER_STATE[r.state]}`);
+  for (const r of rows) console.log(`  ${r.pathDisplay}  ${r.profile}${r.agent ? ` (${r.agent})` : ""}${r.follow ? ", following" : ""}${r.with ? `, with ${r.with.map((i) => INCLUDE_WORDS[i]).join(", ")}` : ""}  ${r.state === "error" ? r.error : FOLDER_STATE[r.state]}`);
 }
 
 function removeNotices(path: string, agent: RuleAgent): string[] {
@@ -1646,7 +1648,7 @@ async function cmdFolder(rest: string[], mode: Mode) {
         ...notices,
         ...(agent === "codex" && skillFolders(want).length ? ["Codex's own docs don't say it reads skills from this folder, so check that they show up there"] : []),
       ],
-      excluded: want.leftOut.map((l) => `${l.name}: ${l.reason}`),
+      excluded: want.leftOut.map((l) => `Left out: ${l.name} (${l.reason})`),
     });
     const empty = `${shownPath} is up to date`;
     if (dryRun(s, mode, empty)) return;

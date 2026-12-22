@@ -13,6 +13,8 @@ import { changesOf } from "./changes.ts";
 import type { ActionId } from "./contract.ts";
 import { checkProfile, NAME as DEPLOY_NAME, type Profile } from "./deploy.ts";
 import { DISABLED_ID, SKILL_BACKUP_ID } from "./disable.ts";
+import { isInclude } from "./folder-copies.ts";
+import { isRuleAgent } from "./folders.ts";
 import { MANIFEST_ID, PLUGIN, SKILL_NAME, splitRef } from "./manifest.ts";
 import { BACKUP_ID, PROFILE_NAME } from "./profiles.ts";
 
@@ -86,6 +88,7 @@ function batchOf(b: Body): { input?: string; error?: string } {
     return { error: (e as Error).message };
   }
 }
+const CUSTOM_FOLDER: Refused = { error: "a folder is an absolute path" };
 const category = (b: Body) => named(b.category, MANIFEST_ID);
 
 export const ACTIONS: Record<ActionId, ActionSpec> = {
@@ -110,6 +113,17 @@ export const ACTIONS: Record<ActionId, ActionSpec> = {
   "projects-add": command((b) => (folder(b.dir) ? ["projects", "add", b.dir] : { error: "a project folder is an absolute path" })),
   // Matched against the listed folders by the CLI, which refuses one that isn't listed.
   "projects-remove": command((b) => (folder(b.dir) ? ["projects", "remove", b.dir] : { error: "a project folder is an absolute path" })),
+  // A custom folder (specs/folders): its shape here, what may be written there by the CLI. `with` answers what to add beside the profile's picks.
+  "folder-add": command((b) => {
+    if (!folder(b.dir)) return CUSTOM_FOLDER;
+    if (!named(b.profile, PROFILE_NAME)) return { error: "unknown profile" };
+    if (b.agent !== undefined && !isRuleAgent(b.agent)) return { error: "unknown agent" };
+    if (!Array.isArray(b.with) || !b.with.every(isInclude)) return { error: "unknown skills to add" };
+    return ["folder", "add", b.dir, "--profile", b.profile, ...(b.agent ? ["--agent", b.agent] : []), "--with", b.with.join(",") || "none", ...(b.follow === true ? ["--follow"] : [])];
+  }),
+  "folder-apply": command((b) => (folder(b.dir) ? ["folder", "apply", b.dir] : CUSTOM_FOLDER)),
+  "folder-follow": command((b) => (folder(b.dir) ? ["folder", "follow", b.dir, b.on === true ? "on" : "off"] : CUSTOM_FOLDER)),
+  "folder-remove": command((b) => (folder(b.dir) ? ["folder", "remove", b.dir] : CUSTOM_FOLDER), { destructive: true }),
   // The project path reaches the skills CLI only as its working directory.
   try: command((b) => {
     if (!category(b)) return { error: "unknown category" };

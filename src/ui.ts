@@ -8,7 +8,7 @@
  * shows its steps first (src/actions.ts lists the actions). State comes only from `hashstack status --json`,
  * `agents --json`, `health --json`, `skills --json` (with its search, sort, state and scope flags), `plugin list --json`,
  * `skills show <id> --json`, `rules show core|personal --json`, `deploy show <name> --json`, `profile show <name> --json`,
- * `backup list --json` and, when a person asks, `update --check --json`.
+ * `backup list --json`, `folder list --json` and, when a person asks, `update --check --json`.
  *
  * Exposure is limited to this user's browser: the server binds 127.0.0.1,
  * rejects any other Host header (DNS rebinding), requires a per-launch token
@@ -199,6 +199,10 @@ export async function startUi(opts: UiOptions = {}): Promise<{ server: Server; u
       if (req.method === "GET" && path === "/api/backups") {
         const { stdout, code } = await runCli(["backup", "list", "--json"]);
         return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, "couldn't list backups\n");
+      }
+      if (req.method === "GET" && path === "/api/folders") {
+        const { stdout, code } = await runCli(["folder", "list", "--json"]);
+        return code === 0 ? send(res, 200, stdout, "application/json") : send(res, 500, "couldn't list your folders\n");
       }
       if (req.method === "GET" && path === "/api/agents") {
         const { out, code } = await runCli(["agents", "--json"]);

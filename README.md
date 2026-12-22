@@ -552,6 +552,9 @@ you say yes, or name it: `--with own,apps,plugins`. Programs a skill needs, and
 plugins' hooks, commands and servers, are left out, and the preview names each
 one. MCP servers are never copied, because their settings hold keys.
 
+The control panel and the native app list your folders under Profiles and
+backups, and can add, change, update and remove them.
+
 ## Deploy targets
 
 `hashstack deploy add` records where things deploy — host, user, port, URL,

@@ -48,7 +48,8 @@ function readRecord(path: string, agent: RuleAgent): AgentRecord | null {
 export function checkAgentFolder(home: string, path: string, agent: RuleAgent): void {
   for (const dir of [".agents", ...Object.values(AGENTS).map((a) => a.dir)]) {
     const own = join(home, dir);
-    if (existsSync(own) && realpathSync(own) === path) throw new Error(`${path} is a folder hashstack already sets up; hashstack profile use changes what it holds`);
+    // One that isn't there yet is still that agent's own.
+    if ((existsSync(own) ? realpathSync(own) : join(realpathSync(home), dir)) === path) throw new Error(`${path} is a folder hashstack already sets up; hashstack profile use changes what it holds`);
   }
   readRecord(path, agent);
   const skills = lstat(join(path, "skills"));

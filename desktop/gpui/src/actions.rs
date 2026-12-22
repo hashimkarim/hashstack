@@ -32,6 +32,17 @@ impl Command {
             "profile-remove" => plain(&["profile", "remove", text("name")?]),
             "projects-add" => plain(&["projects", "add", text("dir")?]),
             "projects-remove" => plain(&["projects", "remove", text("dir")?]),
+            "folder-add" => {
+                let mut args = vec!["folder", "add", text("dir")?, "--profile", text("profile")?];
+                args.extend(text("agent").iter().flat_map(|a| ["--agent", a]));
+                let with = body.get("with")?.as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?.join(",");
+                args.extend(["--with", if with.is_empty() { "none" } else { &with }]);
+                args.extend((body.get("follow") == Some(&Value::Bool(true))).then_some("--follow"));
+                plain(&args)
+            }
+            "folder-apply" => plain(&["folder", "apply", text("dir")?]),
+            "folder-follow" => plain(&["folder", "follow", text("dir")?, if body.get("on") == Some(&Value::Bool(true)) { "on" } else { "off" }]),
+            "folder-remove" => plain(&["folder", "remove", text("dir")?]),
             "try" => {
                 let what = match text("preset") {
                     Some(preset) => vec![preset],

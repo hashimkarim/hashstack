@@ -161,6 +161,14 @@ test("explorer actions take ids only, never addresses or paths", async () => {
     { action: "projects-add", dir: "relative/path" },
     { action: "projects-add", dir: "--yes" },
     { action: "projects-add", dir: `/${"a".repeat(1100)}` },
+    { action: "folder-add", dir: "relative/path", profile: "work", with: [] },
+    { action: "folder-add", dir: "/tmp/x", profile: "--yes", with: [] },
+    { action: "folder-add", dir: "/tmp/x", profile: "work", with: ["servers"] },
+    { action: "folder-add", dir: "/tmp/x", profile: "work" }, // the page always answers what to add
+    { action: "folder-add", dir: "/tmp/x", profile: "work", with: [], agent: "cursor" },
+    { action: "folder-apply", dir: "--yes" },
+    { action: "folder-follow", dir: "relative/path", on: true },
+    { action: "folder-remove" },
   ];
   for (const body of bad) assert.equal((await call("/api/action", { method: "POST", body })).status, 400, JSON.stringify(body));
   // An intent travels on stdin, so no name reaches a command line; an address, a path or an id the CLI doesn't know (stale) is refused by its dry run, so the action stays locked.

@@ -1,6 +1,6 @@
 //! Profiles and backups: each saved profile with what it holds (`profile show
-//! --json`), the rule-file backups (`backup list --json`), and the project
-//! folders with Try (`projects.rs`). Every button previews its action first;
+//! --json`), custom folders (`folders.rs`), the rule-file backups (`backup
+//! list --json`), and the project folders with Try (`projects.rs`). Every button previews its action first;
 //! what a switch, a restore or a removal does is the CLI's to say. The twin of
 //! the web panel's components/profiles.tsx.
 
@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::actions::Command;
 use crate::dialog::{Form, closing, field, form, hint, show_form};
+use crate::folders::Folders;
 use crate::home::count_skills;
 use crate::model::{BackupListed, Choice, ProfileShown, ProfileStack, SavedChoice, Status, date_time, matches};
 use crate::page::{Row, block, fold, list, none, problem, scroll, title};
@@ -59,6 +60,7 @@ pub struct ProfilesPage {
     /// What each listed profile holds.
     shown: BTreeMap<String, Entity<RowRead<ProfileShown>>>,
     backups: Read<Vec<BackupListed>>,
+    folders: Entity<Folders>,
     projects: Entity<Projects>,
     /// Why the last action's steps couldn't be read.
     refused: Option<String>,
@@ -67,8 +69,9 @@ pub struct ProfilesPage {
 impl ProfilesPage {
     pub fn new(panel: Entity<Panel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&panel, |page: &mut Self, _, cx| page.read(cx)).detach();
+        let folders = cx.new(|cx| Folders::new(panel.clone(), cx));
         let projects = cx.new(|cx| Projects::new(panel.clone(), window, cx));
-        let mut page = Self { panel, shown: BTreeMap::new(), backups: Read::default(), projects, refused: None };
+        let mut page = Self { panel, shown: BTreeMap::new(), backups: Read::default(), folders, projects, refused: None };
         page.read(cx);
         page
     }
@@ -226,6 +229,7 @@ impl Render for ProfilesPage {
             self.refused.clone().map(|why| problem("refused", why, cx)),
             notice,
             Some(list(rows, cx).into_any_element()),
+            Some(self.folders.clone().into_any_element()),
             Some(block(say("backups"), Some(back_up.into_any_element()), error.into_iter().chain(backups)).into_any_element()),
             Some(self.projects.clone().into_any_element()),
         ];

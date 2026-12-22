@@ -59,6 +59,7 @@ mod shots {
     const RESTORE: &[&str] = &["restore-2026-12-19T13-41-00-000Z"];
     const TRY: &[&str] = &["project-try-0", "try-choice", "^up", "^enter", "pick-anthropic-skills:frontend-design", "pick-unslop:unslop"];
 
+    const FOLDER: &[&str] = &["folder-open", "=~/work/third-claude", "folder-agent", "^down", "^enter", "folder-with-own", "folder-follow-new"];
     const REFUSED: &[&str] = &["deploy-add", "=api", "secret-add", "secret-name-1", "=API_TOKEN", "secret-at-1", "=not a name", "target-save"];
 
     pub fn run() {
@@ -160,6 +161,11 @@ mod shots {
             ("agents-open-1400-dark", "populated-more", Dark, (1400., 1500.), Then::Go("agents", &["rules-read-personal", "guided-agents"])),
             ("profiles-1400-dark", "populated-more", Dark, (1400., 1257.), Then::Go("profiles", &["profile-holds-work"])),
             ("profiles-1400-light", "populated-more", Light, (1400., 1257.), Then::Go("profiles", &["profile-holds-work"])),
+            ("folders-1400-dark", "populated-more", Dark, (1400., 1500.), Then::Go("profiles", &[])),
+            ("folders-1400-light", "populated-more", Light, (1400., 1500.), Then::Go("profiles", &[])),
+            ("folders-add-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("profiles", FOLDER)),
+            ("folders-add-1400-light", "populated-more", Light, (1400., 1000.), Then::Go("profiles", FOLDER)),
+            ("folders-change-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("profiles", &["folder-change-1"])),
             ("profiles-unsaved-1400-dark", "populated-more", Dark, (1400., 1100.), Then::Go("profiles", &["switch-academic"])),
             ("profiles-use-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("profiles", &["profile-use-minimal"])),
             ("profiles-save-1400-dark", "populated-more", Dark, (1400., 1000.), Then::Go("profiles", &["profile-save-open", "=client-x"])),

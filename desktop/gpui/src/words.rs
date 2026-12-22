@@ -575,6 +575,50 @@ pub fn projects(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn folders(key: &str) -> Option<&'static str> {
+    match key {
+        "title" => Some("Custom folders"),
+        "note" => Some("Put a profile's skills and rules in any folder, for another app or a second Claude, Codex or Gemini account. This computer's own setup stays as it is."),
+        "none" => Some("No custom folder yet."),
+        "noProfile" => Some("Save a profile first. A folder holds a saved profile."),
+        "add" => Some("Add custom folder"),
+        "addTitle" => Some("Put a profile in a folder"),
+        "change" => Some("Change"),
+        "changeTitle" => Some("Change what this folder holds"),
+        "folder" => Some("Folder"),
+        "placeholder" => Some("The folder's full path"),
+        "folderNote" => Some("It can be new or already have files in it."),
+        "profile" => Some("Profile"),
+        "reader" => Some("Used by"),
+        "app" => Some("Another app"),
+        "appNote" => Some("For an app that reads hashstack's folder format."),
+        "agentNote" => Some("Set up as a second config folder. Files hashstack has to replace are backed up first."),
+        "also" => Some("Also put there"),
+        "own" => Some("Your own skills"),
+        "apps" => Some("Skills from the profile's connected apps"),
+        "plugins" => Some("Skills from the profile's Claude plugins"),
+        "alsoNote" => Some("MCP servers are never copied, because their settings can hold keys."),
+        "follow" => Some("Keep it up to date"),
+        "followNote" => Some("It updates when the saved profile or hashstack's tested versions change."),
+        "holds" => Some("Holds the profile"),
+        "holdsFor" => Some("for"),
+        "holdsWith" => Some("with"),
+        "holdsAnd" => Some("and"),
+        "withOwn" => Some("your own skills"),
+        "withApps" => Some("connected apps' skills"),
+        "withPlugins" => Some("Claude plugins' skills"),
+        "upToDate" => Some("Up to date"),
+        "changed" => Some("Out of date: the profile or hashstack's tested versions changed"),
+        "damaged" => Some("Files hashstack put here were changed or are missing"),
+        "notWritten" => Some("Nothing written yet"),
+        "update" => Some("Update"),
+        "repair" => Some("Repair"),
+        "remove" => Some("Remove"),
+        "removeNote" => Some("Only what hashstack put there is taken out. Your other files stay."),
+        _ => None,
+    }
+}
+
 pub fn secret_label(key: &str) -> Option<&'static str> {
     match key {
         "env" => Some("Env variable"),

@@ -1,0 +1,16 @@
+{
+  "action": "folder-remove",
+  "title": "Take hashstack's files out of this folder?",
+  "steps": [
+    {
+      "kind": "remove",
+      "text": "Remove what hashstack put in ~/work/second-codex; everything else there stays",
+      "destructive": true
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

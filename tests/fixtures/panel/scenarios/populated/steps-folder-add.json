@@ -1,0 +1,61 @@
+{
+  "action": "folder-add",
+  "title": "Put this profile in this folder?",
+  "steps": [
+    {
+      "kind": "install",
+      "text": "Install frontend-design from anthropics/skills@c82f95bc9d46 into ~/work/second-claude",
+      "destructive": false
+    },
+    {
+      "kind": "install",
+      "text": "Install unslop from heydamir/unslop@896748a3220f into ~/work/second-claude",
+      "destructive": false
+    },
+    {
+      "kind": "install",
+      "text": "Install write-spec, review from dzhng/skills@c363ed386ec7 into ~/work/second-claude",
+      "destructive": false
+    },
+    {
+      "kind": "install",
+      "text": "Install adb-coordination, android-agent-lab-projects from hashimkarim/android-agent-lab@79b6d844096e into ~/work/second-claude",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "Copy your own skills into ~/work/second-claude: release-notes, sql-review",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "Write CLAUDE.md into ~/work/second-claude, with hashstack's rules written out",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "List in ~/work/second-claude/hashstack.json which files are hashstack's",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "From now on, ~/work/second-claude also gets your own skills, your connected apps' skills",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "Keep ~/work/second-claude up to date without asking when the profile spare or hashstack's versions change",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [
+    "copied skills have no tested version: each apply takes them as they are on this computer"
+  ],
+  "excluded": [
+    "Left out: fixture-plugin@fixture-mkt (Claude plugins aren't included)",
+    "Left out: inline-plugin@fixture-mkt (Claude plugins aren't included)"
+  ],
+  "kept": [],
+  "nothingToDo": false
+}

@@ -8,9 +8,11 @@ profiles.
 
 ## Next Agent Prompt
 
-**Status, 2026-12-22:** slices 1 to 4 are done in both CLIs
-(`src/folders.ts`, `src/folder-agent.ts`, the same two in `rust/src/`, and
-`tests/folders.test.ts`). Pick up the first open slice
+**Status, 2026-12-22:** slices 1 to 5 are done: both CLIs
+(`src/folders.ts`, `src/folder-agent.ts`, `src/folder-copies.ts`, the same in
+`rust/src/`, and `tests/folders.test.ts`), the panel
+(`web/src/components/folders.tsx`) and the native app
+(`desktop/gpui/src/folders.rs`). Pick up the first open slice
 below, and update this section before you end your pass.
 
 - [x] 1 The versioned layout, in any folder, in both CLIs
@@ -23,9 +25,12 @@ below, and update this section before you end your pass.
   answers, all off by default
 - [x] 4 Following: `--follow` keeps a folder up to date when its profile
   changes. Off by default
-- [ ] 5 The panel and the native app
+- [x] 5 The panel and the native app: a part of Profiles and backups that
+  lists the folders and adds, changes, updates and removes them
 - [ ] 6 A profile received by device sync can be aimed at a folder; it waits
   for a yes on that computer unless the owner chose otherwise
+- [ ] 7 MCP servers in an agent's own layout, asked for like the rest (F11).
+  *Proposed:* ask the user before building it
 
 ## Decisions
 
@@ -41,6 +46,7 @@ below, and update this section before you end your pass.
 | F8 | Pins come from this hashstack's manifest, so a folder's skills move only when it is applied again | Proposed |
 | F9 | An agent's own layout is for a second config folder. The ones in your home folder (`~/.claude` and the like) are refused, because hashstack already sets those up and two owners would undo each other | Proposed |
 | F10 | A file or skill that isn't as hashstack wrote it is copied to a backup before it's replaced, and is left where it is by `remove` | Proposed, from F2 and F6 |
+| F11 | MCP servers are added one by one, by name, through the agent's own command (`claude mcp add-json` with `CLAUDE_CONFIG_DIR` set), not by linking its settings file. Claude keeps servers and the sign-in in one file, so a link would make both folders the same account. A server whose settings hold a value that looks like a key is left out and named, unless that value is a variable such as `${API_KEY}` | *Proposed*. User, 2026-12-22: "cant we symlink or something?" |
 
 ## The format
 

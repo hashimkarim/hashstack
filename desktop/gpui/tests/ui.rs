@@ -128,6 +128,7 @@ fn the_rail_opens_every_page(cx: &mut TestAppContext) {
         "agents --json",
         "agents --json",
         "backup list --json",
+        "folder list --json",
         "plugin list --json",
         "plugin list --json",
         "profile show minimal --json",

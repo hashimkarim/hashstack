@@ -13,8 +13,9 @@
 **Contract**
 - A computer records its new version before it sends it, so a lost answer
   never gives one version two bodies.
-- Before building the `rules` item, ask the user about D15a (a rule file in
-  full or in part).
+- The one `rules` item becomes one item per chunk of a rule file (D15a,
+  D15b), in the model, its vectors and `sync items`, before anything follows
+  it. A saved profile's rule files stay whole, inside its own item.
 - Sending happens after a command that changed a followed item with send
   on, and on `hashstack sync`. If the hub can't be reached, the change waits
   locally and goes next time. Nothing fails because the hub is down.

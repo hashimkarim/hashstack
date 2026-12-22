@@ -162,9 +162,8 @@ export type ActionId =
   | "stack-apply" | "skill-remove" | "skill-restore" | "skill-update" | "stack-manage" | "plugin-update"
   | "rules-refresh" | "rules-setup" | "rules-profiles" | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install" | "setup-done"
-  | "changes-apply" | "skill-update-all" | "hashstack-update" | "hook-install" | "hook-uninstall";
-/** Actions with a preview that only the command line runs, for now (specs/folders). */
-export type CliAction = "folder-add" | "folder-apply" | "folder-follow" | "folder-remove";
+  | "changes-apply" | "skill-update-all" | "hashstack-update" | "hook-install" | "hook-uninstall"
+  | "folder-add" | "folder-apply" | "folder-follow" | "folder-remove";
 export type StepKind = "enable" | "disable" | "swap" | "install" | "plugin" | "manual" | "write" | "run" | "backup" | "restore" | "remove";
 /** One step, its whole line in `text`, verb included ("Disable agents:frontend-design"). */
 export type Step = { kind: StepKind; text: string; destructive: boolean };
@@ -174,7 +173,7 @@ export type Step = { kind: StepKind; text: string; destructive: boolean };
  * `title` is the action's confirm title, from src/words.ts.
  */
 export type Steps = {
-  action: ActionId | CliAction;
+  action: ActionId;
   title: string;
   steps: Step[];
   warnings: string[];
@@ -294,6 +293,18 @@ export type ProfileShown = {
   example: boolean;
   ruleFiles: { agent: string; path: string }[];
   stack: { categories: Record<string, Choice | { preset: string; picks: SkillRef[] }>; connected: string[]; disabled: { key: DisableKey; label: string }[]; plugins: Record<string, boolean> } | null;
+};
+/** One row of `folder list --json` (specs/folders): `agent` for an agent's own layout, `with` what it holds beside the profile's picks. */
+export type FolderListed = {
+  path: string;
+  pathDisplay: string;
+  profile: string;
+  agent?: "claude" | "codex" | "gemini";
+  follow?: true;
+  with?: ("own" | "apps" | "plugins")[];
+  state: "upToDate" | "changed" | "damaged" | "notWritten" | "error";
+  /** Why its state can't be told, with state "error". */
+  error?: string;
 };
 /** One row of `backup list --json`: `files` are the HOME-relative paths it copied. */
 export type BackupListed = { id: string; created: string; files: string[] };

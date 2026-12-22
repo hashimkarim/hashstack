@@ -212,7 +212,8 @@ type ActionId =
   | "stack-manage" | "plugin-update" | "rules-refresh" | "rules-setup" | "rules-profiles"
   | "backup" | "backup-restore" | "profile-use" | "profile-save" | "profile-new" | "profile-remove"
   | "projects-add" | "projects-remove" | "try" | "deploy-save" | "deploy-remove" | "agent-install"
-  | "setup-done" | "hashstack-update" | "hook-install" | "hook-uninstall";
+  | "setup-done" | "hashstack-update" | "hook-install" | "hook-uninstall"
+  | "folder-add" | "folder-apply" | "folder-follow" | "folder-remove";
 
 type ActionSpec = {
   args(body: Record<string, unknown>): string[] | { error: string };      // the CLI args; the body's shape checked
@@ -569,7 +570,8 @@ type UpdateCheck = { install: "clone" | "package"; have: string; latest: string 
 - `GET /api/deploy?name=<target>` answers `deploy show <name> --json` (W6c).
 - `GET /api/profile?name=` answers `profile show <name> --json` (the name
   checked against the profile-name pattern; 404 when it can't be read) and
-  `GET /api/backups` answers `backup list --json` (W6b). Project folders
+  `GET /api/backups` answers `backup list --json` (W6b). `GET /api/folders`
+  answers `folder list --json` ([../folders](../folders/README.md)). Project folders
   need no route: `status` has `projects` and `projectsDisplay`.
 - `GET /api/update-check` answers `update --check --json`. The panel asks it only
   when a person presses "Check for updates" (D22).

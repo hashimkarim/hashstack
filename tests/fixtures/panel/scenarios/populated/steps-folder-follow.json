@@ -1,0 +1,16 @@
+{
+  "action": "folder-follow",
+  "title": "Change whether this folder follows its profile?",
+  "steps": [
+    {
+      "kind": "write",
+      "text": "Keep ~/work/second-codex up to date without asking when the profile work or hashstack's versions change",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [],
+  "excluded": [],
+  "kept": [],
+  "nothingToDo": false
+}

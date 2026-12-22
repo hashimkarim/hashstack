@@ -5,7 +5,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { idOf } from "../src/inventory.ts";
-import type { ListedRow, SkillShown, Steps } from "../src/contract.ts";
+import type { FolderListed, ListedRow, SkillShown, Steps } from "../src/contract.ts";
 import { WORDS } from "../src/words.ts";
 import { CLI, fakeBin, isolatedEnv, ROOT, tempHome, startPanel } from "./helpers.ts";
 
@@ -604,6 +604,35 @@ test("/api/profile and /api/backups are profile show and backup list, and refuse
   assert.equal(backups.status, 200);
   assert.deepEqual(JSON.parse(backups.body), await cliJson("backup", "list", "--json"));
   for (const path of ["/api/profile?name=minimal", "/api/backups"]) assert.equal((await call(path, { token: null })).status, 403, path);
+});
+
+test("a custom folder is added, followed and removed from the page, each after its preview", async () => {
+  const { home, ask, stop } = await serveWithFakes();
+  try {
+    const dir = join(home, "second");
+    const list = async () => (await (await ask("/api/folders")).json()) as FolderListed[];
+    const act = async (body: object) => {
+      assert.equal((await ask("/api/action", body)).status, 409, "it ran without a preview");
+      const preview = await ask("/api/preview", body);
+      assert.equal(preview.status, 200, await preview.clone().text());
+      const run = await (await ask("/api/action", body)).text();
+      assert.equal(JSON.parse(run.trim().split("\n").at(-1)!).exit, 0, run);
+    };
+    assert.deepEqual(await list(), []);
+    await act({ action: "profile-new", name: "spare" });
+    await act({ action: "folder-add", dir, profile: "spare", agent: "claude", with: ["own"], follow: true });
+    assert.deepEqual(await list(), [{ path: dir, pathDisplay: "~/second", profile: "spare", agent: "claude", follow: true, with: ["own"], state: "upToDate" }]);
+    await act({ action: "folder-follow", dir, on: false });
+    // The same folder again: what it holds changes, its layout and path stay.
+    await act({ action: "folder-add", dir, profile: "spare", with: [] });
+    assert.deepEqual(await list(), [{ path: dir, pathDisplay: "~/second", profile: "spare", agent: "claude", state: "upToDate" }]);
+    await act({ action: "folder-remove", dir });
+    assert.deepEqual(await list(), []);
+    const refused = await ask("/api/preview", { action: "folder-add", dir: join(home, ".claude"), profile: "spare", agent: "claude", with: [] });
+    assert.equal(refused.status, 400, "hashstack already sets that one up");
+  } finally {
+    stop();
+  }
 });
 
 test("try with single refs previews then runs", async () => {

@@ -249,6 +249,7 @@ fn read_route(path: &str, url: &Url) -> Answer {
         "/api/state" => ask(&["status", "--json"], 500, "couldn't read hashstack's state\n"),
         "/api/plugins" => ask(&["plugin", "list", "--json"], 500, "couldn't list plugins\n"),
         "/api/backups" => ask(&["backup", "list", "--json"], 500, "couldn't list backups\n"),
+        "/api/folders" => ask(&["folder", "list", "--json"], 500, "couldn't list your folders\n"),
         "/api/agents" => ask(&["agents", "--json"], 500, "couldn't list agents\n"),
         // Asks a remote whether hashstack itself is newer: the page asks only on a press (D22).
         "/api/update-check" => ask(&["update", "--check", "--json"], 500, "couldn't check for updates\n"),

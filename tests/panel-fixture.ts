@@ -116,6 +116,9 @@ const BUILD: Record<Scenario, () => Built> = {
     mkdirSync(join(home, "work", "demo"), { recursive: true });
     run(b, ["rules", "refresh", "--yes"]);
     run(b, ["stack", "set", "design", "frontend-design-unslop", "--yes"]);
+    // A custom folder of what the setup is so far, so it is behind once `work` is saved again below.
+    run(b, ["profile", "save", "work"]);
+    run(b, ["folder", "add", join(home, "work", "second-codex"), "--profile", "work", "--agent", "codex", "--with", "none", "--yes"]);
     run(b, ["stack", "enable", "coding", "dzhng-skills:write-spec", "dzhng-skills:review", "--yes"]);
     run(b, ["connector", "on", "android-agent-lab", "--yes"]);
     run(b, ["projects", "add", join(home, "work", "demo"), "--yes"]);
@@ -219,6 +222,10 @@ export const ACTION_BODIES: Record<ActionId, (b: Built) => Body> = {
   "profile-remove": () => ({ name: "spare" }),
   "projects-add": (b) => ({ dir: join(b.home, "work") }),
   "projects-remove": (b) => ({ dir: join(b.home, "work", "demo") }),
+  "folder-add": (b) => ({ dir: join(b.home, "work", "second-claude"), profile: "spare", agent: "claude", with: ["own", "apps"], follow: true }),
+  "folder-apply": (b) => ({ dir: join(b.home, "work", "second-codex") }),
+  "folder-follow": (b) => ({ dir: join(b.home, "work", "second-codex"), on: true }),
+  "folder-remove": (b) => ({ dir: join(b.home, "work", "second-codex") }),
   try: (b) => ({ category: "scraping", preset: "scrapling", project: join(b.home, "work", "demo") }),
   "deploy-save": () => ({ target: { name: "web", kind: "vps", host: "example.com", user: "deploy", port: "22", secrets: [{ key: "SSH_KEY", ref: "file:~/.ssh/id_ed25519" }] } }),
   "deploy-remove": () => ({ name: "web" }),
@@ -249,6 +256,7 @@ function commands(scenario: Scenario, b: Built): Record<string, string[] | { arg
     status: ["status", "--json"],
     skills: ["skills", "--json"],
     plugins: ["plugin", "list", "--json"],
+    folders: ["folder", "list", "--json"],
     sources: ["sources", "--json"],
     "compare-design": ["compare", "design", "--json"],
     "steps-apply": ["stack", "apply", "--dry-run", "--json"],

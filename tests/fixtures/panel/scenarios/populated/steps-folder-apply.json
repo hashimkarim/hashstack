@@ -1,0 +1,38 @@
+{
+  "action": "folder-apply",
+  "title": "Bring this folder up to date?",
+  "steps": [
+    {
+      "kind": "install",
+      "text": "Install frontend-design from anthropics/skills@c82f95bc9d46 into ~/work/second-codex",
+      "destructive": false
+    },
+    {
+      "kind": "install",
+      "text": "Install unslop from heydamir/unslop@896748a3220f into ~/work/second-codex",
+      "destructive": false
+    },
+    {
+      "kind": "install",
+      "text": "Install write-spec, review from dzhng/skills@c363ed386ec7 into ~/work/second-codex",
+      "destructive": false
+    },
+    {
+      "kind": "write",
+      "text": "List in ~/work/second-codex/hashstack.json which files are hashstack's",
+      "destructive": false
+    }
+  ],
+  "warnings": [],
+  "notices": [
+    "work is your active profile: this uses what was last saved in it (hashstack profile save work saves your setup as it is now)",
+    "Codex's own docs don't say it reads skills from this folder, so check that they show up there"
+  ],
+  "excluded": [
+    "Left out: android-agent-lab (connected apps aren't included)",
+    "Left out: fixture-plugin@fixture-mkt (Claude plugins aren't included)",
+    "Left out: inline-plugin@fixture-mkt (Claude plugins aren't included)"
+  ],
+  "kept": [],
+  "nothingToDo": false
+}

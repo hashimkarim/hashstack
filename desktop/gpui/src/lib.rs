@@ -11,6 +11,7 @@ pub mod deploy;
 pub mod details;
 pub mod dialog;
 pub mod drawer;
+pub mod folders;
 pub mod health;
 pub mod home;
 pub mod model;

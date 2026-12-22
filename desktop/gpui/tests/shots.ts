@@ -106,8 +106,11 @@ for (const scenario of ["populated", "conflicts"] as const) {
   for (const dir of [".gemini", ".cursor"]) mkdirSync(join(b.home, dir));
   mkdirSync(join(b.home, ".config", "hashstack", "overlay"), { recursive: true });
   writeFileSync(join(b.home, ".config", "hashstack", "overlay", "AGENTS.md"), "# My rules\n\n- Ask before adding a dependency.\n- Write commit messages in the imperative.\n- Tests use `pnpm test`.\n");
+  // One custom folder is behind already (the fixture's own); a second one is up to date and holds more.
+  await ask(b, ["folder", "add", join(b.home, "work", "second-claude"), "--profile", "spare", "--agent", "claude", "--with", "own,apps", "--follow", "--yes"]);
   const said: Record<string, string> = {};
   const say = async (args: string[]) => (said[args.join(" ")] = normalise(await ask(b, args), b.home));
+  await say(["folder", "list", "--json"]);
   for (const args of [["status"], ["agents"], ["rules", "show", "core"], ["rules", "show", "personal"], ...["work", "spare", "minimal"].map((name) => ["profile", "show", name]), ["deploy", "show", "docs-site"]]) await say([...args, "--json"]);
   for (const args of [["profile", "use", "minimal"], ["profile", "save", "spare"], docsSite, ["deploy", "remove", "docs-site"]]) await say([...args, "--dry-run", "--json"]);
   // Each backup keeps a time of its own, which the window shows and asks for it by.

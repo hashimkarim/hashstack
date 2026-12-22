@@ -80,7 +80,7 @@ Update this section before you end your pass.
   `usagestat/crates/usagestat-core/src/hub/{pairing,address,link}.rs`).
   hashstack copies the pattern, not a dependency.
 - **Items are what syncs:** `stack` (categories, connected apps, plugin
-  switches), `rules` (the three rule files in place), `profile:<name>` (a
+  switches), your rules in chunks (a heading and its text, one item each), `profile:<name>` (a
   saved profile's choices and rule files) and, if you opt in,
   `deploy:<name>` (a deploy target, which holds secret references only).
   Never synced: project folders, backups, install records, the disabled

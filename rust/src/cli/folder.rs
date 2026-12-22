@@ -59,7 +59,7 @@ impl Cli {
     fn folder_list(&self, json: bool) -> R<()> {
         let rows: Vec<(Folder, R<&'static str>)> = read_folders(self.home())?.into_iter().map(|f| { let s = self.folder_contents(&f).and_then(|c| self.folder_state(&f, &c)); (f, s) }).collect();
         if json {
-            print_json(arr(&rows, |(f, s)| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).maybe("follow", f.follow.then_some(true)).maybe("with", with_json(&f.with)).with("state", *s.as_ref().unwrap_or(&"error")).maybe("error", s.as_ref().err().map(|e| e.msg.clone())).into()));
+            print_json(arr(&rows, |(f, s)| obj! { "path" => &f.path, "pathDisplay" => self.tilde(&f.path), "profile" => &f.profile }.maybe("agent", f.agent).maybe("follow", f.follow.then_some(true)).maybe("with", with_json(&f.with)).with("state", *s.as_ref().unwrap_or(&"error")).maybe("error", s.as_ref().err().map(|e| e.msg.clone())).into()));
             return Ok(());
         }
         if rows.is_empty() { out!("no folders yet. hashstack folder add <path> --profile <name> puts a profile's skills and rules in one.") }
@@ -211,7 +211,7 @@ impl Cli {
         if !want.copied.is_empty() { notices.push("copied skills have no tested version: each apply takes them as they are on this computer".into()) }
         notices.extend(offered);
         if agent == Some("codex") && !want.skill_folders().is_empty() { notices.push("Codex's own docs don't say it reads skills from this folder, so check that they show up there".into()) }
-        let s = Steps { warnings: want.warnings.clone(), notices, excluded: want.left_out.iter().map(|l| format!("{}: {}", l.name, l.reason)).collect(), ..steps_of(if sub == "add" { "folder-add" } else { "folder-apply" }, steps) };
+        let s = Steps { warnings: want.warnings.clone(), notices, excluded: want.left_out.iter().map(|l| format!("Left out: {} ({})", l.name, l.reason)).collect(), ..steps_of(if sub == "add" { "folder-add" } else { "folder-apply" }, steps) };
         let empty = format!("{shown} is up to date");
         if dry_run(&s, mode, &empty) { return Ok(()) }
         print_steps(&s, &empty);

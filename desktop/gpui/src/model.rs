@@ -458,6 +458,26 @@ pub struct DisabledSkill {
     pub label: String,
 }
 
+/// One row of `folder list --json`: `agent` for an agent's own layout, `with` what it holds beside the profile's picks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderListed {
+    pub path: String,
+    pub path_display: String,
+    pub profile: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follow: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<String>,
+    /// upToDate, changed, damaged, notWritten or error.
+    pub state: String,
+    /// Why its state can't be told, with state "error".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 /// One row of `backup list --json`: `files` are the HOME-relative paths it copied.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BackupListed {

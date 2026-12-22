@@ -65,7 +65,7 @@ test("add puts the profile's skills and rules there, pinned and listed, and noth
   // A checkout's drive may mark every fixture executable, so the bit is compared with what the manifest says.
   if (!WIN) for (const f of [{ path: "manifest.json", executable: false }, ...m.files]) assert.equal(lstatSync(join(dir, f.path)).mode & 0o777, f.executable ? 0o700 : 0o600, f.path);
   assert.equal(m.files.find((f: { path: string }) => f.path === "rules/AGENTS.md").executable, false);
-  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out), [{ path: target, profile: "app", state: "upToDate" }]);
+  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out), [{ path: target, pathDisplay: "~/app folder", profile: "app", state: "upToDate" }]);
 });
 
 test("a dry run and a no change nothing", () => {
@@ -297,7 +297,7 @@ test("--agent puts skills and that agent's rule file straight in the folder, bes
   assert.ok(!m.files.some((f: { path: string }) => f.path.startsWith("skills/own/")));
   if (!WIN) for (const p of ["hashstack.json", "CLAUDE.md"]) assert.equal(lstatSync(join(t, p)).mode & 0o777, 0o600, p);
   assert.ok(!existsSync(backupsOf(home)));
-  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out), [{ path: t, profile: "app", agent: "claude", state: "upToDate" }]);
+  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out), [{ path: t, pathDisplay: "~/claude two", profile: "app", agent: "claude", state: "upToDate" }]);
   assert.match(ok(hs(home, ["apply", t, "--yes"])).out, /is up to date/);
 });
 
@@ -418,6 +418,7 @@ test("a hashstack.json that lists other paths is refused, and nothing it names i
 
 test("your main config folders, another layout and unknown agents are refused", () => {
   const { home, t } = agentHome();
+  no(addTo(home, join(home, ".claude"), "--yes"), /already sets up/); // before the agent has made it too
   mkdirSync(join(home, ".claude"));
   no(addTo(home, join(home, ".claude"), "--yes"), /already sets up/);
   no(hs(home, ["add", t, "--profile", "app", "--agent", "cursor", "--yes"]), /^usage: hashstack folder/);
@@ -500,7 +501,7 @@ test("--follow on a folder that is up to date turns it on; adding again keeps it
   assert.deepEqual(load(t).pointer, before);
   put(join(profileDir(home, "other"), ".codex", "AGENTS.md"), "other\n");
   ok(hs(home, ["add", t, "--profile", "other", "--yes"]));
-  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out)[0], { path: t, profile: "other", follow: true, state: "upToDate" });
+  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out)[0], { path: t, pathDisplay: "~/t", profile: "other", follow: true, state: "upToDate" });
 });
 
 test("following never replaces a person's own change, and never fails the command", () => {
@@ -573,7 +574,7 @@ test("--with puts your own, connected apps' and plugins' skills there, and says 
   assert.match(left(m, "gone@m")!, /isn't installed/);
   assert.match(left(m, "themespace")!, /no skills to install/);
   assert.equal(left(m, "off@m"), undefined);
-  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out)[0], { path: t, profile: "app", with: ["own", "apps", "plugins"], state: "upToDate" });
+  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out)[0], { path: t, pathDisplay: "~/t", profile: "app", with: ["own", "apps", "plugins"], state: "upToDate" });
   // A change to one is a change of the folder, and `none` takes them out.
   put(join(home, ".claude", "skills", "mine", "scripts", "run.sh"), "new\n");
   assert.equal(stateIn(home), "changed");

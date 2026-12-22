@@ -23,7 +23,7 @@ fn say(key: &str) -> &'static str {
 }
 
 /// The page shows folders as ~/…, so one may be typed that way; the CLI takes full paths only.
-fn full_path(typed: &str, home: &str) -> String {
+pub fn full_path(typed: &str, home: &str) -> String {
     match typed.trim() {
         typed if typed.starts_with("~/") || typed.starts_with(r"~\") => format!("{home}{}", &typed[1..]),
         typed => typed.to_owned(),

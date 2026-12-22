@@ -159,6 +159,12 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         ("profile-remove", json!({ "name": "work" })),
         ("projects-add", json!({ "dir": project })),
         ("projects-remove", json!({ "dir": project })),
+        ("folder-add", json!({ "dir": project, "profile": "work", "agent": "claude", "with": ["own", "plugins"], "follow": true })),
+        ("folder-add", json!({ "dir": project, "profile": "work", "with": [] })),
+        ("folder-apply", json!({ "dir": project })),
+        ("folder-follow", json!({ "dir": project, "on": true })),
+        ("folder-follow", json!({ "dir": project, "on": false })),
+        ("folder-remove", json!({ "dir": project })),
         ("try", json!({ "category": "design", "preset": "astryx", "project": project })),
         ("try", json!({ "category": "design", "picks": ["unslop:unslop", "astryx:astryx"], "project": project })),
         ("deploy-save", json!({ "target": { "name": "web", "kind": "vps", "host": "example.com", "user": "deploy", "port": "22", "url": "https://example.com", "notes": "Two\nlines", "secrets": [{ "key": "SSH_KEY", "ref": "file:~/.ssh/id" }, { "key": "TOKEN", "ref": "env:TOKEN" }] } })),
@@ -181,7 +187,7 @@ fn every_action_runs_what_the_web_panels_server_runs() {
         "actions",
         &format!(
             "import {{ ACTIONS }} from {module:?};\nconst asked = {};\nconsole.log(JSON.stringify(asked.map(([id, body]) => ({{ run: ACTIONS[id].args(body), preview: ACTIONS[id].preview(body), input: ACTIONS[id].input ? JSON.parse(ACTIONS[id].input(body)) : null }}))));",
-            serde_json::to_string(&actions).unwrap()
+            serde_json::to_string(&actions[..]).unwrap()
         ),
     );
     let theirs: Vec<Value> = Cli::at(script).json(&[], None).unwrap();

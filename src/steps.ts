@@ -5,11 +5,11 @@
  * files, backups, profiles, deploy targets, config) has its builder here.
  * Shapes: specs/panel/data.md, "Steps".
  */
-import type { ActionId, CliAction, Kept, Op, Step, StepKind, Steps, Warning } from "./contract.ts";
+import type { ActionId, Kept, Op, Step, StepKind, Steps, Warning } from "./contract.ts";
 import { keyLabel } from "./plan.ts";
 import { lowerArticle, WORDS } from "./words.ts";
 
-const TITLES: Record<ActionId | CliAction, string> = WORDS.action;
+const TITLES: Record<ActionId, string> = WORDS.action;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const step = (kind: StepKind, text: string, destructive = false): Step => ({ kind, text, destructive });
 /** A plan step's kind: installing a program is an install like a skill's. */
@@ -36,7 +36,7 @@ export function stepText(op: Op, origin: (disabledId: string) => string | undefi
 type More = { warnings?: string[]; notices?: string[]; excluded?: string[]; kept?: Kept[]; intents?: { label: string }[] };
 
 /** One `Steps` for an action: its title from words.ts, the steps in run order. `intents` only on a batch of changes. */
-export function stepsOf(action: ActionId | CliAction, list: Step[], more: More = {}): Steps {
+export function stepsOf(action: ActionId, list: Step[], more: More = {}): Steps {
   return {
     action, title: TITLES[action], steps: list, warnings: more.warnings ?? [], notices: more.notices ?? [], excluded: more.excluded ?? [], kept: more.kept ?? [],
     ...(more.intents ? { intents: more.intents } : {}),
@@ -46,7 +46,7 @@ export function stepsOf(action: ActionId | CliAction, list: Step[], more: More =
 
 /** A plan as `Steps`: each op's line, the selection's conflicts first among the warnings. `before` are steps that run ahead of the plan (a profile switch's rule files). */
 export function toSteps(
-  action: ActionId | CliAction,
+  action: ActionId,
   p: { ops: Op[]; origin?: (disabledId: string) => string | undefined; warnings: string[]; notices: string[]; resolved?: { warnings: Warning[] } },
   before: Step[] = [],
   more: Pick<More, "kept" | "intents"> = {},
@@ -89,7 +89,7 @@ export const say = {
   /** `plugin`: whose skills they are; null for your own. */
   folderCopy: (names: string[], plugin: string | null, dir: string) => step("write", `Copy ${plugin ? `the skills of ${plugin}` : "your own skills"} into ${dir}: ${names.join(", ")}`),
   folderWith: (dir: string, include: string[]) => step("write", include.length ? `From now on, ${dir} also gets ${include.join(", ")}` : `From now on, ${dir} gets only what the profile picks`),
-  folderFollow: (dir: string, profile: string, on: boolean) => step("write", on ? `Keep ${dir} up to date without asking when ${profile} or hashstack's versions change` : `Stop keeping ${dir} up to date; it changes only when you apply it`),
+  folderFollow: (dir: string, profile: string, on: boolean) => step("write", on ? `Keep ${dir} up to date without asking when the profile ${profile} or hashstack's versions change` : `Stop keeping ${dir} up to date; it changes only when you apply it`),
   folderRemove: (dir: string) => step("remove", `Remove what hashstack put in ${dir}; everything else there stays`, true),
   hashstackPull: () => step("run", "Pull the newest hashstack into its checkout (git pull --ff-only)"),
   /** `replaces`: another saved profile has this name, and what it holds is lost. */

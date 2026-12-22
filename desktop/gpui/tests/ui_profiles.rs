@@ -5,7 +5,7 @@ use common::window::{Ui, open_page};
 use common::{Isolated, done, isolate, record};
 use gpui_kit::TestAppContext;
 use hashstack_desktop::cli::Cli;
-use hashstack_desktop::model::{BackupListed, ProfileShown};
+use hashstack_desktop::model::{BackupListed, FolderListed, ProfileShown};
 use hashstack_desktop::words;
 use serde_json::Value;
 
@@ -243,5 +243,73 @@ fn try_sends_single_refs(cx: &mut TestAppContext) {
     let before = recorder.args().len();
     ui.press(cx, "form-ok");
     assert!(recorder.args()[before].starts_with("try coding "), "{:?}", recorder.args()[before]);
+    done(iso);
+}
+
+#[gpui_kit::test]
+fn a_custom_folder_is_added_changed_and_removed(cx: &mut TestAppContext) {
+    let (iso, _) = set_up("ui-folders");
+    let recorder = record(&iso, &[]);
+    let ui = open_page(cx, "profiles");
+    let home = iso.home.to_str().unwrap().to_owned();
+    assert_eq!(ui.label(cx, "no-folders").as_deref(), words::folders("none"));
+
+    ui.press(cx, "folder-open");
+    let before = recorder.args().len();
+    ui.press(cx, "form-ok");
+    assert_eq!(recorder.args().len(), before, "no folder typed yet");
+    // The folder has the focus. A refusal shows in the form, in the CLI's words.
+    ui.input(cx, "~/nowhere/bot");
+    ui.press(cx, "form-ok");
+    assert_eq!(recorder.args()[before..], [format!("folder add {home}/nowhere/bot --profile work --with none --dry-run --json")]);
+    assert!(ui.label(cx, "form-error").unwrap().contains("doesn't exist"));
+
+    ui.press(cx, "folder-dir");
+    ui.key(cx, "ctrl-a");
+    ui.input(cx, "~/second");
+    ui.press(cx, "folder-agent");
+    ui.key(cx, "down");
+    ui.key(cx, "enter");
+    ui.press(cx, "folder-with-apps");
+    ui.press(cx, "folder-follow-new");
+    ui.press(cx, "form-ok");
+    let add = format!("folder add {home}/second --profile work --agent claude --with apps --follow");
+    assert_eq!(recorder.args().last(), Some(&format!("{add} --dry-run --json")));
+    ui.confirm(cx);
+    assert!(recorder.args().contains(&format!("{add} --yes")));
+    assert_eq!(ui.label(cx, "folder-0").as_deref(), Some("~/second"));
+    assert_eq!(ui.label(cx, "folder-holds-0").as_deref(), Some("Holds the profile work for Claude Code, with connected apps' skills"));
+    assert_eq!(ui.label(cx, "folder-state-0").as_deref(), words::folders("upToDate"));
+    assert_eq!(ui.label(cx, "folder-apply-0"), None, "nothing to update");
+
+    // The model keeps every field the CLI sends.
+    let raw: Value = Cli::from_env().json(&["folder", "list", "--json"].map(String::from), None).unwrap();
+    assert_eq!(serde_json::to_value(serde_json::from_value::<Vec<FolderListed>>(raw.clone()).unwrap()).unwrap(), raw);
+
+    ui.press(cx, "folder-follow-0");
+    ui.confirm(cx);
+    assert!(recorder.args().contains(&format!("folder follow {home}/second off --yes")));
+
+    // Change starts from what it holds.
+    ui.press(cx, "folder-change-0");
+    ui.press(cx, "folder-with-own");
+    ui.press(cx, "form-ok");
+    assert_eq!(recorder.args().last(), Some(&format!("folder add {home}/second --profile work --with own,apps --dry-run --json")));
+    ui.press(cx, "confirm-cancel");
+    ui.press(cx, "form-cancel");
+
+    // A file of hashstack's changed by hand: Repair.
+    std::fs::write(iso.home.join("second/CLAUDE.md"), "changed\n").unwrap();
+    ui.press(cx, "backup");
+    ui.confirm(cx); // the list is read again after an action
+    assert_eq!(ui.label(cx, "folder-state-0").as_deref(), words::folders("damaged"));
+    ui.press(cx, "folder-apply-0");
+    ui.confirm(cx);
+    assert_eq!(ui.label(cx, "folder-state-0").as_deref(), words::folders("upToDate"));
+
+    ui.press(cx, "folder-remove-0");
+    assert_eq!(ui.label(cx, "confirm-body").as_deref(), words::folders("removeNote"));
+    ui.confirm(cx);
+    assert_eq!(ui.label(cx, "no-folders").as_deref(), words::folders("none"));
     done(iso);
 }

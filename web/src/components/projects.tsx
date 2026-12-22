@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { fullPath } from "@/lib/hashstack"
 import { usePanel, type Ask, type Body } from "@/lib/panel"
 import { useUnsaved } from "@/lib/unsaved"
 import type { SkillRef, State } from "../../../src/contract.ts"
@@ -133,8 +134,7 @@ export function Projects({ s }: { s: State }) {
         className="mt-3 flex gap-2"
         onSubmit={async (e) => {
           e.preventDefault()
-          // The page shows folders as ~/…, so one may be typed that way; the server takes full paths only.
-          const full = dir.trim().replace(/^~(?=[\\/])/, () => s.home)
+          const full = fullPath(dir, s.home)
           if (full && (await run({ action: "projects-add", dir: full }, { ok: W.add })) === 0) setDir("")
         }}
       >

@@ -143,7 +143,7 @@ pub mod line {
     /// `plugin`: whose skills they are; None for your own.
     pub fn folder_copy(names: &[&str], plugin: Option<&str>, dir: &str) -> Step { step("write", format!("Copy {} into {dir}: {}", plugin.map_or("your own skills".into(), |p| format!("the skills of {p}")), names.join(", "))) }
     pub fn folder_with(dir: &str, include: &[&str]) -> Step { step("write", if include.is_empty() { format!("From now on, {dir} gets only what the profile picks") } else { format!("From now on, {dir} also gets {}", include.join(", ")) }) }
-    pub fn folder_follow(dir: &str, profile: &str, on: bool) -> Step { step("write", if on { format!("Keep {dir} up to date without asking when {profile} or hashstack's versions change") } else { format!("Stop keeping {dir} up to date; it changes only when you apply it") }) }
+    pub fn folder_follow(dir: &str, profile: &str, on: bool) -> Step { step("write", if on { format!("Keep {dir} up to date without asking when the profile {profile} or hashstack's versions change") } else { format!("Stop keeping {dir} up to date; it changes only when you apply it") }) }
     pub fn folder_remove(dir: &str) -> Step { step("remove", format!("Remove what hashstack put in {dir}; everything else there stays")).destructive() }
     pub fn hook_remove(file: &str) -> Step { step("remove", format!("Remove hashstack's live-sync hooks from {file}")) }
     pub fn backup_put(path: &str) -> Step { step("restore", format!("Put back {path} from the backup")).destructive() }

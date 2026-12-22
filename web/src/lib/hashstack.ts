@@ -65,3 +65,5 @@ export const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
 export const short = (ref?: string) => (ref ? ref.slice(0, 7) : null)
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
+/** The page shows folders as ~/…, so one may be typed that way; the server takes full paths only. */
+export const fullPath = (typed: string, home: string) => typed.trim().replace(/^~(?=[\\/])/, () => home)

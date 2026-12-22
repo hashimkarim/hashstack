@@ -153,6 +153,7 @@ fn parses_every_golden() {
                 n if n.starts_with("steps-") => round_trip::<model::Steps>(&path, &json),
                 n if n.starts_with("show-") => round_trip::<model::SkillShown>(&path, &json),
                 "health" => round_trip::<model::Health>(&path, &json),
+                "folders" => round_trip::<Vec<model::FolderListed>>(&path, &json),
                 other => panic!("{}: no model type for the golden {other}", path.display()),
             }
             read += 1;

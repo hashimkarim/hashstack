@@ -65,7 +65,8 @@ fn read_record(path: &str, agent: &str) -> R<Option<Record>> {
 pub fn check_agent_folder(home: &str, path: &str, agent: &str) -> R<()> {
     for dir in std::iter::once(".agents").chain(AGENTS.iter().map(|a| a.1)) {
         let own = join!(home, dir);
-        if fs::exists(&own) && fs::real(&own)? == path { bail!("{path} is a folder hashstack already sets up; hashstack profile use changes what it holds") }
+        // One that isn't there yet is still that agent's own.
+        if (if fs::exists(&own) { fs::real(&own)? } else { join!(fs::real(home)?, dir) }) == path { bail!("{path} is a folder hashstack already sets up; hashstack profile use changes what it holds") }
     }
     read_record(path, agent)?;
     let (skills, rules) = (join!(path, "skills"), join!(path, rule_name(agent)));

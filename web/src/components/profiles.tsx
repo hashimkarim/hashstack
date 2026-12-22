@@ -1,8 +1,9 @@
 // Profiles and backups: each saved profile with what it holds (`profile show
-// --json`), the rule-file backups (`backup list --json`), and the project
-// folders with Try (components/projects.tsx). Every button previews its action
+// --json`), custom folders (components/folders.tsx), the rule-file backups
+// (`backup list --json`), and the project folders with Try (components/projects.tsx). Every button previews its action
 // first; what a switch, a restore or a removal does is the CLI's to say.
 import { useState } from "react"
+import { Folders } from "@/components/folders"
 import { Field, FormDialog } from "@/components/form-dialog"
 import { Block, List, Page, Problem, Row } from "@/components/page"
 import { Projects } from "@/components/projects"
@@ -211,6 +212,7 @@ export function ProfilesPage({ s }: { s: State }) {
           <ProfileRow key={name} s={s} name={name} blocked={running || unsaved} run={run} />
         ))}
       </List>
+      <Folders s={s} />
       <Backups run={run} />
       <Projects s={s} />
       {saving && <SaveDialog s={s} onClose={() => setSaving(false)} />}

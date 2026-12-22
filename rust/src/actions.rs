@@ -6,6 +6,8 @@
 
 use crate::changes::{changes_of, Intent};
 use crate::deploy::{check_profile, FIELDS};
+use crate::folder_copies::include;
+use crate::folders::rule_agent;
 use crate::js;
 use crate::json::{number, Json, Obj};
 use crate::manifest::split_ref;
@@ -17,11 +19,11 @@ use crate::types::arr;
 type Args = Result<Vec<String>, String>;
 
 /// Each action, and whether its command asks first (the action then answers yes).
-pub const ACTIONS: [(&str, bool); 27] = [
+pub const ACTIONS: [(&str, bool); 31] = [
     ("stack-apply", true), ("skill-remove", true), ("skill-restore", true), ("skill-update", true), ("skill-update-all", true), ("stack-manage", true), ("plugin-update", true),
     ("rules-refresh", true), ("rules-setup", true), ("rules-profiles", true), ("backup", false), ("backup-restore", true),
     ("profile-use", true), ("profile-save", false), ("profile-new", false), ("profile-remove", false),
-    ("projects-add", true), ("projects-remove", true), ("try", true), ("deploy-save", true), ("deploy-remove", false),
+    ("projects-add", true), ("projects-remove", true), ("folder-add", true), ("folder-apply", true), ("folder-follow", true), ("folder-remove", true), ("try", true), ("deploy-save", true), ("deploy-remove", false),
     ("agent-install", true), ("setup-done", false), ("hashstack-update", true), ("hook-install", true), ("hook-uninstall", true), ("changes-apply", true),
 ];
 
@@ -57,6 +59,7 @@ fn tail(name: &str, b: &Obj) -> Args {
     /// An absolute folder path, at most 1024 characters; check_project_dir checks the rest.
     fn folder(v: &str) -> bool { js::len(v) <= 1024 && !v.contains('\0') && is_absolute(v) }
     const FOLDER: &str = "a project folder is an absolute path";
+    const CUSTOM_FOLDER: &str = "a folder is an absolute path";
     let plain = |cmd: &[&str]| Ok(words(cmd));
     match name {
         "stack-apply" => plain(&["stack", "apply"]),
@@ -79,6 +82,19 @@ fn tail(name: &str, b: &Obj) -> Args {
         "projects-add" => named("dir", folder, &["projects", "add"], FOLDER),
         // Matched against the listed folders by the command line, which refuses one that isn't listed.
         "projects-remove" => named("dir", folder, &["projects", "remove"], FOLDER),
+        // A custom folder (specs/folders): its shape here, what may be written there by the command line. `with` answers what to add beside the profile's picks.
+        "folder-add" => {
+            let mut t = named("dir", folder, &["folder", "add"], CUSTOM_FOLDER)?;
+            t.extend(words(&["--profile", b.str("profile").filter(|p| pat::profile_name(p)).ok_or("unknown profile")?]));
+            if let Some(a) = b.get("agent") { t.extend(words(&["--agent", a.as_str().filter(|a| rule_agent(a).is_some()).ok_or("unknown agent")?])) }
+            let with = b.get("with").and_then(Json::strs).filter(|l| l.iter().all(|i| include(i).is_some())).ok_or("unknown skills to add")?;
+            t.extend(["--with".into(), if with.is_empty() { "none".into() } else { with.join(",") }]);
+            if b.get("follow").and_then(Json::as_bool) == Some(true) { t.push("--follow".into()) }
+            Ok(t)
+        }
+        "folder-apply" => named("dir", folder, &["folder", "apply"], CUSTOM_FOLDER),
+        "folder-follow" => named("dir", folder, &["folder", "follow"], CUSTOM_FOLDER).map(|mut t| { t.push(if b.get("on").and_then(Json::as_bool) == Some(true) { "on" } else { "off" }.into()); t }),
+        "folder-remove" => named("dir", folder, &["folder", "remove"], CUSTOM_FOLDER),
         // The project path reaches the skills CLI only as its working directory.
         "try" => {
             let category = b.str("category").filter(|c| pat::manifest_id(c)).ok_or("unknown category")?;
