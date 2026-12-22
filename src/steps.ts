@@ -86,6 +86,9 @@ export const say = {
   folderReplace: (parts: string[], dir: string, backups: string) => step("write", `Replace ${parts.join(", ")} in ${dir}, which ${parts.length === 1 ? "isn't" : "aren't"} as hashstack wrote ${parts.length === 1 ? "it" : "them"}; a copy goes into ${backups} first`, true),
   folderDrop: (parts: string[], dir: string) => step("remove", `Remove ${parts.join(", ")} from ${dir}: the profile doesn't have ${parts.length === 1 ? "it" : "them"} any more`, true),
   folderRecord: (dir: string) => step("write", `List in ${dir}/hashstack.json which files are hashstack's`),
+  /** `plugin`: whose skills they are; null for your own. */
+  folderCopy: (names: string[], plugin: string | null, dir: string) => step("write", `Copy ${plugin ? `the skills of ${plugin}` : "your own skills"} into ${dir}: ${names.join(", ")}`),
+  folderWith: (dir: string, include: string[]) => step("write", include.length ? `From now on, ${dir} also gets ${include.join(", ")}` : `From now on, ${dir} gets only what the profile picks`),
   folderFollow: (dir: string, profile: string, on: boolean) => step("write", on ? `Keep ${dir} up to date without asking when ${profile} or hashstack's versions change` : `Stop keeping ${dir} up to date; it changes only when you apply it`),
   folderRemove: (dir: string) => step("remove", `Remove what hashstack put in ${dir}; everything else there stays`, true),
   hashstackPull: () => step("run", "Pull the newest hashstack into its checkout (git pull --ff-only)"),

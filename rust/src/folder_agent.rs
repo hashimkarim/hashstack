@@ -95,7 +95,7 @@ pub fn agent_state_of(path: &str, agent: &str, want: &Contents) -> R<&'static st
     let have = || -> Option<String> {
         let hash = |file: &str| rec.files.iter().find(|f| text(f, "path") == file).and_then(|f| f.get("sha256").cloned());
         let rules = rec.json.get("rules")?.as_arr()?.iter().map(|r| Some(r.as_obj()?.clone().with("sha256", hash(text(r, "file"))?).into())).collect::<Option<Vec<Json>>>()?;
-        Some(canonical(&obj! { "profile" => rec.json.get("profile")?, "skills" => rec.json.get("skills")?, "leftOut" => rec.json.get("leftOut")?, "rules" => rules }.into()))
+        Some(canonical(&obj! { "profile" => rec.json.get("profile")?, "skills" => rec.json.get("skills")?, "leftOut" => rec.json.get("leftOut")?, "rules" => rules }.maybe("copiedSkills", rec.json.get("copiedSkills").cloned()).into()))
     };
     Ok(if have() == Some(want.essence()) { "upToDate" } else { "changed" })
 }
@@ -105,7 +105,7 @@ pub fn agent_state_of(path: &str, agent: &str, want: &Contents) -> R<&'static st
 pub struct Clearing { pub gone: Vec<String>, pub theirs: Vec<String> }
 pub fn clearing(path: &str, agent: &str, want: &Contents) -> R<Clearing> {
     let rec = read_record(path, agent)?;
-    let next: Vec<String> = want.skills.iter().map(|s| format!("skills/{}", s.folder)).chain(want.rules.iter().map(|r| r.file.clone())).collect();
+    let next: Vec<String> = want.skill_folders().iter().map(|f| format!("skills/{f}")).chain(want.rules.iter().map(|r| r.file.clone())).collect();
     let there = |p: &String| fs::lexists(&join!(path, p));
     let mut replaced: Vec<String> = next.iter().filter(|p| there(p)).cloned().collect();
     let mut gone: Vec<String> = rec.as_ref().map_or(vec![], |r| r.pieces(agent)).into_iter().filter(|p| !next.contains(p) && there(p)).collect();
@@ -156,7 +156,7 @@ pub fn write_agent_folder(home: &str, path: &str, agent: &'static str, want: &Co
     let mut ready = || -> R<(Vec<Json>, Clearing)> {
         mkdir(&staging)?;
         mkdir(&next)?;
-        let executable = fetch_skills(home, &next, &want.skills, env, stream, on_batch)?;
+        let executable = fetch_skills(home, &next, want, env, stream, on_batch)?;
         for r in &want.rules { write_file(&join!(next, r.file), r.text.as_bytes(), false)? }
         let files = files_in(&next)?.into_iter().map(|(p, e)| e.with("executable", executable.contains(&join!(next, p))).into()).collect();
         // Looked at again here: the download took a while.
@@ -185,9 +185,10 @@ pub fn write_agent_folder(home: &str, path: &str, agent: &'static str, want: &Co
     let save = |was: Option<Vec<Json>>| -> R<()> {
         let record = obj! {
             "formatVersion" => FORMAT, "madeBy" => "hashstack", "layout" => "agent", "agent" => agent, "created" => js::now(), "profile" => &want.profile,
-            "skills" => want.skills_json(), "rules" => arr(&want.rules, |r| obj! { "agent" => r.agent, "file" => &r.file }.into()), "leftOut" => want.left_out_json(),
-            "files" => files.clone(), "backups" => arr(&backups, |b| b.as_str().into()),
-        }.maybe("was", was);
+            "skills" => want.skills_json(),
+        }.maybe("copiedSkills", want.copied_json())
+            .with("rules", arr(&want.rules, |r| obj! { "agent" => r.agent, "file" => &r.file }.into())).with("leftOut", want.left_out_json())
+            .with("files", files.clone()).with("backups", arr(&backups, |b| b.as_str().into())).maybe("was", was);
         write_file(&join!(staging, POINTER), format!("{}\n", Json::from(record).pretty()).as_bytes(), false)?;
         fs::rename(&join!(staging, POINTER), &join!(path, POINTER))
     };
@@ -196,7 +197,7 @@ pub fn write_agent_folder(home: &str, path: &str, agent: &'static str, want: &Co
     fs::mkdirs(&join!(old, "skills"))?;
     for p in &c.gone { fs::rename(&join!(path, p), &join!(old, p))? }
     let skills = join!(path, "skills");
-    if !want.skills.is_empty() && !fs::exists(&skills) { mkdir(&skills)? }
+    if !want.skill_folders().is_empty() && !fs::exists(&skills) { mkdir(&skills)? }
     for p in pieces_in(files.iter().map(|f| text(f, "path")), agent) {
         let at = join!(path, p);
         if fs::lexists(&at) { fs::rename(&at, &join!(old, p))? }

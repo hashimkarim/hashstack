@@ -3,13 +3,14 @@
 use super::*;
 use crate::agents::import_of;
 use crate::folder_agent::*;
+use crate::folder_copies::{include, Found, INCLUDES};
 use crate::folders::*;
 use crate::manifest::load_manifest;
 use crate::stack_state::check_pick;
 use crate::steps::{step, step_text, Op};
-use crate::types::Scope;
+use crate::types::{Owner, Scope};
 
-const USE: &str = "usage: hashstack folder list | add <path> --profile <name> [--agent claude|codex|gemini] [--follow] | apply <path> | follow <path> on|off | remove <path>";
+const USE: &str = "usage: hashstack folder list | add <path> --profile <name> [--agent claude|codex|gemini] [--follow] [--with own,apps,plugins|none] | apply <path> | follow <path> on|off | remove <path>";
 fn state_words(state: &str) -> &'static str {
     match state {
         "upToDate" => "up to date",
@@ -19,15 +20,35 @@ fn state_words(state: &str) -> &'static str {
     }
 }
 
+fn include_words(i: &str) -> &'static str { match i { "own" => "your own skills", "apps" => "your connected apps' skills", _ => "your Claude plugins' skills" } }
+
 impl Cli {
+    /// Your own skills in this computer's skill folders, in one order.
+    fn own_skills(&self) -> R<Vec<OwnSkill>> {
+        let mut own: Vec<OwnSkill> = self.read(self.config()?, false)?.rows().iter()
+            .filter(|r| matches!(r.owner, Owner::Yours) && r.at.scope == Scope::Global && r.at.root != "plugin" && r.state != "missing")
+            .map(|r| OwnSkill { id: r.id.clone(), off: r.state == "disabled", found: Found { name: r.dir.clone(), from: "own".into(), path: r.at.path.clone(), description: r.description.clone() } }).collect();
+        own.sort_by(|a, b| js::order(&format!("{}\0{}", a.found.name, a.found.path), &format!("{}\0{}", b.found.name, b.found.path)));
+        Ok(own)
+    }
+    /// What could be added to a folder of this profile, by name, in `INCLUDES` order.
+    fn folder_offers(&self, profile: &str) -> R<[Vec<String>; 3]> {
+        let stack = profiles::read_stack(&self.profiles_dir, profile)?;
+        let own = own_in(stack.as_ref(), self.own_skills()?).into_iter().filter(|o| !o.off).map(|o| o.found.name).collect();
+        let (apps, plugins) = stack.map_or((vec![], vec![]), |p| (p.stack.connected.clone(), p.stack.plugins.iter().filter(|(_, on)| **on).map(|(id, _)| id.clone()).collect()));
+        Ok([own, apps, plugins])
+    }
+
     /// What `profile` puts in a folder now.
-    fn folder_contents(&self, profile: &str, agent: Option<&'static str>) -> R<Contents> {
+    fn folder_contents(&self, f: &Folder) -> R<Contents> {
+        let profile = f.profile.as_str();
         let dir = join!(self.profiles_dir, profile);
         if !pat::profile_name(profile) || !fs::exists(&dir) { bail!("no saved profile {profile}; hashstack profile list shows them") }
         let manifest = load_manifest(&self.place.root)?;
         contents_of(profile, &Sources {
             manifest: &manifest, connectors: &load_connectors(&self.place.root, &manifest)?, dir: &dir, stack: profiles::read_stack(&self.profiles_dir, profile)?.as_ref(),
-            core: &self.shipped_core()?, personal: self.overlay_now()?.as_deref(), personal_import: &import_of(&self.overlay_rules), listed: &|r| check_pick(self.home(), &manifest, r).is_ok(), agent,
+            core: &self.shipped_core()?, personal: self.overlay_now()?.as_deref(), personal_import: &import_of(&self.overlay_rules), listed: &|r| check_pick(self.home(), &manifest, r).is_ok(), agent: f.agent,
+            include: &f.with, own: &|| self.own_skills(), plugins: &|| self.plugins(),
         })
     }
 
@@ -36,13 +57,13 @@ impl Cli {
     fn folder_backup(&self, id: &str) -> String { self.tilde(&join!(folder_backups(self.home()), id)) }
 
     fn folder_list(&self, json: bool) -> R<()> {
-        let rows: Vec<(Folder, R<&'static str>)> = read_folders(self.home())?.into_iter().map(|f| { let s = self.folder_contents(&f.profile, f.agent).and_then(|c| self.folder_state(&f, &c)); (f, s) }).collect();
+        let rows: Vec<(Folder, R<&'static str>)> = read_folders(self.home())?.into_iter().map(|f| { let s = self.folder_contents(&f).and_then(|c| self.folder_state(&f, &c)); (f, s) }).collect();
         if json {
-            print_json(arr(&rows, |(f, s)| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).maybe("follow", f.follow.then_some(true)).with("state", *s.as_ref().unwrap_or(&"error")).maybe("error", s.as_ref().err().map(|e| e.msg.clone())).into()));
+            print_json(arr(&rows, |(f, s)| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).maybe("follow", f.follow.then_some(true)).maybe("with", with_json(&f.with)).with("state", *s.as_ref().unwrap_or(&"error")).maybe("error", s.as_ref().err().map(|e| e.msg.clone())).into()));
             return Ok(());
         }
         if rows.is_empty() { out!("no folders yet. hashstack folder add <path> --profile <name> puts a profile's skills and rules in one.") }
-        for (f, s) in rows { out!("  {}  {}  {}", self.tilde(&f.path), format!("{}{}{}", f.profile, f.agent.map_or(String::new(), |a| format!(" ({a})")), if f.follow { ", following" } else { "" }), match s { Ok(s) => state_words(s).into(), Err(e) => e.msg }) }
+        for (f, s) in rows { out!("  {}  {}  {}", self.tilde(&f.path), format!("{}{}{}{}", f.profile, f.agent.map_or(String::new(), |a| format!(" ({a})")), if f.follow { ", following" } else { "" }, if f.with.is_empty() { String::new() } else { format!(", with {}", f.with.iter().map(|i| include_words(i)).collect::<Vec<_>>().join(", ")) }), match s { Ok(s) => state_words(s).into(), Err(e) => e.msg }) }
         Ok(())
     }
 
@@ -57,12 +78,13 @@ impl Cli {
     /// Brings each following folder that is behind its profile up to date, after a command that changed something.
     /// Never over a person's own changes, and never failing that command.
     pub(super) fn follow_folders(&self) {
+        self.records.replace(None); // the command may have moved a plugin
         // `folder list` says what is wrong with a list that can't be read.
         for f in read_folders(self.home()).unwrap_or_default().into_iter().filter(|f| f.follow) {
             let shown = self.tilde(&f.path);
             let bring = || -> R<bool> {
                 if let Some(a) = f.agent { check_agent_folder(self.home(), &check_folder(self.home(), &f.path)?, a)? }
-                let want = self.folder_contents(&f.profile, f.agent)?;
+                let want = self.folder_contents(&f)?;
                 let state = self.folder_state(&f, &want)?;
                 if state == "upToDate" { return Ok(false) }
                 let theirs = match f.agent { Some(a) if state == "changed" => !clearing(&f.path, a, &want)?.theirs.is_empty(), _ => false };
@@ -83,13 +105,15 @@ impl Cli {
         let home = self.home();
         let sub = rest.first().map_or("list", String::as_str);
         if sub == "list" || sub == "--json" { return self.folder_list(has(rest, "--json")) }
-        let [at, at_agent] = ["--profile", "--agent"].map(|o| rest.iter().position(|a| a == o));
-        let [named, asked] = [at, at_agent].map(|at| at.and_then(|i| rest.get(i + 1)).map(String::as_str).filter(|n| !n.is_empty()));
+        let [at, at_agent, at_with] = ["--profile", "--agent", "--with"].map(|o| rest.iter().position(|a| a == o));
+        let [named, asked, added] = [at, at_agent, at_with].map(|at| at.and_then(|i| rest.get(i + 1)).map(String::as_str).filter(|n| !n.is_empty()));
         let asked = asked.and_then(rule_agent);
+        // None: not a list of what may be added.
+        let added: Option<Vec<&str>> = added.map(|a| if a == "none" { vec![] } else { a.split(',').collect() }).filter(|l| l.iter().all(|i| include(i).is_some()));
         let switched: Vec<&str> = if sub == "follow" { rest.iter().map(String::as_str).filter(|a| ["on", "off"].contains(a)).collect() } else { vec![] };
-        let given: Vec<&str> = rest.iter().enumerate().filter(|(i, a)| *i > 0 && !is_flag(a) && [at, at_agent].iter().flatten().all(|at| *i != at + 1) && !switched.contains(&a.as_str())).map(|(_, a)| a.as_str()).collect();
+        let given: Vec<&str> = rest.iter().enumerate().filter(|(i, a)| *i > 0 && !is_flag(a) && [at, at_agent, at_with].iter().flatten().all(|at| *i != at + 1) && !switched.contains(&a.as_str())).map(|(_, a)| a.as_str()).collect();
         let [given] = given[..] else { bail!("{USE}") };
-        if !["add", "apply", "follow", "remove"].contains(&sub) || (sub == "follow") != (switched.len() == 1) || (has(rest, "--follow") && sub != "add") || given.is_empty() || (sub == "add") != at.is_some() || (at.is_some() && named.is_none()) || (at_agent.is_some() && (sub != "add" || asked.is_none())) { bail!("{USE}") }
+        if !["add", "apply", "follow", "remove"].contains(&sub) || (sub == "follow") != (switched.len() == 1) || (has(rest, "--follow") && sub != "add") || given.is_empty() || (sub == "add") != at.is_some() || (at.is_some() && named.is_none()) || (at_agent.is_some() && (sub != "add" || asked.is_none())) || (at_with.is_some() && (sub != "add" || added.is_none())) { bail!("{USE}") }
         let list = read_folders(home)?;
         // A folder that has gone, or whose parent has, can still be taken off the list.
         let path = if sub == "remove" && list.iter().any(|f| f.path == given) { given.to_string() } else { check_folder(home, given)? };
@@ -139,11 +163,24 @@ impl Cli {
             return Ok(());
         }
 
+        let mut with: Vec<&'static str> = added.as_ref().map_or_else(|| have.as_ref().map_or(vec![], |f| f.with.clone()), |l| INCLUDES.into_iter().filter(|i| l.contains(i)).collect());
+        let had_with = have.as_ref().map_or(vec![], |f| f.with.clone());
         let followed = have.as_ref().is_some_and(|f| f.follow);
         let had = have.map(|f| f.profile);
         let Some(profile) = named.map(String::from).or(had.clone()) else { bail!("{USE}") };
-        let folder = Folder { path: path.clone(), profile: profile.clone(), agent, follow: followed || has(rest, "--follow") };
-        let want = self.folder_contents(&profile, agent)?;
+        let mut offered = None;
+        if sub == "add" && had.is_none() && added.is_none() {
+            // Asked once, when a folder is new. --yes doesn't answer these: more than the profile picks takes a yes of its own.
+            let offers = self.folder_offers(&profile)?;
+            let some: Vec<(&'static str, &Vec<String>)> = INCLUDES.into_iter().zip(&offers).filter(|(_, l)| !l.is_empty()).collect();
+            if std::io::stdin().is_terminal() && !mode.dry_run && !mode.yes {
+                for (i, l) in some { if confirm(&format!("Also put {} there ({})?", include_words(i), l.join(", ")), false) { with.push(i) } }
+            } else if !some.is_empty() {
+                offered = Some(format!("not included: {}; add --with {} to include them", some.iter().map(|(i, l)| format!("{} ({})", include_words(i), l.len())).collect::<Vec<_>>().join(", "), some.iter().map(|(i, _)| *i).collect::<Vec<_>>().join(",")));
+            }
+        }
+        let folder = Folder { path: path.clone(), profile: profile.clone(), agent, follow: followed || has(rest, "--follow"), with };
+        let want = self.folder_contents(&folder)?;
         let state = self.folder_state(&folder, &want)?;
         let mut steps = Vec::new();
         let settled = state == "upToDate" && had.as_ref() == Some(&profile);
@@ -152,6 +189,9 @@ impl Cli {
                 let op = Op::Install { names: b.skills.iter().map(|x| x.name.clone()).collect(), refs: b.skills.iter().map(|x| x.r.clone()).collect(), repo: b.repo, pin: b.commit, scope: Scope::Project(shown.clone()) };
                 steps.push(step("install", step_text(&op, &|_| None)));
             }
+            let mut from: Vec<&str> = Vec::new();
+            for k in &want.copied { if !from.contains(&k.from.as_str()) { from.push(&k.from) } }
+            for f in from { steps.push(line::folder_copy(&want.copied.iter().filter(|k| k.from == f).map(|k| k.name.as_str()).collect::<Vec<_>>(), (f != "own").then_some(f), &shown)) }
             if !want.rules.is_empty() { steps.push(line::folder_rules(&want.rules.iter().map(|r| r.file.trim_start_matches("rules/")).collect::<Vec<_>>(), &shown)) }
             if let Some(a) = agent {
                 let c = clearing(&path, a, &want)?;
@@ -161,13 +201,16 @@ impl Cli {
                 steps.push(line::folder_record(&shown));
             } else { steps.push(line::folder_use(&shown, state != "notWritten")) }
         }
+        if folder.with != had_with { steps.push(line::folder_with(&shown, &folder.with.iter().map(|i| include_words(i)).collect::<Vec<_>>())) }
         if folder.follow && !followed { steps.push(line::folder_follow(&shown, &profile, true)) }
         let mut notices = Vec::new();
         if state == "damaged" { notices.push(format!("the files hashstack put in {shown} were changed or are missing; this writes them again")) }
         if want.personal { notices.push("the rule files include your personal rules".into()) }
         if profiles::profiles(&self.profiles_dir)?.active.as_ref() == Some(&profile) { notices.push(format!("{profile} is your active profile: this uses what was last saved in it (hashstack profile save {profile} saves your setup as it is now)")) }
         if state == "notWritten" && holds_others(&path)? { notices.push(format!("{shown} already holds other files; hashstack {} and leaves the rest alone", if agent.is_some() { "changes only what is listed here" } else { "adds hashstack.json and versions/" })) }
-        if agent == Some("codex") && !want.skills.is_empty() { notices.push("Codex's own docs don't say it reads skills from this folder, so check that they show up there".into()) }
+        if !want.copied.is_empty() { notices.push("copied skills have no tested version: each apply takes them as they are on this computer".into()) }
+        notices.extend(offered);
+        if agent == Some("codex") && !want.skill_folders().is_empty() { notices.push("Codex's own docs don't say it reads skills from this folder, so check that they show up there".into()) }
         let s = Steps { warnings: want.warnings.clone(), notices, excluded: want.left_out.iter().map(|l| format!("{}: {}", l.name, l.reason)).collect(), ..steps_of(if sub == "add" { "folder-add" } else { "folder-apply" }, steps) };
         let empty = format!("{shown} is up to date");
         if dry_run(&s, mode, &empty) { return Ok(()) }

@@ -8,14 +8,14 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AGENTS, RULE_FILES, type RuleAgent } from "./agents.ts";
-import { drop, essence, fetchSkills, filesIn, FORMAT, isObj, isRuleAgent, lstat, POINTER, sha256, type Contents, type FileEntry, type FolderSkill, type FolderState, type LeftOut, type WriteOpts } from "./folders.ts";
+import { copiedIn, drop, essence, fetchSkills, filesIn, FORMAT, isObj, isRuleAgent, lstat, POINTER, sha256, skillFolders, type Contents, type FileEntry, type FolderSkill, type FolderState, type LeftOut, type WriteOpts } from "./folders.ts";
 import { BACKUP_ID } from "./profiles.ts";
 import type { Runner } from "./run.ts";
 import { canonical, configDir, parseJson, stampId, writeJson } from "./store.ts";
 
 type AgentRecord = {
   formatVersion: number; madeBy: "hashstack"; layout: "agent"; agent: RuleAgent; created: string; profile: string;
-  skills: FolderSkill[]; rules: { agent: RuleAgent; file: string }[]; leftOut: LeftOut[]; files: FileEntry[]; backups: string[]; was?: FileEntry[];
+  skills: FolderSkill[]; copiedSkills?: unknown; rules: { agent: RuleAgent; file: string }[]; leftOut: LeftOut[]; files: FileEntry[]; backups: string[]; was?: FileEntry[];
 };
 const ruleFile = (agent: RuleAgent) => basename(RULE_FILES[agent]);
 export const folderBackups = (home: string) => join(configDir(home), "backups", "folders");
@@ -73,7 +73,7 @@ export function agentStateOf(path: string, agent: RuleAgent, want: Contents): Fo
   const now = (f: FileEntry) => { const p = join(path, f.path); return lstat(p)?.isFile() ? sha256(readFileSync(p)) : null; };
   if (rec.was || !rec.files.every((f) => now(f) === f.sha256)) return "damaged";
   const hashes = new Map(rec.files.map((f) => [f.path, f.sha256]));
-  const have = canonical({ profile: rec.profile, skills: rec.skills, leftOut: rec.leftOut, rules: rec.rules.map((r) => ({ ...r, sha256: hashes.get(r.file) })) });
+  const have = canonical({ profile: rec.profile, skills: rec.skills, ...(rec.copiedSkills ? { copiedSkills: rec.copiedSkills } : {}), leftOut: rec.leftOut, rules: rec.rules.map((r) => ({ ...r, sha256: hashes.get(r.file) })) });
   return have === essence(want) ? "upToDate" : "changed";
 }
 
@@ -81,7 +81,7 @@ export function agentStateOf(path: string, agent: RuleAgent, want: Contents): Fo
 export type Clearing = { gone: string[]; theirs: string[] };
 export function clearing(path: string, agent: RuleAgent, want: Contents): Clearing {
   const rec = readRecord(path, agent);
-  const next = [...want.skills.map((s) => `skills/${s.folder}`), ...want.rules.map((r) => r.file)];
+  const next = [...skillFolders(want).map((f) => `skills/${f}`), ...want.rules.map((r) => r.file)];
   const there = (p: string) => lstat(join(path, p)) !== undefined;
   const replaced = next.filter(there).sort();
   const gone = piecesIn([...(rec?.files ?? []), ...(rec?.was ?? [])], agent).filter((p) => !next.includes(p) && there(p)).sort();
@@ -123,14 +123,14 @@ export function writeAgentFolder(home: string, path: string, agent: RuleAgent, w
   const save = (more: Partial<AgentRecord>) => {
     const record = {
       formatVersion: FORMAT, madeBy: "hashstack", layout: "agent", agent, created: new Date().toISOString(), profile: want.profile,
-      skills: want.skills, rules: want.rules.map((r) => ({ agent: r.agent, file: r.file })), leftOut: want.leftOut, files, backups: [...(rec?.backups ?? []), ...(backup ? [backup] : [])], ...more,
+      skills: want.skills, ...copiedIn(want), rules: want.rules.map((r) => ({ agent: r.agent, file: r.file })), leftOut: want.leftOut, files, backups: [...(rec?.backups ?? []), ...(backup ? [backup] : [])], ...more,
     };
     writeFileSync(join(staging, POINTER), JSON.stringify(record, null, 2) + "\n", { mode: 0o600 });
     renameSync(join(staging, POINTER), join(path, POINTER));
   };
   try {
     mkdirSync(next, { recursive: true, mode: 0o700 });
-    const executable = fetchSkills(home, next, want.skills, run, env, opts);
+    const executable = fetchSkills(home, next, want, run, env, opts);
     for (const r of want.rules) writeFileSync(join(next, r.file), r.text, { mode: 0o600 });
     files = filesIn(next).map((f) => ({ ...f, executable: executable.has(f.path) }));
     // Looked at again here: the download took a while.
@@ -153,7 +153,7 @@ export function writeAgentFolder(home: string, path: string, agent: RuleAgent, w
   const old = join(staging, "old");
   mkdirSync(join(old, "skills"), { recursive: true });
   for (const p of c.gone) renameSync(join(path, p), join(old, p));
-  if (want.skills.length) mkdirSync(join(path, "skills"), { recursive: true, mode: 0o700 });
+  if (skillFolders(want).length) mkdirSync(join(path, "skills"), { recursive: true, mode: 0o700 });
   for (const p of piecesIn(files, agent)) {
     if (lstat(join(path, p))) renameSync(join(path, p), join(old, p));
     renameSync(join(next, p), join(path, p));

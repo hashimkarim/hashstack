@@ -9,7 +9,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { MARK_BEGIN, MARK_END, RULE_FILES, type RuleAgent } from "./agents.ts";
-import { idOf } from "./inventory.ts";
+import { copiesJson, copyOfSkill, INCLUDES, isInclude, writeCopies, type Copied, type Found, type Include } from "./folder-copies.ts";
+import { frontmatter, idOf, skillDirs, type PluginRecord } from "./inventory.ts";
 import { allSources, folderOf, splitRef, type Connector, type Manifest } from "./manifest.ts";
 import { slotKey } from "./plan.ts";
 import { BACKUP_ID, profileConfig, PROFILE_NAME, type StackProfile } from "./profiles.ts";
@@ -29,8 +30,8 @@ export const sha256 = (b: Buffer | string) => createHash("sha256").update(b).dig
 export const lstat = (p: string) => lstatSync(p, { throwIfNoEntry: false });
 
 // ---------------------------------------------------------------- the list of folders
-/** `agent`: laid out as that agent's own config folder (folder-agent.ts), not in versions. `follow`: kept up to date after each command that changes something. */
-export type Folder = { path: string; profile: string; agent?: RuleAgent; follow?: true };
+/** `agent`: laid out as that agent's own config folder (folder-agent.ts), not in versions. `follow`: kept up to date after each command that changes something. `with`: what a person added to the profile's picks. */
+export type Folder = { path: string; profile: string; agent?: RuleAgent; follow?: true; with?: Include[] };
 export const isRuleAgent = (v: unknown): v is RuleAgent => typeof v === "string" && Object.hasOwn(RULE_FILES, v);
 const listPath = (home: string) => join(configDir(home), "folders.json");
 
@@ -39,9 +40,9 @@ export function readFolders(home: string): Folder[] {
   if (!existsSync(p)) return [];
   const json: unknown = parseJson(readFileSync(p, "utf8"), p);
   const ok = isObj(json) && json.version === 1 && Array.isArray(json.folders)
-    && json.folders.every((f) => isObj(f) && typeof f.path === "string" && isAbsolute(f.path) && typeof f.profile === "string" && PROFILE_NAME.test(f.profile) && (f.agent === undefined || isRuleAgent(f.agent)) && (f.follow === undefined || f.follow === true));
+    && json.folders.every((f) => isObj(f) && typeof f.path === "string" && isAbsolute(f.path) && typeof f.profile === "string" && PROFILE_NAME.test(f.profile) && (f.agent === undefined || isRuleAgent(f.agent)) && (f.follow === undefined || f.follow === true) && (f.with === undefined || (Array.isArray(f.with) && f.with.every(isInclude))));
   if (!ok) throw new Error(`${p}: not a list of folders ("version": 1)`);
-  return (json.folders as Folder[]).map(({ path, profile, agent, follow }) => ({ path, profile, ...(agent && { agent }), ...(follow && { follow }) }));
+  return (json.folders as Folder[]).map((f) => ({ path: f.path, profile: f.profile, ...(f.agent && { agent: f.agent }), ...(f.follow && { follow: f.follow }), ...(f.with?.length && { with: INCLUDES.filter((i) => f.with!.includes(i)) }) }));
 }
 export const saveFolders = (home: string, folders: Folder[]) => writeJson(listPath(home), { version: 1, folders });
 
@@ -74,9 +75,11 @@ export type LeftOut = { kind: "skill" | "manual" | "program" | "connector" | "pl
 export type FolderSkill = { ref: string; name: string; folder: string; repo: string; commit: string };
 export type FileEntry = { path: string; sha256: string; bytes: number; executable: boolean };
 export type Rule = { agent: RuleAgent; file: string; text: string };
-export type Contents = { profile: string; skills: FolderSkill[]; rules: Rule[]; leftOut: LeftOut[]; warnings: string[]; personal: boolean };
+export type Contents = { profile: string; skills: FolderSkill[]; copied: Copied[]; rules: Rule[]; leftOut: LeftOut[]; warnings: string[]; personal: boolean };
 /** What contentsOf reads: the profile's folder, its saved choices, and this hashstack's rules and your own. With `agent`, only that agent's rule file, straight in the folder. */
-export type Sources = { manifest: Manifest; connectors: Record<string, Connector>; dir: string; stack: StackProfile | null; core: string; personal: string | null; personalImport: string; listed: (ref: string) => boolean; agent?: RuleAgent };
+export type Sources = { manifest: Manifest; connectors: Record<string, Connector>; dir: string; stack: StackProfile | null; core: string; personal: string | null; personalImport: string; listed: (ref: string) => boolean; agent?: RuleAgent; include: Include[]; own: () => OwnSkill[]; plugins: () => PluginRecord[] };
+/** A skill of your own in this computer's skill folders. `off`: disabled there now. */
+export type OwnSkill = Found & { id: string; off: boolean };
 
 /** A line that is one import and nothing else (`@path`, spaces escaped), as its path. */
 function importIn(line: string): string | null {
@@ -120,18 +123,25 @@ export function writtenOut(agent: RuleAgent, text: string, s: Pick<Sources, "cor
   return { text: lines(text, true).join("\n"), imports, personal };
 }
 
+/** Your own skills a folder of this profile could hold: every one the profile doesn't have disabled. */
+export function ownIn(s: Pick<Sources, "stack" | "own">): OwnSkill[] {
+  const byHand = new Set((s.stack?.disabled ?? []).map(idOf));
+  return s.own().filter((o) => !byHand.has(o.id));
+}
+
 /** Everything a profile puts in a folder, and what it leaves out, without fetching anything. */
 export function contentsOf(profile: string, s: Sources): Contents {
   const leftOut: LeftOut[] = [];
   const skills: FolderSkill[] = [];
+  const copied: Copied[] = [];
+  const claimed = new Map<string, string>();
+  const byHand = new Set((s.stack?.disabled ?? []).map(idOf));
   const warnings: string[] = [];
   if (s.stack) {
     const { next, warnings: gone } = profileConfig(EMPTY, { ...s.stack, plugins: {} }, s.manifest, []);
     warnings.push(...gone);
-    const r = resolve(s.manifest, next.categories, { listed: s.listed });
+    const r = resolve(s.manifest, next.categories, { listed: s.listed, ...(s.include.includes("apps") && { connectors: s.connectors, connected: s.stack.connected }) });
     warnings.push(...r.ignored, ...r.warnings.filter((w) => w.kind === "conflict").map((w) => `${w.refs.join(" + ")}: ${w.why}`));
-    const byHand = new Set(s.stack.disabled.map(idOf));
-    const claimed = new Map<string, string>();
     for (const d of r.desired) {
       const folder = folderOf(d.name);
       if (byHand.has(idOf(slotKey(undefined, d.name)))) leftOut.push({ kind: "skill", name: d.ref, reason: "disabled by hand in this profile" });
@@ -144,8 +154,28 @@ export function contentsOf(profile: string, s: Sources): Contents {
     for (const m of r.manual) leftOut.push({ kind: "manual", name: m.source, reason: "set up by hand, so hashstack can't install it" });
     const sources = allSources(s.manifest, s.connectors);
     for (const id of new Set(skills.map((x) => splitRef(x.ref).source))) for (const q of sources[id]?.requires ?? []) leftOut.push({ kind: "program", name: q.label, reason: `${id} needs it on the computer that runs the skill` });
-    for (const id of s.stack.connected) leftOut.push({ kind: "connector", name: id, reason: "connected apps aren't included" });
-    for (const [id, on] of Object.entries(s.stack.plugins)) if (on) leftOut.push({ kind: "plugin", name: id, reason: "Claude plugins aren't included" });
+    for (const id of s.stack.connected) {
+      if (!s.include.includes("apps")) leftOut.push({ kind: "connector", name: id, reason: "connected apps aren't included" });
+      else if (Object.hasOwn(s.connectors, id) && s.connectors[id].source.kind === "manual") leftOut.push({ kind: "connector", name: id, reason: "it has no skills to install" });
+    }
+  }
+  const copy = (f: Found, kind: "skill" | "plugin") => {
+    const c = copyOfSkill(f, claimed);
+    if (typeof c === "string") leftOut.push({ kind, name: kind === "plugin" ? `${f.from}: ${f.name}` : f.name, reason: c });
+    else copied.push(c);
+  };
+  if (s.include.includes("own")) for (const o of ownIn(s)) {
+    if (o.off) leftOut.push({ kind: "skill", name: o.name, reason: "disabled on this computer now" });
+    else copy(o, "skill");
+  }
+  for (const [id, on] of Object.entries(s.stack?.plugins ?? {})) {
+    if (!on) continue;
+    const has = s.include.includes("plugins") ? s.plugins().find((p) => p.id === id) : undefined;
+    const reason = !s.include.includes("plugins") ? "Claude plugins aren't included" : has ? "only its skills are included, not its hooks, commands, agents or servers" : "it isn't installed on this computer";
+    leftOut.push({ kind: "plugin", name: id, reason });
+    if (has) for (const k of skillDirs(has).sort((a, b) => (a.skill < b.skill ? -1 : 1))) {
+      if (!byHand.has(idOf({ plugin: id, skill: k.skill }))) copy({ name: k.skill, from: id, path: k.path, description: frontmatter(readFileSync(join(k.path, "SKILL.md"), "utf8")).description ?? "" }, "plugin");
+    }
   }
   const rules: Rule[] = [];
   let personal = false;
@@ -158,7 +188,7 @@ export function contentsOf(profile: string, s: Sources): Contents {
     for (const path of w.imports) leftOut.push({ kind: "import", name: path, reason: `${file} imports it, and it is outside this folder` });
     rules.push({ agent, file: s.agent ? file : `rules/${file}`, text: w.text });
   }
-  return { profile, skills, rules, leftOut, warnings, personal };
+  return { profile, skills, copied, rules, leftOut, warnings, personal };
 }
 
 // ---------------------------------------------------------------- what is there now
@@ -205,8 +235,12 @@ export function filesIn(dir: string): Omit<FileEntry, "executable">[] {
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
+/** The section for copied skills, only when there are any. */
+export const copiedIn = (c: Contents) => (c.copied.length ? { copiedSkills: copiesJson(c.copied) } : {});
+export const skillFolders = (c: Contents) => [...c.skills, ...c.copied].map((s) => s.folder);
+
 /** What decides whether a version is still what the profile says: everything but the id and the time. */
-export const essence = (c: Contents) => canonical({ profile: c.profile, skills: c.skills, leftOut: c.leftOut, rules: c.rules.map((r) => ({ agent: r.agent, file: r.file, sha256: sha256(r.text) })) });
+export const essence = (c: Contents) => canonical({ profile: c.profile, skills: c.skills, ...copiedIn(c), leftOut: c.leftOut, rules: c.rules.map((r) => ({ agent: r.agent, file: r.file, sha256: sha256(r.text) })) });
 
 export type FolderState = "upToDate" | "changed" | "damaged" | "notWritten";
 /** How a folder stands against `want`. Reads and hashes every file of its current version. */
@@ -221,7 +255,7 @@ export function stateOf(path: string, want: Contents): FolderState {
     const m = JSON.parse(raw.toString("utf8"));
     if (canonical(filesIn(dir).filter((f) => f.path !== MANIFEST)) !== canonical((m.files as FileEntry[]).map(({ path, sha256, bytes }) => ({ path, sha256, bytes })))) return "damaged";
     const hashes = new Map((m.files as FileEntry[]).map((f) => [f.path, f.sha256]));
-    const have = canonical({ profile: m.profile, skills: m.skills, leftOut: m.leftOut, rules: m.rules.map((r: { agent: string; file: string }) => ({ ...r, sha256: hashes.get(r.file) })) });
+    const have = canonical({ profile: m.profile, skills: m.skills, ...(m.copiedSkills && { copiedSkills: m.copiedSkills }), leftOut: m.leftOut, rules: m.rules.map((r: { agent: string; file: string }) => ({ ...r, sha256: hashes.get(r.file) })) });
     return have === essence(want) ? "upToDate" : "changed";
   } catch {
     return "damaged";
@@ -260,17 +294,19 @@ export function scratchEnv(env: NodeJS.ProcessEnv, home: string, scratch: string
 }
 
 /**
- * Installs `skills` in a throwaway home and copies them to `<to>/skills/`.
+ * Puts every skill of `want` in `<to>/skills/`: the pinned ones through an
+ * install in a throwaway home, the others copied from this computer.
  * Returns the paths, from `to`, of the files meant to be executable.
  */
-export function fetchSkills(home: string, to: string, skills: FolderSkill[], run: Runner, env: NodeJS.ProcessEnv, opts: WriteOpts): Set<string> {
-  const executable = new Set<string>();
+export function fetchSkills(home: string, to: string, want: Contents, run: Runner, env: NodeJS.ProcessEnv, opts: WriteOpts): Set<string> {
+  const skills = want.skills;
+  if (skillFolders(want).length) mkdirSync(join(to, "skills"), { mode: 0o700 });
+  const executable = new Set(writeCopies(to, want.copied));
   if (!skills.length) return executable;
   const scratch = mkdtempSync(join(tmpdir(), "hashstack-folder-"));
   try {
     // One agent, so the skills CLI doesn't link into every agent it knows.
     mkdirSync(join(scratch, ".claude"));
-    mkdirSync(join(to, "skills"), { mode: 0o700 });
     const inside = scratchEnv(env, home, scratch);
     for (const b of batches(skills)) {
       opts.onBatch?.(b);
@@ -314,12 +350,12 @@ export function writeFolder(home: string, path: string, want: Contents, run: Run
     const id = stampId(versions);
     part = join(versions, `${id}.part`);
     mkdirSync(part, { mode: 0o700 });
-    const executable = fetchSkills(home, part, want.skills, run, env, opts);
+    const executable = fetchSkills(home, part, want, run, env, opts);
     if (want.rules.length) mkdirSync(join(part, "rules"), { mode: 0o700 });
     for (const r of want.rules) writeFileSync(join(part, r.file), r.text, { mode: 0o600 });
     const manifest = JSON.stringify({
       formatVersion: FORMAT, id, created: new Date().toISOString(), profile: want.profile,
-      skills: want.skills, rules: want.rules.map(({ agent, file }) => ({ agent, file })), leftOut: want.leftOut, files: filesIn(part).map((f): FileEntry => ({ ...f, executable: executable.has(f.path) })),
+      skills: want.skills, ...copiedIn(want), rules: want.rules.map(({ agent, file }) => ({ agent, file })), leftOut: want.leftOut, files: filesIn(part).map((f): FileEntry => ({ ...f, executable: executable.has(f.path) })),
     }, null, 2) + "\n";
     writeFileSync(join(part, MANIFEST), manifest, { mode: 0o600 });
     renameSync(part, join(versions, id));

@@ -11,6 +11,7 @@ mod describe;
 mod disable;
 mod fetch;
 mod folder_agent;
+mod folder_copies;
 mod folders;
 mod fs;
 mod health;

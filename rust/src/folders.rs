@@ -5,7 +5,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::agents::{MARK_BEGIN, MARK_END, RULE_FILES};
+use crate::folder_copies::{copies_json, copy_of_skill, include, write_copies, Copied, Found, INCLUDES};
 use crate::fs::{self, R};
+use crate::inventory::{frontmatter, plugin_skills, PluginRecord};
 use crate::js::{self, sha256};
 use crate::json::{quote, Json, Map, Obj};
 use crate::manifest::{all_sources, folder_of, split_ref, Connector, Manifest};
@@ -17,7 +19,7 @@ use crate::selection::{resolve, Context};
 use crate::skills_cli::{install, skills_root, InstallSpec};
 use crate::stack_config::StackConfig;
 use crate::store::{canonical, config_dir, parse_json, read_json, stamp_id, write_json};
-use crate::types::{arr, Scope};
+use crate::types::{arr, Key, Scope};
 use crate::{bail, join, obj, pat};
 
 pub const FORMAT: usize = 1;
@@ -35,7 +37,11 @@ pub struct Folder {
     pub agent: Option<&'static str>,
     /// Kept up to date after each command that changes something.
     pub follow: bool,
+    /// What a person added to the profile's picks (`INCLUDES`).
+    pub with: Vec<&'static str>,
 }
+/// `with`, as saved and listed: left out when it is empty.
+pub fn with_json(with: &[&'static str]) -> Option<Json> { (!with.is_empty()).then(|| arr(with, |i| (*i).into())) }
 pub fn rule_agent(name: &str) -> Option<&'static str> { RULE_FILES.iter().find(|(a, _)| *a == name).map(|(a, _)| *a) }
 fn list_path(home: &str) -> String { join!(config_dir(home), "folders.json") }
 
@@ -43,12 +49,12 @@ pub fn read_folders(home: &str) -> R<Vec<Folder>> {
     let p = list_path(home);
     if !fs::exists(&p) { return Ok(vec![]) }
     let json = read_json(&p)?;
-    let one = |f: &Json| Some(Folder { path: f.get("path")?.as_str().filter(|p| is_absolute(p))?.into(), profile: f.get("profile")?.as_str().filter(|n| pat::profile_name(n))?.into(), agent: match f.get("agent") { None => None, Some(a) => Some(rule_agent(a.as_str()?)?) }, follow: match f.get("follow") { None => false, Some(v) => (*v == Json::Bool(true)).then_some(true)? } });
+    let one = |f: &Json| Some(Folder { path: f.get("path")?.as_str().filter(|p| is_absolute(p))?.into(), profile: f.get("profile")?.as_str().filter(|n| pat::profile_name(n))?.into(), agent: match f.get("agent") { None => None, Some(a) => Some(rule_agent(a.as_str()?)?) }, follow: match f.get("follow") { None => false, Some(v) => (*v == Json::Bool(true)).then_some(true)? }, with: match f.get("with") { None => vec![], Some(l) => { let l = l.as_arr()?.iter().map(|i| include(i.as_str()?)).collect::<Option<Vec<_>>>()?; INCLUDES.into_iter().filter(|i| l.contains(i)).collect() } } });
     let list = json.get("folders").filter(|_| json.get("version").is_some_and(|v| v.is(1.0))).and_then(Json::as_arr).and_then(|l| l.iter().map(one).collect());
     list.ok_or_else(|| format!("{p}: not a list of folders (\"version\": 1)").into())
 }
 pub fn save_folders(home: &str, folders: &[Folder]) -> R<()> {
-    write_json(&list_path(home), obj! { "version" => 1usize, "folders" => arr(folders, |f| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).maybe("follow", f.follow.then_some(true)).into()) })
+    write_json(&list_path(home), obj! { "version" => 1usize, "folders" => arr(folders, |f| obj! { "path" => &f.path, "profile" => &f.profile }.maybe("agent", f.agent).maybe("follow", f.follow.then_some(true)).maybe("with", with_json(&f.with)).into()) })
 }
 
 /// The only way a folder's path is accepted: absolute, at most 1024
@@ -76,14 +82,17 @@ pub struct LeftOut { pub kind: &'static str, pub name: String, pub reason: Strin
 #[derive(Clone)]
 pub struct FolderSkill { pub r: String, pub name: String, pub folder: String, pub repo: String, pub commit: String }
 pub struct Rule { pub agent: &'static str, pub file: String, pub text: String }
-pub struct Contents { pub profile: String, pub skills: Vec<FolderSkill>, pub rules: Vec<Rule>, pub left_out: Vec<LeftOut>, pub warnings: Vec<String>, pub personal: bool }
+pub struct Contents { pub profile: String, pub skills: Vec<FolderSkill>, pub copied: Vec<Copied>, pub rules: Vec<Rule>, pub left_out: Vec<LeftOut>, pub warnings: Vec<String>, pub personal: bool }
 impl Contents {
+    /// The section for copied skills, only when there are any.
+    pub fn copied_json(&self) -> Option<Json> { (!self.copied.is_empty()).then(|| copies_json(&self.copied)) }
+    pub fn skill_folders(&self) -> Vec<&String> { self.skills.iter().map(|s| &s.folder).chain(self.copied.iter().map(|c| &c.folder)).collect() }
     pub fn skills_json(&self) -> Json { arr(&self.skills, |s| obj! { "ref" => &s.r, "name" => &s.name, "folder" => &s.folder, "repo" => &s.repo, "commit" => &s.commit }.into()) }
     pub fn left_out_json(&self) -> Json { arr(&self.left_out, |l| obj! { "kind" => l.kind, "name" => &l.name, "reason" => &l.reason }.into()) }
     /// What decides whether a version is still what the profile says: everything but the id and the time.
     pub fn essence(&self) -> String {
         let rules = arr(&self.rules, |r| obj! { "agent" => r.agent, "file" => &r.file, "sha256" => sha256(r.text.as_bytes()) }.into());
-        canonical(&obj! { "profile" => &self.profile, "skills" => self.skills_json(), "leftOut" => self.left_out_json(), "rules" => rules }.into())
+        canonical(&obj! { "profile" => &self.profile, "skills" => self.skills_json(), "leftOut" => self.left_out_json(), "rules" => rules }.maybe("copiedSkills", self.copied_json()).into())
     }
 }
 /// What `contents_of` reads: the profile's folder, its saved choices, and this hashstack's rules and your own.
@@ -91,7 +100,13 @@ impl Contents {
 pub struct Sources<'a> {
     pub manifest: &'a Manifest, pub connectors: &'a Map<Connector>, pub dir: &'a str, pub stack: Option<&'a StackProfile>,
     pub core: &'a str, pub personal: Option<&'a str>, pub personal_import: &'a str, pub listed: &'a dyn Fn(&str) -> bool, pub agent: Option<&'static str>,
+    pub include: &'a [&'static str], pub own: &'a dyn Fn() -> R<Vec<OwnSkill>>, pub plugins: &'a dyn Fn() -> Vec<PluginRecord>,
 }
+/// A skill of your own in this computer's skill folders. `off`: disabled there now.
+pub struct OwnSkill { pub id: String, pub off: bool, pub found: Found }
+fn by_hand(stack: Option<&StackProfile>) -> HashSet<String> { stack.iter().flat_map(|p| p.stack.disabled.iter()).map(|k| k.id()).collect() }
+/// Your own skills a folder of this profile could hold: every one the profile doesn't have disabled.
+pub fn own_in(stack: Option<&StackProfile>, own: Vec<OwnSkill>) -> Vec<OwnSkill> { let off = by_hand(stack); own.into_iter().filter(|o| !off.contains(&o.id)).collect() }
 
 /// A line that is one import and nothing else (`@path`, spaces escaped), as its path.
 fn import_in(line: &str) -> Option<&str> {
@@ -141,18 +156,18 @@ fn written_out(agent: &str, text: &str, s: &Sources) -> (String, Vec<String>, bo
 
 /// Everything a profile puts in a folder, and what it leaves out, without fetching anything.
 pub fn contents_of(profile: &str, s: &Sources) -> R<Contents> {
-    let mut c = Contents { profile: profile.into(), skills: vec![], rules: vec![], left_out: vec![], warnings: vec![], personal: false };
+    let mut c = Contents { profile: profile.into(), skills: vec![], copied: vec![], rules: vec![], left_out: vec![], warnings: vec![], personal: false };
     let mut left = |kind: &'static str, name: &str, reason: String| c.left_out.push(LeftOut { kind, name: name.into(), reason });
+    let (apps, by_hand) = (s.include.contains(&"apps"), by_hand(s.stack));
+    let mut claimed: HashMap<String, String> = HashMap::new();
     if let Some(prof) = s.stack {
         let mut bare = prof.clone();
         bare.stack.plugins = Map::new();
         let t = profile_config(&StackConfig::default(), &bare, s.manifest, &[]);
         c.warnings.extend(t.warnings);
-        let r = resolve(s.manifest, &t.next.stack.categories, &Context { listed: Some(s.listed), ..Default::default() });
+        let r = resolve(s.manifest, &t.next.stack.categories, &Context { listed: Some(s.listed), connectors: apps.then_some(s.connectors), connected: if apps { &prof.stack.connected } else { &[] }, ..Default::default() });
         c.warnings.extend(r.ignored);
         c.warnings.extend(r.warnings.iter().filter(|w| w.kind == "conflict").map(|w| format!("{}: {}", w.refs.join(" + "), w.why)));
-        let by_hand: HashSet<String> = prof.stack.disabled.iter().map(|k| k.id()).collect();
-        let mut claimed: HashMap<String, String> = HashMap::new();
         for d in r.desired {
             let folder = folder_of(&d.name);
             if by_hand.contains(&slot_key(None, &d.name).id()) { left("skill", &d.r, "disabled by hand in this profile".into()) }
@@ -171,8 +186,29 @@ pub fn contents_of(profile: &str, s: &Sources) -> R<Contents> {
             seen.push(id);
             for q in sources.get(id).map_or(&[][..], |x| x.requires()) { left("program", &q.label, format!("{id} needs it on the computer that runs the skill")) }
         }
-        for id in &prof.stack.connected { left("connector", id, "connected apps aren't included".into()) }
-        for (id, on) in prof.stack.plugins.iter() { if *on { left("plugin", id, "Claude plugins aren't included".into()) } }
+        for id in &prof.stack.connected {
+            if !apps { left("connector", id, "connected apps aren't included".into()) }
+            else if s.connectors.get(id).is_some_and(|c| c.source.skills().is_none()) { left("connector", id, "it has no skills to install".into()) }
+        }
+    }
+    if s.include.contains(&"own") {
+        for o in own_in(s.stack, (s.own)()?) {
+            if o.off { left("skill", &o.found.name, "disabled on this computer now".into()); continue }
+            match copy_of_skill(&o.found, &mut claimed) { Ok(k) => c.copied.push(k), Err(why) => left("skill", &o.found.name, why) }
+        }
+    }
+    for (id, on) in s.stack.iter().flat_map(|p| p.stack.plugins.iter()) {
+        if !*on { continue }
+        if !s.include.contains(&"plugins") { left("plugin", id, "Claude plugins aren't included".into()); continue }
+        let Some(has) = (s.plugins)().into_iter().find(|p| p.id == *id) else { left("plugin", id, "it isn't installed on this computer".into()); continue };
+        left("plugin", id, "only its skills are included, not its hooks, commands, agents or servers".into());
+        let mut skills = plugin_skills(&has);
+        skills.sort_by(|a, b| js::order(&a.skill, &b.skill));
+        for k in skills {
+            if by_hand.contains(&Key::plugin_skill(id, &k.skill).id()) { continue }
+            let description = frontmatter(&fs::read(&join!(k.path, "SKILL.md"))?).description.unwrap_or_default();
+            match copy_of_skill(&Found { name: k.skill.clone(), from: id.clone(), path: k.path, description }, &mut claimed) { Ok(k) => c.copied.push(k), Err(why) => left("plugin", &format!("{id}: {}", k.skill), why) }
+        }
     }
     for (agent, rel) in RULE_FILES {
         let kept = join!(s.dir, rel);
@@ -252,7 +288,7 @@ pub fn state_of(path: &str, want: &Contents) -> R<&'static str> {
         let files = files_in(&dir).ok()?;
         let hash = |file: &str| files.iter().find(|(p, _)| p == file).and_then(|(_, e)| e.get("sha256").cloned());
         let rules = m.get("rules")?.as_arr()?.iter().map(|r| Some(r.as_obj()?.clone().with("sha256", hash(r.get("file")?.as_str()?)).into())).collect::<Option<Vec<Json>>>()?;
-        let essence = obj! { "profile" => m.get("profile")?, "skills" => m.get("skills")?, "leftOut" => m.get("leftOut")?, "rules" => rules };
+        let essence = obj! { "profile" => m.get("profile")?, "skills" => m.get("skills")?, "leftOut" => m.get("leftOut")?, "rules" => rules }.maybe("copiedSkills", m.get("copiedSkills").cloned());
         let listed = Json::Arr(m.get("files")?.as_arr()?.iter().map(|f| Some(obj! { "path" => f.get("path")?, "sha256" => f.get("sha256")?, "bytes" => f.get("bytes")? }.into())).collect::<Option<_>>()?);
         (canonical(&entries(files, |_, e| e)) == canonical(&listed)).then(|| canonical(&essence.into()))
     };
@@ -317,15 +353,17 @@ fn scratch() -> R<Scratch> {
     bail!("couldn't make a temporary folder in {base}")
 }
 
-/// Installs `skills` in a throwaway home and copies them to `<to>/skills/`.
+/// Puts every skill of `want` in `<to>/skills/`: the pinned ones through an
+/// install in a throwaway home, the others copied from this computer.
 /// Returns the full paths of the files meant to be executable.
-pub fn fetch_skills(home: &str, to: &str, skills: &[FolderSkill], env: &Env, stream: bool, on_batch: &dyn Fn(&Batch)) -> R<HashSet<String>> {
-    let mut executable = HashSet::new();
+pub fn fetch_skills(home: &str, to: &str, want: &Contents, env: &Env, stream: bool, on_batch: &dyn Fn(&Batch)) -> R<HashSet<String>> {
+    let skills = &want.skills;
+    if !want.skill_folders().is_empty() { mkdir(&join!(to, "skills"))? }
+    let mut executable: HashSet<String> = write_copies(to, &want.copied)?.into_iter().collect();
     if skills.is_empty() { return Ok(executable) }
     let scratch = scratch()?;
     // One agent, so the skills CLI doesn't link into every agent it knows.
     mkdir(&join!(scratch.0, ".claude"))?;
-    mkdir(&join!(to, "skills"))?;
     let inside = scratch_env(env, home, &scratch.0);
     for b in batches(skills) {
         on_batch(&b);
@@ -360,13 +398,13 @@ fn write_version(home: &str, path: &str, want: &Contents, env: &Env, stream: boo
     let at = join!(versions, format!("{id}.part"));
     *part = Some(at.clone());
     mkdir(&at)?;
-    let executable = fetch_skills(home, &at, &want.skills, env, stream, on_batch)?;
+    let executable = fetch_skills(home, &at, want, env, stream, on_batch)?;
     if !want.rules.is_empty() { mkdir(&join!(at, "rules"))? }
     for r in &want.rules { write_file(&join!(at, r.file), r.text.as_bytes(), false)? }
-    let manifest = format!("{}\n", Json::from(obj! {
-        "formatVersion" => FORMAT, "id" => &id, "created" => js::now(), "profile" => &want.profile,
-        "skills" => want.skills_json(), "rules" => arr(&want.rules, |r| obj! { "agent" => r.agent, "file" => &r.file }.into()), "leftOut" => want.left_out_json(), "files" => entries(files_in(&at)?, |p, e| e.with("executable", executable.contains(&join!(at, p)))),
-    }).pretty());
+    let manifest = format!("{}\n", Json::from(obj! { "formatVersion" => FORMAT, "id" => &id, "created" => js::now(), "profile" => &want.profile, "skills" => want.skills_json() }
+        .maybe("copiedSkills", want.copied_json())
+        .with("rules", arr(&want.rules, |r| obj! { "agent" => r.agent, "file" => &r.file }.into())).with("leftOut", want.left_out_json())
+        .with("files", entries(files_in(&at)?, |p, e| e.with("executable", executable.contains(&join!(at, p)))))).pretty());
     write_file(&join!(at, MANIFEST), manifest.as_bytes(), false)?;
     fs::rename(&at, &join!(versions, id))?;
     // Beside the versions, where a leftover from a crash is cleared next time.

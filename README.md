@@ -546,9 +546,11 @@ hashstack command changes its profile, the pinned versions or your rules. It
 is off unless you ask for it, `hashstack folder follow <path> on|off` changes
 it later, and it never replaces something you changed in the folder yourself.
 
-Claude plugins, connected apps and programs a skill needs are left out, and
-the preview names each one. Skills you installed yourself aren't part of a
-profile, so they aren't there either.
+`folder add` asks whether to also put your own skills there, your connected
+apps' skills, and the skills inside your Claude plugins. Each is off unless
+you say yes, or name it: `--with own,apps,plugins`. Programs a skill needs, and
+plugins' hooks, commands and servers, are left out, and the preview names each
+one. MCP servers are never copied, because their settings hold keys.
 
 ## Deploy targets
 

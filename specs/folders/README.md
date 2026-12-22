@@ -8,7 +8,7 @@ profiles.
 
 ## Next Agent Prompt
 
-**Status, 2026-12-22:** slices 1, 2 and 4 are done in both CLIs
+**Status, 2026-12-22:** slices 1 to 4 are done in both CLIs
 (`src/folders.ts`, `src/folder-agent.ts`, the same two in `rust/src/`, and
 `tests/folders.test.ts`). Pick up the first open slice
 below, and update this section before you end your pass.
@@ -18,7 +18,7 @@ below, and update this section before you end your pass.
   config folder such as a second `CLAUDE_CONFIG_DIR`. Only what hashstack
   wrote is ever changed. A file or skill already there needs a preview, a yes
   and a backup before it is replaced
-- [ ] 3 Asking, at `folder add`, whether hashstack should also manage Claude
+- [x] 3 Asking, at `folder add`, whether hashstack should also manage Claude
   plugins, connected apps and skills it didn't install. Three separate
   answers, all off by default
 - [x] 4 Following: `--follow` keeps a folder up to date when its profile
@@ -124,6 +124,32 @@ It has no `current`, so a program that follows versions stops here. It adds:
 - If `skills` is a link, the command stops: writing there would change the
   folder it leads to, which may be your real one.
 - One folder has one layout. Remove it first to change that.
+
+## Asking for more
+
+A profile's folder holds what the profile picks. `folder add` also asks,
+once and one by one, whether to put these there. Each is off unless you say
+yes; `--yes` doesn't answer them, and `--with own,apps,plugins|none` does:
+
+| | What is added |
+|---|---|
+| `own` | your own skills: those in this computer's skill folders that hashstack didn't install and the profile hasn't disabled |
+| `apps` | the skills of the profile's connected apps, at their pinned commits, listed in `skills` like any other |
+| `plugins` | the skills inside the Claude plugins the profile has on. Not their hooks, commands, agents or servers |
+
+Your own and plugins' skills have no pinned commit, so they are copied as they
+are on this computer. `manifest.json` (or an agent's `hashstack.json`) lists
+them in `copiedSkills`, only when there are any: `{ name, folder, from,
+sha256 }`, where `from` is `"own"` or the plugin's id and `sha256` is over the
+canonical JSON of its files' `path`, `sha256` and `bytes`.
+
+- Left out of a copy: `.git`, `node_modules`, `__pycache__`, `.DS_Store`, and
+  `.env` files, which usually hold secrets.
+- A skill is left out, with the reason, when it holds a link, has no
+  description, uses a folder something else has, or is over 2,000 files or
+  32 MiB. The profile's picks come first, then your own, then plugins'.
+- **MCP servers are never included.** Their settings hold keys, and in a
+  second Claude folder they live in the same file as the sign-in (F6).
 
 ## Following
 

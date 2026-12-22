@@ -44,7 +44,8 @@ import { health } from "./health.ts";
 import { ACTIONS } from "./actions.ts";
 import { stampLive } from "./live.ts";
 import { HARNESSES, isHarness, main as runHook, type Harness } from "./hashstack-hook.ts";
-import { batches, checkFolder, checkOurs, clearFolder, contentsOf, holdsOthers, readFolders, saveFolders, stateOf, writeFolder, isRuleAgent, type Folder, type FolderState, type WriteOpts } from "./folders.ts";
+import { batches, checkFolder, checkOurs, clearFolder, contentsOf, holdsOthers, readFolders, saveFolders, stateOf, writeFolder, isRuleAgent, ownIn, skillFolders, type Folder, type OwnSkill, type FolderState, type WriteOpts } from "./folders.ts";
+import { INCLUDES, isInclude, type Include } from "./folder-copies.ts";
 import { agentStateOf, checkAgentFolder, clearAgentFolder, clearing, folderBackups, removing, writeAgentFolder } from "./folder-agent.ts";
 import { found as foundHarnesses, hookChanges, hookCommand, MARK as HOOK_MARK, TARGETS as HOOK_TARGETS, writeChanges } from "./hook-install.ts";
 import { locate } from "./needs.ts";
@@ -1481,13 +1482,31 @@ async function cmdProfile(rest: string[], mode: Mode) {
 const FOLDER_STATE: Record<FolderState, string> = { upToDate: "up to date", changed: "its profile or hashstack's versions changed: apply it to update", damaged: "damaged: apply it to repair", notWritten: "nothing written yet: apply it" };
 
 /** What `profile` puts in a folder now. */
-function folderContents({ profile, agent }: Pick<Folder, "profile" | "agent">) {
+/** Your own skills in this computer's skill folders, in one order. */
+let ownFound: OwnSkill[] | undefined;
+const ownSkills = () => (ownFound ??= skillRows()
+  .filter((r) => r.owner.kind === "yours" && r.where.scope === "global" && r.where.root !== "plugin" && r.state !== "missing")
+  .map((r) => ({ id: r.id, name: r.dir, from: "own", path: r.where.path, description: r.description, off: r.state === "disabled" }))
+  .sort((a, b) => (`${a.name}\0${a.path}` < `${b.name}\0${b.path}` ? -1 : 1)));
+const INCLUDE_WORDS: Record<Include, string> = { own: "your own skills", apps: "your connected apps' skills", plugins: "your Claude plugins' skills" };
+/** What could be added to a folder of this profile, by name. */
+function folderOffers(profile: string): Record<Include, string[]> {
+  const stack = readStack(PROFILES_DIR, profile);
+  return {
+    own: ownIn({ stack, own: ownSkills }).filter((o) => !o.off).map((o) => o.name),
+    apps: stack?.connected ?? [],
+    plugins: Object.entries(stack?.plugins ?? {}).flatMap(([id, on]) => (on ? [id] : [])),
+  };
+}
+
+function folderContents({ profile, agent, with: include = [] }: Pick<Folder, "profile" | "agent" | "with">) {
   const dir = join(PROFILES_DIR, profile);
   if (!PROFILE_NAME.test(profile) || !existsSync(dir)) throw new Error(`no saved profile ${profile}; hashstack profile list shows them`);
   const manifest = loadManifest(ROOT);
   return contentsOf(profile, {
     manifest, connectors: loadConnectors(ROOT, manifest), dir, stack: readStack(PROFILES_DIR, profile), core: read(SHIPPED_CORE), personal: overlayNow(),
     personalImport: importOf(OVERLAY_RULES), listed: (ref) => { try { checkPick(HOME, manifest, ref); return true; } catch { return false; } }, agent,
+    include, own: ownSkills, plugins: () => claudePlugins.installed(),
   });
 }
 
@@ -1499,7 +1518,7 @@ function folderList(json: boolean) {
   });
   if (json) return console.log(JSON.stringify(rows, null, 2));
   if (!rows.length) console.log("no folders yet. hashstack folder add <path> --profile <name> puts a profile's skills and rules in one.");
-  for (const r of rows) console.log(`  ${tilde(HOME, r.path)}  ${r.profile}${r.agent ? ` (${r.agent})` : ""}${r.follow ? ", following" : ""}  ${r.state === "error" ? r.error : FOLDER_STATE[r.state]}`);
+  for (const r of rows) console.log(`  ${tilde(HOME, r.path)}  ${r.profile}${r.agent ? ` (${r.agent})` : ""}${r.follow ? ", following" : ""}${r.with ? `, with ${r.with.map((i) => INCLUDE_WORDS[i]).join(", ")}` : ""}  ${r.state === "error" ? r.error : FOLDER_STATE[r.state]}`);
 }
 
 function removeNotices(path: string, agent: RuleAgent): string[] {
@@ -1520,6 +1539,7 @@ function putFolder({ path, agent }: Folder, want: ReturnType<typeof folderConten
 
 /** Brings each following folder that is behind its profile up to date, after a command that changed something. Never over a person's own changes, and never failing that command. */
 function followFolders() {
+  pluginRecords = undefined; // the command may have moved a plugin
   let list: Folder[] = [];
   try { list = readFolders(HOME).filter((f) => f.follow); } catch { /* folder list says what is wrong with it */ }
   for (const f of list) {
@@ -1541,15 +1561,16 @@ function followFolders() {
 
 /** `folder list|add|apply|follow|remove`: a profile's skills and rules in a folder of your own. */
 async function cmdFolder(rest: string[], mode: Mode) {
-  const usage = "usage: hashstack folder list | add <path> --profile <name> [--agent claude|codex|gemini] [--follow] | apply <path> | follow <path> on|off | remove <path>";
+  const usage = "usage: hashstack folder list | add <path> --profile <name> [--agent claude|codex|gemini] [--follow] [--with own,apps,plugins|none] | apply <path> | follow <path> on|off | remove <path>";
   try {
     const [sub = "list"] = rest;
     if (sub === "list" || sub === "--json") return folderList(rest.includes("--json"));
-    const [at, atAgent] = [rest.indexOf("--profile"), rest.indexOf("--agent")];
-    const [named, asked] = [at, atAgent].map((i) => (i >= 0 ? rest[i + 1] : undefined));
+    const [at, atAgent, atWith] = ["--profile", "--agent", "--with"].map((o) => rest.indexOf(o));
+    const [named, asked, added] = [at, atAgent, atWith].map((i) => (i >= 0 ? rest[i + 1] : undefined));
     const switched = sub === "follow" ? rest.filter((a) => a === "on" || a === "off") : [];
-    const [given, ...more] = rest.filter((a, i) => i > 0 && !a.startsWith("-") && ![at, atAgent].some((o) => o >= 0 && i === o + 1) && !switched.includes(a));
-    if (!["add", "apply", "follow", "remove"].includes(sub) || (sub === "follow") !== (switched.length === 1) || (rest.includes("--follow") && sub !== "add") || !given || more.length || (sub === "add") !== (at >= 0) || (at >= 0 && !named) || (atAgent >= 0 && (sub !== "add" || !isRuleAgent(asked)))) throw new Error(usage);
+    const [given, ...more] = rest.filter((a, i) => i > 0 && !a.startsWith("-") && ![at, atAgent, atWith].some((o) => o >= 0 && i === o + 1) && !switched.includes(a));
+    if (!["add", "apply", "follow", "remove"].includes(sub) || (sub === "follow") !== (switched.length === 1) || (rest.includes("--follow") && sub !== "add") || !given || more.length || (sub === "add") !== (at >= 0) || (at >= 0 && !named) || (atAgent >= 0 && (sub !== "add" || !isRuleAgent(asked)))
+      || (atWith >= 0 && (sub !== "add" || (added !== "none" && !added?.split(",").every(isInclude))))) throw new Error(usage);
     const listed = readFolders(HOME).find((f) => f.path === given);
     // A folder that has gone, or whose parent has, can still be taken off the list.
     const path = sub === "remove" && listed ? given : checkFolder(HOME, given);
@@ -1579,21 +1600,35 @@ async function cmdFolder(rest: string[], mode: Mode) {
       printSteps(s, same);
       if (s.nothingToDo || !(await confirm(on ? `Let ${shownPath} follow ${have!.profile}?` : `Stop ${shownPath} following ${have!.profile}?`, mode.assumeYes))) return;
       const release = acquireLock(HOME, `folder follow ${path}`);
-      try { saveFolders(HOME, readFolders(HOME).map(({ follow, ...f }) => (f.path === path ? { ...f, ...(on && { follow: true as const }) } : { ...f, ...(follow && { follow }) }))); } finally { release(); }
+      try { saveFolders(HOME, readFolders(HOME).map((f) => (f.path === path ? { ...f, follow: on || undefined } : f))); } finally { release(); }
       return console.log(on ? `${shownPath} follows ${have!.profile}` : `${shownPath} no longer follows ${have!.profile}`);
     }
 
     const profile = named ?? have!.profile;
     const follow = rest.includes("--follow") || have?.follow;
-    const folder: Folder = { path, profile, ...(agent && { agent }), ...(follow && { follow }) };
+    let include = added !== undefined ? INCLUDES.filter((i) => added.split(",").includes(i)) : have?.with ?? [];
+    const notices: string[] = [];
+    if (sub === "add" && !have && added === undefined) {
+      // Asked once, when a folder is new. --yes doesn't answer these: more than the profile picks takes a yes of its own.
+      const offers = folderOffers(profile);
+      const some = INCLUDES.filter((i) => offers[i].length);
+      if (process.stdin.isTTY && !mode.dryRun && !mode.assumeYes) {
+        for (const i of some) if (await confirm(`Also put ${INCLUDE_WORDS[i]} there (${offers[i].join(", ")})?`, false)) include = [...include, i];
+      } else if (some.length) notices.push(`not included: ${some.map((i) => `${INCLUDE_WORDS[i]} (${offers[i].length})`).join(", ")}; add --with ${some.join(",")} to include them`);
+    }
+    const folder: Folder = { path, profile, ...(agent && { agent }), ...(follow && { follow }), ...(include.length && { with: include }) };
     const want = folderContents(folder);
     const state = folderState(folder, want);
     const settled = state === "upToDate" && have?.profile === profile;
     const c = agent && !settled ? clearing(path, agent, want) : { gone: [], theirs: [] };
     const gone = c.gone.filter((p) => !c.theirs.includes(p));
-    const following = follow && !have?.follow ? [say.folderFollow(shownPath, profile, true)] : [];
+    const following = [
+      ...((have?.with ?? []).join() !== include.join() ? [say.folderWith(shownPath, include.map((i) => INCLUDE_WORDS[i]))] : []),
+      ...(follow && !have?.follow ? [say.folderFollow(shownPath, profile, true)] : []),
+    ];
     const steps = settled ? following : [
       ...batches(want.skills).map((b) => step("install", stepText({ op: "install", repo: b.repo, ref: b.commit, names: b.skills.map((x) => x.name), refs: b.skills.map((x) => x.ref), scope: { project: shownPath } }))),
+      ...[...new Set(want.copied.map((x) => x.from))].map((from) => say.folderCopy(want.copied.filter((x) => x.from === from).map((x) => x.name), from === "own" ? null : from, shownPath)),
       ...(want.rules.length ? [say.folderRules(want.rules.map((r) => r.file.replace(/^rules\//, "")), shownPath)] : []),
       ...(c.theirs.length ? [say.folderReplace(c.theirs, shownPath, tilde(HOME, folderBackups(HOME)))] : []),
       ...(gone.length ? [say.folderDrop(gone, shownPath)] : []),
@@ -1607,7 +1642,9 @@ async function cmdFolder(rest: string[], mode: Mode) {
         ...(want.personal ? ["the rule files include your personal rules"] : []),
         ...(profiles(PROFILES_DIR).active === profile ? [`${profile} is your active profile: this uses what was last saved in it (hashstack profile save ${profile} saves your setup as it is now)`] : []),
         ...(state === "notWritten" && holdsOthers(path) ? [`${shownPath} already holds other files; hashstack ${agent ? "changes only what is listed here" : "adds hashstack.json and versions/"} and leaves the rest alone`] : []),
-        ...(agent === "codex" && want.skills.length ? ["Codex's own docs don't say it reads skills from this folder, so check that they show up there"] : []),
+        ...(want.copied.length ? ["copied skills have no tested version: each apply takes them as they are on this computer"] : []),
+        ...notices,
+        ...(agent === "codex" && skillFolders(want).length ? ["Codex's own docs don't say it reads skills from this folder, so check that they show up there"] : []),
       ],
       excluded: want.leftOut.map((l) => `${l.name}: ${l.reason}`),
     });
@@ -1872,9 +1909,11 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   profile split            your rule files become one profile, hashstack's rules another
   folder [list [--json]]   folders of your own that hold a profile's skills and rules
   folder add <path> --profile <name> [--agent claude|codex|gemini] [--follow]
+             [--with own,apps,plugins|none]
                            put a profile there; this computer's own setup stays as it is
                            (--agent: the folder is that agent's own config folder;
-                           --follow: later changes to the profile go there without asking)
+                           --follow: later changes to the profile go there without asking;
+                           --with: also your own skills, connected apps', Claude plugins')
   folder apply <path>      bring one up to date with its profile
   folder follow <path> on|off
                            keep one up to date after each command, or stop

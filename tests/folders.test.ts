@@ -532,3 +532,107 @@ test("bad follow arguments are refused", () => {
   const { home, t } = following();
   for (const args of [["follow", t], ["follow", t, "maybe"], ["follow", "on"], ["follow", t, "on", "off"], ["apply", t, "--follow"]]) no(hs(home, args), /^usage: hashstack folder/);
 });
+
+// ---------------------------------------------------------------- asking for more (--with)
+const skill = (at: string, description = "Does a thing.") => put(join(at, "SKILL.md"), `---\nname: x\ndescription: ${description}\n---\nbody\n`);
+/** A home with skills of its own, a connected app and a Claude plugin, all in the profile. */
+function richHome(more: Record<string, unknown> = {}) {
+  const home = homeWith({ connected: ["android-agent-lab", "themespace"], plugins: { "p@m": true, "gone@m": true, "off@m": false }, ...more });
+  skill(join(home, ".claude", "skills", "mine"));
+  put(join(home, ".claude", "skills", "mine", "scripts", "run.sh"), "#!/bin/sh\n");
+  const plugin = join(home, ".claude", "plugins", "cache", "m", "p", "1");
+  skill(join(plugin, "skills", "plugged"));
+  put(join(plugin, "hooks", "hooks.json"), "{}");
+  put(join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "p@m": [{ scope: "user", version: "1", installPath: plugin }] } }));
+  put(join(home, ".claude", "fake-plugin-list.json"), JSON.stringify([{ id: "p@m", version: "1", enabled: true, installPath: plugin }]));
+  return { home, t: join(home, "t"), plugin };
+}
+const left = (m: { leftOut: { kind: string; name: string; reason: string }[] }, name: string) => m.leftOut.find((l) => l.name === name)?.reason;
+
+test("nothing beyond the profile's picks is added without its own yes: --yes only says what is there", () => {
+  const { home, t } = richHome();
+  const r = ok(hs(home, ["add", t, "--profile", "app", "--yes"]));
+  assert.match(r.out, /not included: your own skills \(1\), your connected apps' skills \(2\), your Claude plugins' skills \(2\); add --with own,apps,plugins/);
+  const { m } = load(t);
+  assert.equal(m.copiedSkills, undefined);
+  assert.deepEqual(m.skills.map((s: { ref: string }) => s.ref), PICKS);
+  assert.ok(!ok(hs(home, ["apply", t, "--dry-run"])).out.includes("not included:"), "asked once");
+});
+
+test("--with puts your own, connected apps' and plugins' skills there, and says what it can't", () => {
+  const { home, t } = richHome();
+  const r = ok(hs(home, ["add", t, "--profile", "app", "--with", "plugins,own,apps", "--yes"]));
+  assert.match(r.out, /Copy your own skills into ~\/t: mine/);
+  assert.match(r.out, /Copy the skills of p@m into ~\/t: plugged/);
+  const { m, text, dir } = load(t);
+  assert.deepEqual(m.copiedSkills.map((c: { sha256: string }) => ({ ...c, sha256: /^[0-9a-f]{64}$/.test(c.sha256) })), [{ name: "mine", folder: "mine", from: "own", sha256: true }, { name: "plugged", folder: "plugged", from: "p@m", sha256: true }]);
+  assert.deepEqual(m.skills.map((s: { ref: string }) => s.ref), [...PICKS, "android-agent-lab:adb-coordination", "android-agent-lab:android-agent-lab-projects"]);
+  assert.match(text("skills/mine/scripts/run.sh"), /^#!/);
+  assert.ok(!existsSync(join(dir, "hooks")));
+  assert.match(left(m, "p@m")!, /only its skills/);
+  assert.match(left(m, "gone@m")!, /isn't installed/);
+  assert.match(left(m, "themespace")!, /no skills to install/);
+  assert.equal(left(m, "off@m"), undefined);
+  assert.deepEqual(JSON.parse(ok(hs(home, ["list", "--json"])).out)[0], { path: t, profile: "app", with: ["own", "apps", "plugins"], state: "upToDate" });
+  // A change to one is a change of the folder, and `none` takes them out.
+  put(join(home, ".claude", "skills", "mine", "scripts", "run.sh"), "new\n");
+  assert.equal(stateIn(home), "changed");
+  ok(hs(home, ["apply", t, "--yes"]));
+  assert.equal(load(t).text("skills/mine/scripts/run.sh"), "new\n");
+  assert.match(ok(hs(home, ["add", t, "--profile", "app", "--with", "none", "--yes"])).out, /gets only what the profile picks/);
+  assert.equal(load(t).m.copiedSkills, undefined);
+});
+
+test("copies leave out secrets and tool folders, and skills that can't be copied, with the reason", () => {
+  const { home, t } = richHome({ disabled: [{ root: "claude", name: "not-this" }, { plugin: "p@m", skill: "plugged" }] });
+  const at = (n: string) => join(home, ".claude", "skills", n);
+  for (const f of [".env", ".env.local", ".git/config", "node_modules/x/i.js", "__pycache__/a.pyc"]) put(join(at("mine"), f), "TOKEN=hunter2");
+  skill(at("not-this"));
+  skill(at("unslop"));
+  skill(at("empty"), "");
+  put(join(at("many"), "SKILL.md"), "---\ndescription: d\n---\n");
+  for (let i = 0; i < 2000; i++) put(join(at("many"), "f", String(i)), "");
+  if (!WIN) { skill(at("linked")); symlinkSync("/etc/hostname", join(at("linked"), "out")); skill(join(home, "repo")); symlinkSync(join(home, "repo"), at("checkout")); }
+  ok(hs(home, ["add", t, "--profile", "app", "--with", "own,plugins", "--yes"]));
+  const { m } = load(t);
+  assert.deepEqual(m.copiedSkills.map((c: { name: string }) => c.name), WIN ? ["mine"] : ["checkout", "mine"]);
+  assert.deepEqual(m.files.filter((f: { path: string }) => f.path.startsWith("skills/mine/")).map((f: { path: string }) => f.path), ["skills/mine/SKILL.md", "skills/mine/scripts/run.sh"]);
+  assert.match(left(m, "unslop")!, /same folder as unslop:unslop/);
+  assert.match(left(m, "empty")!, /no description/);
+  assert.match(left(m, "many")!, /2,000 files/);
+  if (!WIN) assert.match(left(m, "linked")!, /is a link/);
+  assert.ok(!JSON.stringify(m).includes("not-this") && !JSON.stringify(m.copiedSkills).includes("plugged"));
+});
+
+test("an agent's folder takes them too, and remove takes them out", () => {
+  const { home, t } = richHome();
+  ok(hs(home, ["add", t, "--profile", "app", "--agent", "claude", "--with", "own", "--yes"]));
+  assert.deepEqual(readdirSync(join(t, "skills")).sort(), ["frontend-design", "mine", "unslop"]);
+  assert.equal(stateIn(home), "upToDate");
+  assert.ok(!existsSync(backupsOf(home)));
+  ok(hs(home, ["remove", t, "--yes"]));
+  assert.deepEqual(readdirSync(t), []);
+  assert.ok(existsSync(join(home, ".claude", "skills", "mine", "SKILL.md")));
+});
+
+test("bad --with values are refused", () => {
+  const { home, t } = richHome();
+  for (const w of [["--with"], ["--with", "all"], ["--with", "own,none"], ["--with", ""]]) no(hs(home, ["add", t, "--profile", "app", ...w]), /^usage: hashstack folder/);
+  no(hs(home, ["apply", t, "--with", "own"]), /^usage: hashstack folder/);
+});
+
+test("both CLIs copy the same skills", { skip: !RUST && "needs HASHSTACK_TEST_BIN" }, () => {
+  const written = (cli: string) => {
+    const { home, t } = richHome();
+    skill(join(home, ".agents", "skills", "Odd Näme"));
+    skill(join(home, ".codex", "skills", "mine"));
+    put(join(home, ".claude", "skills", "mine", "a-b"), "1");
+    put(join(home, ".claude", "skills", "mine", "a", "b"), "é");
+    const run = (args: string[]) => { const r = spawnSync(node, [cli, "folder", ...args], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(home, { prepend: BIN }), HASHSTACK_NODE: node } }); return [r.status, r.stdout, r.stderr].join("\n").replaceAll(home, "~~"); };
+    const out = [run(["add", t, "--profile", "app", "--dry-run"]), run(["add", t, "--profile", "app", "--with", "own,apps,plugins", "--yes"]), run(["list"])];
+    const { m } = load(t);
+    for (const c of [CLI, join(ROOT, "src", "cli.ts")]) assert.match(spawnSync(node, [c, "folder", "list"], { cwd: ROOT, encoding: "utf8", env: { ...isolatedEnv(home, { prepend: BIN }), HASHSTACK_NODE: node } }).stdout, /up to date/);
+    return { out, keys: Object.keys(m), m: { ...m, id: "", created: "" } };
+  };
+  assert.deepEqual(written(CLI), written(join(ROOT, "src", "cli.ts")));
+});
