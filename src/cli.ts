@@ -44,6 +44,7 @@ import { health } from "./health.ts";
 import { ACTIONS } from "./actions.ts";
 import { stampLive } from "./live.ts";
 import { HARNESSES, isHarness, main as runHook, type Harness } from "./hashstack-hook.ts";
+import { batches, checkFolder, checkOurs, clearFolder, contentsOf, holdsOthers, readFolders, saveFolders, stateOf, writeFolder, type FolderState } from "./folders.ts";
 import { found as foundHarnesses, hookChanges, hookCommand, MARK as HOOK_MARK, TARGETS as HOOK_TARGETS, writeChanges } from "./hook-install.ts";
 import { locate } from "./needs.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, parse as parseDeploy, REF_KINDS, SECRET_KEY } from "./deploy.ts";
@@ -1475,6 +1476,96 @@ async function cmdProfile(rest: string[], mode: Mode) {
   }
 }
 
+// ---------------------------------------------------------------- custom folders (specs/folders)
+const FOLDER_STATE: Record<FolderState, string> = { upToDate: "up to date", changed: "its profile or hashstack's versions changed: apply it to update", damaged: "damaged: apply it to repair", notWritten: "nothing written yet: apply it" };
+
+/** What `profile` puts in a folder now. */
+function folderContents(profile: string) {
+  const dir = join(PROFILES_DIR, profile);
+  if (!PROFILE_NAME.test(profile) || !existsSync(dir)) throw new Error(`no saved profile ${profile}; hashstack profile list shows them`);
+  const manifest = loadManifest(ROOT);
+  return contentsOf(profile, {
+    manifest, connectors: loadConnectors(ROOT, manifest), dir, stack: readStack(PROFILES_DIR, profile), core: read(SHIPPED_CORE), personal: overlayNow(),
+    personalImport: importOf(OVERLAY_RULES), listed: (ref) => { try { checkPick(HOME, manifest, ref); return true; } catch { return false; } },
+  });
+}
+
+function folderList(json: boolean) {
+  const rows = readFolders(HOME).map(({ path, profile }) => {
+    try { return { path, profile, state: stateOf(path, folderContents(profile)) as FolderState | "error" }; } catch (e) { return { path, profile, state: "error" as const, error: (e as Error).message }; }
+  });
+  if (json) return console.log(JSON.stringify(rows, null, 2));
+  if (!rows.length) console.log("no folders yet. hashstack folder add <path> --profile <name> puts a profile's skills and rules in one.");
+  for (const r of rows) console.log(`  ${tilde(HOME, r.path)}  ${r.profile}  ${r.state === "error" ? r.error : FOLDER_STATE[r.state]}`);
+}
+
+/** `folder list|add|apply|remove`: a profile's skills and rules in a folder of your own. */
+async function cmdFolder(rest: string[], mode: Mode) {
+  const usage = "usage: hashstack folder list | add <path> --profile <name> | apply <path> | remove <path>";
+  try {
+    const [sub = "list"] = rest;
+    if (sub === "list" || sub === "--json") return folderList(rest.includes("--json"));
+    const at = rest.indexOf("--profile");
+    const named = at >= 0 ? rest[at + 1] : undefined;
+    const [given, ...more] = rest.filter((a, i) => i > 0 && !a.startsWith("-") && !(at >= 0 && i === at + 1));
+    if ((sub !== "add" && sub !== "apply" && sub !== "remove") || !given || more.length || (sub === "add") !== (at >= 0) || (at >= 0 && !named)) throw new Error(usage);
+    const listed = readFolders(HOME).find((f) => f.path === given);
+    // A folder that has gone, or whose parent has, can still be taken off the list.
+    const path = sub === "remove" && listed ? given : checkFolder(HOME, given);
+    const have = readFolders(HOME).find((f) => f.path === path);
+    if (sub !== "add" && !have) throw new Error(`${given} isn't one of your folders; hashstack folder list shows them`);
+    const shownPath = tilde(HOME, path);
+    checkOurs(path);
+    const others = (list: ReturnType<typeof readFolders>) => list.filter((f) => f.path !== path);
+
+    if (sub === "remove") {
+      const s = stepsOf("folder-remove", [say.folderRemove(shownPath)]);
+      if (dryRun(s, mode)) return;
+      printSteps(s);
+      if (!(await confirm(`Take hashstack's files out of ${shownPath}?`, mode.assumeYes))) return;
+      const release = acquireLock(HOME, `folder remove ${path}`);
+      try { clearFolder(path); saveFolders(HOME, others(readFolders(HOME))); } finally { release(); }
+      return console.log(`removed ${shownPath} from your folders`);
+    }
+
+    const profile = named ?? have!.profile;
+    const want = folderContents(profile);
+    const state = stateOf(path, want);
+    const settled = state === "upToDate" && have?.profile === profile;
+    const steps = settled ? [] : [
+      ...batches(want.skills).map((b) => step("install", stepText({ op: "install", repo: b.repo, ref: b.commit, names: b.skills.map((x) => x.name), refs: b.skills.map((x) => x.ref), scope: { project: shownPath } }))),
+      ...(want.rules.length ? [say.folderRules(want.rules.map((r) => r.file.slice("rules/".length)), shownPath)] : []),
+      say.folderUse(shownPath, state !== "notWritten"),
+    ];
+    const s = stepsOf(`folder-${sub}`, steps, {
+      warnings: want.warnings,
+      notices: [
+        ...(state === "damaged" ? [`the files hashstack put in ${shownPath} were changed or are missing; this writes them again`] : []),
+        ...(want.personal ? ["the rule files include your personal rules"] : []),
+        ...(profiles(PROFILES_DIR).active === profile ? [`${profile} is your active profile: this uses what was last saved in it (hashstack profile save ${profile} saves your setup as it is now)`] : []),
+        ...(state === "notWritten" && holdsOthers(path) ? [`${shownPath} already holds other files; hashstack adds hashstack.json and versions/ and leaves the rest alone`] : []),
+      ],
+      excluded: want.leftOut.map((l) => `${l.name}: ${l.reason}`),
+    });
+    const empty = `${shownPath} is up to date`;
+    if (dryRun(s, mode, empty)) return;
+    printSteps(s, empty);
+    if (s.nothingToDo) return;
+    if (!(await confirm(`Put the profile ${profile} in ${shownPath}? This computer's own setup stays as it is.`, mode.assumeYes))) return;
+    const release = acquireLock(HOME, `folder ${sub} ${path}`);
+    try {
+      writeFolder(HOME, path, want, spawnRunner, process.env, { stream: true, onBatch: (b) => console.log(`install ${b.skills.map((x) => x.name).join(", ")} from ${b.repo}`) });
+      saveFolders(HOME, [...others(readFolders(HOME)), { path, profile }]);
+    } finally {
+      release();
+    }
+    console.log(`done: ${shownPath} holds ${profile}`);
+  } catch (err) {
+    console.error((err as Error).message);
+    process.exitCode = 1;
+  }
+}
+
 // ---------------------------------------------------------------- agents
 /** Exit code of the agent's own sign-in check: true, false, or null when it can't tell. */
 function signedIn(path: string, argv: string[]): Promise<boolean | null> {
@@ -1715,6 +1806,11 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   profile show <name> [--json]
                            what a profile holds, before you switch to it (read-only)
   profile split            your rule files become one profile, hashstack's rules another
+  folder [list [--json]]   folders of your own that hold a profile's skills and rules
+  folder add <path> --profile <name>
+                           put a profile there; this computer's own setup stays as it is
+  folder apply <path>      bring one up to date with its profile
+  folder remove <path>     take out what hashstack put there
   hook install|uninstall   tell running agent sessions when your skills change (hook entries
                            in each agent's settings, backed up first); agents run hook <agent>
   ui [--port N] [--no-open] local control panel in your browser
@@ -1786,6 +1882,7 @@ async function command(cmd: string | undefined, rest: string[], yes: boolean, mo
       if (rest[0] === "split") await cmdProfileSplit(mode);
       else await cmdProfile(rest, mode);
       break;
+    case "folder": await cmdFolder(rest, mode); break;
     case "secrets": cmdSecrets(); break;
     case "sync":
       if (rest[0] === "items") cmdSyncItems(rest);

@@ -27,6 +27,8 @@ impl Env {
     pub fn some(&self, name: &str) -> Option<&str> { self.get(name).filter(|v| !v.is_empty()) }
     pub fn with(mut self, name: &str, value: impl Into<String>) -> Self { let k = self.key(name); self.0.insert(k, value.into()); self }
     pub fn without(mut self, names: &[&str]) -> Self { for n in names { let k = self.key(n); self.0.remove(&k); } self }
+    /// Only the variables whose name `keep` accepts.
+    pub fn only(mut self, keep: impl Fn(&str) -> bool) -> Self { self.0.retain(|k, _| keep(k)); self }
     /// PATH, whatever its name's case, as Node's `pathOf` finds it.
     pub fn path(&self) -> &str { self.0.iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).map_or("", |(_, v)| v) }
     fn path_first(self, dir: &str) -> Self {

@@ -127,6 +127,7 @@ Run `hashstack` with no command for every flag.
 | `disable`, `enable`, `remove` | Turn a skill off without losing it, bring it back, or remove it with a backup first ([below](#disabling-and-removing-skills)) |
 | `plugin` | List Claude's plugins and enable or disable one ([below](#skills-inside-claude-plugins)) |
 | `profile` | Save, show and switch whole setups ([below](#backups-and-profiles)) |
+| `folder` | Put a profile's skills and rules in a folder of your own ([below](#custom-folders)) |
 | `ui` | A local control panel in your browser ([below](#the-control-panel)) |
 | `agents` | Coding agents: installed, signed in, rules set up; install one with its official installer |
 | `hook install`, `hook uninstall` | Tell running agent sessions when your skills change ([below](#running-sessions-hear-about-changes)) |
@@ -503,6 +504,30 @@ first: the app bundles that build. On Fedora, install
 systems are listed in [Tauri's prerequisites](https://tauri.app/start/prerequisites/).
 Packages built on a new distro need its new glibc; the release builds on
 Ubuntu 22.04 so they run on older systems too.
+
+## Custom folders
+
+`hashstack folder` puts a saved profile's skills and rules in any folder, for
+an app or a second account that should have its own set. This computer's own
+setup stays as it is, and each folder can hold a different profile:
+
+```sh
+hashstack folder add ~/apps/design-agent/profile --profile app-design
+hashstack folder list
+hashstack folder apply ~/apps/design-agent/profile   # after the profile changes
+```
+
+The folder may already hold other files. hashstack adds `hashstack.json` and
+`versions/`, and never reads or changes anything else there. Each version is
+complete, with real files, exact commits and a hash for every file, and an
+apply that fails leaves the one before it in use. Agents don't look inside
+`versions/` by themselves: the program that uses the folder follows
+`hashstack.json` to the current version
+([the format](specs/folders/README.md#the-format)).
+
+Claude plugins, connected apps and programs a skill needs are left out, and
+the preview names each one. Skills you installed yourself aren't part of a
+profile, so they aren't there either.
 
 ## Deploy targets
 

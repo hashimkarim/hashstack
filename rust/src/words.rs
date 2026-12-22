@@ -179,6 +179,9 @@ pub fn action(key: &str) -> &'static str {
         "hashstack-update" => "Update hashstack?",
         "hook-install" => "Tell running agent sessions when your skills change?",
         "hook-uninstall" => "Stop telling running agent sessions when your skills change?",
+        "folder-add" => "Put this profile in this folder?",
+        "folder-apply" => "Bring this folder up to date?",
+        "folder-remove" => "Take hashstack's files out of this folder?",
         _ => "",
     }
 }

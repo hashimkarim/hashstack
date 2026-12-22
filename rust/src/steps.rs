@@ -132,6 +132,9 @@ pub mod line {
     pub fn hook_add(file: &str, events: &[&str]) -> Step { step("write", format!("Add hashstack's live-sync hooks ({}) to {file}", events.join(", "))) }
     pub fn hook_create(file: &str, events: &[&str]) -> Step { step("write", format!("Create {file} with hashstack's live-sync hooks ({})", events.join(", "))) }
     pub fn hook_update(file: &str) -> Step { step("write", format!("Bring hashstack's live-sync hooks in {file} up to date")) }
+    pub fn folder_rules(files: &[&str], dir: &str) -> Step { step("write", format!("Write {} into {dir}, with hashstack's rules written out", files.join(", "))) }
+    pub fn folder_use(dir: &str, before: bool) -> Step { step("write", format!("Make this the version {dir} holds{}", if before { ", keeping the one before it" } else { "" })) }
+    pub fn folder_remove(dir: &str) -> Step { step("remove", format!("Remove what hashstack put in {dir}; everything else there stays")).destructive() }
     pub fn hook_remove(file: &str) -> Step { step("remove", format!("Remove hashstack's live-sync hooks from {file}")) }
     pub fn backup_put(path: &str) -> Step { step("restore", format!("Put back {path} from the backup")).destructive() }
     pub fn backup_remove(path: &str) -> Step { step("remove", format!("Remove {path}: it didn't exist when the backup was made")).destructive() }

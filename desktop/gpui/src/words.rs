@@ -134,6 +134,9 @@ pub fn action(key: &str) -> Option<&'static str> {
         "hashstack-update" => Some("Update hashstack?"),
         "hook-install" => Some("Tell running agent sessions when your skills change?"),
         "hook-uninstall" => Some("Stop telling running agent sessions when your skills change?"),
+        "folder-add" => Some("Put this profile in this folder?"),
+        "folder-apply" => Some("Bring this folder up to date?"),
+        "folder-remove" => Some("Take hashstack's files out of this folder?"),
         _ => None,
     }
 }

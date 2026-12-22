@@ -2,6 +2,7 @@
 //! writes. Nothing is changed without confirmation; status, skills, compare,
 //! health, profile show, rules show and update --check are read-only.
 
+mod folder;
 mod profile;
 mod rules;
 mod skills;
@@ -212,6 +213,7 @@ impl Cli {
             "restore" => self.cmd_restore(arg, mode)?,
             "profile" if first == "split" => self.cmd_profile_split(mode)?,
             "profile" => self.cmd_profile(rest, mode)?,
+            "folder" => self.cmd_folder(rest, mode)?,
             "secrets" => cmd_secrets(),
             "sync" if first == "items" => self.cmd_sync_items(json)?,
             "sync" => need("items"),

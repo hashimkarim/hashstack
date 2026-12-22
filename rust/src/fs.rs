@@ -134,6 +134,18 @@ pub fn write_mode(p: &str, text: &str, mode: u32) -> R<()> {
     let mut f = o.open(p).says("open", p)?;
     io::Write::write_all(&mut f, text.as_bytes()).says("write", "")
 }
+/// The same, for bytes.
+pub fn write_bytes(p: &str, bytes: &[u8], mode: u32) -> R<()> {
+    write_mode(p, "", mode)?;
+    fs::write(p, bytes).says("open", p)
+}
+/// Makes one new folder only this user can read; false when the name is taken.
+pub fn mkdir_new(p: &str) -> R<bool> {
+    let mut b = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    match b.create(p) { Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false), r => r.says("mkdir", p).map(|()| true) }
+}
 /// Creates a file that mustn't exist yet (`wx`).
 pub fn create_new(p: &str, text: &str) -> R<()> {
     let mut f = fs::OpenOptions::new().write(true).create_new(true).open(p).says("open", p)?;

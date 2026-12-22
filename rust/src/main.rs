@@ -10,6 +10,7 @@ mod deploy;
 mod describe;
 mod disable;
 mod fetch;
+mod folders;
 mod fs;
 mod health;
 mod hook;
