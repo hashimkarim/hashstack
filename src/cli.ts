@@ -49,6 +49,7 @@ import { INCLUDES, isInclude, type Include } from "./folder-copies.ts";
 import { agentStateOf, checkAgentFolder, clearAgentFolder, clearing, folderBackups, removing, writeAgentFolder } from "./folder-agent.ts";
 import { found as foundHarnesses, hookChanges, hookCommand, MARK as HOOK_MARK, TARGETS as HOOK_TARGETS, writeChanges } from "./hook-install.ts";
 import { locate } from "./needs.ts";
+import * as runners from "./runners.ts";
 import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, parse as parseDeploy, REF_KINDS, SECRET_KEY } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1787,6 +1788,141 @@ async function deploy(args: string[], assumeYes: boolean) {
   }
 }
 
+// ---------------------------------------------------------------- runners (specs/runners/README.md)
+const RUNNERS_USAGE = `usage:
+  hashstack runners list [--all] [--json]
+  hashstack runners add <owner/repo> --on <machine> [--label L]... [--keep-on]
+  hashstack runners remove|sleep|wake <owner/repo> --on <machine>
+  hashstack runners keep-on <owner/repo> --on <machine> on|off
+  hashstack runners tick
+
+A machine is a deploy target of kind windows-runner. Private repositories only.
+The label is windows-ci unless you name others: use it as runs-on.`;
+
+const runnerPort = (): runners.Port => ({
+  home: HOME, run: spawnRunner, now: () => new Date(), wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+  files: { hook: read(join(ROOT, "stack", "runners", "hook.ps1")), runner: read(join(ROOT, "stack", "runners", "runner.ps1")) },
+});
+/** An answer --yes doesn't give (R5). */
+const confirmInPerson = async (prompt: string) => {
+  if (process.stdin.isTTY) return confirm(prompt, false);
+  throw new Error(`${prompt}\nThat needs your own answer in a terminal; --yes doesn't give it.`);
+};
+
+async function runnersList(p: runners.Port, all: boolean, json: boolean) {
+  const s = runners.load(HOME);
+  const mine = s.runners.map((r) => r.repo);
+  let repos = s.repos;
+  if (all) {
+    if (!json) console.log("Asking GitHub about every repository you own. This takes a little while.");
+    repos = (await runners.reposWithRunners(p)).filter((r) => !mine.includes(r));
+    runners.save(HOME, { ...runners.load(HOME), repos });
+  }
+  const shown = [...new Set([...mine, ...repos])].sort().map((repo) => {
+    const live = runners.runnersOf(p, repo);
+    const ours = s.runners.filter((m) => m.repo === repo);
+    const rows = [
+      ...ours.map((m) => {
+        const r = live.find((x) => x.name === m.name);
+        return { name: m.name, state: m.asleep ? "asleep" : !r ? "not on GitHub" : r.busy ? "running a job" : r.status, labels: r?.labels ?? m.labels, machine: m.machine as string | null, keepOn: !!m.keepOn, ours: true };
+      }),
+      ...live.filter((x) => !ours.some((m) => m.name === x.name)).map((r) => ({ name: r.name, state: r.busy ? "running a job" : r.status, labels: r.labels, machine: null, keepOn: false, ours: false })),
+    ];
+    return { repo, runners: rows };
+  });
+  if (json) return console.log(JSON.stringify(shown, null, 2));
+  if (!shown.length) return console.log("No runners known here. hashstack runners list --all looks through every repository you own.");
+  for (const { repo, runners: rows } of shown) {
+    console.log(repo);
+    if (!rows.length) console.log("  no runners any more");
+    for (const r of rows) console.log(`  ${r.name.padEnd(28)} ${r.state.padEnd(14)} ${r.labels.join(", ")}${r.ours ? `  (on ${r.machine}${r.keepOn ? ", kept on" : ""})` : "  (not added by hashstack)"}`);
+  }
+}
+
+async function cmdRunners(rest: string[], mode: Mode) {
+  const sub = rest[0] ?? "list", args: string[] = [], labels: string[] = [];
+  let on: string | undefined, keepOn = false;
+  for (let i = 1; i < rest.length; i++) {
+    const a = rest[i];
+    if (a === "--on" || a === "--label") {
+      const v = rest[++i];
+      if (!v || v.startsWith("-")) throw new Error(`${a} needs a value`);
+      if (a === "--on") on = v; else labels.push(v);
+    } else if (a === "--keep-on") keepOn = true;
+    else if (["--all", "--json", "--yes", "-y", "--dry-run"].includes(a)) continue;
+    else if (a.startsWith("-")) throw new Error(`unknown option ${a}\n${RUNNERS_USAGE}`);
+    else args.push(a);
+  }
+  if (sub === "list") return runnersList(runnerPort(), rest.includes("--all"), rest.includes("--json"));
+  if (sub === "tick") {
+    const release = runners.lock(HOME);
+    if (!release) return console.log("another hashstack is changing runners; the next look is in 2 minutes");
+    try {
+      const problems = await runners.tick(runnerPort(), loadProfiles(DEPLOY_PROFILES), (line) => console.log(line));
+      for (const x of problems) console.error(x);
+      if (problems.length) process.exitCode = 1;
+    } finally { release(); }
+    return;
+  }
+  const [repo, value] = args;
+  if (!["add", "remove", "sleep", "wake", "keep-on"].includes(sub) || !repo || !on || (sub === "keep-on") !== (value === "on" || value === "off")) throw new Error(RUNNERS_USAGE);
+  const p = runnerPort(), machine = runners.machineOf(loadProfiles(DEPLOY_PROFILES), on), s = runners.load(HOME);
+  const timers = process.platform === "linux", timer = timers && runners.timerOn(spawnRunner, HOME);
+  const planned = sub === "add" ? runners.planAdd(p, s, repo, machine, labels.length ? labels : ["windows-ci"], keepOn) : null;
+  const m = planned?.runner ?? runners.find(s, repo, on);
+  if (!m) throw new Error(`hashstack didn't add a runner for ${repo} on ${on}`);
+  const steps = {
+    add: [
+      step("install", `Set up a runner for ${m.repo} on ${on}, named ${m.name}, with ${m.labels.length === 1 ? "the label" : "the labels"} ${m.labels.join(", ")}`),
+      step("write", `Let it take only ${m.branch} and v* tags, one job at a time on ${on}`),
+      ...(timers && !timer ? [step("write", "Look for waiting jobs every 2 minutes while this computer is on, with a timer of your own user")] : []),
+    ],
+    remove: [
+      step("remove", `Stop ${m.name} and delete its folder on ${on}, with what its jobs built there`, true),
+      step("remove", `Take ${m.name} off ${m.repo} on GitHub`, true),
+      ...(timer && s.runners.length === 1 ? [step("remove", "Take out the timer that looks for waiting jobs")] : []),
+    ],
+    sleep: m.asleep ? [] : [step("disable", `Stop ${m.name} on ${on} until a job waits for it`)],
+    wake: m.asleep ? [step("enable", `Start ${m.name} on ${on}`)] : [],
+    "keep-on": !!m.keepOn === (value === "on") ? [] : [step("write", value === "on" ? `Never put ${m.name} to sleep by itself` : `Put ${m.name} to sleep after ${runners.IDLE_DAYS} days without a job`)],
+  }[sub as "add"];
+  const notices = [
+    ...(planned && !planned.mine ? [`${m.repo} belongs to someone else or an organization: that needs your own answer in a terminal`] : []),
+    ...(!timers && sub === "add" ? ["Jobs waking a runner by themselves needs Linux on this computer so far; use hashstack runners wake"] : []),
+  ];
+  // No panel action has these yet, so the title and name are this command's own.
+  const shown = { ...stepsOf("deploy-save", steps, { notices }), action: `runners-${sub}`, title: `runners-${sub}` } as unknown as Steps;
+  if (dryRun(shown, mode, "nothing to change")) return;
+  printSteps(shown, "nothing to change");
+  if (!steps.length) return;
+  if (planned && !planned.mine && !(await confirmInPerson(`${m.repo} isn't your own. Give it a runner on ${on}?`))) return;
+  if (!(await confirm("Do this?", mode.assumeYes))) return;
+  const release = runners.lock(HOME);
+  if (!release) throw new Error("busy: another hashstack is changing runners. Try again in a moment.");
+  try {
+    if (sub === "add") {
+      if (timers && !timer) runners.startTimer(spawnRunner, HOME, process.env.PATH ?? "", [locate("node") ?? process.execPath, realpathSync(process.argv[1]), "runners", "tick"]);
+      try { await runners.add(p, machine, m); } catch (e) {
+        if (timers && !runners.load(HOME).runners.length) runners.stopTimer(spawnRunner, HOME);
+        throw e;
+      }
+      console.log(`${m.name} is online. Use it with runs-on: ${m.labels.length === 1 ? m.labels[0] : `[${m.labels.join(", ")}]`}`);
+    } else if (sub === "remove") {
+      runners.remove(p, machine, m);
+      if (timer && !runners.load(HOME).runners.length) runners.stopTimer(spawnRunner, HOME);
+      console.log(`removed ${m.name}`);
+    } else if (sub === "sleep") {
+      runners.sleep(p, machine, m);
+      console.log(`${m.name} is asleep`);
+    } else if (sub === "wake") {
+      console.log(`${m.name} is online${(await runners.wake(p, machine, m)) ? ", registered again" : ""}`);
+    } else {
+      runners.keepOn(p, m, value === "on");
+      console.log("saved");
+    }
+  } finally { release(); }
+}
+
 // ---------------------------------------------------------------- live sync (specs/live-sync.md)
 const CODEX_TRUST = "Codex runs a new hook only after you trust it: open /hooks in Codex and trust hashstack's.";
 
@@ -1889,6 +2025,14 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   connector                connected apps: optional apps that plug into your agents
   connector on|off <c>     install a connected app's skills, or disable them
   deploy <list|show|add|remove>   deploy targets + secret references (show --json)
+  runners [list [--all] [--json]]
+                           GitHub Actions runners, asked from GitHub now (--all: every repository you own)
+  runners add <owner/repo> --on <machine> [--label L]... [--keep-on]
+                           give a private repository a runner on a Windows deploy target;
+                           it sleeps after 7 days without a job and wakes when one waits
+  runners remove|sleep|wake <owner/repo> --on <machine>
+  runners keep-on <owner/repo> --on <machine> on|off
+                           never let it sleep, or let it again
   sync items [--json]      what this computer can sync, each with its hash (read-only)
   update                   pull hashstack, refresh rules, apply your categories, count skill updates
   update --check [--json]  is a newer hashstack out? asks git or npm; changes nothing
@@ -2024,6 +2168,9 @@ async function command(cmd: string | undefined, rest: string[], yes: boolean, mo
     case "compare": cmdCompare(rest); break;
     case "try": await cmdTry(rest, mode); break;
     case "deploy": await deploy(rest, yes); break;
+    case "runners":
+      try { await cmdRunners(rest, mode); } catch (err) { console.error((err as Error).message); process.exitCode = 1; }
+      break;
     case "connector": await cmdConnector(rest, yes); break;
     case "hook": await cmdHook(rest, mode); break;
     default:
