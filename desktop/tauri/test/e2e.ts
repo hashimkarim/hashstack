@@ -178,7 +178,7 @@ try {
     await setupAction(WORDS.ui.applyChanges);
     await inSetup("the steps", `document.querySelector("#confirm #steps li")`);
     const planned = (await run(`return [...document.querySelectorAll("#confirm #steps li")].map((li) => li.textContent)`)) as string[];
-    assert.match(planned[0], /^1Install convert-pdfs-to-markdown/);
+    assert.match(planned[0], /^1Install pdf-to-markdown/);
     assert.match(planned.at(-1)!, /Mark first-run setup done$/);
     const intents = [{ kind: "choose", category: "documents", to: { preset: Object.keys(manifest.categories.documents.presets)[0] } }, { kind: "connector", id: "themespace", on: true }] satisfies Intent[];
     assert.deepEqual(sent().map((x) => JSON.stringify(x)).sort(), [{ path: "/api/preview", body: { action: "changes-apply", intents } }, { path: "/api/preview", body: { action: "setup-done" } }].map((x) => JSON.stringify(x)).sort());
@@ -609,7 +609,7 @@ try {
     const body = { action: "changes-apply", intents: [{ kind: "choose", category: "documents", to: { preset: Object.keys(manifest.categories.documents.presets)[0] } } satisfies Intent] };
     assert.deepEqual(sent().slice(before), [{ path: "/api/preview", body }, { path: "/api/action", body }]);
     assert.equal(await text(`//*[@id="unsaved-count"]`), "0");
-    assert.ok(existsSync(join(HOME, ".agents", "skills", "convert-pdfs-to-markdown", "SKILL.md")), "the category's skill wasn't installed");
+    assert.ok(existsSync(join(HOME, ".agents", "skills", "pdf-to-markdown", "SKILL.md")), "the category's skill wasn't installed");
     await click(`//button[@id="activity-close"]`);
   }
 
@@ -715,7 +715,7 @@ try {
     const both = (from: number, body: object) => assert.deepEqual(sent().slice(from), ["/api/preview", "/api/action"].map((path) => ({ path, body })));
 
     // A category's choice shows on All skills too, and choosing back leaves nothing unsaved.
-    const ref = (sel: string) => `[...document.querySelectorAll('#skills-table[aria-busy="false"] tr')].find((r) => r.querySelector("a")?.textContent === "convert-pdfs-to-markdown")?.querySelector(${JSON.stringify(sel)})`;
+    const ref = (sel: string) => `[...document.querySelectorAll('#skills-table[aria-busy="false"] tr')].find((r) => r.querySelector("a")?.textContent === "pdf-to-markdown")?.querySelector(${JSON.stringify(sel)})`;
     await click(`//a[@id="nav-cat-documents"]`);
     await is("the choices", `document.querySelector("#choices")`);
     await run(`document.querySelector('#choices [role="radio"][value="off"]').click(); return true`); // its row's label covers it

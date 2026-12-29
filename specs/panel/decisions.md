@@ -2096,6 +2096,15 @@ generated fixtures.
   under Documents too, or leave both copies.
 - **Slice:** outside the panel slices. **Verdict:** taken.
 
+### ST-2a. The converter is called pdf-to-markdown
+- **Decision:** the repo and its skill are renamed to `pdf-to-markdown`; the
+  user's fork that had the name is archived as `pdf-to-markdown-fork-webapp`.
+  The ids of the source and the preset stay `convert-pdfs-to-markdown`.
+- **Why:** the shorter name is what people look for. A choice whose preset id is
+  gone counts for nothing, so new ids would drop the skill for those who have it.
+- **Alternative:** new ids with a migration.
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
 ### ST-3. Coding workflow offers app-stack outside its preset
 - **Decision:** the user's skill for picking an app's UI stack and sharing
   one Rust core across languages is published as a standalone public repo

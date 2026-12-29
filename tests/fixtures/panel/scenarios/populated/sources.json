@@ -369,13 +369,13 @@
   },
   {
     "id": "convert-pdfs-to-markdown",
-    "repo": "hashimkarim/convert-pdfs-to-markdown",
-    "ref": "0fd28fa5a5895b4e86a34e5bc32702e3e692f85f",
+    "repo": "hashimkarim/pdf-to-markdown",
+    "ref": "9f62ff9178c60da729734a34625a8bdc4c3a9e02",
     "state": "curated",
     "skills": [
       {
-        "name": "convert-pdfs-to-markdown",
-        "dir": "convert-pdfs-to-markdown",
+        "name": "pdf-to-markdown",
+        "dir": "pdf-to-markdown",
         "description": "",
         "curated": true
       }

@@ -1898,19 +1898,19 @@
         "presets": [
           {
             "id": "convert-pdfs-to-markdown",
-            "title": "convert-pdfs-to-markdown",
-            "about": "Converts PDFs to Markdown locally with Marker: OCR for scans, LaTeX equations, tables and extracted figures.",
+            "title": "pdf-to-markdown",
+            "about": "Converts PDFs to Markdown on this computer, with what suits it: OCR for scans, LaTeX equations, tables and extracted figures.",
             "recommended": true,
             "picks": [
-              "convert-pdfs-to-markdown:convert-pdfs-to-markdown"
+              "convert-pdfs-to-markdown:pdf-to-markdown"
             ],
             "manual": [],
             "check": {
-              "date": "2026-12-18",
+              "date": "2026-12-29",
               "commits": {
-                "convert-pdfs-to-markdown": "0fd28fa5a5895b4e86a34e5bc32702e3e692f85f"
+                "convert-pdfs-to-markdown": "9f62ff9178c60da729734a34625a8bdc4c3a9e02"
               },
-              "note": "Local Marker 1.10.1 pipeline with OCR, equations, tables and images, plus a checksum record per file. Needs Python 3.10+ and uv; the first run downloads models."
+              "note": "On Linux x86-64 small Rust programs (mineru-rs, marker-rs), elsewhere Marker 1.10.1, which needs uv. OCR, equations, tables and images, plus a checksum record per file. Needs Python 3.10+; the first run downloads models."
             },
             "requires": [
               {
@@ -1945,10 +1945,10 @@
           {
             "id": "convert-pdfs-to-markdown",
             "kind": "skills-cli",
-            "repo": "hashimkarim/convert-pdfs-to-markdown",
-            "ref": "0fd28fa5a5895b4e86a34e5bc32702e3e692f85f",
+            "repo": "hashimkarim/pdf-to-markdown",
+            "ref": "9f62ff9178c60da729734a34625a8bdc4c3a9e02",
             "licence": "MIT",
-            "credit": "hashimkarim/convert-pdfs-to-markdown (MIT) — https://github.com/hashimkarim/convert-pdfs-to-markdown",
+            "credit": "hashimkarim/pdf-to-markdown (MIT) — https://github.com/hashimkarim/pdf-to-markdown",
             "requires": [
               {
                 "label": "Python 3.10 or newer",
@@ -1977,11 +1977,11 @@
             ],
             "skills": [
               {
-                "ref": "convert-pdfs-to-markdown:convert-pdfs-to-markdown",
-                "name": "convert-pdfs-to-markdown",
-                "dir": "convert-pdfs-to-markdown",
+                "ref": "convert-pdfs-to-markdown:pdf-to-markdown",
+                "name": "pdf-to-markdown",
+                "dir": "pdf-to-markdown",
                 "licence": "MIT",
-                "credit": "hashimkarim/convert-pdfs-to-markdown (MIT) — https://github.com/hashimkarim/convert-pdfs-to-markdown",
+                "credit": "hashimkarim/pdf-to-markdown (MIT) — https://github.com/hashimkarim/pdf-to-markdown",
                 "state": "notInstalled",
                 "curated": true,
                 "id": null,
@@ -1995,7 +1995,7 @@
                   {
                     "kind": "skill",
                     "category": "documents",
-                    "ref": "convert-pdfs-to-markdown:convert-pdfs-to-markdown",
+                    "ref": "convert-pdfs-to-markdown:pdf-to-markdown",
                     "on": true
                   }
                 ]
