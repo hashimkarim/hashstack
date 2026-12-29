@@ -74,7 +74,7 @@ pub struct Steps {
     pub intents: Option<Vec<String>>,
 }
 impl Steps {
-    pub fn title(&self) -> &'static str { words::action(self.action) }
+    pub fn title(&self) -> &'static str { if self.action.starts_with("runners-") { self.action } else { words::action(self.action) } }
     pub fn obj(&self) -> Obj {
         obj! {
             "action" => self.action, "title" => self.title(), "steps" => arr(&self.steps, Step::json), "warnings" => &self.warnings, "notices" => &self.notices, "excluded" => &self.excluded,

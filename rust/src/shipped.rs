@@ -14,6 +14,8 @@ const BUILT_IN: &[(&str, &str)] = ships![
     "stack/connectors.json",
     "stack/summaries.json",
     "stack/profiles/minimal.json",
+    "stack/runners/hook.ps1",
+    "stack/runners/runner.ps1",
     "src/ui/index.html",
     "src/ui/app.css",
     "src/ui/app.js",
@@ -61,7 +63,7 @@ mod tests {
     #[test]
     fn every_shipped_file_is_built_in() {
         let repo = join!(env!("CARGO_MANIFEST_DIR"), "..");
-        for dir in ["core", "stack", "stack/profiles", "src/ui"] {
+        for dir in ["core", "stack", "stack/profiles", "stack/runners", "src/ui"] {
             for name in fs::read_dir(&join!(repo, dir)).unwrap() {
                 let path = format!("{dir}/{name}");
                 if path != "core/CORE_LOCK.json" && fs::is_file(&join!(repo, path)) { assert!(BUILT_IN.iter().any(|(p, _)| *p == path), "{path} isn't built in") }

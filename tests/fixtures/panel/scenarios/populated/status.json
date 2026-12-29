@@ -86,13 +86,13 @@
   },
   "core": {
     "bytes": 3133,
-    "overlayBytes": 128,
+    "overlayBytes": 169,
     "overlay": "~/.config/hashstack/overlay/AGENTS.md"
   },
   "personalRules": {
     "path": "~/.config/hashstack/overlay/AGENTS.md",
     "exists": true,
-    "bytes": 128
+    "bytes": 169
   },
   "skills": [
     {
@@ -139,8 +139,8 @@
     {
       "kind": "overlay",
       "label": "Your personal rules",
-      "bytes": 128,
-      "tokens": 32,
+      "bytes": 169,
+      "tokens": 42,
       "skills": null
     },
     {

@@ -5,6 +5,7 @@
 mod folder;
 mod profile;
 mod rules;
+mod runners;
 mod skills;
 mod stack;
 mod sync;
@@ -35,7 +36,7 @@ use crate::update_check::check_for_update;
 use crate::{bail, deploy, disable, eout, hook, hook_install, join, live, obj, out, pat, plugins, profiles, ui, words};
 
 const USAGE: &str = include_str!("cli/usage.txt");
-const DEPLOY_POINTER: &str = "- Deploy targets and secret references: read ~/.config/hashstack/deploy/DEPLOY.md when deploying; it never holds secret values.";
+const DEPLOY_POINTER: &str = "- Machines, CI runners and deploy targets: read ~/.config/hashstack/deploy/DEPLOY.md before deploying or choosing a GitHub Actions runner; it never holds secret values.";
 const CODEX_TRUST: &str = "Codex runs a new hook only after you trust it: open /hooks in Codex and trust hashstack's.";
 
 /// `--yes`, and whether this run only previews (`--dry-run`), as JSON (`--dry-run --json`).
@@ -233,6 +234,7 @@ impl Cli {
             "compare" => self.cmd_compare(rest)?,
             "try" => self.cmd_try(rest, mode)?,
             "deploy" => self.cmd_deploy(rest, mode)?,
+            "runners" => if let Err(e) = self.cmd_runners(rest, mode) { self.fail(e) },
             "connector" => self.cmd_connector(rest, mode)?,
             "hook" => self.cmd_hook(first, mode)?,
             _ => { out!("{USAGE}"); if !cmd.is_empty() { self.exit.set(1) } }

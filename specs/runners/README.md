@@ -18,8 +18,8 @@ Update this section before you end a pass.
 - [ ] 5. The skill (written: `skills/windows-runners/`; it can be offered only
       once this is on GitHub, since the manifest pins a commit), and the line in
       the personal rules
-- [ ] 6. The Rust twin
-- [ ] 7. README
+- [x] 6. The Rust twin
+- [x] 7. README
 
 ## Commands
 

@@ -121,6 +121,7 @@ Run `hashstack` with no command for every flag.
 | `try` | Install a preset or a mix into one project only; your global setup is untouched |
 | `connector` | List connected apps, or turn one on or off ([below](#connected-apps)) |
 | `deploy` | Your deploy targets and where their secrets live ([below](#deploy-targets)) |
+| `runners` | GitHub Actions runners on your own Windows machines ([below](#github-actions-runners)) |
 | `update` | Pull hashstack, refresh rule files, apply your categories and connected apps, count skills with an update available; a pull that fails stops it there, with exit code 1; `--check` only asks whether a newer hashstack is out |
 | `rules refresh`, `rules setup`, `rules show` | Refresh rule files after editing your personal rules; `setup` also writes them for agents not installed yet; `show core\|personal` prints hashstack's rules or yours |
 | `backup`, `restore` | Back up your agents' rule and settings files; `restore` puts back a backup or a removed skill |
@@ -574,6 +575,29 @@ yours to keep clean. Profiles live in
 `~/.config/hashstack/deploy/` (mode 600). Agents read the generated
 `DEPLOY.md` there only when deploying; one pointer line in your overlay tells
 them where it is, so it costs nothing in other sessions.
+
+
+## GitHub Actions runners
+
+A personal GitHub account has no account-wide runners: each repository needs
+its own. `hashstack runners` sets one up on a Windows machine you listed as a
+deploy target, over SSH, with one command:
+
+```bash
+hashstack deploy add buildbox --kind windows-runner --host 192.0.2.10 --user me
+hashstack runners add me/app --on buildbox     # then: runs-on: windows-ci
+hashstack runners list                         # asked from GitHub, never stored
+```
+
+- **It sleeps after 7 days without a job**, and wakes by itself when one
+  waits, within about 5 minutes. A systemd timer on the computer where you ran
+  `add` looks every 2 minutes, so nothing wakes while that computer is off
+  (Linux only so far; elsewhere, `runners wake`). `--keep-on` never sleeps.
+- **Private repositories only**, and only `push`, `workflow_dispatch` and
+  `schedule` on the default branch or a `v*` tag. Pull requests are refused.
+- **One job at a time on a machine**, also across repositories.
+- It needs [`gh`](https://cli.github.com), signed in, and an account that
+  stays signed in on the Windows machine.
 
 ## Connected apps
 

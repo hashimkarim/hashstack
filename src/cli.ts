@@ -1752,7 +1752,7 @@ async function cmdAgents(rest: string[], assumeYes: boolean) {
 
 // ---------------------------------------------------------------- main
 const DEPLOY_POINTER =
-  "- Deploy targets and secret references: read ~/.config/hashstack/deploy/DEPLOY.md when deploying; it never holds secret values.";
+  "- Machines, CI runners and deploy targets: read ~/.config/hashstack/deploy/DEPLOY.md before deploying or choosing a GitHub Actions runner; it never holds secret values.";
 
 /** The personal rules with the deploy pointer line added. */
 const withPointer = (overlay: string) => `${overlay}${overlay && !overlay.endsWith("\n") ? "\n" : ""}${DEPLOY_POINTER}\n`;

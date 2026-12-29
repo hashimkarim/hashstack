@@ -37,6 +37,14 @@ usage: hashstack <command> [--yes] [--dry-run [--json]]
   connector                connected apps: optional apps that plug into your agents
   connector on|off <c>     install a connected app's skills, or disable them
   deploy <list|show|add|remove>   deploy targets + secret references (show --json)
+  runners [list [--all] [--json]]
+                           GitHub Actions runners, asked from GitHub now (--all: every repository you own)
+  runners add <owner/repo> --on <machine> [--label L]... [--keep-on]
+                           give a private repository a runner on a Windows deploy target;
+                           it sleeps after 7 days without a job and wakes when one waits
+  runners remove|sleep|wake <owner/repo> --on <machine>
+  runners keep-on <owner/repo> --on <machine> on|off
+                           never let it sleep, or let it again
   sync items [--json]      what this computer can sync, each with its hash (read-only)
   update                   pull hashstack, refresh rules, apply your categories, count skill updates
   update --check [--json]  is a newer hashstack out? asks git or npm; changes nothing

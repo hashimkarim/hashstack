@@ -33,6 +33,7 @@ mod plugins;
 mod profiles;
 mod readers;
 mod run;
+mod runners;
 mod say;
 mod selection;
 mod shipped;
