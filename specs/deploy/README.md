@@ -17,7 +17,8 @@ server, app and repository names stay out of this repo.
 - [ ] 5. `deploy status`: what is running now
 - [ ] 6. The deploy skill, and toolkit skills offered to every agent
 - [ ] 7. `deploy run`
-- [ ] 8. Panel page
+- [ ] 8. Domains and HTTPS: `deploy domain`, and the last step of `deploy run`
+- [ ] 9. Panel page
 
 ## The four things
 
@@ -61,6 +62,21 @@ server, app and repository names stay out of this repo.
 - **P10. No reference that runs a command.** Deploy targets will sync between
   computers, and such a reference would run code on all of them.
 
+- **P11. A domain is part of the route.** An app's environment has an address,
+  and a server says which public address it answers on and how it gets
+  certificates. Its SSH address is not assumed to be the public one.
+- **P12. DNS goes through Cloudflare first,** with a token kept where the user
+  has it (P6). Every change is shown before it is made. hashstack only adds
+  or changes the record for that app's own name. It never touches mail
+  records, and asks before changing a record that already points elsewhere.
+- **P13. The server gets the certificate, not hashstack.** Its proxy asks Let's
+  Encrypt, as it does today. hashstack picks the resolver, waits, and checks
+  that HTTPS answers with a valid certificate for the name.
+- **P14. The way a certificate is proven has to fit the record.** The TLS
+  challenge fails behind Cloudflare's proxy, and wildcards need the DNS
+  challenge. `deploy check` says so before anything is changed. A DNS token on a
+  server is limited to the zones that server needs, and is the user's choice.
+
 ## Commands
 
 - `deploy builds [--json]`
@@ -69,6 +85,8 @@ server, app and repository names stay out of this repo.
 - `deploy routes <app> [--env <env>]`
 - `deploy check <app|server>`
 - `deploy status [<app|server>] [--json]`
+- `deploy domain <app> --env <env>`: shows the DNS change, then makes it and
+  waits for HTTPS
 - `deploy run <app> --env <env>`
 
 Every write has `--dry-run`. Apps live next to the servers, in
@@ -77,5 +95,5 @@ being deployed.
 
 ## Proof before each push
 
-Slices 1 to 6 are proven read-only against real servers. Slice 7 is proven with a
-throwaway app, never one in production.
+Slices 1 to 6 are proven read-only against real servers. Slices 7 and 8 are proven
+with a throwaway app and name, never ones in production.
