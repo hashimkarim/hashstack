@@ -2,7 +2,7 @@
 │
 ●   claude-code_2-1-351_agent  Agent detected — installing non-interactively
 [?25l│
-◇  Source: https://github.com/hashimkarim/pdf-to-markdown.git @ 9f62ff9178c60da729734a34625a8bdc4c3a9e02
+◇  Source: https://github.com/hashimkarim/pdf-to-markdown.git @ e1527c0a4adf7ae591689d111da3234b755e19f2
 [?25h[?25l│
 ◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◇  Repository cloned
 [?25h[?25l│
@@ -13,7 +13,7 @@
 │
 │    pdf-to-markdown
 │
-│      Convert scholarly or technical PDFs into local Markdown reading copies with extracted images and traceable sources, or diagnose and repair poor PDF extraction.
+│      Convert scholarly or technical PDFs into local Markdown reading copies with extracted images and traceable sources, and into JSON or chunks for search (RAG) if wanted, or diagnose and repair poor PDF extraction.
 
 │
 └  Use --skill <name> to install specific skills
