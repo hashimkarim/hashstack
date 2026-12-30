@@ -1864,7 +1864,7 @@
             "check": {
               "date": "2026-12-30",
               "commits": {
-                "convert-pdfs-to-markdown": "e1527c0a4adf7ae591689d111da3234b755e19f2"
+                "convert-pdfs-to-markdown": "208868fc63bcd6e90682c1e47878278a39ff38a2"
               },
               "note": "On Linux x86-64, Windows x64 and Apple silicon small Rust programs (mineru-rs, marker-rs), elsewhere Marker 1.10.1, which needs uv. OCR, equations, tables and images, plus a checksum record per file, and JSON or chunks for search if asked. Needs Python 3.10+; the first run downloads models."
             },
@@ -1902,7 +1902,7 @@
             "id": "convert-pdfs-to-markdown",
             "kind": "skills-cli",
             "repo": "hashimkarim/pdf-to-markdown",
-            "ref": "e1527c0a4adf7ae591689d111da3234b755e19f2",
+            "ref": "208868fc63bcd6e90682c1e47878278a39ff38a2",
             "licence": "MIT",
             "credit": "hashimkarim/pdf-to-markdown (MIT) — https://github.com/hashimkarim/pdf-to-markdown",
             "requires": [
