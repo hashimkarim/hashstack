@@ -28,8 +28,8 @@ const CHECK_EVERY: i64 = 60 * 60_000;
 pub struct Port<'a> { pub home: &'a str, pub env: &'a Env, pub root: &'a Root }
 pub struct Machine { pub name: String, host: String, user: Option<String>, port: Option<String>, key: Option<String> }
 #[derive(Clone)]
-pub struct GitHubRunner { pub id: f64, pub name: String, pub status: String, pub busy: bool, pub labels: Vec<String> }
-struct Repo { name: String, owner: String, private: bool, branch: String }
+pub struct GitHubRunner { pub id: f64, pub name: String, pub os: String, pub status: String, pub busy: bool, pub labels: Vec<String> }
+pub struct Repo { pub name: String, owner: String, pub private: bool, pub branch: String }
 
 // ---------------------------------------------------------------- what is stored
 fn dir_of(home: &str) -> String { join!(config_dir(home), "runners") }
@@ -109,7 +109,7 @@ impl Port<'_> {
         if js::trim(&r.stdout).is_empty() { return Ok(Json::Null) }
         json::parse(&r.stdout).ok_or_else(|| format!("GitHub's answer for {path} can't be read").into())
     }
-    fn repo(&self, repo: &str) -> R<Repo> {
+    pub fn repo(&self, repo: &str) -> R<Repo> {
         let r = self.api(&format!("repos/{repo}"), "GET")?;
         let text = |v: Option<&Json>| v.and_then(Json::as_str).unwrap_or("").to_string();
         // Only a plain "private" counts: an answer without it is treated as public.
@@ -173,7 +173,7 @@ fn runners_in(answer: &Json) -> R<Vec<GitHubRunner>> {
     let Some(l) = answer.get("runners").and_then(Json::as_arr) else { bail!("GitHub's list of runners can't be read") };
     let text = |r: &Json, key: &str| r.get(key).and_then(Json::as_str).unwrap_or("").to_string();
     Ok(l.iter().map(|r| GitHubRunner {
-        id: r.get("id").and_then(Json::as_num).unwrap_or(0.0), name: text(r, "name"), status: text(r, "status"), busy: r.get("busy").and_then(Json::as_bool) == Some(true),
+        id: r.get("id").and_then(Json::as_num).unwrap_or(0.0), name: text(r, "name"), os: text(r, "os"), status: text(r, "status"), busy: r.get("busy").and_then(Json::as_bool) == Some(true),
         labels: r.get("labels").and_then(Json::as_arr).unwrap_or_default().iter().map(|l| text(l, "name")).collect(),
     }).collect())
 }
@@ -245,11 +245,11 @@ fn request(what: &str, m: &Obj) -> Obj {
 }
 
 // ---------------------------------------------------------------- the changes
-fn repo_name(s: &str) -> bool {
+pub fn repo_name(s: &str) -> bool {
     let word = |b: u8| b.is_ascii_alphanumeric();
     s.split_once('/').is_some_and(|(o, n)| o.bytes().next().is_some_and(word) && o.bytes().all(|b| word(b) || b == b'-') && label(n))
 }
-fn label(s: &str) -> bool { s.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) }
+pub fn label(s: &str) -> bool { s.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) }
 
 impl Port<'_> {
     /// Why `add` can't go on, checked before anything is asked. Gives what it will write down, and whether the repository is your own.

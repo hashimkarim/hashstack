@@ -4,9 +4,11 @@
 mod actions;
 mod agents;
 mod apply;
+mod apps;
 mod changes;
 mod cli;
 mod deploy;
+mod routes;
 mod describe;
 mod disable;
 mod fetch;

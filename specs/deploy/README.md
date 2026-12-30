@@ -6,12 +6,12 @@ and which secrets that needs. Agents ask hashstack instead of guessing.
 
 ## Next Agent Prompt
 
-Nothing is built yet. Build in this order, TypeScript first and the Rust twin
+Slices 1 and 2 are built, on the `deploy` branch. Build in this order, TypeScript first and the Rust twin
 in the same slice, and update this section before you end a pass. Private
 server, app and repository names stay out of this repo.
 
-- [ ] 1. Methods on a server, and build environments (`deploy builds`)
-- [ ] 2. Apps and their environments (`deploy app`), and `deploy routes`
+- [x] 1. Methods on a server, and build environments (`deploy builds`)
+- [x] 2. Apps and their environments (`deploy app`), and `deploy routes`
 - [ ] 3. `deploy check`
 - [ ] 4. Secrets: where each is kept, who uses it, is it there
 - [ ] 5. `deploy status`: what is running now
@@ -32,19 +32,34 @@ server, app and repository names stay out of this repo.
 ## Decisions
 
 - **P1. A server allows several methods.** Having a control panel on it
-  doesn't rule out SSH and Docker Compose. Methods to start with: `dokploy`,
-  `ssh-compose`, `ssh-files` (static files), and `toolkit` (a skill of the
-  user's own that does the deploy).
+  doesn't rule out SSH and Docker Compose. The methods are `dokploy`,
+  `ssh-compose` and `ssh-files` (static files). Each can carry one detail: the
+  target whose Dokploy manages this server, or the folder the apps are in.
+  `publish` is the fourth and needs no server: a store or a registry.
 - **P2. An app's environment uses one method at a time.** Two methods for the
-  same app would run two copies that fight over a domain. Changing it is its
-  own command, and it says what is left behind on the server.
+  same app would run two copies that fight over a domain. When `deploy app add`
+  changes the method or the server, it says what may be left behind there.
 - **P3. Build and deploy are chosen apart.** The same image can be built on
   GitHub or on a runner. `deploy routes <app>` lists the combinations that fit
-  and says why the others don't: wrong system, runner offline, no access.
-- **P4. Build environments aren't a second list.** Self-hosted ones come from
-  `hashstack runners` and the deploy targets. GitHub's own and this computer
-  are always there. A build on a production server is allowed only if that
-  server says so, because a build can starve the apps on it.
+  and says why the others don't: wrong system, runner offline, a method the
+  server doesn't allow, a private address GitHub can't reach.
+- **P4. Build environments have names, not a list of their own:**
+  `github:linux|windows|macos`, `here`, `server:<target>` and
+  `runner:<label>`. A runner belongs to one repository, so only `deploy routes`,
+  which has a repository, asks GitHub for them, whoever added them. If GitHub
+  doesn't answer, it says so; it never says there is no runner. A server is a
+  build environment only if its target says `--builds yes`, because a build can
+  starve the apps on it.
+- **P4a. An environment has a system it needs and a branch.** Linux and the
+  repository's default branch, unless it says otherwise. hashstack's own
+  runners take only the default branch and `v*` tags (runners R4).
+- **P4b. `deploy routes` contacts GitHub and nothing else.** Whether a server
+  answers is for `deploy check`, so `routes` says "should work", never "works".
+- **P4c. A target or method that an app uses can't be removed** until the app is
+  moved or removed.
+- **P4d. The page's save keeps what its form doesn't show.** It replaces a target,
+  so `--replace` keeps methods and `--builds` unless they are given.
+- **P4e. `DEPLOY.md` has all of it,** since that is what agents read.
 - **P5. hashstack connects toolkits and doesn't replace them.** A toolkit is a
   skill plus its own scripts, on this computer. An app names the one it uses.
 - **P6. Secrets are tracked, not kept.** hashstack knows where each one is, what
@@ -79,10 +94,12 @@ server, app and repository names stay out of this repo.
 
 ## Commands
 
+- `deploy add <server> [--method NAME[=DETAIL]]... [--builds yes|no]`; `--method
+  none` clears them
 - `deploy builds [--json]`
-- `deploy app add <name> --repo <owner/repo> --env <env> --build <build> --method <method> --on <server> [--url URL] [--secret NAME=REF]...`
+- `deploy app add <app> [--repo <owner/repo>] [--env <env>] [--build B] [--method M] [--on <server>] [--with <skill>] [--needs linux|windows|macos] [--branch B] [--url URL] [--secret NAME=REF]...`
 - `deploy app list|show|remove`
-- `deploy routes <app> [--env <env>]`
+- `deploy routes <app> [--env <env>] [--on <server>] [--json]`
 - `deploy check <app|server>`
 - `deploy status [<app|server>] [--json]`
 - `deploy domain <app> --env <env>`: shows the DNS change, then makes it and

@@ -390,6 +390,15 @@ test("saving a target previews the personal-rules line and the refresh", async (
   assert.equal(existsSync(claude) ? readFileSync(claude, "utf8") : null, was, "the preview wrote a rule file");
 });
 
+test("deploy targets: the page's save keeps the methods its form doesn't show", async () => {
+  await act({ action: "deploy-save", target: target() });
+  await new Promise<void>((done, fail) => execFile(process.execPath, [CLI, "deploy", "add", "web", "--method", "ssh-compose=/srv/apps", "--builds", "yes", "--yes"], (e) => (e ? fail(e) : done())));
+  await act({ action: "deploy-save", target: target({ notes: "changed" }) });
+  const { notes, methods, builds } = JSON.parse(deployFile()).web;
+  assert.deepEqual([notes, methods, builds], ["changed", { "ssh-compose": "/srv/apps" }, true]);
+  await act({ action: "deploy-remove", name: "web" });
+});
+
 test("deploy targets: save, edit (replacing, not merging) and remove through the page", async () => {
   const save = await act({ action: "deploy-save", target: target() });
   const lines = save.body.trim().split("\n").map((l) => JSON.parse(l));

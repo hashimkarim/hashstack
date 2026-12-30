@@ -120,7 +120,7 @@ Run `hashstack` with no command for every flag.
 | `compare` | A category's presets side by side, with when each was last reviewed (read-only) |
 | `try` | Install a preset or a mix into one project only; your global setup is untouched |
 | `connector` | List connected apps, or turn one on or off ([below](#connected-apps)) |
-| `deploy` | Your deploy targets and where their secrets live ([below](#deploy-targets)) |
+| `deploy` | Your deploy targets, where their secrets live, and which app goes where ([below](#deploy-targets)) |
 | `runners` | GitHub Actions runners on your own Windows machines ([below](#github-actions-runners)) |
 | `update` | Pull hashstack, refresh rule files, apply your categories and connected apps, count skills with an update available; a pull that fails stops it there, with exit code 1; `--check` only asks whether a newer hashstack is out |
 | `rules refresh`, `rules setup`, `rules show` | Refresh rule files after editing your personal rules; `setup` also writes them for agents not installed yet; `show core\|personal` prints hashstack's rules or yours |
@@ -576,6 +576,28 @@ yours to keep clean. Profiles live in
 `DEPLOY.md` there only when deploying; one pointer line in your overlay tells
 them where it is, so it costs nothing in other sessions.
 
+### Apps and routes
+
+A target can say which ways of deploying it allows, and an app says which one
+it uses, where it is built and where it goes:
+
+```sh
+hashstack deploy add web --method ssh-compose=/srv/apps --method dokploy
+hashstack deploy app add shop --repo me/shop --build github:linux \
+  --method ssh-compose --on web          # production, unless you add --env
+hashstack deploy routes shop             # what else would work, and why the rest won't
+hashstack deploy builds                  # where an app can be built
+```
+
+- **Build places:** GitHub's Linux, Windows and macOS machines, this computer
+  (`here`), a target you allow it on (`--builds yes`, then `server:web`), or a
+  self-hosted runner by its label (`runner:windows-ci`).
+- **Methods:** `dokploy`, `ssh-compose` and `ssh-files`, or `publish` for a store
+  or a registry, which needs no server. `--with` names a skill to follow.
+- **`routes` asks GitHub** which runners the app's repository has, and never
+  contacts a server. It knows a runner is offline or for another system, and that
+  GitHub can't reach a private address.
+- hashstack writes this down for your agents. It doesn't deploy anything itself.
 
 ## GitHub Actions runners
 

@@ -5,10 +5,15 @@
 use crate::fs::{self, R};
 use crate::json::{number, Json, Map, Obj};
 use crate::pat::{self, deploy_name, looks_secret, secret_key, secret_ref};
-use crate::{bail, eout, js, obj, out};
+use crate::{apps, bail, eout, js, obj, out};
 
 /// The text fields a target may have, in the order the panel's server passes them.
 pub const FIELDS: [&str; 5] = ["kind", "host", "user", "url", "notes"];
+
+/// The ways to put an app on a server, and what the detail after `=` is (specs/deploy/README.md P1).
+pub const METHODS: [(&str, &str); 3] = [("dokploy", "the target whose Dokploy manages this one"), ("ssh-compose", "the folder the apps are in"), ("ssh-files", "the folder the files go in")];
+pub fn method_names() -> String { METHODS.map(|m| m.0).join(", ") }
+fn folder(s: &str) -> bool { s.strip_prefix("~/").or_else(|| s.strip_prefix('/')).is_some_and(|r| r.bytes().all(|b| b.is_ascii_alphanumeric() || b"_./@-".contains(&b))) }
 
 pub fn load(path: &str) -> R<Obj> { if fs::exists(path) { Ok(match crate::store::read_json(path)? { Json::Obj(o) => o, _ => Obj::new() }) } else { Ok(Obj::new()) } }
 
@@ -16,8 +21,10 @@ fn save(dir: &str, path: &str, doc: &str, profiles: &Obj) -> R<()> {
     fs::mkdirs_private(dir)?;
     fs::write_mode(path, &format!("{}\n", Json::from(profiles).pretty()), 0o600)?;
     fs::chmod(path, 0o600)?;
-    fs::write_mode(doc, &render(profiles), 0o600)
+    write_doc(dir, doc, profiles)
 }
+/// DEPLOY.md: the targets, then the apps.
+pub fn write_doc(dir: &str, doc: &str, profiles: &Obj) -> R<()> { fs::write_mode(doc, &format!("{}{}", render(profiles), apps::render(&apps::load(dir)?)), 0o600) }
 
 /// A field's text, when it says something.
 fn shown(p: &Json, key: &str) -> Option<String> {
@@ -40,6 +47,11 @@ pub fn render(profiles: &Obj) -> String {
         if let Some(k) = shown(p, "kind") { lines.push(format!("- kind: {k}")) }
         if let Some(h) = shown(p, "host") { lines.push(format!("- ssh: {}{h}{}", shown(p, "user").map_or(String::new(), |u| format!("{u}@")), shown(p, "port").map_or(String::new(), |n| format!(" (port {n})")))) }
         if let Some(u) = shown(p, "url") { lines.push(format!("- url: {u}")) }
+        let methods: Vec<String> = p.get("methods").and_then(Json::as_obj).map(sorted).unwrap_or_default().into_iter().map(|(m, d)| match d.as_str().unwrap_or("") {
+            "" => m.clone(), d => format!("{m} ({}{d})", if m == "dokploy" { "through " } else { "" }),
+        }).collect();
+        if !methods.is_empty() { lines.push(format!("- methods: {}", methods.join(", "))) }
+        if p.get("builds").and_then(Json::as_bool) == Some(true) { lines.push("- builds may run here".into()) }
         if let Some(s) = p.get("secrets").and_then(Json::as_obj) { lines.extend(sorted(s).iter().map(|(k, r)| format!("- secret {k}: {}", r.as_str().unwrap_or("")))) }
         if let Some(n) = shown(p, "notes") { lines.extend([String::new(), n]) }
         lines.push(String::new());
@@ -65,7 +77,13 @@ pub fn check_profile(name: &str, p: &Obj) -> Result<(), String> {
         if !secret_key(key) { return no("secret names are letters, digits and underscore, starting with a letter or underscore") }
         // A token is also a valid variable name (env:ghp_…), so the shape check alone can't catch it.
         if looks_secret(key) || looks_secret(r) { return no("refusing: that looks like a credential, not a reference. Store where the secret lives, never the secret itself.") }
-        if !secret_ref(r) { return Err(format!("not a secret reference (value not shown). Use one of:\n  {}", pat::REFS.map(|(_, d)| d).join("\n  "))) }
+        if !secret_ref(r) { return Err(pat::not_a_ref()) }
+    }
+    for (method, detail) in p.get("methods").and_then(Json::as_obj).into_iter().flat_map(Obj::iter) {
+        let Some((_, what)) = METHODS.iter().find(|m| m.0 == method) else { return Err(format!("unknown method. Use one of: {}", method_names())) };
+        let detail = detail.as_str().unwrap_or("");
+        if looks_secret(detail) { return no("refusing: --method looks like it contains a credential") }
+        if !detail.is_empty() && !(if method == "dokploy" { deploy_name(detail) } else { folder(detail) }) { return Err(format!("--method {method}=… takes {what}")) }
     }
     Ok(())
 }
@@ -96,11 +114,29 @@ const USAGE: &str = "usage:
   hashstack deploy show <name> [--json]
   hashstack deploy add <name> [--kind K] [--host H] [--user U] [--port N]
                               [--url URL] [--notes TEXT] [--secret NAME=REF]...
-                              [--replace]   (replace the profile instead of merging)
+                              [--method NAME[=DETAIL]]... [--builds yes|no]
+                              [--replace]   (replace the profile instead of merging;
+                               keeps the methods and --builds unless you give them)
   hashstack deploy remove <name>
+  hashstack deploy builds [--json]          where an app can be built
+  hashstack deploy app ...                  which app goes where
+  hashstack deploy routes <app>             which ways work for an app
+
+Methods: dokploy[=TARGET WHOSE DOKPLOY MANAGES IT], ssh-compose[=FOLDER],
+ssh-files[=FOLDER], or none to clear them.
 
 Profiles live in ~/.config/hashstack/deploy/ (mode 600). Secrets are stored
 only as references (env:, gh:, keychain:, file:), never as values.";
+
+/// Why a target can't change like this: a Dokploy target that isn't there, or something an app uses going away.
+fn lost(name: &str, p: &Obj, profiles: &Obj, dir: &str) -> R<Option<String>> {
+    let methods = p.get("methods").and_then(Json::as_obj);
+    if let Some(via) = methods.and_then(|m| m.str("dokploy")).filter(|v| !v.is_empty() && *v != name && !profiles.has(v)) { return Ok(Some(format!("no deploy target named {via} to manage {name}"))) }
+    let used = apps::used_by(&apps::load(dir)?, |e| {
+        e.str("on") == Some(name) && !methods.is_some_and(|m| m.has(&e.text("method"))) || e.str("build").and_then(|b| b.strip_prefix("server:")) == Some(name) && !p.has("builds")
+    });
+    Ok((!used.is_empty()).then(|| format!("{} still needs what this takes away from {name}. Move or remove that first.", used.join(", "))))
+}
 
 /// Where the targets live.
 pub struct Files { pub dir: String, pub path: String, pub doc: String }
@@ -132,6 +168,11 @@ pub fn cmd_deploy(args: &[String], at: &Files, dry_run: bool, json: bool) -> R<b
         }
         Some("remove") => {
             let Some(name) = name.filter(|n| profiles.has(n)) else { return no(&name.map_or(USAGE.into(), |n| format!("no profile: {n}"))) };
+            let mut used = apps::used_by(&apps::load(&at.dir)?, |e| e.str("on") == Some(name) || e.str("build").and_then(|b| b.strip_prefix("server:")) == Some(name));
+            let mut through: Vec<String> = profiles.iter().filter(|(n, p)| *n != name && p.get("methods").and_then(|m| m.get("dokploy")).and_then(Json::as_str) == Some(name)).map(|(n, _)| n.clone()).collect();
+            js::sort(&mut through);
+            used.extend(through);
+            if !used.is_empty() { return no(&format!("{name} is still used by {}. Move or remove that first.", used.join(", "))) }
             if dry_run { return Ok(true) }
             profiles.remove(name);
             save(&at.dir, &at.path, &at.doc, &profiles)?;
@@ -140,9 +181,14 @@ pub fn cmd_deploy(args: &[String], at: &Files, dry_run: bool, json: bool) -> R<b
         }
         Some("add") => {
             let Some(name) = name else { return no(USAGE) };
-            let unknown: Vec<String> = flags.keys().filter(|k| !FIELDS.contains(&k.as_str()) && !["port", "secret", "replace"].contains(&k.as_str())).map(|k| format!("--{k}")).collect();
+            let unknown: Vec<String> = flags.keys().filter(|k| !FIELDS.contains(&k.as_str()) && !["port", "secret", "replace", "method", "builds"].contains(&k.as_str())).map(|k| format!("--{k}")).collect();
             if !unknown.is_empty() { return no(&format!("unknown flag(s): {}\n{USAGE}", unknown.join(" "))) }
-            let mut p = profiles.get(name).filter(|_| !flags.has("replace")).and_then(Json::as_obj).cloned().unwrap_or_else(|| obj! { "secrets" => Obj::new() });
+            let old = profiles.get(name).and_then(Json::as_obj);
+            // The page's form replaces a target and doesn't show these two, so they stay.
+            let mut p = match old.filter(|_| !flags.has("replace")) {
+                Some(p) => p.clone(),
+                None => obj! { "secrets" => Obj::new() }.maybe("methods", old.and_then(|p| p.get("methods"))).maybe("builds", old.and_then(|p| p.get("builds"))),
+            };
             for key in FIELDS { if let Some(v) = flags.get(key).and_then(|l| l.last()) { p.set(key, v) } }
             if let Some(v) = flags.get("port").and_then(|l| l.last()) { p.set("port", js::to_number(v)) }
             let mut secrets = p.get("secrets").and_then(Json::as_obj).cloned().unwrap_or_default();
@@ -153,7 +199,23 @@ pub fn cmd_deploy(args: &[String], at: &Files, dry_run: bool, json: bool) -> R<b
                 }
             }
             p.set("secrets", secrets);
+            if let Some(given) = flags.get("method") {
+                let mut methods = if given.iter().any(|m| m == "none") { Obj::new() } else { p.get("methods").and_then(Json::as_obj).cloned().unwrap_or_default() };
+                for m in given.iter().filter(|m| *m != "none") {
+                    let (method, detail) = m.split_once('=').unwrap_or((m, ""));
+                    if !METHODS.iter().any(|k| k.0 == method) { return no(&format!("unknown method. Use one of: {}, none", method_names())) }
+                    methods.set(method, detail);
+                }
+                if methods.is_empty() { p.remove("methods"); } else { p.set("methods", methods) }
+            }
+            match flags.get("builds").and_then(|l| l.last()).map(String::as_str) {
+                None => {}
+                Some("yes") => p.set("builds", true),
+                Some("no") => { p.remove("builds"); }
+                _ => return no("--builds takes yes or no"),
+            }
             if let Err(why) = check_profile(name, &p) { return no(&why) }
+            if let Some(why) = lost(name, &p, &profiles, &at.dir)? { return no(&why) }
             if dry_run { return Ok(true) }
             profiles.set(name, p);
             save(&at.dir, &at.path, &at.doc, &profiles)?;

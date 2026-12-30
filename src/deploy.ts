@@ -6,6 +6,7 @@
  * read the targets on demand instead of paying for them in every session.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { loadApps, renderApps, usedBy } from "./apps.ts";
 import type { DeployShown } from "./contract.ts";
 import { parseJson } from "./store.ts";
 
@@ -17,6 +18,10 @@ export type Profile = {
   kind?: string;
   notes?: string;
   secrets: Record<string, string>;
+  /** Ways to put an app here, each with its detail or "" (`METHODS`). */
+  methods?: Record<string, string>;
+  /** Builds may run here too. */
+  builds?: true;
 };
 export type Profiles = Record<string, Profile>;
 
@@ -27,6 +32,13 @@ export const REF_KINDS: Array<[RegExp, string]> = [
   [/^keychain:[\w.@-]+(\/[\w.@-]+)?$/, "keychain:svc[/acct] OS keychain entry"],
   [/^file:(~\/|\/)[\w./@-]+$/, "file:~/path        key file path (e.g. ~/.ssh/id_ed25519)"],
 ];
+/** The ways to put an app on a server, and what the detail after `=` is (specs/deploy/README.md P1). */
+export const METHODS: Record<string, string> = {
+  dokploy: "the target whose Dokploy manages this one",
+  "ssh-compose": "the folder the apps are in",
+  "ssh-files": "the folder the files go in",
+};
+const FOLDER = /^(~\/|\/)[\w./@-]*$/;
 export const NAME = /^[a-z0-9][a-z0-9._-]*$/;
 export const SECRET_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // Structural tripwires for values that are obviously credentials, in free-text fields.
@@ -47,8 +59,10 @@ function save(dir: string, path: string, doc: string, profiles: Profiles) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(path, JSON.stringify(profiles, null, 2) + "\n", { mode: 0o600 });
   chmodSync(path, 0o600);
-  writeFileSync(doc, render(profiles), { mode: 0o600 });
+  writeDoc(dir, doc, profiles);
 }
+/** DEPLOY.md: the targets, then the apps. */
+export const writeDoc = (dir: string, doc: string, profiles: Profiles) => writeFileSync(doc, render(profiles) + renderApps(loadApps(dir)), { mode: 0o600 });
 
 export function render(profiles: Profiles): string {
   const lines = [
@@ -64,6 +78,9 @@ export function render(profiles: Profiles): string {
     if (p.kind) lines.push(`- kind: ${p.kind}`);
     if (p.host) lines.push(`- ssh: ${p.user ? `${p.user}@` : ""}${p.host}${p.port ? ` (port ${p.port})` : ""}`);
     if (p.url) lines.push(`- url: ${p.url}`);
+    const methods = Object.entries(p.methods ?? {}).sort();
+    if (methods.length) lines.push(`- methods: ${methods.map(([m, detail]) => (detail ? `${m} (${m === "dokploy" ? "through " : ""}${detail})` : m)).join(", ")}`);
+    if (p.builds) lines.push("- builds may run here");
     for (const [k, ref] of Object.entries(p.secrets).sort()) lines.push(`- secret ${k}: ${ref}`);
     if (p.notes) lines.push("", p.notes);
     lines.push("");
@@ -95,6 +112,11 @@ export function checkProfile(name: string, p: Profile): string | null {
     const err = validateRef(ref);
     if (err) return err;
   }
+  for (const [method, detail] of Object.entries(p.methods ?? {})) {
+    if (!Object.hasOwn(METHODS, method)) return `unknown method. Use one of: ${Object.keys(METHODS).join(", ")}`;
+    if (LOOKS_SECRET.test(detail)) return "refusing: --method looks like it contains a credential";
+    if (detail && !(method === "dokploy" ? NAME : FOLDER).test(detail)) return `--method ${method}=… takes ${METHODS[method]}`;
+  }
   return null;
 }
 
@@ -120,11 +142,27 @@ const USAGE = `usage:
   hashstack deploy show <name> [--json]
   hashstack deploy add <name> [--kind K] [--host H] [--user U] [--port N]
                               [--url URL] [--notes TEXT] [--secret NAME=REF]...
-                              [--replace]   (replace the profile instead of merging)
+                              [--method NAME[=DETAIL]]... [--builds yes|no]
+                              [--replace]   (replace the profile instead of merging;
+                               keeps the methods and --builds unless you give them)
   hashstack deploy remove <name>
+  hashstack deploy builds [--json]          where an app can be built
+  hashstack deploy app ...                  which app goes where
+  hashstack deploy routes <app>             which ways work for an app
+
+Methods: dokploy[=TARGET WHOSE DOKPLOY MANAGES IT], ssh-compose[=FOLDER],
+ssh-files[=FOLDER], or none to clear them.
 
 Profiles live in ~/.config/hashstack/deploy/ (mode 600). Secrets are stored
 only as references (env:, gh:, keychain:, file:), never as values.`;
+
+/** Why a target can't change like this: a Dokploy target that isn't there, or something an app uses going away. */
+function lost(name: string, p: Profile, profiles: Profiles, dir: string): string | null {
+  const via = p.methods?.dokploy;
+  if (via && via !== name && !Object.hasOwn(profiles, via)) return `no deploy target named ${via} to manage ${name}`;
+  const used = usedBy(loadApps(dir), (e) => (e.on === name && !Object.hasOwn(p.methods ?? {}, e.method)) || (e.build === `server:${name}` && !p.builds));
+  return used.length ? `${used.join(", ")} still needs what this takes away from ${name}. Move or remove that first.` : null;
+}
 
 /** Returns an exit code. `dir`, `path`, `doc` are injected so tests can use a temp HOME. */
 /** `dryRun`: check add and remove as they would run, and write nothing. `json`: show prints one DeployShown. */
@@ -162,6 +200,12 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
       console.error(name ? `no profile: ${name}` : USAGE);
       return 1;
     }
+    const used = usedBy(loadApps(dir), (e) => e.on === name || e.build === `server:${name}`);
+    const through = Object.keys(profiles).filter((n) => n !== name && profiles[n].methods?.dokploy === name).sort();
+    if (used.length || through.length) {
+      console.error(`${name} is still used by ${[...used, ...through].join(", ")}. Move or remove that first.`);
+      return 1;
+    }
     if (opts.dryRun) return 0;
     delete profiles[name];
     save(dir, path, doc, profiles);
@@ -174,12 +218,14 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
       return 1;
     }
     const f = parsed.flags;
-    const unknown = Object.keys(f).filter((k) => !["kind", "host", "user", "url", "notes", "port", "secret", "replace"].includes(k));
+    const unknown = Object.keys(f).filter((k) => !["kind", "host", "user", "url", "notes", "port", "secret", "replace", "method", "builds"].includes(k));
     if (unknown.length) {
       console.error(`unknown flag(s): ${unknown.map((k) => "--" + k).join(" ")}\n${USAGE}`);
       return 1;
     }
-    const p: Profile = (!f.replace && profiles[name]) || { secrets: {} };
+    const old = Object.hasOwn(profiles, name) ? profiles[name] : undefined;
+    // The page's form replaces a target and doesn't show these two, so they stay.
+    const p: Profile = f.replace || !old ? { secrets: {}, ...(old?.methods ? { methods: old.methods } : {}), ...(old?.builds ? { builds: old.builds } : {}) } : { ...old, secrets: { ...old.secrets } };
     for (const key of ["kind", "host", "user", "url", "notes"] as const) if (f[key]) p[key] = f[key].at(-1);
     if (f.port) p.port = Number(f.port.at(-1));
     for (const pair of f.secret ?? []) {
@@ -190,7 +236,27 @@ export function cmdDeploy(args: string[], dir: string, path: string, doc: string
       }
       p.secrets[pair.slice(0, eq)] = pair.slice(eq + 1);
     }
-    const err = checkProfile(name, p);
+    if (f.method) {
+      const methods = f.method.includes("none") ? {} : { ...p.methods };
+      for (const m of f.method.filter((m) => m !== "none")) {
+        const [method, detail] = m.split(/=(.*)/s, 2);
+        if (!Object.hasOwn(METHODS, method)) {
+          console.error(`unknown method. Use one of: ${Object.keys(METHODS).join(", ")}, none`);
+          return 1;
+        }
+        methods[method] = detail ?? "";
+      }
+      if (Object.keys(methods).length) p.methods = methods; else delete p.methods;
+    }
+    if (f.builds) {
+      const v = f.builds.at(-1);
+      if (v !== "yes" && v !== "no") {
+        console.error("--builds takes yes or no");
+        return 1;
+      }
+      if (v === "yes") p.builds = true; else delete p.builds;
+    }
+    const err = checkProfile(name, p) ?? lost(name, p, profiles, dir);
     if (err) {
       console.error(err);
       return 1;

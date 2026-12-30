@@ -58,6 +58,7 @@ pub const REFS: [(&str, &str); 4] = [
     (r"^keychain:[\w.@-]+(\/[\w.@-]+)?$", "keychain:svc[/acct] OS keychain entry"),
     (r"^file:(~\/|\/)[\w./@-]+$", "file:~/path        key file path (e.g. ~/.ssh/id_ed25519)"),
 ];
+pub fn not_a_ref() -> String { format!("not a secret reference (value not shown). Use one of:\n  {}", REFS.map(|(_, d)| d).join("\n  ")) }
 pub fn secret_ref(s: &str) -> bool {
     let part = |p: &str| !p.is_empty() && all(p, |b| word(b) || b".@-".contains(&b));
     if let Some(r) = s.strip_prefix("env:").or_else(|| s.strip_prefix("gh:")) { return secret_key(r) }

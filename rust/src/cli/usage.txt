@@ -37,6 +37,11 @@ usage: hashstack <command> [--yes] [--dry-run [--json]]
   connector                connected apps: optional apps that plug into your agents
   connector on|off <c>     install a connected app's skills, or disable them
   deploy <list|show|add|remove>   deploy targets + secret references (show --json)
+  deploy builds [--json]   where an app can be built
+  deploy app <list|show|add|remove>
+                           which app goes where: build, method and server per environment
+  deploy routes <app> [--env ENV] [--on TARGET] [--json]
+                           which ways of building and deploying it work, and why others don't
   runners [list [--all] [--json]]
                            GitHub Actions runners, asked from GitHub now (--all: every repository you own)
   runners add <owner/repo> --on <machine> [--label L]... [--keep-on]

@@ -2,6 +2,7 @@
 //! writes. Nothing is changed without confirmation; status, skills, compare,
 //! health, profile show, rules show and update --check are read-only.
 
+mod deploy_apps;
 mod folder;
 mod profile;
 mod rules;
@@ -506,6 +507,10 @@ impl Cli {
     }
 
     fn cmd_deploy(&self, args: &[String], mode: Mode) -> R<()> {
+        if args.first().is_some_and(|a| ["app", "builds", "routes"].contains(&a.as_str())) {
+            if let Err(e) = self.deploy_apps(args, mode) { self.fail(e) }
+            return Ok(());
+        }
         if !deploy::cmd_deploy(args, &self.deploy_files(), mode.dry_run, has(args, "--json"))? { self.exit.set(1); return Ok(()) }
         let first = args.first().map_or("", String::as_str);
         if mode.dry_run {

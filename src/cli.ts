@@ -49,8 +49,10 @@ import { INCLUDES, isInclude, type Include } from "./folder-copies.ts";
 import { agentStateOf, checkAgentFolder, clearAgentFolder, clearing, folderBackups, removing, writeAgentFolder } from "./folder-agent.ts";
 import { found as foundHarnesses, hookChanges, hookCommand, MARK as HOOK_MARK, TARGETS as HOOK_TARGETS, writeChanges } from "./hook-install.ts";
 import { locate } from "./needs.ts";
+import * as routes from "./routes.ts";
 import * as runners from "./runners.ts";
-import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, parse as parseDeploy, REF_KINDS, SECRET_KEY } from "./deploy.ts";
+import * as apps from "./apps.ts";
+import { cmdDeploy, load as loadProfiles, LOOKS_SECRET, NAME as DEPLOY_NAME, parse as parseDeploy, REF_KINDS, SECRET_KEY, writeDoc } from "./deploy.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = homedir();
@@ -1769,8 +1771,108 @@ function deploySteps(args: string[]): Steps {
   return stepsOf("deploy-save", [save, say.deployPointer(tilde(HOME, OVERLAY_RULES)), ...ruleSteps(rules, false)], { notices: ruleNotices(rules) });
 }
 
+const APP_USAGE = `usage:
+  hashstack deploy app list [--json]
+  hashstack deploy app show <app> [--json]
+  hashstack deploy app add <app> [--repo OWNER/NAME] [--env ENV] [--build BUILD]
+                                 [--method METHOD] [--on TARGET] [--with SKILL]
+                                 [--needs linux|windows|macos] [--branch BRANCH]
+                                 [--url URL] [--secret NAME=REF]...
+  hashstack deploy app remove <app> [--env ENV]
+  hashstack deploy routes <app> [--env ENV] [--on TARGET] [--json]
+
+An environment is production unless you name another. Adding one again changes
+only what you give. BUILD is github:linux, github:windows, github:macos, here,
+server:TARGET or runner:LABEL. METHOD is dokploy, ssh-compose or ssh-files, as
+the target allows, or publish for a store or a registry (no --on).`;
+
+/** `deploy app`, `deploy builds` and `deploy routes` (specs/deploy/README.md). Throws with what is wrong. */
+function deployApps(args: string[], mode: Mode) {
+  const json = args.includes("--json"), { positional, flags } = parseDeploy(args), [sub, second, third] = positional;
+  const only = (...known: string[]) => {
+    const unknown = Object.keys(flags).filter((k) => !known.includes(k));
+    if (unknown.length) throw new Error(`unknown flag(s): ${unknown.map((k) => `--${k}`).join(" ")}\n${APP_USAGE}`);
+  };
+  const profiles = loadProfiles(DEPLOY_PROFILES), all = apps.loadApps(DEPLOY_DIR), managed = routes.managedRunners(HOME);
+  const saved = (name: string | undefined) => {
+    if (!name) throw new Error(APP_USAGE);
+    if (!Object.hasOwn(all, name)) throw new Error(`no app named ${name}: hashstack deploy app add ${DEPLOY_NAME.test(name) ? name : "<app>"} --repo me/app ...`);
+    return all[name];
+  };
+  const has = (name: string, env: string) => {
+    if (!Object.hasOwn(all[name].environments, env)) throw new Error(`${name} has no environment named ${env}. It has: ${Object.keys(all[name].environments).sort().join(", ")}`);
+  };
+
+  if (sub === "builds") {
+    only();
+    const builds = routes.buildsNow(profiles), machines = routes.runnerMachines(profiles, managed);
+    if (json) return console.log(JSON.stringify({ builds, machines }, null, 2));
+    const about = (b: routes.Build) => (b.runsOn ? `GitHub's own, runs-on: ${b.runsOn}` : b.server ? "on the server itself" : "this computer");
+    for (const b of builds) console.log(`  ${b.id.padEnd(18)} ${routes.SYSTEMS[b.system].name.padEnd(8)} ${about(b)}`);
+    if (!machines.length) return;
+    console.log("\nMachines for GitHub runners. Each repository needs its own there:");
+    for (const m of machines) console.log(`  ${m.name.padEnd(18)} ${routes.SYSTEMS[m.system].name.padEnd(8)} ${m.repos.length ? `added for ${m.repos.join(", ")}` : m.canAdd ? `hashstack runners add <owner/repo> --on ${m.name}` : "set up by hand"}`);
+    return console.log("\nhashstack deploy routes <app> asks GitHub which runners that app has.");
+  }
+  if (sub === "routes") {
+    only("env", "on");
+    const app = saved(second), env = flags.env?.at(-1), on = flags.on?.at(-1);
+    if (env !== undefined) has(second, env);
+    if (on !== undefined && !Object.hasOwn(profiles, on)) throw new Error(`no deploy target named ${on}`);
+    const answer = routes.askGitHub(runnerPort(), app.repo);
+    const list = (env === undefined ? Object.keys(app.environments).sort() : [env]).map((x) => routes.routesOf(second, app, x, profiles, managed, answer, on));
+    if (json) return console.log(JSON.stringify(list, null, 2));
+    return list.forEach((r, i) => { if (i) console.log(""); routes.printRoutes(r); });
+  }
+  if (second === undefined || second === "list") {
+    only();
+    if (json) return console.log(JSON.stringify(all, null, 2));
+    if (!Object.keys(all).length) return console.log("no apps yet. hashstack deploy app add <app> --repo me/app --build github:linux --method ssh-compose --on <target>");
+    for (const name of Object.keys(all).sort()) {
+      console.log(`${name}  ${all[name].repo}`);
+      for (const env of Object.keys(all[name].environments).sort()) console.log(`  ${env.padEnd(14)} ${apps.routeOf(all[name].environments[env])}`);
+    }
+    return;
+  }
+  if (second === "show") {
+    only();
+    const app = saved(third);
+    return console.log(json ? JSON.stringify({ name: third, ...app }, null, 2) : apps.renderApp(third, app));
+  }
+  const keep = (next: apps.Apps) => { apps.saveApps(DEPLOY_DIR, next); writeDoc(DEPLOY_DIR, DEPLOY_DOC, profiles); };
+  // Terminal only, so these two have no panel action to take a title from.
+  const shown = (action: string, title: string, list: Step[], notices: string[] = []) => ({ ...stepsOf("deploy-save", list, { notices }), action, title }) as unknown as Steps;
+  if (second === "add") {
+    only("repo", "env", "build", "method", "on", "with", "needs", "branch", "url", "secret");
+    if (!third) throw new Error(APP_USAGE);
+    const plan = routes.planApp(all, profiles, third, flags);
+    if (typeof plan === "string") throw new Error(plan);
+    if (dryRun(shown("deploy-app-save", "Save this app?", [step("write", `Save ${plan.text}`)], plan.notices), mode)) return;
+    keep({ ...all, [third]: plan.app });
+    console.log(`saved ${plan.text}`);
+    for (const n of plan.notices) console.log(`note  ${n}`);
+    return console.log(`hashstack deploy routes ${third} says which other ways work`);
+  }
+  if (second === "remove") {
+    only("env");
+    const app = saved(third), env = flags.env?.at(-1);
+    if (env !== undefined) has(third, env);
+    const { [env ?? ""]: _, ...left } = app.environments, whole = env === undefined || !Object.keys(left).length;
+    const text = whole ? third : `${third} ${env}`;
+    if (dryRun(shown("deploy-app-remove", "Remove this app?", [step("remove", `Remove ${text} from hashstack's list. What runs on a server stays there`, true)]), mode)) return;
+    const { [third]: __, ...others } = all;
+    keep(whole ? others : { ...all, [third]: { ...app, environments: left } });
+    return console.log(`removed ${text} from hashstack's list. What runs on a server stays there`);
+  }
+  throw new Error(APP_USAGE);
+}
+
 async function deploy(args: string[], assumeYes: boolean) {
   const mode = modeOf(args, assumeYes);
+  if (["app", "builds", "routes"].includes(args[0])) {
+    try { deployApps(args, mode); } catch (err) { console.error((err as Error).message); process.exitCode = 1; }
+    return;
+  }
   process.exitCode = cmdDeploy(args, DEPLOY_DIR, DEPLOY_PROFILES, DEPLOY_DOC, { dryRun: mode.dryRun, json: args.includes("--json") });
   if (process.exitCode !== 0) return;
   if (mode.dryRun) {
@@ -2025,6 +2127,11 @@ const USAGE = `usage: hashstack <command> [--yes] [--dry-run [--json]]
   connector                connected apps: optional apps that plug into your agents
   connector on|off <c>     install a connected app's skills, or disable them
   deploy <list|show|add|remove>   deploy targets + secret references (show --json)
+  deploy builds [--json]   where an app can be built
+  deploy app <list|show|add|remove>
+                           which app goes where: build, method and server per environment
+  deploy routes <app> [--env ENV] [--on TARGET] [--json]
+                           which ways of building and deploying it work, and why others don't
   runners [list [--all] [--json]]
                            GitHub Actions runners, asked from GitHub now (--all: every repository you own)
   runners add <owner/repo> --on <machine> [--label L]... [--keep-on]
