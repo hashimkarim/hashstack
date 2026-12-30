@@ -443,6 +443,18 @@
           "path": "skills/app-stack/SKILL.md"
         }
       ]
+    },
+    "hashstack": {
+      "repo": "hashimkarim/hashstack",
+      "ref": "ec8695c2d9c49187abcba062c462f25b76d00775",
+      "licence": "MIT",
+      "credit": "hashstack (MIT) — https://github.com/hashimkarim/hashstack",
+      "offer": [
+        {
+          "name": "windows-runners",
+          "path": "skills/windows-runners/SKILL.md"
+        }
+      ]
     }
   },
   "categories": {
@@ -718,7 +730,7 @@
     },
     "release": {
       "title": "Release & deploy",
-      "description": "CI and release work. Today it offers GitHub Actions optimization: faster, cheaper and safer workflows and runners.",
+      "description": "CI and release work: faster, cheaper and safer GitHub Actions workflows, and runners on your own Windows machines.",
       "question": "Do you run CI or ship releases with GitHub Actions?",
       "presets": {
         "ci-optimization": {
@@ -736,7 +748,10 @@
             "note": "Read-only audit of GitHub Actions workflows and runners for speed, cost and security; it edits workflows only when asked. Its measurements use the GitHub CLI (gh)."
           }
         }
-      }
+      },
+      "sources": [
+        "hashstack"
+      ]
     }
   },
   "conflicts": [

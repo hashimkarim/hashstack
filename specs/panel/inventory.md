@@ -234,7 +234,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | Academic / thesis | thesis-skills* (6) | – |
 | Documents | convert-pdfs-to-markdown* (1) | – |
 | Web scraping & data | Scrapling* (1) | – |
-| Release & deploy | ci-optimization* (1) | – |
+| Release & deploy | ci-optimization* (1) | windows-runners (1), in no preset |
 
 **Sources.** Offers carry only `name`, and optionally `licence` and `credit`. The manifest has **no per-skill description, token estimate, or per-skill review note**.
 
@@ -254,6 +254,7 @@ Panel tabs: Agents, Stack, Skills, Connectors, Deploy targets. The top bar has S
 | convert-pdfs-to-markdown | MIT | 1 | Python 3.10+; uv, for uvx |
 | scrapling | BSD-3-Clause | 1 | Python 3.10 or newer; the Scrapling CLI (hashstack installs it: [../requirement-installs.md](../requirement-installs.md)) |
 | ci-optimization | MIT | 1 | – |
+| hashstack | MIT | 1 | – |
 | app-stack | MIT | 1 | – |
 
 **Conflicts.** There is exactly one. It is a plugin conflict between `anthropic-skills:frontend-design` and the Claude plugin `frontend-design@claude-plugins-official`, because Claude would load the skill twice. No two offered skills in one category share a folder.

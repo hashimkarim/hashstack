@@ -1,0 +1,20 @@
+
+│
+●   claude-code_2-1-358_agent  Agent detected — installing non-interactively
+[?25l│
+◇  Source: https://github.com/hashimkarim/hashstack.git @ ec8695c2d9c49187abcba062c462f25b76d00775
+[?25h[?25l│
+◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository…[1G[J◐  Cloning repository…[1G[J◓  Cloning repository…[1G[J◑  Cloning repository…[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository….[1G[J◐  Cloning repository….[1G[J◓  Cloning repository….[1G[J◑  Cloning repository….[1G[J◒  Cloning repository…..[1G[J◐  Cloning repository…..[1G[J◓  Cloning repository…..[1G[J◑  Cloning repository…..[1G[J◒  Cloning repository…..[1G[J◐  Cloning repository…..[1G[J◓  Cloning repository…..[1G[J◑  Cloning repository…..[1G[J◒  Cloning repository…...[1G[J◐  Cloning repository…...[1G[J◓  Cloning repository…...[1G[J◑  Cloning repository…...[1G[J◒  Cloning repository…...[1G[J◐  Cloning repository…...[1G[J◓  Cloning repository…...[1G[J◑  Cloning repository…...[1G[J◒  Cloning repository…...[1G[J◇  Repository cloned
+[?25h[?25l│
+[1G[J◇  Found 1 skill
+[?25h
+│
+◇  Available Skills
+│
+│    windows-runners
+│
+│      Give a private GitHub repository a self-hosted Windows runner with `hashstack runners`, and pick the right runs-on. Use when a workflow needs a Windows build or test on the user's own machines, when a job sits queued with no runner, or when asked which runners exist, to add, remove, wake or keep one on.
+
+│
+└  Use --skill <name> to install specific skills
+

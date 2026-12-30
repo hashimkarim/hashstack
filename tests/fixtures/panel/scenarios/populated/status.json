@@ -2238,7 +2238,7 @@
       {
         "id": "release",
         "title": "Release & deploy",
-        "description": "CI and release work. Today it offers GitHub Actions optimization: faster, cheaper and safer workflows and runners.",
+        "description": "CI and release work: faster, cheaper and safer GitHub Actions workflows, and runners on your own Windows machines.",
         "question": "Do you run CI or ship releases with GitHub Actions?",
         "comingSoon": false,
         "choice": "off",
@@ -2297,6 +2297,42 @@
                     "kind": "skill",
                     "category": "release",
                     "ref": "ci-optimization:ci-optimization",
+                    "on": true
+                  }
+                ]
+              }
+            ],
+            "listing": "notCached"
+          },
+          {
+            "id": "hashstack",
+            "kind": "skills-cli",
+            "repo": "hashimkarim/hashstack",
+            "ref": "ec8695c2d9c49187abcba062c462f25b76d00775",
+            "licence": "MIT",
+            "credit": "hashstack (MIT) — https://github.com/hashimkarim/hashstack",
+            "requires": [],
+            "skills": [
+              {
+                "ref": "hashstack:windows-runners",
+                "name": "windows-runners",
+                "dir": "windows-runners",
+                "licence": "MIT",
+                "credit": "hashstack (MIT) — https://github.com/hashimkarim/hashstack",
+                "state": "notInstalled",
+                "curated": true,
+                "id": null,
+                "description": null,
+                "summary": null,
+                "tokens": null,
+                "updateAvailable": null,
+                "similar": [],
+                "installedTwice": [],
+                "toggle": [
+                  {
+                    "kind": "skill",
+                    "category": "release",
+                    "ref": "hashstack:windows-runners",
                     "on": true
                   }
                 ]

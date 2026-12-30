@@ -633,6 +633,7 @@ Each category's recommended preset is listed first.
 | documents | pdf-to-markdown (recommended) | [pdf-to-markdown](https://github.com/hashimkarim/pdf-to-markdown) | MIT |
 | scraping | Scrapling (recommended) | [Scrapling](https://github.com/D4Vinci/Scrapling) | BSD-3-Clause |
 | release | ci-optimization (recommended) | [ci-optimization](https://github.com/hashimkarim/ci-optimization) | MIT |
+| | windows-runners, offered outside the presets | [hashstack](https://github.com/hashimkarim/hashstack) | MIT |
 
 A licence or credit set on a single offer overrides its source's; the panel
 and `status --json` show each skill's own.

@@ -7,17 +7,15 @@ and starts it again when a job is waiting.
 
 ## Next Agent Prompt
 
-You are building this on the `runners` branch, in its own worktree. Nothing
-is pushed until the user has seen it work. Keep it apart from `device-sync`.
-Update this section before you end a pass.
+Everything below is built and on `main`. When the skill changes, push it first,
+then pin that commit in `stack/manifest.json`.
 
 - [x] 1. Windows scripts, proven by hand on a real machine
 - [x] 2. `runners list`
 - [x] 3. `runners add` and `runners remove`
 - [x] 4. Sleep and wake: `runners tick` and its timer
-- [ ] 5. The skill (written: `skills/windows-runners/`; it can be offered only
-      once this is on GitHub, since the manifest pins a commit), and the line in
-      the personal rules
+- [x] 5. The skill (`skills/windows-runners/`, offered under Release &
+      deploy), and the line in the personal rules
 - [x] 6. The Rust twin
 - [x] 7. README
 

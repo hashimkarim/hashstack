@@ -422,5 +422,19 @@
         "curated": true
       }
     ]
+  },
+  {
+    "id": "hashstack",
+    "repo": "hashimkarim/hashstack",
+    "ref": "ec8695c2d9c49187abcba062c462f25b76d00775",
+    "state": "curated",
+    "skills": [
+      {
+        "name": "windows-runners",
+        "dir": "windows-runners",
+        "description": "",
+        "curated": true
+      }
+    ]
   }
 ]

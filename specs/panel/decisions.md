@@ -2120,6 +2120,15 @@ generated fixtures.
   picking it would replace the workflow).
 - **Slice:** outside the panel slices. **Verdict:** taken.
 
+### ST-4. Release & deploy offers windows-runners from hashstack itself
+- **Decision:** the skill for `hashstack runners` lives in this repo and is
+  pinned to one of its commits like any other source. No preset picks it.
+- **Why:** it only describes a hashstack command, so a repo of its own would
+  drift from it. It only matters to someone with a Windows machine to run on.
+- **Alternative:** ship it inside the package. Then it would need a second way
+  to install a skill.
+- **Slice:** outside the panel slices. **Verdict:** taken.
+
 ### RI-1. hashstack installs a requirement's program, through npm or uv only
 - **Decision:** a requirement may carry an `install` recipe, and `stack
   apply` installs its program as one more previewed step
